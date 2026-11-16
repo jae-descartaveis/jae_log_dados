@@ -143,6 +143,8 @@ A partir dessa base, novos indicadores e outras formas de apresentar são decidi
 
 ## 4. Normalização de dados
 
+**Princípio (validado pelo usuário em 16/11/2026):** erros de digitação reconhecíveis são **corrigidos automaticamente na importação**, sempre com aviso registrado, **sem travar o fluxo**. Só é rejeitado o que não tem correção segura. As correções seguem as regras abaixo e ficam visíveis no relatório de cada importação.
+
 ### 4.1 Textos
 Maiúsculas, espaços duplicados removidos, trim. Para comparar/deduplicar, os acentos também são removidos (`chave()`), mas o texto exibido mantém os acentos.
 

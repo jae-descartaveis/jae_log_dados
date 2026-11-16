@@ -2,6 +2,12 @@
 
 Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário ou por entrega), ele **sai da lista** e vai para "Concluídos recentemente".
 
+## Para debater / confirmar com o gestor
+
+| # | Tópico | Impacto no sistema |
+|---|---|---|
+| 24 | **Uma NF = um motivo só.** Posição atual: cada NF tem um único motivo, e a NF 965054 (20/10, dois motivos: "falta de tempo hábil" e "falta de produto", ambos REENTREGA) é **erro de preenchimento**. **Confirmar com o gestor.** | Se confirmado: a chave da devolução volta a ser data + NF, e uma NF repetida com outro motivo passa a ser tratada como erro de digitação (aviso na importação, vale a primeira ocorrência ou a escolha do importador). Hoje o banco guarda as duas linhas da 965054. |
+
 ## Aguardando você
 
 | # | Item | Bloqueia |
@@ -17,7 +23,6 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 6 | **Catálogo de motivos**: o código 29 está duplicado e o 30 não existe. Qual é o correto? | Só a exibição do código |
 | 7 | **Reimportar um dia já existente** deve atualizar os números? (implementado assim: atualiza) | Regra de importação |
 | 18 | **Relatório PDF: 5 decisões** em [RELATORIOS_PDF.md §6](RELATORIOS_PDF.md#6-decisões-pendentes-com-você) (pré-seleção, modelos salvos, tabelas longas, "gerado por", envio automático). | Módulo de PDF |
-| 21 | **Conferir 2 datas corrigidas automaticamente** na base de devoluções: NF 955947 (`25/09/0026` → 25/09/2026) e NF 967732 (`27/10/206` → 27/10/2026). Se alguma estiver errada, corrigir na planilha e reimportar. | Só esses 2 registros |
 
 ## Contas a criar
 
@@ -38,6 +43,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 |---|---|---|
 | 22 | Tela **Admin → Usuários** (criar operadores/leitores, desativar acesso). | — |
 | 23 | Tela **Histórico de importações** (quem importou o quê, avisos de cada carga). | — |
+| 25 | **Filtro de erros de digitação** como regra permanente do sistema: catálogo único de correções automáticas (datas já ativas; NF repetida, nomes, rotas, valores a seguir), sempre com aviso e sem travar a importação; e um painel para revisar as correções feitas. | 24 (para a regra de NF) |
 | 15 | Relatório PDF com blocos escolhidos ([proposta](RELATORIOS_PDF.md)). | 18 |
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 | 19 | Carga do histórico de dashboards anteriores (`npm run importar -- pasta/`). | 3b |
@@ -53,4 +59,5 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 - **Importação** pela tela (prévia + confirmação) e pelo terminal, ambas pela mesma função de gravação (16/11/2026).
 - **Planilha de 13/11 gravada no banco** pela porta única (importação #1): 30 operações, 541 devoluções, 43 motivos. Totais conferem com o Excel (505 pedidos / 501 realizadas) (16/11/2026).
 - Dashboard lê **só do banco**; modo local removido (16/11/2026).
-- Chave de devoluções corrigida para data + NF + motivo (NF 965054 tinha 2 motivos no mesmo dia) (16/11/2026).
+- Chave de devoluções corrigida para data + NF + motivo (NF 965054 tinha 2 motivos no mesmo dia) (16/11/2026). Pode ser revista: ver item 24.
+- Correção automática de datas digitadas errado validada pelo usuário: NF 955947 (`0026` → 2026) e NF 967732 (`206` → 2026) (16/11/2026).
