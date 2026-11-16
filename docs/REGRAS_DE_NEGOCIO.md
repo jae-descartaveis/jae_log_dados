@@ -1,0 +1,188 @@
+# Regras de negócio — JAE Dados
+
+> Fonte: interpretação da planilha `Dashboard de Entregas JAE` (versão de 13/11/2026) e do dashboard HTML de referência (`dashboard_jae_completo`).
+> Itens marcados com **⚠ CONFIRMAR** são suposições que precisam ser validadas pela operação antes de entrar em produção.
+
+---
+
+## 1. Visão geral da planilha recebida
+
+| Aba | Uso no sistema |
+|---|---|
+| `BASE_DIARIA` | **Importada.** Uma linha por operação (veículo + rota + dia). |
+| `BASE DEV-REENT` | **Importada.** Uma linha por nota fiscal devolvida ou reentregue. |
+| `MOTIVOS RETORNOS` | **Importada como cadastro.** Catálogo de motivos com setor responsável. |
+| `DASHBOARD` | Ignorada: só fórmulas. O sistema recalcula tudo. |
+| `DASHBOARD DEVOLUÇÃO` | Ignorada: só fórmulas/espelho da base. |
+| `COMO_ATUALIZAR` | Ignorada: instruções para o usuário do Excel. |
+
+A planilha também tem um vínculo externo para um arquivo local (`C:\Users\monitoramento01\Desktop\Dashboard de Entregas JAE 18.09.xlsx`), que não pode ser acessado pelo sistema e é ignorado.
+
+---
+
+## 2. Layout das colunas
+
+### 2.1 `BASE_DIARIA` → tabela `entregas`
+
+| Coluna planilha | Campo | Regra |
+|---|---|---|
+| VEICULO | `veiculo` | Placa. **Obrigatório.** Linha sem placa é ignorada. |
+| MOTORISTA | `motorista` + `motorista_empresa` | Ver §4.2 (prefixos e empresa entre parênteses). |
+| AJUDANTE | `ajudante` + `ajudante_empresa` | Idem. |
+| AJUDANTE 2 | `ajudante2` + `ajudante2_empresa` | Opcional ("em dupla"). |
+| ROTA | `rota` | Maiúsculas, sem espaços extras. Ver §4.3 (aliases). |
+| ID | `id_carga` | Identificador da carga/romaneio. Junto com DATA forma a **chave única**. |
+| PEDIDOS | `pedidos` | Inteiro. **Linha com 0 pedidos é ignorada.** |
+| REALIZADAS | `realizadas` | Inteiro. |
+| CANCELAMENTO | `cancelamento` | Vazio = 0. |
+| REENTREGA | `reentrega` | Vazio = 0. |
+| % | — | **Não importado.** É digitado à mão (ex.: `1`, `0,913`). O sistema recalcula e só avisa se divergir. |
+| PENDENTES | `pendentes` | Vazio = 0. |
+| RECEBIDO | `recebido_por` | Conferente que recebeu o retorno do veículo (ex.: DIEGO, ERICK, MARCOS). |
+| STATUS | `status` | Vazio = `FINALIZADO`. |
+| DATA | `data` | Serial do Excel ou texto. Ver §4.4. |
+| SEMÁFORO | — | **Não importado.** Recalculado (§3.2). |
+
+### 2.2 `BASE DEV-REENT` → tabela `devolucoes`
+
+| Coluna planilha | Campo | Regra |
+|---|---|---|
+| DATA | `data` | Ver §4.4. |
+| NF | `nf` | Texto. Chave única = **DATA + NF**. |
+| VALOR NF | `valor_nf` | Decimal (R$). |
+| CLIENTE | `cliente` | Maiúsculas, trim. |
+| ROTA | `rota` | Aqui é o **bairro/destino** do cliente (ex.: LEBLON, TIJUCA), não o nome da rota da BASE_DIARIA. ⚠ CONFIRMAR |
+| AJUDANTES / MOTORISTA / VEICULO | idem | Nome curto, sem prefixo. O vínculo com a operação é feito por **DATA + VEICULO**. |
+| CONFERENTE | `conferente` | |
+| ID | `motivo_codigo` | Código do motivo (aba MOTIVOS RETORNOS). |
+| MOTIVO DA DEVOLUÇÃO | `motivo` | Texto do catálogo. |
+| SETOR RESPONSÁVEL | `setor` | Normalizado (§4.5). Se vazio, vem do catálogo de motivos. |
+| RCA | `rca` | Vendedor responsável. |
+| OBSERVAÇÃO | `observacao` | Texto livre. |
+| TRATATIVA | `tratativa` | `CANCELAR` ou `REENTREGA`. |
+| SEMÁFORO | — | **Ignorado:** a fórmula está quebrada (`#REF!`) em todas as linhas. |
+
+### 2.3 `MOTIVOS RETORNOS` → tabela `motivos`
+
+Colunas: `ID`, `MOTIVOS DE ORDEM`, `SETOR RESPONSÁVEL`. São 43 motivos; setores: COMERCIAL, LOGÍSTICA, TRANSPORTADORA, FISCAL, TI.
+
+Problema encontrado: **o código 29 aparece duas vezes** ("SEM AGENDAMENTO" e "FALTA DE PRODUTO NO ATO DA ENTREGA") e o 30 não existe. Por isso a chave do cadastro é o **texto do motivo**, não o ID. ⚠ CONFIRMAR qual deveria ser o 30.
+
+---
+
+## 3. Indicadores
+
+### 3.1 Fórmulas
+
+| Indicador | Fórmula |
+|---|---|
+| Eficiência (operação) | `realizadas ÷ pedidos` |
+| Eficiência (grupo: dia, rota, ajudante...) | `Σ realizadas ÷ Σ pedidos` (ponderada, **nunca** média das porcentagens) |
+| Retornos | `cancelamento + reentrega` |
+| Pendentes | coluna PENDENTES |
+| Fechamento | `realizadas + cancelamento + reentrega + pendentes = pedidos` → se não bater, a linha entra com **aviso** |
+| Rotas operadas | nº de rotas distintas no período |
+| Em dupla | operações com AJUDANTE 2 preenchido |
+| Valor em risco | `Σ valor_nf` das devoluções no período |
+| Data do painel | data mais recente com registros (padrão ao abrir o dashboard) |
+
+### 3.2 Semáforos — ⚠ CONFIRMAR
+
+A planilha usa **três escalas diferentes** em lugares diferentes:
+
+| Onde | Verde | Amarelo | Vermelho |
+|---|---|---|---|
+| Coluna SEMÁFORO da `BASE_DIARIA` (fórmula) e aba `COMO_ATUALIZAR` | ≥ 95% | 85% – 94,99% | < 85% |
+| Quadro "PARÂMETRO" da aba `DASHBOARD` | ≥ 98% | 95% – 97,99% | < 95% |
+| Dashboard HTML de referência | ≥ 98% | 85% – 97,99% | < 85% |
+
+**Interpretação adotada:** são duas réguas com papéis diferentes:
+
+- **Semáforo da operação** (cada linha veículo/rota): 95% / 85%, igual à fórmula da base.
+- **Semáforo da eficiência geral** (KPI do dia/período, rotas e ajudantes consolidados): 98% / 95%. A meta JAE é **98%**.
+
+Os valores ficam em [`src/lib/regras/config.ts`](../src/lib/regras/config.ts). Se a operação decidir por uma régua só, a mudança é feita nesse arquivo.
+
+### 3.3 Alertas automáticos
+
+- Eficiência do período < 95%.
+- Operação em VERMELHO: lista as rotas.
+- Operações em AMARELO: quantidade.
+- Existência de devoluções/reentregas no período.
+- Eficiência ≥ 98%: "meta atingida".
+- **Novos alertas de qualidade de dado:** fechamento não confere, data corrigida, "%" da planilha diverge do calculado, motivo fora do catálogo.
+
+### 3.4 Visões de período
+
+Diária, semanal (semana ISO, segunda a domingo) e mensal. Filtros: rota, ajudante, recebido por, semáforo, empresa/vínculo.
+
+---
+
+## 4. Normalização de dados
+
+### 4.1 Textos
+Maiúsculas, espaços duplicados removidos, trim. Para comparar/deduplicar, os acentos também são removidos (`chave()`), mas o texto exibido mantém os acentos.
+
+### 4.2 Pessoas (motorista/ajudante)
+Os nomes chegam com prefixos e a empresa entre parênteses:
+
+| Entrada | Nome | Empresa/vínculo |
+|---|---|---|
+| `AG. MAURICIO (MARCONI)` | MAURICIO | MARCONI |
+| `AGR. ANDRE DA SILVA LYRIO` | ANDRE DA SILVA LYRIO | — |
+| `AJU. ALEX ALVES SILVA` | ALEX ALVES SILVA | — |
+| `CAIO DIAS (CONECTA)` | CAIO DIAS | CONECTA |
+| `DANIEL DA SILVA (PRÓPRIO)` | DANIEL DA SILVA | PRÓPRIO |
+| `ROBERTO- OMEGA` (formato antigo) | ROBERTO | OMEGA |
+| `AGR. EDNEY ... SILVA / EDUARDO` | EDNEY ... SILVA | — |
+
+Prefixos removidos: `AG.`, `AGR.`, `MOT.`, `AJU.`.
+Suposição: no motorista, a empresa é a **transportadora/agregado** (OMEGA, GALDENCIO, MARCONI, BARRETO, NORONHA...). No ajudante, é o **vínculo** (CONECTA = terceirizado, PRÓPRIO = funcionário JAE). ⚠ CONFIRMAR. Também não está claro o que significa `AG.` × `AGR.` (agregado?).
+
+### 4.3 Rotas
+Os nomes de rota mudam muito de um dia para outro (`ZONA SUL (LAGOA)` × `ZONA SUL LAGOA`, `BARRA 1` × `BARRA DA TIJUCA`, `APOIO ...`). A tabela `rotas_alias` mapeia variações para um nome canônico, editável pelo admin. Sem alias, a rota entra como veio. ⚠ CONFIRMAR se "APOIO X" deve ser agrupado com "X".
+
+### 4.4 Datas
+- Número serial do Excel (`46339` = 13/11/2026), ISO (`2026-11-13`) ou `dd/mm/aaaa`.
+- Ano com menos de 3 dígitos é corrigido para 20xx (`25/09/0026` → 25/09/2026, caso real na base) e a linha é marcada com aviso.
+- Data inválida → linha rejeitada e listada no relatório da importação.
+
+### 4.5 Setor
+`LOGISTICA` → `LOGÍSTICA` (as duas grafias aparecem na base).
+
+---
+
+## 5. Importação e deduplicação
+
+1. Upload do `.xlsx` → o sistema localiza as abas pelo nome (§1) e o cabeçalho pelos apelidos de coluna (não depende da linha 1).
+2. Pré-visualização: linhas novas, atualizadas, rejeitadas e avisos.
+3. Confirmação → **upsert**:
+   - `entregas`: chave `data + id_carga`. Se já existe, **atualiza** (permite corrigir números do dia).
+   - `devolucoes`: chave `data + nf`. A mesma NF em datas diferentes são eventos distintos (ex.: NF 955289 foi para reentrega em 24/09 e cancelada em 25/09).
+4. Cada importação fica registrada em `importacoes` (quem, quando, arquivo, contagens, avisos).
+
+O dashboard HTML de referência **ignorava** duplicadas; o sistema **atualiza**, porque a planilha diária costuma ser corrigida depois. ⚠ CONFIRMAR
+
+---
+
+## 6. Perfis de acesso
+
+| Papel | Ver dashboards/relatórios | Importar planilhas | Cadastros, fontes Google, usuários |
+|---|---|---|---|
+| `leitor` | ✅ | — | — |
+| `operador` | ✅ | ✅ | — |
+| `admin` | ✅ | ✅ | ✅ |
+
+Aplicado no banco via Row Level Security, não só na interface.
+
+---
+
+## 7. Pendências para a operação confirmar
+
+1. Régua de semáforo (§3.2): duas réguas, como adotado, ou uma única?
+2. ROTA na base de devoluções é bairro/destino ou nome da rota? (§2.2)
+3. Significado de `AG.` × `AGR.` e das empresas entre parênteses (§4.2).
+4. Agrupar "APOIO X" com "X"? (§4.3)
+5. Código 29 duplicado / 30 ausente no catálogo de motivos (§2.3).
+6. Reimportar um dia já existente deve **atualizar** os números? (§5)
+7. Quais são as planilhas Google a vincular e o que cada uma contém?

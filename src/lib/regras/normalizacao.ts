@@ -1,0 +1,90 @@
+/**
+ * Limpeza dos textos digitados à mão na planilha.
+ * Ver docs/REGRAS_DE_NEGOCIO.md §4.
+ */
+
+/** Maiúsculas, sem espaços duplicados/sobrando. */
+export function texto(v: unknown): string {
+  return String(v ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+}
+
+/** Remove acentos — usado só para COMPARAR (chaves, deduplicação), nunca para exibir. */
+export function chave(v: unknown): string {
+  return texto(v).normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
+// Exige ponto ou espaço depois do prefixo, para não cortar nomes como "AGNALDO".
+const PREFIXOS = /^(AGR?|MOT|AJU)(\.\s*|\s+)/i;
+
+/**
+ * Separa nome e empresa/vínculo de um campo de pessoa.
+ *   "AG. MAURICIO (MARCONI)"        -> { nome: "MAURICIO", empresa: "MARCONI" }
+ *   "AJU. ALEX ALVES SILVA"         -> { nome: "ALEX ALVES SILVA", empresa: null }
+ *   "CAIO DIAS (CONECTA)"           -> { nome: "CAIO DIAS", empresa: "CONECTA" }
+ *   "ROBERTO- OMEGA" / "ERALDO - OMEGA" (formato antigo) -> empresa "OMEGA"
+ *   "AGR. EDNEY ... SILVA / EDUARDO" -> nome = parte antes da barra
+ */
+export function pessoa(v: unknown): { nome: string; empresa: string | null } {
+  let s = texto(v).replace(PREFIXOS, '');
+  let empresa: string | null = null;
+
+  const par = s.match(/\(([^)]+)\)\s*$/);
+  if (par) {
+    empresa = par[1].trim();
+    s = s.slice(0, par.index).trim();
+  } else {
+    const hif = s.match(/^(.+?)\s*-\s*([A-ZÀ-Ú]+)$/);
+    if (hif) {
+      s = hif[1].trim();
+      empresa = hif[2].trim();
+    }
+  }
+  s = s.split('/')[0].trim();
+  return { nome: s, empresa: empresa === 'PROPRIO' ? 'PRÓPRIO' : empresa };
+}
+
+/** Setor responsável: corrige variações de acento (LOGISTICA -> LOGÍSTICA). */
+export function setor(v: unknown): string {
+  const k = chave(v);
+  const mapa: Record<string, string> = {
+    LOGISTICA: 'LOGÍSTICA',
+    COMERCIAL: 'COMERCIAL',
+    TRANSPORTADORA: 'TRANSPORTADORA',
+    FISCAL: 'FISCAL',
+    TI: 'TI',
+  };
+  return mapa[k] ?? texto(v);
+}
+
+/** Tratativa da devolução: CANCELAR | REENTREGA (aceita variações). */
+export function tratativa(v: unknown): 'CANCELAR' | 'REENTREGA' | null {
+  const k = chave(v);
+  if (k.startsWith('CANCEL')) return 'CANCELAR';
+  if (k.startsWith('REENT')) return 'REENTREGA';
+  return null;
+}
+
+/**
+ * Datas chegam como número serial do Excel (46339 = 13/11/2026), texto ISO
+ * ou dd/mm/aaaa. Anos com 2–4 dígitos < 100 viram 20xx ("25/09/0026" -> 2026-09-25).
+ * Retorna 'AAAA-MM-DD' ou null.
+ */
+export function data(v: unknown): { iso: string | null; corrigida: boolean } {
+  if (v instanceof Date && !isNaN(v.getTime())) return { iso: v.toISOString().slice(0, 10), corrigida: false };
+  if (typeof v === 'number' || /^\d{5}(\.\d+)?$/.test(String(v).trim())) {
+    const serial = Math.floor(Number(v));
+    const ms = Date.UTC(1899, 11, 30) + serial * 86_400_000;
+    return { iso: new Date(ms).toISOString().slice(0, 10), corrigida: false };
+  }
+  const s = String(v ?? '').trim();
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return { iso: `${iso[1]}-${iso[2]}-${iso[3]}`, corrigida: false };
+  const br = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
+  if (br) {
+    let ano = Number(br[3]);
+    const corrigida = ano < 100;
+    if (corrigida) ano += 2000;
+    return { iso: `${ano}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`, corrigida };
+  }
+  return { iso: null, corrigida: false };
+}

@@ -1,0 +1,29 @@
+# dependências / build
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# segredos
+.env
+.env*.local
+*.pem
+credenciais*.json
+service-account*.json
+
+# DADOS REAIS — nunca versionar (nomes de clientes, NFs, funcionários)
+*.xlsx
+*.xls
+*.csv
+dashboard_jae_completo*.html
+referencias/
+!tests/fixtures/*.anon.xlsx
+
+# sistema
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
