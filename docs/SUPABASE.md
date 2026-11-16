@@ -21,16 +21,66 @@ Ao final, **você** controla a conta, as chaves e os usuários, e o Claude conse
 
 ## 2. Copiar as chaves para o projeto
 
-1. No painel: **Project Settings → API Keys**.
-2. Na pasta do projeto, copie o arquivo `.env.example` para **`.env.local`** e preencha:
+São **3 valores** do painel do Supabase que vão para **um arquivo do projeto**, o `.env.local`. Esse arquivo **já existe** na pasta do projeto, com os campos vazios esperando os valores.
 
-| Variável | Onde achar |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | *Project Settings → Data API → Project URL* (`https://xxxx.supabase.co`) |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | *API Keys → Publishable key* (`sb_publishable_...`). Na aba *Legacy*, equivale à `anon`. |
-| `SUPABASE_SECRET_KEY` | *API Keys → Secret keys* (`sb_secret_...`). Na aba *Legacy*, equivale à `service_role`. **Nunca expor.** |
+### 2.1 Abrir o arquivo no VS Code
 
-3. Anote também o **Project ref**: o código de 20 letras na URL do painel (`supabase.com/dashboard/project/<ref>`).
+1. No VS Code, abra o **Explorer** (ícone de folhas no topo da barra lateral esquerda, ou `Ctrl+Shift+E`).
+2. Na lista de arquivos da pasta `dashboard mod`, clique em **`.env.local`**. Ele aparece entre os primeiros, porque começa com ponto.
+3. O arquivo abre assim:
+
+```
+# 1) Project URL  (ex.: https://abcdefghijklmnopqrst.supabase.co)
+NEXT_PUBLIC_SUPABASE_URL=
+
+# 2) Publishable key  (começa com sb_publishable_)
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+
+# 3) Secret key  (começa com sb_secret_)
+SUPABASE_SECRET_KEY=
+```
+
+Cada valor vai **logo depois do `=`**, na mesma linha, sem aspas e sem espaços.
+
+### 2.2 Valor 1: Project URL
+
+1. No painel do Supabase, menu lateral **Settings → General** (seção CONFIGURATION).
+2. Copie o **Project ID**: um código de 20 letras, como `abcdefghijklmnopqrst`.
+3. No `.env.local`, monte a URL assim:
+   ```
+   NEXT_PUBLIC_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co
+   ```
+   (troque `abcdefghijklmnopqrst` pelo seu Project ID).
+4. **Guarde esse Project ID**: ele é o *project ref* que o passo 4 pede.
+
+> Outro caminho: **Integrations → Data API** mostra a *Project URL* já pronta, com botão de copiar.
+
+### 2.3 Valor 2: Publishable key
+
+1. **Settings → API Keys**, bloco **Publishable key**, linha `default`.
+2. Clique no **ícone de copiar** (os dois quadradinhos sobrepostos, ao lado do texto `sb_publishable_...`).
+3. Cole depois do `=`:
+   ```
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxx...
+   ```
+
+### 2.4 Valor 3: Secret key
+
+1. Mesma tela, bloco **Secret keys**, linha `default`.
+2. Clique no **ícone de copiar** (dois quadradinhos). Não precisa clicar no olho: o botão de copiar já copia a chave inteira, mesmo com ela escondida.
+3. Cole depois do `=`:
+   ```
+   SUPABASE_SECRET_KEY=sb_secret_xxxxxxxx...
+   ```
+
+> A secret key dá **acesso total ao banco**. Ela só pode existir nesse arquivo: nunca no chat, em e-mail, no WhatsApp ou num print. Se ela vazar, apague a chave em *API Keys → ⋮ → Delete* e gere outra em *New secret key*.
+
+### 2.5 Salvar
+
+1. `Ctrl+S`.
+2. Confira: as 3 linhas preenchidas, nenhuma com espaço antes ou depois do `=`, e nenhuma aspa.
+
+Não use os *legacy API keys* (aviso no topo da tela): eles serão desativados no início de 2027.
 
 ## 3. Configurar o login
 
@@ -48,7 +98,7 @@ Em **Authentication**:
 ```bash
 npx supabase login            # abre o navegador para autorizar; o token fica salvo neste computador
 npx supabase init             # cria supabase/config.toml (se perguntar sobre VS Code/Deno, responda N)
-npx supabase link --project-ref <seu-project-ref>   # pede a senha do banco do passo 1
+npx supabase link --project-ref <seu-project-ref>   # Project ID do passo 2.2; pede a senha do banco do passo 1
 npx supabase db push          # cria as tabelas e permissões de supabase/migrations/
 ```
 
