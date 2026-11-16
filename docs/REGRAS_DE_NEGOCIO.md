@@ -178,6 +178,8 @@ Os nomes de rota mudam muito de um dia para outro (`ZONA SUL (LAGOA)` × `ZONA S
 
 ## 5. Importação e deduplicação
 
+**Princípio: uma única porta de entrada.** Todo dado (planilha enviada pela tela, planilha Google, carga histórica e a própria planilha de 13/11 usada na visualização parcial) entra pelo **mesmo fluxo de importação** e fica no **mesmo lugar**: o banco, com registro em `importacoes`. Não existem fontes paralelas. O "modo local" (leitura direta de `dados-locais/`) é provisório: **assim que o Supabase estiver conectado, a planilha de 13/11 é importada pelo fluxo normal e o modo local é removido.**
+
 1. Upload do `.xlsx` → o sistema localiza as abas pelo nome (§1) e o cabeçalho pelos apelidos de coluna (não depende da linha 1).
 2. Pré-visualização: linhas novas, atualizadas, rejeitadas e avisos.
 3. Confirmação → **upsert**:
