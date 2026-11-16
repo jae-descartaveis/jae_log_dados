@@ -93,14 +93,26 @@ Em **Authentication**:
 
 ## 4. Ligar o terminal ao projeto (Supabase CLI)
 
-É isso que permite ao Claude aplicar as migrações do banco sem você copiar SQL na mão. No terminal do VS Code, na pasta do projeto:
+É isso que permite ao Claude aplicar as migrações do banco sem você copiar SQL na mão.
 
-```bash
-npx supabase login            # abre o navegador para autorizar; o token fica salvo neste computador
-npx supabase init             # cria supabase/config.toml (se perguntar sobre VS Code/Deno, responda N)
-npx supabase link --project-ref <seu-project-ref>   # Project ID do passo 2.2; pede a senha do banco do passo 1
-npx supabase db push          # cria as tabelas e permissões de supabase/migrations/
-```
+### 4.1 Abrir o terminal
+
+1. No VS Code, menu **Terminal → New Terminal** (ou `` Ctrl+` ``, a tecla da crase, ao lado do 1). Um painel abre na parte de baixo da tela, já na pasta do projeto (`...\Desktop\dashboard mod>`).
+2. Confira se o Node aparece: digite `node -v` e aperte Enter. Deve mostrar `v26...`.
+   - Se aparecer *"node não é reconhecido"*: feche o VS Code inteiro e abra de novo (o Node foi instalado depois que ele abriu).
+
+### 4.2 Rodar os comandos (um de cada vez, Enter depois de cada)
+
+| # | Comando | O que acontece / o que responder |
+|---|---|---|
+| 1 | `npx supabase login` | Se perguntar *"Ok to proceed? (y)"*, digite `y`. Abre o navegador: clique em **Authorize**. Volte ao terminal: deve aparecer *"You are now logged in"*. |
+| 2 | `npx supabase init` | Pergunta sobre VS Code/Deno e IntelliJ: responda `N` nas duas. Cria `supabase/config.toml`. |
+| 3 | `npx supabase link --project-ref SEU-PROJECT-ID` | Troque `SEU-PROJECT-ID` pelo Project ID do passo 2.2. Pede a **senha do banco** (passo 1). Ao digitar, nada aparece na tela, e é normal; aperte Enter. |
+| 4 | `npx supabase db push` | Mostra a migração `0001_schema_inicial.sql` e pergunta se aplica: digite `Y`. Deve terminar com *"Finished supabase db push"*. |
+
+**Erros comuns:**
+- *"npx.ps1 não pode ser carregado porque a execução de scripts foi desabilitada"*: troque `npx` por **`npx.cmd`** nos comandos (ex.: `npx.cmd supabase login`).
+- *"password authentication failed"* no passo 3: senha do banco errada. Para redefinir: **Settings → Database → Reset database password**.
 
 Se o `db push` terminar sem erro, abra **Table Editor** no painel: devem aparecer `entregas`, `devolucoes`, `motivos`, `perfis`, `importacoes`, `rotas_alias` e `fontes_google`.
 
