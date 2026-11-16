@@ -54,7 +54,7 @@ A planilha também tem um vínculo externo para um arquivo local (`C:\Users\moni
 | Coluna planilha | Campo | Regra |
 |---|---|---|
 | DATA | `data` | Ver §4.4. |
-| NF | `nf` | Texto. Chave única = **DATA + NF**. |
+| NF | `nf` | Texto. Chave única = **DATA + NF + MOTIVO** (§5). |
 | VALOR NF | `valor_nf` | Decimal (R$). |
 | CLIENTE | `cliente` | Maiúsculas, trim. |
 | ROTA | `rota` | Aqui é o **bairro/destino** do cliente (ex.: LEBLON, TIJUCA), não o nome da rota da BASE_DIARIA. ⚠ CONFIRMAR |
@@ -168,7 +168,9 @@ Os nomes de rota mudam muito de um dia para outro (`ZONA SUL (LAGOA)` × `ZONA S
 
 ### 4.4 Datas
 - Número serial do Excel (`46339` = 13/11/2026), ISO (`2026-11-13`) ou `dd/mm/aaaa`.
-- Ano com menos de 3 dígitos é corrigido para 20xx (`25/09/0026` → 25/09/2026, caso real na base) e a linha é marcada com aviso.
+- Ano com 1–2 dígitos (ou `00xx`) vira 20xx: `25/09/0026` → 25/09/2026 (caso real, NF 955947).
+- Ano fora de 2000–2099 (ex.: `27/10/206`, caso real, NF 967732) recebe o **ano da linha válida anterior** da mesma aba.
+- Toda correção de ano gera aviso na importação, para conferência.
 - Data inválida → linha rejeitada e listada no relatório da importação.
 
 ### 4.5 Setor
@@ -184,7 +186,7 @@ Os nomes de rota mudam muito de um dia para outro (`ZONA SUL (LAGOA)` × `ZONA S
 2. Pré-visualização: linhas novas, atualizadas, rejeitadas e avisos.
 3. Confirmação → **upsert**:
    - `entregas`: chave `data + id_carga`. Se já existe, **atualiza** (permite corrigir números do dia).
-   - `devolucoes`: chave `data + nf`. A mesma NF em datas diferentes são eventos distintos (ex.: NF 955289 foi para reentrega em 24/09 e cancelada em 25/09).
+   - `devolucoes`: chave `data + nf + motivo`. A mesma NF em datas diferentes são eventos distintos (ex.: NF 955289 foi para reentrega em 24/09 e cancelada em 25/09); e a mesma NF no mesmo dia com motivos diferentes também (ex.: NF 965054 em 20/10: falta de tempo hábil e falta de produto). O Excel conta as duas.
 4. Cada importação fica registrada em `importacoes` (quem, quando, arquivo, contagens, avisos).
 
 O dashboard HTML de referência **ignorava** duplicadas; o sistema **atualiza**, porque a planilha diária costuma ser corrigida depois. ⚠ CONFIRMAR

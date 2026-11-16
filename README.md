@@ -94,20 +94,19 @@ Portal web da **JAE Descartáveis** para centralizar os dados operacionais de en
 
 ---
 
-## Visualização parcial (modo local, sem banco)
+## Rodando localmente
 
-Pré-requisito: **Node.js 20+**.
+Pré-requisitos: **Node.js 20+** e o `.env.local` preenchido (passo a passo em **[docs/SUPABASE.md](docs/SUPABASE.md)**).
 
 ```bash
 npm install          # só na primeira vez
-npm run dev          # abra http://localhost:3000
+npm run dev          # abra http://localhost:3000 e entre com seu usuário
 ```
 
-O dashboard lê a planilha `.xlsx` mais recente da pasta **`dados-locais/`** (fora do git). Para trocar os dados, basta colocar outra planilha lá e recarregar a página.
+Todos os dados vêm do banco (Supabase). Para colocar dados novos:
 
-## Conectando o banco e o login
-
-Passo a passo completo em **[docs/SUPABASE.md](docs/SUPABASE.md)**.
+- **Pela tela:** botão **Importar planilha** (perfis admin e operador): envia o `.xlsx`, mostra a prévia e grava após a confirmação.
+- **Pelo terminal** (cargas grandes, como o histórico): `npm run importar -- <arquivo.xlsx ou pasta>`. Use `--previa` para só simular. Usa exatamente a mesma função da tela.
 
 ### Vinculando uma planilha Google
 1. Compartilhe a planilha com o e-mail da conta de serviço (`GOOGLE_SERVICE_ACCOUNT_EMAIL`), permissão **Leitor**.

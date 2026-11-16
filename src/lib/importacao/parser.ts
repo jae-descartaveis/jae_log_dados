@@ -65,9 +65,16 @@ const decimal = (v: unknown) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+export interface Motivo {
+  codigo: number | null;
+  descricao: string;
+  setor: string;
+}
+
 export interface ResultadoLeitura {
   entregas: Entrega[];
   devolucoes: Devolucao[];
+  motivos: Motivo[];
   avisos: Aviso[];
   abasEncontradas: { entregas?: string; devolucoes?: string; motivos?: string };
 }
@@ -85,13 +92,18 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
 
   // ---------- Catálogo de motivos ----------
   const setorPorMotivo = new Map<string, string>();
+  const motivos: Motivo[] = [];
   {
     const linhas = linhasDe(abas.motivos);
     const cab = acharCabecalho(linhas, COLUNAS_MOTIVOS, OBRIGATORIAS.motivos);
     if (cab) {
       for (const l of linhas.slice(cab.indice + 1)) {
         const motivo = N.texto(l[cab.mapa.motivo!]);
-        if (motivo) setorPorMotivo.set(N.chave(motivo), N.setor(l[cab.mapa.setor!]));
+        if (!motivo || setorPorMotivo.has(N.chave(motivo))) continue;
+        const setor = N.setor(l[cab.mapa.setor!]);
+        setorPorMotivo.set(N.chave(motivo), setor);
+        const cod = cab.mapa.id !== undefined ? inteiro(l[cab.mapa.id]) : 0;
+        motivos.push({ codigo: cod || null, descricao: motivo, setor });
       }
     }
   }
@@ -105,17 +117,19 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
     if (cab) {
       const m = cab.mapa;
       const v = (l: Linha, k: keyof typeof COLUNAS_ENTREGAS) => (m[k] !== undefined ? l[m[k]!] : '');
+      let ultimoAno: number | undefined;
       linhas.slice(cab.indice + 1).forEach((l, i) => {
         const nLinha = cab.indice + 2 + i;
         const veiculo = N.texto(v(l, 'veiculo'));
         const pedidos = inteiro(v(l, 'pedidos'));
         if (!veiculo || veiculo === 'VEICULO' || pedidos === 0) return; // linha vazia/sem operação
-        const d = N.data(v(l, 'data'));
+        const d = N.data(v(l, 'data'), ultimoAno);
         if (!d.iso) {
           avisos.push({ aba, linha: nLinha, tipo: 'rejeitada', mensagem: `Data inválida: "${v(l, 'data')}"` });
           return;
         }
         if (d.corrigida) avisos.push({ aba, linha: nLinha, tipo: 'data_corrigida', mensagem: `Ano corrigido para ${d.iso}` });
+        else ultimoAno = Number(d.iso.slice(0, 4));
 
         const mot = N.pessoa(v(l, 'motorista'));
         const aj1 = N.pessoa(v(l, 'ajudante'));
@@ -170,16 +184,18 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
     if (cab) {
       const m = cab.mapa;
       const v = (l: Linha, k: keyof typeof COLUNAS_DEVOLUCOES) => (m[k] !== undefined ? l[m[k]!] : '');
+      let ultimoAno: number | undefined;
       linhas.slice(cab.indice + 1).forEach((l, i) => {
         const nLinha = cab.indice + 2 + i;
         const nf = N.texto(v(l, 'nf'));
         if (!nf) return;
-        const d = N.data(v(l, 'data'));
+        const d = N.data(v(l, 'data'), ultimoAno);
         if (!d.iso) {
           avisos.push({ aba, linha: nLinha, tipo: 'rejeitada', mensagem: `Data inválida: "${v(l, 'data')}" (NF ${nf})` });
           return;
         }
         if (d.corrigida) avisos.push({ aba, linha: nLinha, tipo: 'data_corrigida', mensagem: `Ano corrigido para ${d.iso} (NF ${nf})` });
+        else ultimoAno = Number(d.iso.slice(0, 4));
         const motivo = N.texto(v(l, 'motivo'));
         const setorCatalogo = setorPorMotivo.get(N.chave(motivo));
         if (motivo && setorPorMotivo.size && !setorCatalogo) {
@@ -207,5 +223,5 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
     }
   }
 
-  return { entregas, devolucoes, avisos, abasEncontradas: abas };
+  return { entregas, devolucoes, motivos, avisos, abasEncontradas: abas };
 }

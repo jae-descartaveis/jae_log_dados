@@ -1,9 +1,12 @@
 'use client';
 
-import { Calendar, Dashboard as IcoResumo, Delivery, Download, Renew, Reset, Table, UserMultiple } from '@carbon/icons-react';
+import { Calendar, Dashboard as IcoResumo, Delivery, Download, Logout, Renew, Reset, Table, Upload, UserMultiple } from '@carbon/icons-react';
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { sair } from '@/app/(auth)/acoes';
 import { CHAVE_VISAO, FMT_PERIODO, fmtData, type Visao } from '@/lib/dados/agregacoes';
 import type { BaseDados, Entrega } from '@/lib/dados/tipos';
+import type { Usuario } from '@/lib/supabase/servidor';
 import { AbaDevolucoes, AbaEquipe, AbaPorDia, AbaRegistros, AbaResumo, AbaRotas } from './abas';
 import s from './dashboard.module.css';
 
@@ -19,7 +22,7 @@ type IdAba = (typeof ABAS)[number]['id'];
 
 const unicos = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
-export function Dashboard({ base }: { base: BaseDados }) {
+export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario }) {
   const { entregas, devolucoes } = base;
   const datas = useMemo(() => unicos(entregas.map((e) => e.data)), [entregas]);
   const dataPainel = datas[datas.length - 1] ?? '';
@@ -76,27 +79,32 @@ export function Dashboard({ base }: { base: BaseDados }) {
   const fmtP = FMT_PERIODO[visao];
   const rotuloPeriodo = periodo ? fmtP(periodo) : 'Todo o histórico';
 
+  const imp = base.ultimaImportacao;
+
+  if (!entregas.length && !devolucoes.length) {
+    return (
+      <>
+        <Topo usuario={usuario} dataPainel="" />
+        <main className={s.conteudo}>
+          <div className={s.painel}>
+            <h2 className="rotulo" style={{ marginBottom: 8 }}>Nenhum dado no banco</h2>
+            <p>Importe a primeira planilha para ver os indicadores.</p>
+          </div>
+        </main>
+      </>
+    );
+  }
+
   return (
     <>
-      <header className={s.topo}>
-        <div className={s.marca}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/marca/logo-provisoria.png" alt="JAE Descartáveis" />
-          <div className={s.marcaTitulo}>
-            Indicadores de Entregas
-            <span className={s.marcaSub}>Data do painel: {fmtData(dataPainel)}</span>
-          </div>
-        </div>
-        <div className={s.topoDir}>
-          <span title={`Lido em ${new Date(base.origem.lidoEm).toLocaleString('pt-BR')}`}>Fonte: {base.origem.nome}</span>
-          <span className={s.tag}>Modo local</span>
-        </div>
-      </header>
+      <Topo usuario={usuario} dataPainel={dataPainel} />
 
-      <div className={s.avisoModo}>
-        Visualização parcial: dados lidos direto da planilha local, sem banco e sem login. {entregas.length} operações ·{' '}
-        {devolucoes.length} devoluções · {base.avisos.length} aviso(s) de qualidade do dado.
-      </div>
+      {imp && (
+        <div className={s.faixaInfo}>
+          Última importação: {imp.arquivo} em {new Date(imp.em).toLocaleString('pt-BR')} · {entregas.length} operações · {devolucoes.length}{' '}
+          devoluções no banco · {base.avisos.length} aviso(s) de qualidade na última importação
+        </div>
+      )}
 
       <div className={s.filtros}>
         <div className={s.campo}>
@@ -142,6 +150,39 @@ export function Dashboard({ base }: { base: BaseDados }) {
         {aba === 'registros' && <AbaRegistros fe={fe} avisos={base.avisos} />}
       </main>
     </>
+  );
+}
+
+const NOME_PAPEL = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' } as const;
+
+function Topo({ usuario, dataPainel }: { usuario: Usuario; dataPainel: string }) {
+  return (
+    <header className={s.topo}>
+      <div className={s.marca}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/marca/logo-provisoria.png" alt="JAE Descartáveis" />
+        <div className={s.marcaTitulo}>
+          Indicadores de Entregas
+          {dataPainel && <span className={s.marcaSub}>Data do painel: {fmtData(dataPainel)}</span>}
+        </div>
+      </div>
+      <div className={s.topoDir}>
+        {usuario.papel !== 'leitor' && (
+          <Link href="/importar" className={s.botao}>
+            <Upload size={16} /> Importar planilha
+          </Link>
+        )}
+        <span className={s.usuario}>
+          {usuario.nome}
+          <span className={s.marcaSub}>{NOME_PAPEL[usuario.papel]}</span>
+        </span>
+        <form action={sair}>
+          <button type="submit" className={s.botao} aria-label="Sair">
+            <Logout size={16} /> Sair
+          </button>
+        </form>
+      </div>
+    </header>
   );
 }
 

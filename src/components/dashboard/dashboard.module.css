@@ -393,12 +393,24 @@
   color: var(--texto-sec);
   font-size: 13px;
 }
-.avisoModo {
-  background: var(--amarelo-bg);
+.faixaInfo {
+  background: var(--superficie-alt);
   border-bottom: 1px solid var(--borda);
-  color: var(--texto);
+  color: var(--texto-sec);
   font-size: 12px;
   padding: 6px 24px;
+}
+.usuario {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--texto);
+  text-align: right;
+  border-left: 1px solid var(--borda);
+  padding-left: 12px;
+}
+.botao {
+  text-decoration: none;
+  color: var(--texto);
 }
 
 @media (max-width: 1100px) {

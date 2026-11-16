@@ -66,10 +66,12 @@ export function tratativa(v: unknown): 'CANCELAR' | 'REENTREGA' | null {
 
 /**
  * Datas chegam como número serial do Excel (46339 = 13/11/2026), texto ISO
- * ou dd/mm/aaaa. Anos com 2–4 dígitos < 100 viram 20xx ("25/09/0026" -> 2026-09-25).
+ * ou dd/mm/aaaa. Correções de ano (sempre com aviso):
+ *  - ano < 100 vira 20xx ("25/09/0026" -> 2026-09-25);
+ *  - ano fora de 2000–2099 (ex.: "27/10/206") usa `anoReferencia`, o ano da linha válida anterior da mesma aba.
  * Retorna 'AAAA-MM-DD' ou null.
  */
-export function data(v: unknown): { iso: string | null; corrigida: boolean } {
+export function data(v: unknown, anoReferencia?: number): { iso: string | null; corrigida: boolean } {
   if (v instanceof Date && !isNaN(v.getTime())) return { iso: v.toISOString().slice(0, 10), corrigida: false };
   if (typeof v === 'number' || /^\d{5}(\.\d+)?$/.test(String(v).trim())) {
     const serial = Math.floor(Number(v));
@@ -82,9 +84,18 @@ export function data(v: unknown): { iso: string | null; corrigida: boolean } {
   const br = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
   if (br) {
     let ano = Number(br[3]);
-    const corrigida = ano < 100;
-    if (corrigida) ano += 2000;
-    return { iso: `${ano}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`, corrigida };
+    let corrigida = false;
+    if (ano < 100) {
+      ano += 2000;
+      corrigida = true;
+    } else if (ano < 2000 || ano > 2099) {
+      if (!anoReferencia) return { iso: null, corrigida: false };
+      ano = anoReferencia;
+      corrigida = true;
+    }
+    const dia = Number(br[1]), mes = Number(br[2]);
+    if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return { iso: null, corrigida: false };
+    return { iso: `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`, corrigida };
   }
   return { iso: null, corrigida: false };
 }

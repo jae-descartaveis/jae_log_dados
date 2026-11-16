@@ -6,6 +6,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 
 | # | Item | Bloqueia |
 |---|---|---|
+| 20 | **Fechar o cadastro aberto no Supabase** (passo 3 do [SUPABASE.md](SUPABASE.md)): *Authentication → Sign In / Providers*, desligar "Allow new users to sign up" e "Confirm email"; *URL Configuration → Site URL* = `http://localhost:3000`. Hoje qualquer pessoa consegue criar conta (sem ver dados, mas a porta fica aberta). | Segurança |
 | 1 | **Significado do texto entre parênteses nos nomes** (ex.: `AG. MAURICIO (MARCONI)`, `CAIO DIAS (CONECTA)`) e diferença entre `AG.` × `AGR.`. Você vai verificar. | Filtros e relatórios por esse campo |
 | 2 | **Logo em vetor** (SVG, PDF ou AI). As imagens recebidas servem de referência, mas ficam serrilhadas no PDF e em telas de alta resolução. | Logo final na barra superior e nos relatórios |
 | 2b | **Manual de marca / fonte institucional**, se existir (opcional). Sem ele, fica a Source Sans 3. | Nada; só ajuste fino |
@@ -14,14 +15,14 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 4 | **ROTA na base de devoluções**: é o bairro do cliente ou o nome da rota? | Cruzamento devoluções × operações |
 | 5 | **"APOIO X"** deve ser agrupado com a rota "X"? | Ranking de rotas |
 | 6 | **Catálogo de motivos**: o código 29 está duplicado e o 30 não existe. Qual é o correto? | Só a exibição do código |
-| 7 | **Reimportar um dia já existente** deve atualizar os números? (proposta: sim) | Regra de importação |
+| 7 | **Reimportar um dia já existente** deve atualizar os números? (implementado assim: atualiza) | Regra de importação |
 | 18 | **Relatório PDF: 5 decisões** em [RELATORIOS_PDF.md §6](RELATORIOS_PDF.md#6-decisões-pendentes-com-você) (pré-seleção, modelos salvos, tabelas longas, "gerado por", envio automático). | Módulo de PDF |
+| 21 | **Conferir 2 datas corrigidas automaticamente** na base de devoluções: NF 955947 (`25/09/0026` → 25/09/2026) e NF 967732 (`27/10/206` → 27/10/2026). Se alguma estiver errada, corrigir na planilha e reimportar. | Só esses 2 registros |
 
 ## Contas a criar
 
 | # | Item |
 |---|---|
-| 8 | Projeto no **Supabase** (banco + login). **Passo a passo em [SUPABASE.md](SUPABASE.md)**; ao terminar, mande "Supabase pronto". |
 | 9 | Conta na **Vercel** ligada ao GitHub (hospedagem). Só quando formos publicar. |
 | 10 | **Conta de serviço Google** (leitura das planilhas). Depende do item 3. |
 
@@ -29,26 +30,27 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 
 | # | Item |
 |---|---|
-| 17 | **Navegar pela visualização parcial** (`npm run dev` → http://localhost:3000) e dizer o que mudar: conteúdo, ordem, visual. |
+| 17 | **Entrar no sistema e navegar** (`npm run dev` → http://localhost:3000, com seu e-mail e senha do Supabase): dashboard, as 6 abas, e a tela **Importar planilha** (pode reenviar a planilha de 13/11: a prévia deve mostrar 0 novas e 30 + 541 atualizadas). Dizer o que mudar. |
 
 ## Próximos passos de desenvolvimento
 
 | # | Item | Depende de |
 |---|---|---|
-| 12 | Login e perfis (admin / operador / leitor). | 8 |
-| 13 | Importação do `.xlsx` pela tela, com prévia, relatório de validação e gravação no banco. **Primeira carga: a planilha de 13/11, pelo mesmo fluxo** (porta única de dados, REGRAS §5). | 8 |
-| 14 | Dashboard lendo **só do banco**; remover o modo local. Histórico acumulado de vários dias. | 13 |
-| 15 | Relatório PDF com blocos escolhidos ([proposta](RELATORIOS_PDF.md)). | 14, 18 |
-| 15b | Exportação em Excel (CSV de operações já existe). | 14 |
-| 19 | Carga do histórico de dashboards anteriores, pelo fluxo de importação. | 3b, 13 |
+| 22 | Tela **Admin → Usuários** (criar operadores/leitores, desativar acesso). | — |
+| 23 | Tela **Histórico de importações** (quem importou o quê, avisos de cada carga). | — |
+| 15 | Relatório PDF com blocos escolhidos ([proposta](RELATORIOS_PDF.md)). | 18 |
+| 15b | Exportação em Excel (CSV de operações já existe). | — |
+| 19 | Carga do histórico de dashboards anteriores (`npm run importar -- pasta/`). | 3b |
 | 16 | Sincronização com Google Sheets. | 3, 10 |
 
 ## Concluídos recentemente
 
 - Estrutura do projeto, README e regras de negócio (16/11/2026).
 - Semáforo definido: régua única do PARÂMETRO do Excel, 98% / 95% (16/11/2026).
-- Node.js v26 confirmado na máquina (16/11/2026).
-- DESIGN.md criado (16/11/2026).
-- Logo recebida; cores medidas e DESIGN.md refeito com a identidade JAE: teal, lima, cinza e papel (16/11/2026).
-- Visualização parcial no ar em modo local: 6 abas com os dados do HTML inicial, lendo a planilha de 13/11 (16/11/2026).
-- Cancelamentos/Reentregas do painel seguem a base de devoluções, como o Excel (16/11/2026).
+- DESIGN.md com a identidade da logo JAE (16/11/2026).
+- Supabase conectado: schema aplicado, usuário admin criado (16/11/2026).
+- **Login** com perfis (admin / operador / leitor) e bloqueio de todas as páginas sem sessão (16/11/2026).
+- **Importação** pela tela (prévia + confirmação) e pelo terminal, ambas pela mesma função de gravação (16/11/2026).
+- **Planilha de 13/11 gravada no banco** pela porta única (importação #1): 30 operações, 541 devoluções, 43 motivos. Totais conferem com o Excel (505 pedidos / 501 realizadas) (16/11/2026).
+- Dashboard lê **só do banco**; modo local removido (16/11/2026).
+- Chave de devoluções corrigida para data + NF + motivo (NF 965054 tinha 2 motivos no mesmo dia) (16/11/2026).

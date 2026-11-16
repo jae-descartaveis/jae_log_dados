@@ -45,13 +45,14 @@ export interface Devolucao {
 
 export interface Aviso {
   aba: string;
-  linha: number; // linha na planilha (1 = primeira)
-  tipo: 'rejeitada' | 'data_corrigida' | 'fechamento' | 'percentual' | 'motivo_fora_catalogo';
+  linha: number; // linha na planilha (1 = primeira); 0 = aviso geral
+  tipo: 'rejeitada' | 'data_corrigida' | 'fechamento' | 'percentual' | 'motivo_fora_catalogo' | 'duplicada' | 'permissao';
   mensagem: string;
 }
 
 export interface BaseDados {
-  origem: { tipo: 'arquivo_local'; nome: string; lidoEm: string };
+  /** Última importação gravada no banco (null se o banco estiver vazio). */
+  ultimaImportacao: { arquivo: string; em: string; origem: string } | null;
   entregas: Entrega[];
   devolucoes: Devolucao[];
   avisos: Aviso[];
