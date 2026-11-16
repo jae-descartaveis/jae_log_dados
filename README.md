@@ -35,7 +35,7 @@ Portal web da **JAE Descartáveis** para centralizar os dados operacionais de en
 | Geração de Excel | **ExcelJS** | Relatórios com formatação, cores do semáforo e várias abas. |
 | Google Sheets | **googleapis** (conta de serviço) + **Apps Script** (gatilho `onEdit`) | Sincronização sem precisar de login Google de cada usuário. |
 | Gráficos | **Chart.js** | Mesmo motor do dashboard de referência. |
-| Fontes / ícones | **IBM Plex Sans + Mono**, **Carbon Icons** | Visual corporativo e técnico (ver DESIGN.md). |
+| Fontes / ícones | **Source Sans 3 + Source Code Pro**, **Carbon Icons** | Tipografia alinhada à logo, visual técnico (ver DESIGN.md). |
 | Hospedagem | **Vercel** | Integração com GitHub, cron nativo para a sincronização. |
 | Testes | **Vitest** | Testes das regras de negócio e dos parsers. |
 

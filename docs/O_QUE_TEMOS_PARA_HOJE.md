@@ -1,13 +1,14 @@
 # O que temos para hoje
 
-Lista viva de pendências do projeto. Atualizada a cada sessão; itens concluídos saem da lista e vão para "Concluídos recentemente".
+Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário ou por entrega), ele **sai da lista** e vai para "Concluídos recentemente".
 
 ## Aguardando você
 
 | # | Item | Bloqueia |
 |---|---|---|
 | 1 | **Significado do texto entre parênteses nos nomes** (ex.: `AG. MAURICIO (MARCONI)`, `CAIO DIAS (CONECTA)`) e diferença entre `AG.` × `AGR.`. Você vai verificar. | Filtros e relatórios por esse campo |
-| 2 | **Logo oficial** (SVG, ou PNG ≥ 512px com fundo transparente; versão para fundo escuro, se houver). | Cores definitivas do DESIGN.md |
+| 2 | **Logo em vetor** (SVG, PDF ou AI). As imagens recebidas servem de referência, mas ficam serrilhadas no PDF e em telas de alta resolução. | Logo final na barra superior e nos relatórios |
+| 2b | **Manual de marca / fonte institucional**, se existir (opcional). Sem ele, fica a Source Sans 3. | Nada; só ajuste fino |
 | 3 | **Planilhas Google**: links, abas e o que cada uma contém. | Módulo de sincronização |
 | 4 | **ROTA na base de devoluções**: é o bairro do cliente ou o nome da rota? | Cruzamento devoluções × operações |
 | 5 | **"APOIO X"** deve ser agrupado com a rota "X"? | Ranking de rotas |
@@ -39,3 +40,4 @@ Lista viva de pendências do projeto. Atualizada a cada sessão; itens concluíd
 - Semáforo definido: régua única do PARÂMETRO do Excel, 98% / 95% (16/11/2026).
 - Node.js v26 confirmado na máquina (16/11/2026).
 - DESIGN.md criado (16/11/2026).
+- Logo recebida; cores medidas e DESIGN.md refeito com a identidade JAE: teal, lima, cinza e papel (16/11/2026).
