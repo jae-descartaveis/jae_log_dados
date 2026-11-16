@@ -2,7 +2,13 @@
 
 Portal web da **JAE Descartáveis** para centralizar os dados operacionais de entregas e devoluções, que hoje vivem em planilhas Excel enviadas todo dia, e gerar dashboards e relatórios exportáveis.
 
-> **Status:** estrutura inicial. Regras de negócio levantadas a partir da planilha atual, ainda **não validadas** pela operação. Ver [docs/REGRAS_DE_NEGOCIO.md](docs/REGRAS_DE_NEGOCIO.md) §7.
+> **Status:** estrutura inicial. A primeira versão do dashboard entrega os **mesmos dados do HTML de referência**, com o visual definido no [DESIGN.md](DESIGN.md).
+>
+> | Documento | Conteúdo |
+> |---|---|
+> | [docs/REGRAS_DE_NEGOCIO.md](docs/REGRAS_DE_NEGOCIO.md) | Layout da planilha, fórmulas, semáforo, escopo |
+> | [DESIGN.md](DESIGN.md) | Cores, logo, fontes, ícones, componentes e proibições visuais |
+> | [docs/O_QUE_TEMOS_PARA_HOJE.md](docs/O_QUE_TEMOS_PARA_HOJE.md) | Pendências e próximos passos |
 
 ---
 
@@ -29,6 +35,7 @@ Portal web da **JAE Descartáveis** para centralizar os dados operacionais de en
 | Geração de Excel | **ExcelJS** | Relatórios com formatação, cores do semáforo e várias abas. |
 | Google Sheets | **googleapis** (conta de serviço) + **Apps Script** (gatilho `onEdit`) | Sincronização sem precisar de login Google de cada usuário. |
 | Gráficos | **Chart.js** | Mesmo motor do dashboard de referência. |
+| Fontes / ícones | **IBM Plex Sans + Mono**, **Carbon Icons** | Visual corporativo e técnico (ver DESIGN.md). |
 | Hospedagem | **Vercel** | Integração com GitHub, cron nativo para a sincronização. |
 | Testes | **Vitest** | Testes das regras de negócio e dos parsers. |
 

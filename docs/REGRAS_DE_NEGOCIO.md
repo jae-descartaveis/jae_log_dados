@@ -121,7 +121,22 @@ Os valores ficam em [`src/lib/regras/config.ts`](../src/lib/regras/config.ts).
 
 ### 3.4 Visões de período
 
-Diária, semanal (semana ISO, segunda a domingo) e mensal. Filtros: rota, ajudante, recebido por, semáforo, empresa/vínculo.
+Diária, semanal (semana ISO, segunda a domingo) e mensal. Filtros: rota, ajudante, recebido por, semáforo.
+
+### 3.5 Escopo do dashboard — base = HTML inicial
+
+A **primeira entrega** reproduz exatamente os dados e indicadores do dashboard HTML de referência; nada a mais, nada a menos:
+
+| Aba | Conteúdo |
+|---|---|
+| Resumo | KPIs (pedidos, realizadas, retornos, eficiência, rotas operadas), contagem por semáforo, volume e eficiência por período, top rotas, alertas |
+| Por dia | Evolução diária pedidos × realizadas; tabela por dia (rotas, pedidos, realizadas, retornos, eficiência, verde/amarelo/vermelho) |
+| Rotas | KPIs (rotas distintas, maior volume, com retorno, abaixo de 95%, média de pedidos/rota); top 15 por volume; eficiência por rota; tabela completa |
+| Equipe | KPIs (ajudantes ativos, melhor eficiência, total de pedidos, abaixo de 95%, em dupla); rankings de volume e eficiência; tabela completa |
+| Devoluções | KPIs (ocorrências, reentregas, cancelamentos, valor em risco, rotas afetadas); motivos; setor responsável; tabela com busca |
+| Registros | Todas as operações, com busca e paginação |
+
+A partir dessa base, novos indicadores e outras formas de apresentar são decididos junto com o usuário. O **visual** não copia o HTML: segue o [DESIGN.md](../DESIGN.md). Onde o HTML usa outra régua de semáforo, vale o Excel (§0).
 
 ---
 
@@ -131,9 +146,9 @@ Diária, semanal (semana ISO, segunda a domingo) e mensal. Filtros: rota, ajudan
 Maiúsculas, espaços duplicados removidos, trim. Para comparar/deduplicar, os acentos também são removidos (`chave()`), mas o texto exibido mantém os acentos.
 
 ### 4.2 Pessoas (motorista/ajudante)
-Os nomes chegam com prefixos e a empresa entre parênteses:
+Os nomes chegam com prefixos e, às vezes, um complemento entre parênteses:
 
-| Entrada | Nome | Empresa/vínculo |
+| Entrada | Nome | Complemento (significado pendente) |
 |---|---|---|
 | `AG. MAURICIO (MARCONI)` | MAURICIO | MARCONI |
 | `AGR. ANDRE DA SILVA LYRIO` | ANDRE DA SILVA LYRIO | — |
@@ -144,7 +159,8 @@ Os nomes chegam com prefixos e a empresa entre parênteses:
 | `AGR. EDNEY ... SILVA / EDUARDO` | EDNEY ... SILVA | — |
 
 Prefixos removidos: `AG.`, `AGR.`, `MOT.`, `AJU.`.
-Suposição: no motorista, a empresa é a **transportadora/agregado** (OMEGA, GALDENCIO, MARCONI, BARRETO, NORONHA...). No ajudante, é o **vínculo** (CONECTA = terceirizado, PRÓPRIO = funcionário JAE). ⚠ CONFIRMAR. Também não está claro o que significa `AG.` × `AGR.` (agregado?).
+
+**⏳ PENDENTE (usuário verificando):** o texto entre parênteses **não** é necessariamente empresa/transportadora; ele tem outro significado, que ainda vai ser informado. Até lá, o parser apenas **separa** esse texto num campo próprio (hoje chamado `*_empresa`; o nome do campo muda quando o significado for definido) e ele **não aparece** em filtros nem em relatórios. O significado de `AG.` × `AGR.` também está em aberto.
 
 ### 4.3 Rotas
 Os nomes de rota mudam muito de um dia para outro (`ZONA SUL (LAGOA)` × `ZONA SUL LAGOA`, `BARRA 1` × `BARRA DA TIJUCA`, `APOIO ...`). A tabela `rotas_alias` mapeia variações para um nome canônico, editável pelo admin. Sem alias, a rota entra como veio. ⚠ CONFIRMAR se "APOIO X" deve ser agrupado com "X".
@@ -188,7 +204,7 @@ Aplicado no banco via Row Level Security, não só na interface.
 
 1. ~~Régua de semáforo~~: definida, régua única do PARÂMETRO do Excel (§3.2).
 2. ROTA na base de devoluções é bairro/destino ou nome da rota? (§2.2)
-3. Significado de `AG.` × `AGR.` e das empresas entre parênteses (§4.2).
+3. Significado do texto entre parênteses nos nomes e de `AG.` × `AGR.` (§4.2). **Usuário está verificando.**
 4. Agrupar "APOIO X" com "X"? (§4.3)
 5. Código 29 duplicado / 30 ausente no catálogo de motivos (§2.3).
 6. Reimportar um dia já existente deve **atualizar** os números? (§5)
