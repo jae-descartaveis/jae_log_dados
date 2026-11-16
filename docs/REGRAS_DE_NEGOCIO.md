@@ -85,6 +85,7 @@ Problema encontrado: **o código 29 aparece duas vezes** ("SEM AGENDAMENTO" e "F
 | Eficiência (operação) | `realizadas ÷ pedidos` |
 | Eficiência (grupo: dia, rota, ajudante...) | `Σ realizadas ÷ Σ pedidos` (ponderada, **nunca** média das porcentagens) |
 | Retornos | `cancelamento + reentrega` |
+| Cancelamentos / Reentregas (KPI do painel) | Nº de **NFs da base de devoluções** com tratativa CANCELAR / REENTREGA no período. Igual ao Excel: em 13/11 o painel mostra 2 e 2, enquanto as colunas da BASE_DIARIA somam 1 e 3. Quando divergem, o sistema mostra um alerta de conferência. |
 | Pendentes | coluna PENDENTES |
 | Fechamento | `realizadas + cancelamento + reentrega + pendentes = pedidos` → se não bater, a linha entra com **aviso** |
 | Rotas operadas | nº de rotas distintas no período |

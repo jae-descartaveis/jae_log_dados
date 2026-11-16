@@ -15,23 +15,29 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 6 | **Catálogo de motivos**: o código 29 está duplicado e o 30 não existe. Qual é o correto? | Só a exibição do código |
 | 7 | **Reimportar um dia já existente** deve atualizar os números? (proposta: sim) | Regra de importação |
 
-## Contas a criar (quando formos para produção)
+
+## Contas a criar
 
 | # | Item |
 |---|---|
-| 8 | Projeto no **Supabase** (banco + login). |
-| 9 | Conta na **Vercel** ligada ao GitHub (hospedagem). |
-| 10 | **Conta de serviço Google** (leitura das planilhas). |
+| 8 | Projeto no **Supabase** (banco + login). **Passo a passo em [SUPABASE.md](SUPABASE.md)**; ao terminar, mande "Supabase pronto". |
+| 9 | Conta na **Vercel** ligada ao GitHub (hospedagem). Só quando formos publicar. |
+| 10 | **Conta de serviço Google** (leitura das planilhas). Depende do item 3. |
+
+## Para você conferir
+
+| # | Item |
+|---|---|
+| 17 | **Navegar pela visualização parcial** (`npm run dev` → http://localhost:3000) e dizer o que mudar: conteúdo, ordem, visual. |
 
 ## Próximos passos de desenvolvimento
 
 | # | Item | Depende de |
 |---|---|---|
-| 11 | Instalar dependências e montar o esqueleto Next.js (layout, tokens do DESIGN.md, fontes Plex, ícones Carbon). | — |
 | 12 | Login e perfis (admin / operador / leitor). | 8 |
-| 13 | Importação do `.xlsx` com prévia e relatório de validação. | 8 |
-| 14 | Dashboard com paridade de dados com o HTML inicial (Resumo, Por dia, Rotas, Equipe, Devoluções, Registros). | 13 |
-| 15 | Exportação de relatórios (Excel / PDF / CSV). | 14 |
+| 13 | Importação do `.xlsx` pela tela, com prévia, relatório de validação e gravação no banco. | 8 |
+| 14 | Dashboard lendo do banco, com histórico acumulado de vários dias (hoje: só a planilha de 13/11). | 13 |
+| 15 | Exportação de relatórios em Excel e PDF (CSV de operações já existe). | 14 |
 | 16 | Sincronização com Google Sheets. | 3, 10 |
 
 ## Concluídos recentemente
@@ -41,3 +47,5 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 - Node.js v26 confirmado na máquina (16/11/2026).
 - DESIGN.md criado (16/11/2026).
 - Logo recebida; cores medidas e DESIGN.md refeito com a identidade JAE: teal, lima, cinza e papel (16/11/2026).
+- Visualização parcial no ar em modo local: 6 abas com os dados do HTML inicial, lendo a planilha de 13/11 (16/11/2026).
+- Cancelamentos/Reentregas do painel seguem a base de devoluções, como o Excel (16/11/2026).

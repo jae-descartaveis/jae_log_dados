@@ -1,0 +1,58 @@
+import type { Semaforo } from '@/lib/regras/indicadores';
+
+export interface Entrega {
+  data: string; // AAAA-MM-DD
+  semana: string; // AAAA-Www (ISO)
+  mes: string; // AAAA-MM
+  idCarga: string;
+  veiculo: string;
+  motorista: string;
+  ajudante: string;
+  ajudante2: string;
+  /** Texto entre parênteses nos nomes. Significado PENDENTE: não exibir em filtros/relatórios. */
+  complementos: { motorista: string | null; ajudante: string | null; ajudante2: string | null };
+  rota: string;
+  pedidos: number;
+  realizadas: number;
+  cancelamento: number;
+  reentrega: number;
+  pendentes: number;
+  retornos: number;
+  eficiencia: number | null;
+  semaforo: Semaforo | null;
+  recebidoPor: string;
+  status: string;
+}
+
+export interface Devolucao {
+  data: string;
+  semana: string;
+  mes: string;
+  nf: string;
+  valor: number;
+  cliente: string;
+  rota: string;
+  ajudantes: string;
+  motorista: string;
+  veiculo: string;
+  conferente: string;
+  motivo: string;
+  setor: string;
+  rca: string;
+  observacao: string;
+  tratativa: 'CANCELAR' | 'REENTREGA' | null;
+}
+
+export interface Aviso {
+  aba: string;
+  linha: number; // linha na planilha (1 = primeira)
+  tipo: 'rejeitada' | 'data_corrigida' | 'fechamento' | 'percentual' | 'motivo_fora_catalogo';
+  mensagem: string;
+}
+
+export interface BaseDados {
+  origem: { tipo: 'arquivo_local'; nome: string; lidoEm: string };
+  entregas: Entrega[];
+  devolucoes: Devolucao[];
+  avisos: Aviso[];
+}

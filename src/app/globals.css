@@ -1,0 +1,75 @@
+/* Tokens: ver DESIGN.md §2. Nunca usar hex solto fora deste bloco e de src/lib/ui/cores.ts. */
+:root {
+  --jae-teal: #18bdaa;
+  --jae-lima: #acd72f;
+  --jae-cinza: #8c8b88;
+  --jae-papel: #f7f6f2;
+
+  --teal-700: #0b7366;
+  --teal-800: #095c52;
+  --teal-900: #0a3d37;
+  --teal-50: #e5f5f2;
+
+  --fundo: var(--jae-papel);
+  --superficie: #ffffff;
+  --superficie-alt: #faf9f6;
+  --borda: #e2e0d9;
+  --borda-forte: #bfbdb6;
+  --texto: #1e2422;
+  --texto-sec: #5c5b57;
+  --texto-desab: #a3a19b;
+
+  --verde: #3f7a12;
+  --verde-bg: #eef5e3;
+  --amarelo: #9a6200;
+  --amarelo-bg: #fbf1dc;
+  --vermelho: #b42318;
+  --vermelho-bg: #fbe6e4;
+
+  --fonte-sans: var(--font-source-sans), 'Segoe UI', system-ui, sans-serif;
+  --fonte-mono: var(--font-source-code), Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border-radius: 0 !important; /* DESIGN.md §1 regra 1 */
+}
+
+html,
+body {
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: var(--fonte-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--jae-teal);
+  outline-offset: 1px;
+}
+
+.mono {
+  font-family: var(--fonte-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.rotulo {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--texto-sec);
+}

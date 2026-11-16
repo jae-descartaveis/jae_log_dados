@@ -94,22 +94,20 @@ Portal web da **JAE Descartáveis** para centralizar os dados operacionais de en
 
 ---
 
-## Como rodar localmente
+## Visualização parcial (modo local, sem banco)
 
-Pré-requisitos: **Node.js 20+** e uma conta no [Supabase](https://supabase.com).
+Pré-requisito: **Node.js 20+**.
 
 ```bash
-npm install
-cp .env.example .env.local      # preencha as chaves
-# aplique supabase/migrations/0001_schema_inicial.sql no SQL Editor do Supabase
-npm run dev                     # http://localhost:3000
+npm install          # só na primeira vez
+npm run dev          # abra http://localhost:3000
 ```
 
-Primeiro admin: crie o usuário em *Supabase → Authentication* e rode:
+O dashboard lê a planilha `.xlsx` mais recente da pasta **`dados-locais/`** (fora do git). Para trocar os dados, basta colocar outra planilha lá e recarregar a página.
 
-```sql
-insert into perfis (id, nome, papel) values ('<uuid-do-usuario>', 'Seu Nome', 'admin');
-```
+## Conectando o banco e o login
+
+Passo a passo completo em **[docs/SUPABASE.md](docs/SUPABASE.md)**.
 
 ### Vinculando uma planilha Google
 1. Compartilhe a planilha com o e-mail da conta de serviço (`GOOGLE_SERVICE_ACCOUNT_EMAIL`), permissão **Leitor**.
