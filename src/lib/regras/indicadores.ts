@@ -1,4 +1,4 @@
-import { SEMAFORO_GERAL, SEMAFORO_OPERACAO } from './config';
+import { SEMAFORO } from './config';
 
 export type Semaforo = 'VERDE' | 'AMARELO' | 'VERMELHO';
 
@@ -20,18 +20,14 @@ export function retornos(op: Pick<Operacao, 'cancelamento' | 'reentrega'>): numb
   return op.cancelamento + op.reentrega;
 }
 
-function classificar(ef: number | null, faixas: { verde: number; amarelo: number }): Semaforo | null {
+/** Semáforo de qualquer eficiência (linha ou consolidada). Sempre recalculado —
+ *  a coluna SEMÁFORO da planilha é só conferência. */
+export function semaforo(ef: number | null): Semaforo | null {
   if (ef === null) return null;
-  if (ef >= faixas.verde) return 'VERDE';
-  if (ef >= faixas.amarelo) return 'AMARELO';
+  if (ef >= SEMAFORO.verde) return 'VERDE';
+  if (ef >= SEMAFORO.amarelo) return 'AMARELO';
   return 'VERMELHO';
 }
-
-/** Semáforo de uma operação (linha). Sempre recalculado — a coluna da planilha é só conferência. */
-export const semaforoOperacao = (ef: number | null) => classificar(ef, SEMAFORO_OPERACAO);
-
-/** Semáforo da eficiência consolidada (dia, semana, mês, rota, ajudante). */
-export const semaforoGeral = (ef: number | null) => classificar(ef, SEMAFORO_GERAL);
 
 /**
  * Consolida várias operações. A eficiência do grupo é Σrealizadas / Σpedidos
@@ -49,7 +45,7 @@ export function consolidar(ops: Operacao[]) {
     { pedidos: 0, realizadas: 0, cancelamento: 0, reentrega: 0, pendentes: 0 },
   );
   const ef = eficiencia(t.realizadas, t.pedidos);
-  return { ...t, operacoes: ops.length, retornos: retornos(t), eficiencia: ef, semaforo: semaforoGeral(ef) };
+  return { ...t, operacoes: ops.length, retornos: retornos(t), eficiencia: ef, semaforo: semaforo(ef) };
 }
 
 /** Confere a identidade realizadas + cancel. + reentr. + pendentes = pedidos. */

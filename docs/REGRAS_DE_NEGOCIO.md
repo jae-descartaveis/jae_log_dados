@@ -5,6 +5,12 @@
 
 ---
 
+## 0. Princípio de desempate
+
+**Quando houver conflito entre padrões (planilha, dashboard HTML, instruções da aba COMO_ATUALIZAR, fórmulas antigas), vale o PARÂMETRO definido no Excel.** O dashboard HTML serve só como referência visual e funcional.
+
+---
+
 ## 1. Visão geral da planilha recebida
 
 | Aba | Uso no sistema |
@@ -86,28 +92,29 @@ Problema encontrado: **o código 29 aparece duas vezes** ("SEM AGENDAMENTO" e "F
 | Valor em risco | `Σ valor_nf` das devoluções no período |
 | Data do painel | data mais recente com registros (padrão ao abrir o dashboard) |
 
-### 3.2 Semáforos — ⚠ CONFIRMAR
+### 3.2 Semáforo — ✅ DEFINIDO
 
-A planilha usa **três escalas diferentes** em lugares diferentes:
+**Régua única**, conforme o quadro **"PARÂMETRO"** da aba `DASHBOARD` (§0). Vale para operações, dias, rotas, ajudantes e períodos:
 
-| Onde | Verde | Amarelo | Vermelho |
-|---|---|---|---|
-| Coluna SEMÁFORO da `BASE_DIARIA` (fórmula) e aba `COMO_ATUALIZAR` | ≥ 95% | 85% – 94,99% | < 85% |
-| Quadro "PARÂMETRO" da aba `DASHBOARD` | ≥ 98% | 95% – 97,99% | < 95% |
-| Dashboard HTML de referência | ≥ 98% | 85% – 97,99% | < 85% |
+| Verde | Amarelo | Vermelho |
+|---|---|---|
+| ≥ 98% | 95% – 97,99% | < 95% |
 
-**Interpretação adotada:** são duas réguas com papéis diferentes:
+A meta JAE é **98%**.
 
-- **Semáforo da operação** (cada linha veículo/rota): 95% / 85%, igual à fórmula da base.
-- **Semáforo da eficiência geral** (KPI do dia/período, rotas e ajudantes consolidados): 98% / 95%. A meta JAE é **98%**.
+Escalas divergentes encontradas e **descartadas**:
+- fórmula da coluna SEMÁFORO da `BASE_DIARIA` e aba `COMO_ATUALIZAR`: 95% / 85%;
+- dashboard HTML de referência: 98% / 85%.
 
-Os valores ficam em [`src/lib/regras/config.ts`](../src/lib/regras/config.ts). Se a operação decidir por uma régua só, a mudança é feita nesse arquivo.
+Por isso o semáforo importado da planilha é ignorado e sempre recalculado. Uma linha com 94% vem "AMARELO" na planilha, mas no sistema fica **VERMELHO**.
+
+Os valores ficam em [`src/lib/regras/config.ts`](../src/lib/regras/config.ts).
 
 ### 3.3 Alertas automáticos
 
-- Eficiência do período < 95%.
-- Operação em VERMELHO: lista as rotas.
-- Operações em AMARELO: quantidade.
+- Eficiência do período < 95% (vermelho).
+- Operação em VERMELHO (< 95%): lista as rotas.
+- Operações em AMARELO (95% – 97,99%): quantidade.
 - Existência de devoluções/reentregas no período.
 - Eficiência ≥ 98%: "meta atingida".
 - **Novos alertas de qualidade de dado:** fechamento não confere, data corrigida, "%" da planilha diverge do calculado, motivo fora do catálogo.
@@ -179,7 +186,7 @@ Aplicado no banco via Row Level Security, não só na interface.
 
 ## 7. Pendências para a operação confirmar
 
-1. Régua de semáforo (§3.2): duas réguas, como adotado, ou uma única?
+1. ~~Régua de semáforo~~: definida, régua única do PARÂMETRO do Excel (§3.2).
 2. ROTA na base de devoluções é bairro/destino ou nome da rota? (§2.2)
 3. Significado de `AG.` × `AGR.` e das empresas entre parênteses (§4.2).
 4. Agrupar "APOIO X" com "X"? (§4.3)
