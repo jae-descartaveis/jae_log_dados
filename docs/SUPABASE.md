@@ -78,7 +78,7 @@ Cada valor vai **logo depois do `=`**, na mesma linha, sem aspas e sem espaços.
 ### 2.5 Salvar
 
 1. `Ctrl+S`.
-2. Confira: as 3 linhas preenchidas, nenhuma com espaço antes ou depois do `=`, e nenhuma aspa.
+2. Confira: as 3 linhas preenchidas, nenhuma com espaço antes ou depois do `=`, e nenhuma aspa. Um espaço depois do `=` faz a variável ser lida como vazia.
 
 Não use os *legacy API keys* (aviso no topo da tela): eles serão desativados no início de 2027.
 
@@ -106,9 +106,9 @@ Em **Authentication**:
 | # | Comando | O que acontece / o que responder |
 |---|---|---|
 | 1 | `npx supabase login` | Se perguntar *"Ok to proceed? (y)"*, digite `y`. Abre o navegador: clique em **Authorize**. Volte ao terminal: deve aparecer *"You are now logged in"*. |
-| 2 | `npx supabase init` | Pergunta sobre VS Code/Deno e IntelliJ: responda `N` nas duas. Cria `supabase/config.toml`. |
-| 3 | `npx supabase link --project-ref SEU-PROJECT-ID` | Troque `SEU-PROJECT-ID` pelo Project ID do passo 2.2. Pede a **senha do banco** (passo 1). Ao digitar, nada aparece na tela, e é normal; aperte Enter. |
-| 4 | `npx supabase db push` | Mostra a migração `0001_schema_inicial.sql` e pergunta se aplica: digite `Y`. Deve terminar com *"Finished supabase db push"*. |
+| 2 | `npx supabase init` | Cria `supabase/config.toml`. Na CLI 3.x não faz perguntas. |
+| 3 | `npx supabase link --project-ref SEU-PROJECT-ID` | Troque `SEU-PROJECT-ID` pelo Project ID do passo 2.2. Deve terminar com *"Finished supabase link"*. Se pedir a senha do banco, nada aparece na tela ao digitar, e é normal. |
+| 4 | `npx supabase db push --remote` | **O `--remote` é obrigatório**: sem ele, a CLI 3.x tenta um banco local e dá erro `ECONNREFUSED 127.0.0.1:54322`. Confirme com `Y`. Deve terminar com *"Finished supabase db push"*. |
 
 **Erros comuns:**
 - *"npx.ps1 não pode ser carregado porque a execução de scripts foi desabilitada"*: troque `npx` por **`npx.cmd`** nos comandos (ex.: `npx.cmd supabase login`).
