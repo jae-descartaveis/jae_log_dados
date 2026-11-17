@@ -221,9 +221,9 @@ Respostas do usuário, que **prevalecem** sobre as suposições das seções ant
 |---|---|---|---|
 | 1 | Ocorrências × motivo | **Cada ocorrência (NF) tem um único motivo.** A NF 965054 com dois motivos em 20/10 foi erro de preenchimento. | Chave da devolução volta a ser **data + NF**. NF repetida no mesmo dia com outro motivo = erro de digitação: vale a primeira linha, com aviso (§4). |
 | 2 | "Maior volume de IDs" (alerta do Resumo) | É o **ID de motivo que mais se repetiu** no período. | Alerta mostra os motivos mais frequentes: "26 - FALTA DE TEMPO HÁBIL: 12 ocorrências". |
-| 3 | Dias de operação | **Feriados e (a confirmar) domingos/sábados ficam fora da operação.** Se houver dado lançado num desses dias, o dia entra no eixo automaticamente, só ele. | Eixos semanal/mensal sem os dias fora da operação; o dia aparece se tiver dado. Calendário de feriados no banco. |
+| 3 | Dias de operação | **Operação de segunda a sexta. Sábados, domingos e feriados nacionais ficam fora.** Se houver dado lançado num desses dias, o dia entra no eixo automaticamente, só ele. | Eixos semanal/mensal sem os dias fora da operação; o dia aparece se tiver dado. Calendário de feriados no banco. |
 | 4 | Texto entre parênteses (motorista e ajudante) | É a **transportadora** associada. | Campo `transportadora`. Nos filtros, o nome aparece **com** os parênteses (ex.: `MAURICIO (MARCONI)`). Possível filtro por transportadora. |
-| 5 | `AG.` × `AGR.` | Mesmo significado: **agregado**. | Campo `agregado = sim` para os dois prefixos. |
+| 5 | `AG.` × `AGR.` × `MOT.` | `AG.` e `AGR.`: mesmo significado, **agregado**. `MOT.`: motorista; usa-se só o nome (ex.: LUIS CLAUDIO). | Campo `motorista_agregado`: sim (AG./AGR.), não (MOT.), vazio (sem prefixo). |
 | 6 | ROTA na base de devoluções | Os nomes de bairro **são a rota** (não necessariamente só aquele bairro). | Filtro de rota passa a valer também para devoluções, via tabela de equivalência de nomes (`rotas_alias`) entre as duas bases. |
 | 7 | "APOIO X" | **= rota X.** | Normalização: "APOIO RECREIO" → "RECREIO" (também "ZONA NORTE APOIO" → "ZONA NORTE"). |
 | 8 | Motivo 29 duplicado | O segundo 29 ("FALTA DE PRODUTO NO ATO DA ENTREGA") **é o 30**. | Correção fixa na importação do catálogo. |

@@ -1,3 +1,4 @@
+import { rotuloPessoa } from '@/lib/regras/normalizacao';
 import { CHAVE_VISAO, FMT_PERIODO, type Visao } from './agregacoes';
 import type { BaseDados } from './tipos';
 
@@ -27,13 +28,15 @@ export function aplicarFiltros(base: Pick<BaseDados, 'entregas' | 'devolucoes'>,
     (e) =>
       (!f.periodo || e[k] === f.periodo) &&
       em(f.rota, e.rota) &&
-      em(f.motorista, e.motorista) &&
-      (!f.ajudante.length || f.ajudante.includes(e.ajudante) || f.ajudante.includes(e.ajudante2)) &&
+      em(f.motorista, rotuloPessoa(e.motorista, e.transportadoras.motorista)) &&
+      (!f.ajudante.length ||
+        f.ajudante.includes(rotuloPessoa(e.ajudante, e.transportadoras.ajudante)) ||
+        f.ajudante.includes(rotuloPessoa(e.ajudante2, e.transportadoras.ajudante2))) &&
       em(f.recebido, e.recebidoPor) &&
       em(f.semaforo, e.semaforo ?? ''),
   );
-  // Devoluções: só o período filtra (ROTA da base de devoluções é outro conceito, REGRAS §2.2).
-  const fd = base.devolucoes.filter((d) => !f.periodo || d[k] === f.periodo);
+  // Devoluções: período e rota (o nome de bairro da base de devoluções É a rota, REGRAS §8 decisão 6).
+  const fd = base.devolucoes.filter((d) => (!f.periodo || d[k] === f.periodo) && em(f.rota, d.rota));
   return { fe, fd };
 }
 

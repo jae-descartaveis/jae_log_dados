@@ -17,30 +17,44 @@ export function chave(v: unknown): string {
 const PREFIXOS = /^(AGR?|MOT|AJU)(\.\s*|\s+)/i;
 
 /**
- * Separa nome e empresa/vínculo de um campo de pessoa.
- *   "AG. MAURICIO (MARCONI)"        -> { nome: "MAURICIO", empresa: "MARCONI" }
- *   "AJU. ALEX ALVES SILVA"         -> { nome: "ALEX ALVES SILVA", empresa: null }
- *   "CAIO DIAS (CONECTA)"           -> { nome: "CAIO DIAS", empresa: "CONECTA" }
- *   "ROBERTO- OMEGA" / "ERALDO - OMEGA" (formato antigo) -> empresa "OMEGA"
+ * Separa nome, transportadora e tipo de um campo de pessoa (REGRAS §8, decisões 4 e 5):
+ *   "AG. MAURICIO (MARCONI)"        -> { nome: "MAURICIO", transportadora: "MARCONI", agregado: true }
+ *   "AGR. PAULO RODRIGUES"          -> { nome: "PAULO RODRIGUES", transportadora: null, agregado: true }
+ *   "MOT. LUIS CLAUDIO"             -> { nome: "LUIS CLAUDIO", transportadora: null, agregado: false }
+ *   "AJU. ALEX ALVES SILVA"         -> { nome: "ALEX ALVES SILVA", transportadora: null, agregado: null }
+ *   "CAIO DIAS (CONECTA)"           -> { nome: "CAIO DIAS", transportadora: "CONECTA", agregado: null }
+ *   "ROBERTO- OMEGA" (formato antigo) -> transportadora "OMEGA"
  *   "AGR. EDNEY ... SILVA / EDUARDO" -> nome = parte antes da barra
+ * AG. e AGR. significam o mesmo: agregado. MOT. é motorista (fica só o nome).
  */
-export function pessoa(v: unknown): { nome: string; empresa: string | null } {
-  let s = texto(v).replace(PREFIXOS, '');
-  let empresa: string | null = null;
+export function pessoa(v: unknown): { nome: string; transportadora: string | null; agregado: boolean | null } {
+  const bruto = texto(v);
+  const pref = bruto.match(PREFIXOS)?.[1]?.toUpperCase();
+  const agregado = pref === 'AG' || pref === 'AGR' ? true : pref === 'MOT' ? false : null;
+  let s = bruto.replace(PREFIXOS, '');
+  let transportadora: string | null = null;
 
   const par = s.match(/\(([^)]+)\)\s*$/);
   if (par) {
-    empresa = par[1].trim();
+    transportadora = par[1].trim();
     s = s.slice(0, par.index).trim();
   } else {
     const hif = s.match(/^(.+?)\s*-\s*([A-ZÀ-Ú]+)$/);
     if (hif) {
       s = hif[1].trim();
-      empresa = hif[2].trim();
+      transportadora = hif[2].trim();
     }
   }
   s = s.split('/')[0].trim();
-  return { nome: s, empresa: empresa === 'PROPRIO' ? 'PRÓPRIO' : empresa };
+  return { nome: s, transportadora: transportadora === 'PROPRIO' ? 'PRÓPRIO' : transportadora, agregado };
+}
+
+/** Nome para exibir e buscar: com a transportadora entre parênteses, quando houver. */
+export const rotuloPessoa = (nome: string, transportadora: string | null | undefined) => (nome && transportadora ? `${nome} (${transportadora})` : nome);
+
+/** Rota: "APOIO X" e "X APOIO" são a rota X (REGRAS §8, decisão 7). */
+export function rota(v: unknown): string {
+  return texto(v).replace(/^APOIO\s+/, '').replace(/\s+APOIO$/, '').trim();
 }
 
 /** Setor responsável: corrige variações de acento (LOGISTICA -> LOGÍSTICA). */

@@ -6,7 +6,7 @@ import { supabaseServidor, usuarioAtual } from '@/lib/supabase/servidor';
 
 const LIMITE_MB = 15;
 
-export type ResumoPrevia = Omit<Plano, 'entregas' | 'devolucoes' | 'motivos'> & { motivos: number; arquivo: string };
+export type ResumoPrevia = Omit<Plano, 'gravar' | 'motivos'> & { motivos: number; arquivo: string; totalAlteracoes: number };
 export type RespostaImportacao = { ok: true; resumo: ResumoPrevia; gravado: boolean } | { ok: false; erro: string };
 
 async function lerArquivo(form: FormData): Promise<{ bytes: Uint8Array; nome: string } | string> {
@@ -22,6 +22,8 @@ const resumir = (p: Plano, arquivo: string): ResumoPrevia => ({
   contagem: p.contagem,
   datas: p.datas,
   motivos: p.motivos.length,
+  alteracoes: p.alteracoes.slice(0, 200), // a lista completa fica gravada em `importacoes`
+  totalAlteracoes: p.alteracoes.length,
   arquivo,
 });
 

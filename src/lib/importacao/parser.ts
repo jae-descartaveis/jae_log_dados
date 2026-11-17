@@ -97,14 +97,23 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
     const linhas = linhasDe(abas.motivos);
     const cab = acharCabecalho(linhas, COLUNAS_MOTIVOS, OBRIGATORIAS.motivos);
     if (cab) {
-      for (const l of linhas.slice(cab.indice + 1)) {
+      const usados = new Set<number>();
+      linhas.slice(cab.indice + 1).forEach((l, i) => {
         const motivo = N.texto(l[cab.mapa.motivo!]);
-        if (!motivo || setorPorMotivo.has(N.chave(motivo))) continue;
+        if (!motivo || setorPorMotivo.has(N.chave(motivo))) return;
         const setor = N.setor(l[cab.mapa.setor!]);
         setorPorMotivo.set(N.chave(motivo), setor);
-        const cod = cab.mapa.id !== undefined ? inteiro(l[cab.mapa.id]) : 0;
+        let cod = cab.mapa.id !== undefined ? inteiro(l[cab.mapa.id]) : 0;
+        // Código repetido é erro de digitação: o segundo recebe o próximo número livre
+        // (caso real: 29 duplicado, o segundo é o 30 — REGRAS §8, decisão 8).
+        if (cod && usados.has(cod)) {
+          const original = cod;
+          while (usados.has(cod)) cod++;
+          avisos.push({ aba: abas.motivos ?? 'MOTIVOS RETORNOS', linha: cab.indice + 2 + i, tipo: 'duplicada', mensagem: `Código ${original} repetido em "${motivo}"; considerado ${cod}.` });
+        }
+        if (cod) usados.add(cod);
         motivos.push({ codigo: cod || null, descricao: motivo, setor });
-      }
+      });
     }
   }
 
@@ -162,8 +171,9 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
           motorista: mot.nome,
           ajudante: aj1.nome,
           ajudante2: aj2.nome,
-          complementos: { motorista: mot.empresa, ajudante: aj1.empresa, ajudante2: aj2.empresa },
-          rota: N.texto(v(l, 'rota')),
+          transportadoras: { motorista: mot.transportadora, ajudante: aj1.transportadora, ajudante2: aj2.transportadora },
+          motoristaAgregado: mot.agregado,
+          rota: N.rota(v(l, 'rota')),
           ...op,
           retornos: retornos(op),
           eficiencia: ef,
@@ -208,7 +218,7 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
           nf,
           valor: decimal(v(l, 'valor_nf')),
           cliente: N.texto(v(l, 'cliente')),
-          rota: N.texto(v(l, 'rota')),
+          rota: N.rota(v(l, 'rota')),
           ajudantes: N.texto(v(l, 'ajudantes')),
           motorista: N.texto(v(l, 'motorista')),
           veiculo: N.texto(v(l, 'veiculo')),

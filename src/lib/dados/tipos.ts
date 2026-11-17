@@ -9,8 +9,10 @@ export interface Entrega {
   motorista: string;
   ajudante: string;
   ajudante2: string;
-  /** Texto entre parênteses nos nomes. Significado PENDENTE: não exibir em filtros/relatórios. */
-  complementos: { motorista: string | null; ajudante: string | null; ajudante2: string | null };
+  /** Transportadora associada (texto entre parênteses no nome; REGRAS §8, decisão 4). */
+  transportadoras: { motorista: string | null; ajudante: string | null; ajudante2: string | null };
+  /** Motorista agregado (prefixo AG./AGR.); false = MOT.; null = sem prefixo. */
+  motoristaAgregado: boolean | null;
   rota: string;
   pedidos: number;
   realizadas: number;

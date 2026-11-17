@@ -1,3 +1,4 @@
+import { diaDeOperacao } from '@/lib/regras/calendario';
 import { consolidar } from '@/lib/regras/indicadores';
 import type { Devolucao, Entrega } from './tipos';
 
@@ -61,18 +62,14 @@ export function resumoDevolucoes(devs: Devolucao[]) {
 // ---------- dias de um período ----------
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-/**
- * Dias úteis de operação (segunda a sábado) de uma semana ISO ('2026-W46') ou de um mês ('2026-11').
- * Para a visão diária ou sem período, retorna null (o eixo usa os próprios períodos).
- */
-export function diasDoPeriodo(visao: Visao, periodo: string): string[] | null {
-  if (!periodo || visao === 'dia') return null;
+/** Todos os dias corridos de uma semana ISO ('2026-W47') ou de um mês ('2026-11'). */
+function diasCorridos(visao: 'semana' | 'mes', periodo: string): string[] {
   if (visao === 'semana') {
     const [ano, sem] = periodo.split('-W').map(Number);
     const jan4 = new Date(Date.UTC(ano, 0, 4));
     const segunda = new Date(jan4);
     segunda.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() || 7) - 1) + (sem - 1) * 7);
-    return Array.from({ length: 6 }, (_, i) => {
+    return Array.from({ length: 7 }, (_, i) => {
       const d = new Date(segunda);
       d.setUTCDate(segunda.getUTCDate() + i);
       return iso(d);
@@ -80,10 +77,18 @@ export function diasDoPeriodo(visao: Visao, periodo: string): string[] | null {
   }
   const [ano, mes] = periodo.split('-').map(Number);
   const dias: string[] = [];
-  for (let d = new Date(Date.UTC(ano, mes - 1, 1)); d.getUTCMonth() === mes - 1; d.setUTCDate(d.getUTCDate() + 1)) {
-    if (d.getUTCDay() !== 0) dias.push(iso(d)); // sem domingos
-  }
+  for (let d = new Date(Date.UTC(ano, mes - 1, 1)); d.getUTCMonth() === mes - 1; d.setUTCDate(d.getUTCDate() + 1)) dias.push(iso(d));
   return dias;
+}
+
+/**
+ * Dias do eixo dos gráficos de uma semana ou mês (REGRAS §8, decisão 3):
+ * dias de operação (seg a sex, sem feriado nacional) + qualquer dia fora da operação
+ * que tenha dado lançado. Para a visão diária ou sem período, retorna null.
+ */
+export function diasDoPeriodo(visao: Visao, periodo: string, diasComDados: Set<string> = new Set()): string[] | null {
+  if (!periodo || visao === 'dia') return null;
+  return diasCorridos(visao, periodo).filter((d) => diaDeOperacao(d) || diasComDados.has(d));
 }
 
 const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -94,12 +99,12 @@ export const fmtDiaSemana = (d: string) => `${DIAS_SEMANA[new Date(`${d}T00:00:0
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 export const fmtData = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
 export const fmtMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
-/** Semana ISO -> "16Nov - 21Nov" (segunda a sábado). */
+/** Semana ISO -> "16Nov - 20Nov" (segunda a sexta, a semana de operação). */
 export const fmtSemana = (s: string) => {
-  const dias = diasDoPeriodo('semana', s);
-  if (!dias) return s;
+  if (!/^\d{4}-W\d{2}$/.test(s)) return s;
+  const dias = diasCorridos('semana', s);
   const f = (d: string) => `${d.slice(8, 10)}${MESES[Number(d.slice(5, 7)) - 1]}`;
-  return `${f(dias[0])} - ${f(dias[dias.length - 1])}`;
+  return `${f(dias[0])} - ${f(dias[4])}`;
 };
 export const FMT_PERIODO: Record<Visao, (s: string) => string> = { dia: fmtData, semana: fmtSemana, mes: fmtMes };
 export const fmtNum = (n: number) => n.toLocaleString('pt-BR');

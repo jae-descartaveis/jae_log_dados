@@ -21,7 +21,7 @@ import {
   type Visao,
 } from '@/lib/dados/agregacoes';
 import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
-import { chave } from '@/lib/regras/normalizacao';
+import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, semaforo, type Semaforo } from '@/lib/regras/indicadores';
 import { GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
@@ -66,7 +66,9 @@ function d(fe: Entrega[]) {
  */
 function eixoTempo(c: Contexto, comDevolucoes: boolean): { chaves: string[]; rotulos: string[]; chave: (x: { data: string; semana: string; mes: string }) => string } | null {
   if (c.visao === 'dia' && c.periodo) return null;
-  const dias = diasDoPeriodo(c.visao, c.periodo);
+  // Dias fora da operação (sáb, dom, feriado) só entram se tiverem dado lançado.
+  const comDados = new Set([...c.fe, ...(comDevolucoes ? c.fd : [])].map((x) => x.data));
+  const dias = diasDoPeriodo(c.visao, c.periodo, comDados);
   if (dias) return { chaves: dias, rotulos: dias.map(fmtDiaSemana), chave: (x) => x.data };
   const k = CHAVE_VISAO[c.visao];
   const chaves = [...new Set([...c.fe, ...(comDevolucoes ? c.fd : [])].map((x) => x[k]))].sort();
@@ -266,7 +268,7 @@ const B: Bloco[] = [
   },
   {
     id: 'resumo.alertas', aba: 'resumo', rotulo: 'Alertas operacionais',
-    render: ({ fe, fd }) => {
+    render: ({ fe, fd, motivos }) => {
       const t = d(fe).total;
       const dev = resumoDevolucoes(fd);
       const diverge = fd.length > 0 && (dev.cancelamentos !== t.cancelamento || dev.reentregas !== t.reentrega);
@@ -275,12 +277,9 @@ const B: Bloco[] = [
       const abaixo = d(fe).rotas.filter((r) => r.eficiencia !== null && r.eficiencia < META_EFICIENCIA).sort((a, b) => a.eficiencia! - b.eficiencia!);
       const piorSem = abaixo.some((r) => r.semaforo === 'VERMELHO') ? 'erro' : 'aviso';
 
-      // 3. Maior volume de IDs (cargas) e de pedidos por rota no período.
-      const porIds = d(fe).rotas
-        .map((r) => ({ rota: r.chave, ids: new Set(fe.filter((e) => e.rota === r.chave).map((e) => e.idCarga)).size, pedidos: r.pedidos }))
-        .sort((a, b) => b.ids - a.ids || b.pedidos - a.pedidos);
-      const totalIds = new Set(fe.map((e) => e.idCarga)).size;
-      const top = porIds.slice(0, 3);
+      // 3. Maior volume de IDs = ID de MOTIVO que mais se repetiu (REGRAS §8, decisão 2).
+      const codigo = new Map(motivos.map((m) => [chave(m.descricao), m.codigo]));
+      const top = contar(fd, (x) => x.motivo).slice(0, 3);
 
       return (
         <Painel titulo="Alertas operacionais">
@@ -301,10 +300,10 @@ const B: Bloco[] = [
             reentrega(s), {fmtMoeda(dev.valor)} em NFs.
           </Alerta>
 
-          {fe.length > 0 && (
+          {top.length > 0 && (
             <Alerta tipo="info">
-              <strong>Maior volume de IDs:</strong> {totalIds} carga(s) no período.{' '}
-              {top.map((x) => `${x.rota}: ${x.ids} ID(s), ${fmtNum(x.pedidos)} pedidos`).join(' · ')}
+              <strong>Maior volume de IDs (motivos que mais se repetiram):</strong>{' '}
+              {top.map(([m, n]) => `${codigo.get(chave(m)) ?? '—'} - ${m}: ${n} ocorrência(s)`).join(' · ')}
             </Alerta>
           )}
 
@@ -514,9 +513,9 @@ const B: Bloco[] = [
           { rotulo: 'Data', valor: (e) => e.data, render: (e) => fmtData(e.data) },
           { rotulo: 'ID', valor: (e) => e.idCarga, mono: true },
           { rotulo: 'Veículo', valor: (e) => e.veiculo, mono: true },
-          { rotulo: 'Motorista', valor: (e) => e.motorista },
-          { rotulo: 'Ajudante', valor: (e) => e.ajudante },
-          { rotulo: 'Ajudante 2', valor: (e) => e.ajudante2 },
+          { rotulo: 'Motorista', valor: (e) => rotuloPessoa(e.motorista, e.transportadoras.motorista) },
+          { rotulo: 'Ajudante', valor: (e) => rotuloPessoa(e.ajudante, e.transportadoras.ajudante) },
+          { rotulo: 'Ajudante 2', valor: (e) => rotuloPessoa(e.ajudante2, e.transportadoras.ajudante2) },
           { rotulo: 'Rota', valor: (e) => e.rota },
           { rotulo: 'Pedidos', valor: (e) => e.pedidos, num: true },
           { rotulo: 'Realizadas', valor: (e) => e.realizadas, num: true },

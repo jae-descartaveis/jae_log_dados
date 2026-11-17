@@ -94,7 +94,8 @@ export function Importador() {
                 <th></th>
                 <th data-num>Lidas</th>
                 <th data-num>Novas</th>
-                <th data-num>Atualizadas</th>
+                <th data-num>Alteradas</th>
+                <th data-num>Iguais (ignoradas)</th>
               </tr>
             </thead>
             <tbody>
@@ -102,22 +103,42 @@ export function Importador() {
                 <td>Operações (BASE_DIARIA)</td>
                 <td data-num>{c.entregas.lidas}</td>
                 <td data-num>{c.entregas.novas}</td>
-                <td data-num>{c.entregas.atualizadas}</td>
+                <td data-num>{c.entregas.alteradas}</td>
+                <td data-num>{c.entregas.iguais}</td>
               </tr>
               <tr>
                 <td>Devoluções (BASE DEV-REENT)</td>
                 <td data-num>{c.devolucoes.lidas}</td>
                 <td data-num>{c.devolucoes.novas}</td>
-                <td data-num>{c.devolucoes.atualizadas}</td>
+                <td data-num>{c.devolucoes.alteradas}</td>
+                <td data-num>{c.devolucoes.iguais}</td>
               </tr>
               <tr>
                 <td>Motivos (catálogo)</td>
                 <td data-num>{resumo.motivos}</td>
                 <td data-num>—</td>
                 <td data-num>—</td>
+                <td data-num>—</td>
               </tr>
             </tbody>
           </table>
+
+          {resumo.totalAlteracoes > 0 && (
+            <>
+              <h3 className="rotulo" style={{ marginTop: 16 }}>
+                O que mudou em registros que já existiam ({resumo.totalAlteracoes})
+              </h3>
+              <ul className={s.avisos}>
+                {resumo.alteracoes.map((a, i) => (
+                  <li key={i}>
+                    <strong>{a.tabela === 'entregas' ? 'Operação' : 'Devolução'} {a.chave}</strong>:{' '}
+                    {a.campos.map((x) => `${x.campo}: ${x.antes ?? '(vazio)'} → ${x.depois ?? '(vazio)'}`).join(' · ')}
+                  </li>
+                ))}
+                {resumo.totalAlteracoes > resumo.alteracoes.length && <li>... e mais {resumo.totalAlteracoes - resumo.alteracoes.length}.</li>}
+              </ul>
+            </>
+          )}
 
           {resumo.avisos.length > 0 && (
             <>

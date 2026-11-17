@@ -53,8 +53,8 @@ async function main() {
     const c = r.contagem;
     console.log(
       `${previa ? '[PRÉVIA] ' : ''}${nome} (${r.datas.primeira} a ${r.datas.ultima}) · ` +
-        `operações: ${c.entregas.novas} novas, ${c.entregas.atualizadas} atualizadas · ` +
-        `devoluções: ${c.devolucoes.novas} novas, ${c.devolucoes.atualizadas} atualizadas · ` +
+        `operações: ${c.entregas.novas} novas, ${c.entregas.alteradas} alteradas, ${c.entregas.iguais} iguais · ` +
+        `devoluções: ${c.devolucoes.novas} novas, ${c.devolucoes.alteradas} alteradas, ${c.devolucoes.iguais} iguais · ` +
         `motivos: ${r.motivos.length} · avisos: ${r.avisos.length}` +
         ('importacaoId' in r ? ` · importação #${r.importacaoId} por ${autor.nome}` : ''),
     );

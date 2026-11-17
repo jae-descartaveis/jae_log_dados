@@ -6,6 +6,7 @@ import { Topo } from '@/components/Topo';
 import { CHAVE_VISAO, FMT_PERIODO, fmtData, type Visao } from '@/lib/dados/agregacoes';
 import { aplicarFiltros, FILTROS_VAZIOS, type Filtros } from '@/lib/dados/filtros';
 import type { BaseDados, Entrega } from '@/lib/dados/tipos';
+import { rotuloPessoa } from '@/lib/regras/normalizacao';
 import type { Usuario } from '@/lib/supabase/servidor';
 import { ABAS, LAYOUT, Linhas, type Aba } from './blocos';
 import { MontarRelatorio } from './MontarRelatorio';
@@ -37,9 +38,13 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
   const opcoes = useMemo(
     () => ({
       periodos: unicos([...entregas, ...devolucoes].map((e) => e[chaveP])).reverse(),
-      rotas: unicos(entregas.map((e) => e.rota)),
-      motoristas: unicos(entregas.map((e) => e.motorista)),
-      ajudantes: unicos(entregas.flatMap((e) => [e.ajudante, e.ajudante2])),
+      // Rotas das duas bases (o bairro na base de devoluções é a rota).
+      rotas: unicos([...entregas.map((e) => e.rota), ...devolucoes.map((d) => d.rota)]),
+      // Nome com a transportadora entre parênteses (REGRAS §8, decisão 4).
+      motoristas: unicos(entregas.map((e) => rotuloPessoa(e.motorista, e.transportadoras.motorista))),
+      ajudantes: unicos(
+        entregas.flatMap((e) => [rotuloPessoa(e.ajudante, e.transportadoras.ajudante), rotuloPessoa(e.ajudante2, e.transportadoras.ajudante2)]),
+      ),
       recebidos: unicos(entregas.map((e) => e.recebidoPor)),
     }),
     [entregas, devolucoes, chaveP],
