@@ -221,22 +221,19 @@ const B: Bloco[] = [
     },
   },
   {
-    id: 'resumo.semaforoDia', aba: 'resumo', rotulo: 'Eficiência de rota por dia (semáforo, semanal/mensal)',
-    // Só nas visões semanal e mensal (na diária seria igual à faixa de baixo).
+    id: 'resumo.semaforoDia', aba: 'resumo', rotulo: 'Eficiência por dia (semáforo, semanal/mensal)',
+    // Só nas visões semanal e mensal (na diária seria um dia só).
     visivel: (c) => c.visao !== 'dia',
     render: ({ fe, visao, periodo }) => {
-      // Cada ROTA em cada DIA conta uma vez, pela eficiência daquele dia.
-      const rotaDia = porGrupo(fe, (e) => `${e.rota}\u0000${e.data}`).filter((g) => g.semaforo);
-      const n = (x: Semaforo) => rotaDia.filter((g) => g.semaforo === x).length;
-      const dias = new Set(fe.map((e) => e.data)).size;
+      // Cada DIA conta uma vez, pela eficiência total do dia (todas as rotas somadas).
+      const dias = porGrupo(fe, (e) => e.data).filter((g) => g.semaforo);
+      const n = (x: Semaforo) => dias.filter((g) => g.semaforo === x).length;
       const quando = !periodo ? 'em todo o histórico' : visao === 'semana' ? `na semana ${FMT_PERIODO.semana(periodo)}` : `no mês ${FMT_PERIODO.mes(periodo)}`;
       return (
         <div>
           <div className={s.tituloFaixa}>
-            <h2>Eficiência de rota por dia {quando}</h2>
-            <p>
-              Cada rota em cada dia conta uma vez: {rotaDia.length} rota(s)-dia em {dias} dia(s) de operação. Eficiência do dia = pedidos realizados ÷ pedidos da rota naquele dia.
-            </p>
+            <h2>Eficiência por dia {quando}</h2>
+            <p>Quantos dos {dias.length} dias de operação ficaram em cada faixa. Eficiência do dia = pedidos realizados ÷ pedidos do dia, todas as rotas somadas.</p>
           </div>
           <div className={s.semaforos}>
             {(['VERDE', 'AMARELO', 'VERMELHO'] as Semaforo[]).map((x) => (
@@ -245,7 +242,7 @@ const B: Bloco[] = [
                 <span>
                   <Sinal semaforo={x} />
                   <span style={{ display: 'block', fontSize: 12, color: 'var(--texto-sec)' }}>
-                    {{ VERDE: 'rota(s)-dia com eficiência ≥ 98%', AMARELO: 'rota(s)-dia entre 95% e 97,99%', VERMELHO: 'rota(s)-dia abaixo de 95%' }[x]}
+                    {{ VERDE: 'dia(s) com eficiência ≥ 98%', AMARELO: 'dia(s) entre 95% e 97,99%', VERMELHO: 'dia(s) abaixo de 95%' }[x]}
                   </span>
                 </span>
               </div>
