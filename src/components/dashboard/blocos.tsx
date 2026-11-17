@@ -204,7 +204,7 @@ const B: Bloco[] = [
     render: ({ fe, fd }) => {
       const t = d(fe).total;
       const dev = resumoDevolucoes(fd);
-      const ocorrencias = dev.reentregas + dev.cancelamentos;
+      const ocorrencias = dev.total; // NFs distintas (2ª tentativa não é nova ocorrência, como no Excel)
       const pctPed = (n: number) => (t.pedidos ? `${fmtPct(n / t.pedidos)} dos pedidos` : '—');
       return (
         <Kpis>
@@ -213,7 +213,7 @@ const B: Bloco[] = [
           <Kpi rotulo="Operações" valor={fmtNum(t.operacoes)} contexto={`${new Set(fe.map((e) => e.rota)).size} títulos de rota`} />
           <Kpi rotulo="Eficiência" eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
           {/* Excel: reentregas/cancelamentos do painel = NFs da base de devoluções por tratativa (REGRAS §3.1) */}
-          <Kpi rotulo="Ocorrências" valor={fmtNum(ocorrencias)} contexto={`Retornos + cancelamentos · ${pctPed(ocorrencias)}`} />
+          <Kpi rotulo="Ocorrências" valor={fmtNum(ocorrencias)} contexto={`NFs devolvidas · ${pctPed(ocorrencias)}`} />
           <Kpi rotulo="Retornos (reentregas)" valor={fmtNum(dev.reentregas)} contexto={pctPed(dev.reentregas)} />
           <Kpi rotulo="Cancelamentos" valor={fmtNum(dev.cancelamentos)} contexto={pctPed(dev.cancelamentos)} />
         </Kpis>
@@ -334,10 +334,15 @@ const B: Bloco[] = [
     render: (c) => {
       const dev = resumoDevolucoes(c.fd);
       // Todos os motivos possíveis do catálogo (com zero), mais algum que esteja fora dele.
-      // Cada barra é dividida em reentregas + cancelamentos.
+      // Cada barra é dividida em reentregas + cancelamentos. Conta NF uma vez por motivo e tratativa
+      // (a 2ª tentativa da mesma NF pelo mesmo motivo não soma de novo, como no Excel).
       const cont = new Map<string, [number, number]>();
+      const jaContada = new Set<string>();
       for (const x of c.fd) {
         const k = chave(x.motivo);
+        const id = `${x.nf}|${k}|${x.tratativa}`;
+        if (jaContada.has(id)) continue;
+        jaContada.add(id);
         const v = cont.get(k) ?? [0, 0];
         if (x.tratativa === 'CANCELAR') v[1]++;
         else v[0]++;
@@ -827,11 +832,11 @@ const B: Bloco[] = [
       return (
         <div className={s.kpisDuasLinhas}>
           <Kpis>
-            <Kpi rotulo="Ocorrências" valor={r.total} contexto={`${r.clientes} cliente(s)`} />
+            <Kpi rotulo="Ocorrências" valor={r.total} contexto={`NFs devolvidas · ${r.clientes} cliente(s) · ${r.tentativas} tentativa(s)`} />
             <Kpi
               rotulo="Reentregas (NFs)"
               valor={fmtNum(nfsReent.length)}
-              contexto={`${fmtNum(r.reentregas)} tentativa(s) no período`}
+              contexto={`${fmtNum(r.tentativasReentrega)} tentativa(s) no período`}
               partes={[
                 { rotulo: 'em aberto', valor: abertas.size, cor: 'var(--amarelo)' },
                 { rotulo: 'canceladas', valor: canceladas, cor: 'var(--vermelho)' },

@@ -13,7 +13,6 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 3 | **Solicitar ao pessoal do monitoramento acesso às planilhas Google** e levantar links, abas e o que cada uma contém. | Módulo de sincronização |
 | 3b | **Buscar com o pessoal do monitoramento os dashboards diários anteriores**, para carregar o histórico. | Gráficos de evolução, visões semanal e mensal |
 | 47 | **Explicar a aba Vales** (já criada em branco no Dashboard, ao lado de Devoluções, ícone de ticket). | Conteúdo da aba Vales |
-| 50 | **Perguntar ao monitoramento: o REENTREGA/CANCELAR do topo da aba DASHBOARD DEVOLUÇÃO conta as 2ªs tentativas?** Os totais são digitados à mão (sem fórmula); a base tem uma linha por tentativa. Se contam: Ocorrências fica como está. Se não: Ocorrências passa a contar só a 1ª vez de cada NF no período. Obs.: o "TOTAL DE NF" da aba (505 em 13/11) é o número de pedidos copiado, não de NFs. | Definição de Ocorrências |
 | 40 | **Follow-up de reentregas: confirmar se alguma planilha Google traz as NFs por rota/carga** (necessário para confirmar a entrega das 348 reentregas que não reaparecem). Sem atualização manual: só comparação de dados (REGRAS §8, item 18). | Acompanhamento de reentregas |
 | 43 | **Próprios × externos (Equipe)**: trazer a informação de quem é colaborador próprio e quem é externo. O caminho já está pronto: cadastro `colaboradores` no banco (nome como aparece no sistema, função, vínculo). Hoje o indicador mostra "YY x ZZ". Dica: alguns ajudantes já vêm com "(PRÓPRIO)" no nome; confirmar se isso vale como fonte. | Indicador Próprios × externos |
 | 44 | **Rotas extras e atípicas (aba Rotas)**: enumerar os tipos de rota diferenciais a mapear (ex.: "EXTRA", "MISTA EXTRA", outras situações atípicas) e como identificá-las na planilha, para a aba Rotas mostrar quantas rotas foram de cada tipo. | Contagem de rotas extras/atípicas |
@@ -56,6 +55,8 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 19 | Carga do histórico de dashboards anteriores (`npm run importar -- pasta/`). | 3b |
 
 ## Concluídos recentemente
+
+- **Ocorrências contam NFs distintas** (17/11/2026): o "TOTAL DE NF" do Excel (505) = NFs distintas da base (541 linhas). A 2ª tentativa de uma NF não é nova ocorrência. Item 50 resolvido.
 
 - **Decisões de 17/11 aplicadas no sistema** (item 29): uma NF = um motivo (NF 965054: mantida a 1ª linha); motivo 30 corrigido; APOIO X = X; transportadora em campo próprio, nome com parênteses nos filtros; filtro de rota vale para devoluções; reimportação grava só o que mudou (com antes/depois); alerta de IDs = motivos que mais se repetiram; calendário seg a sex sem feriados nacionais (17/11/2026).
 - **Decisões de 17/11** registradas em [REGRAS §8](REGRAS_DE_NEGOCIO.md#8-decisões-de-17112026): parênteses = transportadora; AG. = AGR. = agregado; nome de bairro nas devoluções = rota; APOIO X = X; motivo 29 duplicado → 30; uma ocorrência = um motivo (NF 965054 é erro de preenchimento); reimportação absorve só o que mudou; "maior volume de IDs" = motivo mais repetido; feriados fora da operação. Itens 1, 4, 5, 6, 7 e 24 resolvidos (17/11/2026).
