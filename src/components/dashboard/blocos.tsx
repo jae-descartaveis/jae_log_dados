@@ -20,6 +20,9 @@ import {
   type LinhaGrupo,
   type Visao,
 } from '@/lib/dados/agregacoes';
+import { CheckmarkFilled, CloseFilled, InProgress } from '@carbon/icons-react';
+import { Fragment } from 'react';
+import { ciclosNF, ROTULO_SITUACAO, type CicloNF, type SituacaoNF } from '@/lib/dados/reentregas';
 import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
 import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
 import { comparativoVinculo, type Colaborador } from '@/lib/regras/vinculo';
@@ -38,6 +41,8 @@ export interface Contexto {
   /** Período selecionado no filtro ('' = todo o histórico). Define o eixo dos gráficos. */
   periodo: string;
   motivos: MotivoCatalogo[];
+  /** Todas as devoluções do banco (sem filtro), para montar o ciclo de cada NF. */
+  devolucoesTodas: Devolucao[];
   /** Cadastro de vínculo próprio × externo (vazio até a informação chegar). */
   colaboradores: Colaborador[];
   avisos: Aviso[];
@@ -103,7 +108,7 @@ const colGrupo = (rotulo: string, extra: Coluna<LinhaGrupo>[] = []): Coluna<Linh
   { rotulo: 'Semáforo', valor: (l) => l.semaforo, render: (l) => <Sinal semaforo={l.semaforo} /> },
 ];
 
-function T<L>(props: { c: Contexto; linhas: L[]; colunas: Coluna<L>[]; ordemInicial?: { coluna: number; desc: boolean }; buscavel?: boolean; placeholderBusca?: string; porPagina?: number }) {
+function T<L>(props: { c: Contexto; linhas: L[]; colunas: Coluna<L>[]; ordemInicial?: { coluna: number; desc: boolean }; buscavel?: boolean; placeholderBusca?: string; porPagina?: number; expandir?: (l: L) => React.ReactNode }) {
   return (
     <Tabela
       linhas={props.linhas}
@@ -114,7 +119,69 @@ function T<L>(props: { c: Contexto; linhas: L[]; colunas: Coluna<L>[]; ordemInic
       porPagina={props.porPagina}
       impressao={props.c.impressao}
       limite={props.c.impressao ? props.c.limiteLinhas ?? null : null}
+      expandir={props.expandir}
     />
+  );
+}
+
+// ------------------------------------------------------------------ reentregas (ciclo da NF)
+const hojeIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+
+const SITUACAO_VISUAL: Record<SituacaoNF, { Icone: typeof CheckmarkFilled; cor: string }> = {
+  entregue: { Icone: CheckmarkFilled, cor: 'var(--verde)' },
+  cancelada: { Icone: CloseFilled, cor: 'var(--vermelho)' },
+  em_andamento: { Icone: InProgress, cor: 'var(--amarelo)' },
+};
+
+/** Selo da situação: ✓ entregue, X cancelada, "em andamento" com ícone de progresso. */
+function Situacao({ s: sit, curto }: { s: SituacaoNF; curto?: boolean }) {
+  const v = SITUACAO_VISUAL[sit];
+  return (
+    <span className={s.situacao} style={{ color: v.cor }} title={ROTULO_SITUACAO[sit]}>
+      <v.Icone size={16} />
+      {!curto && ROTULO_SITUACAO[sit]}
+    </span>
+  );
+}
+
+/** Tentativas de entrega de uma NF, em sequência, com motivo de cada uma. */
+function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] }) {
+  const codigo = new Map(motivos.map((m) => [chave(m.descricao), m.codigo]));
+  return (
+    <div>
+      <div style={{ marginBottom: 6, fontSize: 12, color: 'var(--texto-sec)' }}>
+        NF <span className="mono">{ciclo.nf}</span> · {ciclo.cliente} · {ciclo.tentativas.length} tentativa(s) · {ciclo.diasEmAberto} dia(s) de operação em aberto
+      </div>
+      <div className={s.etapas}>
+        {ciclo.tentativas.map((t, i) => (
+          <Fragment key={`${t.data}-${i}`}>
+            {i > 0 && <span className={s.etapaSeta}>→</span>}
+            <div className={s.etapa} data-trat={t.tratativa}>
+              <strong>
+                {i + 1}ª · {fmtData(t.data)} · {t.tratativa}
+              </strong>
+              <div>
+                {codigo.get(chave(t.motivo)) ?? '—'} - {t.motivo}
+              </div>
+              <div style={{ color: 'var(--texto-sec)' }}>
+                Rota {t.rota || '—'} · {t.veiculo || '—'} · {t.motorista || '—'}
+                {t.ajudantes ? ` + ${t.ajudantes}` : ''}
+              </div>
+              {t.observacao && <div style={{ color: 'var(--texto-sec)', marginTop: 2 }}>{t.observacao}</div>}
+            </div>
+          </Fragment>
+        ))}
+        {ciclo.situacao === 'em_andamento' && (
+          <>
+            <span className={s.etapaSeta}>→</span>
+            <div className={s.etapa} style={{ borderTopColor: 'var(--borda-forte)', borderStyle: 'dashed' }}>
+              <strong>Entrega não confirmada</strong>
+              <div style={{ color: 'var(--texto-sec)' }}>Aguardando a fonte com as NFs entregues por rota</div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -744,55 +811,142 @@ const B: Bloco[] = [
   // ============================== DEVOLUÇÕES
   {
     id: 'dev.kpis', aba: 'devolucoes', rotulo: 'Indicadores de devoluções',
-    render: ({ fd }) => {
+    render: ({ fd, devolucoesTodas }) => {
       const r = resumoDevolucoes(fd);
+      const ciclos = ciclosNF(devolucoesTodas, hojeIso());
+      // Reentregas do período e quantas seguem em aberto (sem cancelamento nem entrega confirmada).
+      const nfsReent = [...new Set(fd.filter((x) => x.tratativa === 'REENTREGA').map((x) => x.nf))];
+      const abertas = new Set(nfsReent.filter((nf) => ciclos.get(nf)?.situacao === 'em_andamento'));
+      const valorAbertas = fd.filter((x) => x.tratativa === 'REENTREGA' && abertas.has(x.nf)).reduce((a, x) => a + x.valor, 0);
+      const valorCanc = fd.filter((x) => x.tratativa === 'CANCELAR').reduce((a, x) => a + x.valor, 0);
       return (
-        <Kpis>
-          <Kpi rotulo="Ocorrências" valor={r.total} contexto={`${r.clientes} cliente(s)`} />
-          <Kpi rotulo="Reentregas" valor={r.reentregas} contexto={r.total ? `${fmtPct(r.reentregas / r.total, 0)} das ocorrências` : ''} />
-          <Kpi rotulo="Cancelamentos" valor={r.cancelamentos} contexto={r.total ? `${fmtPct(r.cancelamentos / r.total, 0)} das ocorrências` : ''} />
-          <Kpi rotulo="Valor em risco" valor={fmtMoeda(r.valor)} menor contexto="Soma do valor das NFs" />
-          <Kpi rotulo="Destinos afetados" valor={r.rotas} contexto="Coluna ROTA da base de devoluções" />
-        </Kpis>
+        <div className={s.kpisDuasLinhas}>
+          <Kpis>
+            <Kpi rotulo="Ocorrências" valor={r.total} contexto={`${r.clientes} cliente(s)`} />
+            <Kpi rotulo="Reentregas" valor={r.reentregas} contexto={r.total ? `${fmtPct(r.reentregas / r.total, 0)} das ocorrências` : ''} />
+            <Kpi rotulo="Cancelamentos" valor={r.cancelamentos} contexto={r.total ? `${fmtPct(r.cancelamentos / r.total, 0)} das ocorrências` : ''} />
+            <Kpi
+              rotulo="Reentregas em aberto"
+              valor={`${abertas.size}/${nfsReent.length}`}
+              semaforo={abertas.size ? 'AMARELO' : 'VERDE'}
+              contexto="Sem cancelamento nem entrega confirmada"
+            />
+            <Kpi rotulo="Rotas envolvidas em devolução" valor={r.rotas} contexto="Rotas com ao menos uma ocorrência" />
+          </Kpis>
+          <Kpis>
+            <Kpi rotulo="Valor de cancelamentos" valor={fmtMoeda(valorCanc)} menor contexto="Soma das NFs canceladas no período" />
+            <Kpi rotulo="Valor de reentregas em aberto" valor={fmtMoeda(valorAbertas)} menor contexto="Confirmação de entrega depende das NFs por rota (pendente)" />
+            <Kpi rotulo="Valor arriscado total" valor={fmtMoeda(r.valor)} menor contexto="Soma de todas as NFs devolvidas no período" />
+          </Kpis>
+        </div>
       );
     },
   },
   {
     id: 'dev.motivos', aba: 'devolucoes', rotulo: 'Motivos de devolução',
+    render: (c) => {
+      const codigo = new Map(c.motivos.map((m) => [chave(m.descricao), m.codigo]));
+      const dados = contar(c.fd, (x) => x.motivo).map(([m, n]): [string, number] => [`${codigo.get(chave(m)) ?? '—'} - ${m}`, n]);
+      return <Ranking titulo="Motivos de devolução" sub={`${c.fd.length} ocorrência(s) · ID - Motivo`} dados={dados} rotuloLargo inicial={10} impressao={c.impressao} />;
+    },
+  },
+  {
+    id: 'dev.setor', aba: 'devolucoes', rotulo: 'Setor responsável e tratativa',
     render: ({ fd }) => (
-      <Painel titulo="Motivos de devolução" sub="Ocorrências">
-        <Barras dados={contar(fd, (x) => x.motivo).slice(0, 12)} />
+      <Painel titulo="Setor responsável" sub="Ocorrências por setor">
+        <div className={s.barrasGrandes}>
+          <Barras dados={contar(fd, (x) => x.setor)} cor={() => 'var(--teal-900)'} />
+        </div>
+        <div style={{ marginTop: 20 }} />
+        <h3 className="rotulo" style={{ marginBottom: 6 }}>Tratativa</h3>
+        <Barras dados={contar(fd, (x) => x.tratativa ?? '')} cor={() => 'var(--jae-cinza)'} />
       </Painel>
     ),
   },
   {
-    id: 'dev.setor', aba: 'devolucoes', rotulo: 'Setor e tratativa',
-    render: ({ fd }) => (
-      <Painel titulo="Setor responsável" sub="Ocorrências">
-        <Barras dados={contar(fd, (x) => x.setor)} cor={() => 'var(--jae-cinza)'} />
-        <div style={{ marginTop: 16 }} />
-        <h3 className="rotulo" style={{ marginBottom: 8 }}>Tratativa</h3>
-        <Barras dados={contar(fd, (x) => x.tratativa ?? '')} cor={() => 'var(--teal-900)'} />
-      </Painel>
-    ),
+    id: 'dev.andamento', aba: 'devolucoes', rotulo: 'Andamento das reentregas',
+    render: (c) => {
+      const ciclos = ciclosNF(c.devolucoesTodas, hojeIso());
+      const nfs = [...new Set(c.fd.filter((x) => x.tratativa === 'REENTREGA').map((x) => x.nf))];
+      const linhas = nfs.map((nf) => ciclos.get(nf)).filter((x): x is CicloNF => !!x);
+      const porSit = (sit: SituacaoNF) => linhas.filter((x) => x.situacao === sit).length;
+      const etapas = (n: number) => linhas.filter((x) => (n >= 3 ? x.tentativas.length >= 3 : x.tentativas.length === n)).length;
+      return (
+        <Painel titulo="Andamento das reentregas" sub={`${linhas.length} NF(s) que foram para reentrega no período · tentativas contadas em todo o histórico`}>
+          <div className={s.resumoAndamento}>
+            <span>
+              <Situacao s="em_andamento" /> {porSit('em_andamento')}
+            </span>
+            <span>
+              <Situacao s="cancelada" /> {porSit('cancelada')}
+            </span>
+            <span>
+              <Situacao s="entregue" /> {porSit('entregue')}
+            </span>
+            <span className={s.sepAndamento} />
+            <span>
+              1 tentativa: <strong>{etapas(1)}</strong>
+            </span>
+            <span>
+              2 tentativas: <strong>{etapas(2)}</strong>
+            </span>
+            <span>
+              3 ou mais: <strong>{etapas(3)}</strong>
+            </span>
+          </div>
+          <T
+            c={c}
+            linhas={linhas}
+            ordemInicial={{ coluna: 3, desc: true }}
+            colunas={[
+              { rotulo: 'NF', valor: (x) => x.nf, mono: true },
+              { rotulo: 'Cliente', valor: (x) => x.cliente },
+              { rotulo: 'Situação', valor: (x) => ROTULO_SITUACAO[x.situacao], render: (x) => <Situacao s={x.situacao} /> },
+              { rotulo: 'Tentativas', valor: (x) => x.tentativas.length, num: true },
+              { rotulo: 'Dias em aberto', valor: (x) => x.diasEmAberto, num: true },
+              { rotulo: '1ª devolução', valor: (x) => x.tentativas[0].data, render: (x) => fmtData(x.tentativas[0].data) },
+              { rotulo: 'Última ocorrência', valor: (x) => x.tentativas[x.tentativas.length - 1].data, render: (x) => fmtData(x.tentativas[x.tentativas.length - 1].data) },
+              { rotulo: 'Último motivo', valor: (x) => x.tentativas[x.tentativas.length - 1].motivo },
+            ]}
+            expandir={(x) => <Etapas ciclo={x} motivos={c.motivos} />}
+          />
+        </Painel>
+      );
+    },
   },
   {
-    id: 'dev.tabela', aba: 'devolucoes', rotulo: 'Tabela de devoluções',
-    render: (c) => (
-      <Painel titulo="Registros de devoluções" sub={`${c.fd.length} registro(s)`}>
-        <T c={c} linhas={c.fd} buscavel placeholderBusca="Buscar cliente, NF, destino, motivo..." ordemInicial={{ coluna: 0, desc: true }} colunas={[
-          { rotulo: 'Data', valor: (x) => x.data, render: (x) => fmtData(x.data) },
-          { rotulo: 'NF', valor: (x) => x.nf, mono: true },
-          { rotulo: 'Cliente', valor: (x) => x.cliente },
-          { rotulo: 'Destino', valor: (x) => x.rota },
-          { rotulo: 'Motivo', valor: (x) => x.motivo },
-          { rotulo: 'Setor', valor: (x) => x.setor },
-          { rotulo: 'Tratativa', valor: (x) => x.tratativa },
-          { rotulo: 'Valor NF', valor: (x) => x.valor, render: (x) => fmtMoeda(x.valor), num: true },
-          { rotulo: 'Observação', valor: (x) => x.observacao },
-        ]} />
-      </Painel>
-    ),
+    id: 'dev.tabela', aba: 'devolucoes', rotulo: 'Registros de devoluções',
+    render: (c) => {
+      const ciclos = ciclosNF(c.devolucoesTodas, hojeIso());
+      const codigo = new Map(c.motivos.map((m) => [chave(m.descricao), m.codigo]));
+      const idMotivo = (m: string) => `${codigo.get(chave(m)) ?? '—'} - ${m}`;
+      // Cancelamento recebe X automaticamente; reentrega segue a situação do ciclo da NF.
+      const sit = (x: Devolucao): SituacaoNF => (x.tratativa === 'CANCELAR' ? 'cancelada' : ciclos.get(x.nf)?.situacao ?? 'em_andamento');
+      return (
+        <Painel titulo="Registros de devoluções" sub={`${c.fd.length} registro(s)${c.impressao ? '' : ' · a seta à esquerda mostra as tentativas da NF'}`}>
+          <T
+            c={c}
+            linhas={c.fd}
+            buscavel
+            placeholderBusca="Buscar cliente, NF, rota, motivo..."
+            ordemInicial={{ coluna: 0, desc: true }}
+            colunas={[
+              { rotulo: 'Data', valor: (x) => x.data, render: (x) => fmtData(x.data) },
+              { rotulo: 'NF', valor: (x) => x.nf, mono: true },
+              { rotulo: 'Cliente', valor: (x) => x.cliente },
+              { rotulo: 'Rota', valor: (x) => x.rota },
+              { rotulo: 'ID - Motivo', valor: (x) => idMotivo(x.motivo) },
+              { rotulo: 'Setor', valor: (x) => x.setor },
+              { rotulo: 'Tratativa', valor: (x) => x.tratativa },
+              { rotulo: 'Entregue', valor: (x) => ROTULO_SITUACAO[sit(x)], render: (x) => <Situacao s={sit(x)} curto /> },
+              { rotulo: 'Valor NF', valor: (x) => x.valor, render: (x) => fmtMoeda(x.valor), num: true },
+              { rotulo: 'Observação', valor: (x) => x.observacao },
+            ]}
+            expandir={(x) => (ciclos.get(x.nf) ? <Etapas ciclo={ciclos.get(x.nf)!} motivos={c.motivos} /> : null)}
+          />
+        </Painel>
+      );
+    },
   },
 
   // ============================== REGISTROS
@@ -875,7 +1029,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
     ['equipe.motTabela'],
     ['equipe.ajuTabela'],
   ],
-  devolucoes: [['dev.kpis'], ['dev.motivos', 'dev.setor'], ['dev.tabela']],
+  devolucoes: [['dev.kpis'], ['dev.motivos', 'dev.setor'], ['dev.andamento'], ['dev.tabela']],
   registros: [['reg.tabela'], ['reg.avisos']],
 };
 

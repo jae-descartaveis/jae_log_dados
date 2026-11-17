@@ -1,7 +1,7 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, Search } from '@carbon/icons-react';
-import { useMemo, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, Search } from '@carbon/icons-react';
+import { Fragment, useMemo, useState } from 'react';
 import { chave } from '@/lib/regras/normalizacao';
 import s from './dashboard.module.css';
 
@@ -24,12 +24,14 @@ interface Props<T> {
   impressao?: boolean;
   /** Só com impressao: máximo de linhas (null = todas). */
   limite?: number | null;
+  /** Na tela: conteúdo extra mostrado ao expandir a linha (seta à esquerda). */
+  expandir?: (l: T) => React.ReactNode;
 }
 
 export function Tabela<T>(props: Props<T>) {
   const { linhas, colunas, porPagina = 100, buscavel, placeholderBusca, ordemInicial } = props;
   if (props.impressao) return <TabelaImpressao linhas={linhas} colunas={colunas} ordemInicial={ordemInicial} limite={props.limite ?? null} />;
-  return <TabelaTela linhas={linhas} colunas={colunas} porPagina={porPagina} buscavel={buscavel} placeholderBusca={placeholderBusca} ordemInicial={ordemInicial} />;
+  return <TabelaTela linhas={linhas} colunas={colunas} porPagina={porPagina} buscavel={buscavel} placeholderBusca={placeholderBusca} ordemInicial={ordemInicial} expandir={props.expandir} />;
 }
 
 function ordenar<T>(linhas: T[], colunas: Coluna<T>[], ordem: { coluna: number; desc: boolean }) {
@@ -88,7 +90,9 @@ function TabelaImpressao<T>({ linhas, colunas, ordemInicial, limite }: { linhas:
   );
 }
 
-function TabelaTela<T>({ linhas, colunas, porPagina = 100, buscavel, placeholderBusca, ordemInicial }: Omit<Props<T>, 'impressao' | 'limite'>) {
+function TabelaTela<T>({ linhas, colunas, porPagina = 100, buscavel, placeholderBusca, ordemInicial, expandir }: Omit<Props<T>, 'impressao' | 'limite'>) {
+  const [abertas, setAbertas] = useState<Set<T>>(new Set());
+  const alternar = (l: T) => setAbertas((a) => { const n = new Set(a); if (n.has(l)) n.delete(l); else n.add(l); return n; });
   const [ordem, setOrdem] = useState(ordemInicial ?? { coluna: -1, desc: false });
   const [busca, setBusca] = useState('');
   const [pagina, setPagina] = useState(0);
@@ -126,6 +130,7 @@ function TabelaTela<T>({ linhas, colunas, porPagina = 100, buscavel, placeholder
         <table className={s.tabela}>
           <thead>
             <tr>
+              {expandir && <th aria-label="Expandir" style={{ width: 32 }} />}
               {colunas.map((c, i) => (
                 <th key={c.rotulo} data-num={c.num} onClick={() => clicarColuna(i)} aria-sort={ordem.coluna === i ? (ordem.desc ? 'descending' : 'ascending') : 'none'}>
                   {c.rotulo}
@@ -135,11 +140,28 @@ function TabelaTela<T>({ linhas, colunas, porPagina = 100, buscavel, placeholder
             </tr>
           </thead>
           <tbody>
-            {visiveis.map((l, i) => (
-              <tr key={i}>
-                <Celulas l={l} colunas={colunas} />
-              </tr>
-            ))}
+            {visiveis.map((l, i) => {
+              const aberta = abertas.has(l);
+              return (
+                <Fragment key={i}>
+                  <tr data-aberta={aberta || undefined}>
+                    {expandir && (
+                      <td style={{ width: 32, padding: 0 }}>
+                        <button type="button" className={s.expandirLinha} onClick={() => alternar(l)} aria-expanded={aberta} aria-label={aberta ? 'Recolher' : 'Expandir'}>
+                          {aberta ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                        </button>
+                      </td>
+                    )}
+                    <Celulas l={l} colunas={colunas} />
+                  </tr>
+                  {expandir && aberta && (
+                    <tr className={s.linhaExpandida}>
+                      <td colSpan={colunas.length + 1}>{expandir(l)}</td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
         {!visiveis.length && <div className={s.vazio}>Nenhum registro no filtro atual.</div>}

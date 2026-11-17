@@ -61,6 +61,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       periodo: f.periodo,
       motivos: base.motivos,
       colaboradores: base.colaboradores,
+      devolucoesTodas: base.devolucoes,
       avisos: base.avisos,
       // Data clicável em "Por dia": aplica o filtro daquele dia e abre o Resumo (os demais filtros continuam).
       abrirDetalhe: (d: Detalhe) => setDetalhe(d),
@@ -70,7 +71,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
         window.scrollTo({ top: 0, behavior: 'smooth' });
       },
     }),
-    [fe, fd, f.visao, f.periodo, base.motivos, base.colaboradores, base.avisos],
+    [fe, fd, f.visao, f.periodo, base.motivos, base.colaboradores, base.devolucoes, base.avisos],
   );
 
   const trocarVisao = (v: Visao) => {

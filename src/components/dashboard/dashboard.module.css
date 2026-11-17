@@ -683,3 +683,115 @@
     border-top: 1px solid var(--borda-forte);
   }
 }
+
+/* ---------- linha expansível da tabela ---------- */
+.expandirLinha {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  color: var(--teal-700);
+  cursor: pointer;
+}
+.expandirLinha:hover {
+  background: var(--teal-50);
+}
+.tabela tr[data-aberta] td {
+  background: var(--teal-50);
+  font-weight: 600;
+}
+.tabela .linhaExpandida > td {
+  white-space: normal;
+  max-width: none;
+  height: auto;
+  padding: 10px 16px 14px 42px;
+  background: var(--superficie-alt);
+  border-bottom: 2px solid var(--borda-forte);
+}
+.tabela .linhaExpandida:hover > td {
+  background: var(--superficie-alt);
+}
+
+/* ---------- barras em destaque (ex.: setor responsável) ---------- */
+.barrasGrandes .barra {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.barrasGrandes .barraTrilho {
+  height: 22px;
+}
+.barrasGrandes .barraValor {
+  font-size: 15px;
+}
+
+/* ---------- situação da NF (entregue / em andamento / cancelada) ---------- */
+.situacao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.etapas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0;
+}
+.etapa {
+  border: 1px solid var(--borda);
+  border-top: 3px solid var(--amarelo);
+  background: var(--superficie);
+  padding: 6px 10px;
+  font-size: 12px;
+  min-width: 200px;
+  max-width: 320px;
+}
+.etapa[data-trat='CANCELAR'] {
+  border-top-color: var(--vermelho);
+}
+.etapa[data-trat='ENTREGUE'] {
+  border-top-color: var(--verde);
+}
+.etapa strong {
+  display: block;
+  font-size: 13px;
+}
+.etapaSeta {
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  color: var(--texto-sec);
+}
+
+/* ---------- aba Devoluções ---------- */
+.kpisDuasLinhas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.resumoAndamento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  background: var(--superficie-alt);
+  border: 1px solid var(--borda);
+}
+.resumoAndamento span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sepAndamento {
+  width: 1px;
+  height: 18px;
+  background: var(--borda-forte);
+}

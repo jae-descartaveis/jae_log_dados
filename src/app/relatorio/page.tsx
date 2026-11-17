@@ -31,6 +31,7 @@ export default async function PaginaRelatorio({ searchParams }: { searchParams: 
       avisos={base.avisos}
       motivos={base.motivos}
       colaboradores={base.colaboradores}
+      devolucoesTodas={base.devolucoes}
       filtrosTexto={descreverFiltros(cfg.filtros)}
       geradoEm={geradoEm}
       geradoPor={usuario.nome}

@@ -22,15 +22,16 @@ interface Props {
   avisos: Aviso[];
   motivos: MotivoCatalogo[];
   colaboradores: Colaborador[];
+  devolucoesTodas: Devolucao[];
   filtrosTexto: string[];
   geradoEm: string;
   geradoPor: string;
   limiteLinhas: number | null;
 }
 
-export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, avisos, motivos, colaboradores, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
+export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, devolucoesTodas, avisos, motivos, colaboradores, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
   const incluir = new Set(cfg.blocos);
-  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, colaboradores, avisos, impressao: true, limiteLinhas };
+  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, colaboradores, devolucoesTodas, avisos, impressao: true, limiteLinhas };
   const retrato = cfg.orientacao === 'retrato';
 
   // Sinaliza ao gerador de PDF que gráficos e fontes terminaram de desenhar.
