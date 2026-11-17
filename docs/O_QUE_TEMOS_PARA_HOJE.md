@@ -12,6 +12,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 20 | **Fechar o cadastro aberto no Supabase** (passo 3 do [SUPABASE.md](SUPABASE.md)): *Authentication → Sign In / Providers*, desligar "Allow new users to sign up" e "Confirm email"; *URL Configuration → Site URL* = `http://localhost:3000`. | Segurança |
 | 3 | **Solicitar ao pessoal do monitoramento acesso às planilhas Google** e levantar links, abas e o que cada uma contém. | Módulo de sincronização |
 | 3b | **Buscar com o pessoal do monitoramento os dashboards diários anteriores**, para carregar o histórico. | Gráficos de evolução, visões semanal e mensal |
+| 40 | **Follow-up de reentregas: confirmar se alguma planilha Google traz as NFs por rota/carga** (necessário para confirmar a entrega das 348 reentregas que não reaparecem). Sem atualização manual: só comparação de dados (REGRAS §8, item 18). | Acompanhamento de reentregas |
 | 18 | **Relatório PDF: validar os padrões da versão 1** ([RELATORIOS_PDF.md §6](RELATORIOS_PDF.md#6-decisões-pendentes-com-você)). | Ajustes do PDF |
 
 ## Contas a criar
