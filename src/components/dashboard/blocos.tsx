@@ -478,23 +478,40 @@ const B: Bloco[] = [
     },
   },
   {
-    id: 'rotas.volume', aba: 'rotas', rotulo: 'Top 15 rotas por volume',
-    render: ({ fe }) => (
-      <Painel titulo="Volume: top 15 rotas" sub="Pedidos">
-        <Barras dados={[...d(fe).rotas].sort((a, b) => b.pedidos - a.pedidos).slice(0, 15).map((r) => [r.chave, r.pedidos])} />
-      </Painel>
-    ),
+    id: 'rotas.volume', aba: 'rotas', rotulo: 'Rotas por volume',
+    render: (c) => {
+      const rotas = d(c.fe).rotas;
+      return (
+        <Ranking
+          titulo="Rotas por volume"
+          sub={`Pedidos · ${rotas.length} rota(s)`}
+          dados={rotas.map((r) => [r.chave, r.pedidos])}
+          ordemPadrao="desc"
+          inicial={15}
+          impressao={c.impressao}
+        />
+      );
+    },
   },
   {
     id: 'rotas.eficiencia', aba: 'rotas', rotulo: 'Eficiência por rota',
-    render: ({ fe }) => (
-      <Painel titulo="Eficiência por rota" sub="Das menores para as maiores · cor = semáforo">
-        <Barras
-          dados={d(fe).rotas.filter((r) => r.eficiencia !== null).sort((a, b) => a.eficiencia! - b.eficiencia!).slice(0, 15).map((r) => [r.chave, r.eficiencia! * 100])}
-          formatar={pctBarra} cor={corEf} max={100}
+    render: (c) => {
+      const rotas = d(c.fe).rotas.filter((r) => r.eficiencia !== null);
+      return (
+        <Ranking
+          titulo="Eficiência por rota"
+          sub={`${rotas.length} rota(s) · escala de 80% a 100% · cor = semáforo`}
+          dados={rotas.map((r) => [r.chave, r.eficiencia! * 100])}
+          formatar={pctBarra}
+          cor={corEf}
+          min={80}
+          max={100}
+          ordemPadrao="asc"
+          inicial={15}
+          impressao={c.impressao}
         />
-      </Painel>
-    ),
+      );
+    },
   },
   {
     id: 'rotas.tabela', aba: 'rotas', rotulo: 'Tabela de rotas',
@@ -516,6 +533,61 @@ const B: Bloco[] = [
         <Painel titulo="Todas as rotas" sub={`${d(c.fe).rotas.length} rota(s)${c.abrirRota ? ' · clique no nome para ver as operações' : ''}`}>
           <T c={c} linhas={d(c.fe).rotas} colunas={colunas} ordemInicial={{ coluna: 3, desc: true }} />
         </Painel>
+      );
+    },
+  },
+  {
+    id: 'rotas.retornos', aba: 'rotas', rotulo: 'Pedidos retornados por rota',
+    render: (c) => {
+      // Cancelamentos + reentregas de cada operação (BASE_DIARIA), somados pela rota.
+      const rotas = d(c.fe).rotas;
+      const comRetorno = rotas.filter((r) => r.retornos > 0).length;
+      const reent = rotas.reduce((a, r) => a + r.reentrega, 0);
+      const canc = rotas.reduce((a, r) => a + r.cancelamento, 0);
+      return (
+        <RankingEmpilhado
+          titulo="Pedidos retornados por rota"
+          sub={`${reent + canc} pedido(s) retornado(s) em ${comRetorno} rota(s) · colunas da planilha diária${c.impressao ? '' : ' · "Ver todos" inclui rotas sem retorno'}`}
+          cabecalho={['Rota', 'Pedidos retornados']}
+          series={[
+            { nome: `Reentregas (${reent})`, cor: 'var(--amarelo)' },
+            { nome: `Cancelamentos (${canc})`, cor: 'var(--vermelho)' },
+          ]}
+          dados={rotas.map((r) => ({ rotulo: r.chave, partes: [r.reentrega, r.cancelamento] }))}
+          inicial={Math.max(1, Math.min(15, comRetorno))}
+          impressao={c.impressao}
+          textoZerados={(n) => `Demais ${n} rotas sem pedido retornado no período.`}
+        />
+      );
+    },
+  },
+  {
+    id: 'rotas.recorrencia', aba: 'rotas', rotulo: 'Recorrência das rotas',
+    render: (c) => {
+      // Quantos dias cada rota operou no período, separando dias na meta e abaixo da meta.
+      const porRotaDia = porGrupo(c.fe, (e) => `${e.rota}\u0000${e.data}`);
+      const m = new Map<string, [number, number]>();
+      for (const g of porRotaDia) {
+        const rota = g.chave.split('\u0000')[0];
+        const v = m.get(rota) ?? [0, 0];
+        if (g.eficiencia !== null && g.eficiencia < META_EFICIENCIA) v[1]++;
+        else v[0]++;
+        m.set(rota, v);
+      }
+      const dias = new Set(c.fe.map((e) => e.data)).size;
+      return (
+        <RankingEmpilhado
+          titulo="Recorrência das rotas"
+          sub={`Dias em que cada rota operou, de ${dias} dia(s) com operação no período`}
+          cabecalho={['Rota', 'Dias operados']}
+          series={[
+            { nome: 'Dias na meta (≥ 98%)', cor: 'var(--verde)' },
+            { nome: 'Dias abaixo da meta', cor: 'var(--vermelho)' },
+          ]}
+          dados={[...m].map(([rota, partes]) => ({ rotulo: rota, partes }))}
+          inicial={15}
+          impressao={c.impressao}
+        />
       );
     },
   },
@@ -682,7 +754,7 @@ export const LAYOUT: Record<Aba, string[][]> = {
     ['resumo.retornos', 'resumo.alertas'],
   ],
   dia: [['dia.evolucao'], ['dia.tabela']],
-  rotas: [['rotas.kpis'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela']],
+  rotas: [['rotas.kpis'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia']],
   equipe: [['equipe.kpis'], ['equipe.volume', 'equipe.eficiencia'], ['equipe.tabela']],
   devolucoes: [['dev.kpis'], ['dev.motivos', 'dev.setor'], ['dev.tabela']],
   registros: [['reg.tabela'], ['reg.avisos']],
