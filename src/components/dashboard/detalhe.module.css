@@ -1,0 +1,217 @@
+.detalhe {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.vazio {
+  font-size: 13px;
+  color: var(--texto-sec);
+  padding: 12px 0;
+}
+.operacao {
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--jae-teal);
+  background: var(--superficie);
+  break-inside: avoid;
+}
+.opCab {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: var(--superficie-alt);
+  border-bottom: 1px solid var(--borda);
+  font-size: 13px;
+}
+.opNum {
+  min-width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--teal-700);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.opStatus {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+  border: 1px solid var(--borda-forte);
+  padding: 0 6px;
+}
+.opEf {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dica {
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.opCorpo {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 16px;
+  padding: 10px 12px;
+  align-items: start;
+}
+.equipe {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  font-size: 13px;
+}
+.equipe dt {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+}
+.equipe dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.numeros {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.numeros th {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+  padding: 0 10px 2px;
+  text-align: right;
+}
+.numeros td {
+  font-family: var(--fonte-mono);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: right;
+  padding: 2px 10px;
+  border-top: 1px solid var(--borda);
+}
+.semOcorrencia {
+  padding: 0 12px 10px;
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.ocorrencias {
+  padding: 0 12px 10px;
+}
+.ocorrencias h4 {
+  margin-bottom: 4px;
+}
+.ocorrencias table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.ocorrencias th {
+  text-align: left;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+  background: var(--superficie-alt);
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--borda-forte);
+}
+.ocorrencias td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--borda);
+  vertical-align: top;
+}
+.ocorrencias [data-num] {
+  text-align: right;
+  font-family: var(--fonte-mono);
+  white-space: nowrap;
+}
+.ocorrencias td[data-trat='CANCELAR'] {
+  color: var(--vermelho);
+  font-weight: 600;
+}
+.ocorrencias td[data-trat='REENTREGA'] {
+  color: var(--amarelo);
+  font-weight: 600;
+}
+.obs {
+  max-width: 280px;
+  color: var(--texto-sec);
+}
+.detalhe[data-impressao='true'] .obs {
+  max-width: none;
+}
+
+/* ---------- pop-up ---------- */
+.fundo {
+  position: fixed;
+  inset: 0;
+  background: rgb(30 36 34 / 0.35);
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 32px 16px;
+  overflow: auto;
+}
+.janela {
+  width: 100%;
+  max-width: 1100px;
+  background: var(--fundo);
+  border: 1px solid var(--borda-forte);
+  border-top: 3px solid var(--jae-teal);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+}
+.janelaCab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borda);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.janelaCab h2 {
+  font-size: 17px;
+  font-weight: 700;
+  flex: 1;
+}
+.janelaCab h2 small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--texto-sec);
+}
+.janelaCorpo {
+  padding: 16px;
+}
+.erro {
+  margin: 0 16px;
+  border-left: 3px solid var(--vermelho);
+  background: var(--vermelho-bg);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+@media (max-width: 800px) {
+  .opCorpo {
+    grid-template-columns: 1fr;
+  }
+  .numeros {
+    width: 100%;
+  }
+}

@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { ABAS, LAYOUT, Linhas } from '@/components/dashboard/blocos';
+import { DetalheRota } from '@/components/dashboard/DetalheRota';
 import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
 import type { ConfigRelatorio } from '@/lib/relatorios/config';
 import s from './relatorio.module.css';
@@ -16,6 +17,7 @@ interface Props {
   cfg: ConfigRelatorio;
   fe: Entrega[];
   fd: Devolucao[];
+  devolucoesPeriodo: Devolucao[];
   avisos: Aviso[];
   motivos: MotivoCatalogo[];
   filtrosTexto: string[];
@@ -24,7 +26,7 @@ interface Props {
   limiteLinhas: number | null;
 }
 
-export function Relatorio({ cfg, fe, fd, avisos, motivos, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
+export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, avisos, motivos, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
   const incluir = new Set(cfg.blocos);
   const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, avisos, impressao: true, limiteLinhas };
   const retrato = cfg.orientacao === 'retrato';
@@ -80,6 +82,13 @@ export function Relatorio({ cfg, fe, fd, avisos, motivos, filtrosTexto, geradoEm
           </section>
         );
       })}
+
+      {cfg.rotasDetalhe.map((rota) => (
+        <section key={rota} className={s.secao}>
+          <h2 className={s.secaoTitulo}>Detalhe da rota: {rota}</h2>
+          <DetalheRota rota={rota} fe={fe} devolucoes={devolucoesPeriodo} impressao />
+        </section>
+      ))}
     </div>
   );
 }

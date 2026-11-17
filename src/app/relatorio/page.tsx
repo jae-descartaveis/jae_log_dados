@@ -15,11 +15,11 @@ export default async function PaginaRelatorio({ searchParams }: { searchParams: 
   const usuario = await usuarioAtual();
   if (!usuario) redirect('/sem-acesso');
   const cfg = decodificarConfig((await searchParams).cfg);
-  if (!cfg || !cfg.blocos.length) {
+  if (!cfg || (!cfg.blocos.length && !cfg.rotasDetalhe.length)) {
     return <main style={{ padding: 32 }}>Relatório sem blocos selecionados. Volte ao dashboard e escolha o que incluir.</main>;
   }
   const base = await carregarBase(await supabaseServidor());
-  const { fe, fd } = aplicarFiltros(base, cfg.filtros);
+  const { fe, fd, fdPeriodo } = aplicarFiltros(base, cfg.filtros);
   const geradoEm = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 
   return (
@@ -27,6 +27,7 @@ export default async function PaginaRelatorio({ searchParams }: { searchParams: 
       cfg={cfg}
       fe={fe}
       fd={fd}
+      devolucoesPeriodo={fdPeriodo}
       avisos={base.avisos}
       motivos={base.motivos}
       filtrosTexto={descreverFiltros(cfg.filtros)}

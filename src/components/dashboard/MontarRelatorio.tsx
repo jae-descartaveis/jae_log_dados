@@ -4,7 +4,9 @@ import { Close, DocumentPdf, Launch, WarningAlt } from '@carbon/icons-react';
 import { useEffect, useState } from 'react';
 import { FMT_PERIODO } from '@/lib/dados/agregacoes';
 import { descreverFiltros, type Filtros } from '@/lib/dados/filtros';
-import { codificarConfig, LIMITE_LINHAS_PADRAO, type ConfigRelatorio } from '@/lib/relatorios/config';
+import { baixarPdf, urlPrevia } from '@/lib/relatorios/baixar';
+import { LIMITE_LINHAS_PADRAO, type ConfigRelatorio } from '@/lib/relatorios/config';
+import { SelecaoMultipla } from './SelecaoMultipla';
 import { ABAS, BLOCOS, LAYOUT, type Aba } from './blocos';
 import s from './montar.module.css';
 
@@ -12,11 +14,13 @@ interface Props {
   filtros: Filtros;
   abaAtual: Aba;
   dataPainel: string;
+  /** Rotas do filtro atual, para escolher quais terão o detalhe completo no PDF. */
+  rotas: string[];
   fechar: () => void;
 }
 
 /** Painel "Montar relatório" (docs/RELATORIOS_PDF.md §2). */
-export function MontarRelatorio({ filtros, abaAtual, fechar }: Props) {
+export function MontarRelatorio({ filtros, abaAtual, rotas, fechar }: Props) {
   const periodo = filtros.periodo ? FMT_PERIODO[filtros.visao](filtros.periodo) : 'todo o histórico';
   const [titulo, setTitulo] = useState(`Indicadores de Entregas · ${periodo}`);
   const [observacao, setObservacao] = useState('');
@@ -24,6 +28,7 @@ export function MontarRelatorio({ filtros, abaAtual, fechar }: Props) {
   const [completas, setCompletas] = useState(false);
   // Padrão: blocos da aba que está aberta.
   const [blocos, setBlocos] = useState<Set<string>>(() => new Set(LAYOUT[abaAtual].flat()));
+  const [rotasDetalhe, setRotasDetalhe] = useState<string[]>([]);
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -52,27 +57,19 @@ export function MontarRelatorio({ filtros, abaAtual, fechar }: Props) {
   const cfg: ConfigRelatorio = {
     filtros,
     blocos: ordem.filter((id) => blocos.has(id)),
+    rotasDetalhe,
     titulo,
     observacao,
     orientacao,
     tabelasCompletas: completas,
   };
-  const codigo = codificarConfig(cfg);
-  const vazio = cfg.blocos.length === 0;
+  const vazio = cfg.blocos.length === 0 && rotasDetalhe.length === 0;
 
   const gerar = async () => {
     setGerando(true);
     setErro(null);
     try {
-      const r = await fetch(`/api/relatorio/pdf?cfg=${encodeURIComponent(codigo)}`);
-      if (!r.ok) throw new Error(await r.text());
-      const nome = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') ?? '')?.[1] ?? 'jae-relatorio.pdf';
-      const url = URL.createObjectURL(await r.blob());
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = nome;
-      a.click();
-      URL.revokeObjectURL(url);
+      await baixarPdf(cfg);
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Falha ao gerar o PDF.');
     } finally {
@@ -126,6 +123,14 @@ export function MontarRelatorio({ filtros, abaAtual, fechar }: Props) {
           </section>
 
           <section>
+            <h3 className="rotulo">Detalhe de rotas ({rotasDetalhe.length})</h3>
+            <p className={s.dica} style={{ margin: '4px 0 8px' }}>
+              Inclui, no fim do PDF, todas as operações de cada rota escolhida (o mesmo conteúdo do pop-up da aba Rotas).
+            </p>
+            <SelecaoMultipla rotulo="Rotas" opcoes={rotas} valor={rotasDetalhe} mudar={setRotasDetalhe} />
+          </section>
+
+          <section>
             <h3 className="rotulo">Blocos do relatório ({cfg.blocos.length})</h3>
             {ABAS.map((a) => {
               const ids = LAYOUT[a.id].flat();
@@ -167,7 +172,7 @@ export function MontarRelatorio({ filtros, abaAtual, fechar }: Props) {
           <div className={s.botoes}>
             <a
               className={s.botao}
-              href={vazio ? undefined : `/relatorio?cfg=${encodeURIComponent(codigo)}`}
+              href={vazio ? undefined : urlPrevia(cfg)}
               target="_blank"
               rel="noopener"
               aria-disabled={vazio}

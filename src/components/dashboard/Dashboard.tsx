@@ -10,6 +10,7 @@ import { rotuloPessoa } from '@/lib/regras/normalizacao';
 import type { Usuario } from '@/lib/supabase/servidor';
 import { ABAS, LAYOUT, Linhas, type Aba } from './blocos';
 import { MontarRelatorio } from './MontarRelatorio';
+import { PopupRota } from './PopupRota';
 import { SelecaoMultipla } from './SelecaoMultipla';
 import s from './dashboard.module.css';
 
@@ -32,6 +33,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
   const [aba, setAba] = useState<Aba>('resumo');
   const [f, setF] = useState<Filtros>({ ...FILTROS_VAZIOS, periodo: dataPainel });
   const [montando, setMontando] = useState(false);
+  const [rotaAberta, setRotaAberta] = useState<string | null>(null);
   const muda = <K extends keyof Filtros>(campo: K) => (v: Filtros[K]) => setF((x) => ({ ...x, [campo]: v }));
 
   const chaveP = CHAVE_VISAO[f.visao];
@@ -49,7 +51,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
     }),
     [entregas, devolucoes, chaveP],
   );
-  const { fe, fd } = useMemo(() => aplicarFiltros(base, f), [base, f]);
+  const { fe, fd, fdPeriodo } = useMemo(() => aplicarFiltros(base, f), [base, f]);
   const ctx = useMemo(
     () => ({
       fe,
@@ -59,6 +61,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       motivos: base.motivos,
       avisos: base.avisos,
       // Data clicável em "Por dia": aplica o filtro daquele dia e abre o Resumo (os demais filtros continuam).
+      abrirRota: (rota: string) => setRotaAberta(rota),
       irParaDia: (data: string) => {
         setF((x) => ({ ...x, visao: 'dia', periodo: data }));
         setAba('resumo');
@@ -149,7 +152,10 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
         <Linhas linhas={LAYOUT[aba]} c={ctx} />
       </main>
 
-      {montando && <MontarRelatorio filtros={f} abaAtual={aba} dataPainel={dataPainel} fechar={() => setMontando(false)} />}
+      {montando && (
+        <MontarRelatorio filtros={f} abaAtual={aba} dataPainel={dataPainel} rotas={[...new Set(fe.map((e) => e.rota))].sort()} fechar={() => setMontando(false)} />
+      )}
+      {rotaAberta && <PopupRota rota={rotaAberta} filtros={f} fe={fe} devolucoes={fdPeriodo} fechar={() => setRotaAberta(null)} />}
     </>
   );
 }

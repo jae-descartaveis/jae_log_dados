@@ -1,0 +1,159 @@
+'use client';
+
+import { consolidar, eficiencia, semaforo } from '@/lib/regras/indicadores';
+import { fmtData, fmtMoeda, fmtNum, fmtPct } from '@/lib/dados/agregacoes';
+import type { Devolucao, Entrega } from '@/lib/dados/tipos';
+import { rotuloPessoa } from '@/lib/regras/normalizacao';
+import { chaveRota } from '@/lib/regras/rotas';
+import { Kpi, Kpis, Sinal } from './ui';
+import s from './detalhe.module.css';
+
+/**
+ * Detalhe de uma rota: todas as operações do período, uma abaixo da outra, cada uma num quadro
+ * com equipe, números e os clientes com ocorrência. Usado no pop-up e no relatório PDF.
+ *
+ * Clientes vêm da base de devoluções, associados à operação pelo MESMO DIA + MESMA PLACA.
+ * Devoluções da rota que não casam com nenhuma placa aparecem no fim, em "Outras ocorrências".
+ */
+export function DetalheRota({ rota, fe, devolucoes, impressao }: { rota: string; fe: Entrega[]; devolucoes: Devolucao[]; impressao?: boolean }) {
+  const ops = fe.filter((e) => e.rota === rota).sort((a, b) => a.data.localeCompare(b.data) || a.idCarga.localeCompare(b.idCarga));
+  const usadas = new Set<Devolucao>();
+  const devsDe = (op: Entrega) => {
+    const l = devolucoes.filter((d) => d.data === op.data && d.veiculo && d.veiculo === op.veiculo);
+    l.forEach((d) => usadas.add(d));
+    return l;
+  };
+  const porOp = ops.map((op) => ({ op, devs: devsDe(op) }));
+  const k = chaveRota(rota);
+  const dias = new Set(ops.map((o) => o.data));
+  const outras = devolucoes.filter((d) => !usadas.has(d) && chaveRota(d.rota) === k && (dias.size === 0 || dias.has(d.data)));
+
+  const t = consolidar(ops);
+  const todasDevs = [...porOp.flatMap((x) => x.devs), ...outras];
+  const reent = todasDevs.filter((d) => d.tratativa === 'REENTREGA').length;
+  const canc = todasDevs.filter((d) => d.tratativa === 'CANCELAR').length;
+
+  return (
+    <div className={s.detalhe} data-impressao={impressao}>
+      <Kpis>
+        <Kpi rotulo="Operações" valor={ops.length} contexto={`${dias.size} dia(s)`} />
+        <Kpi rotulo="Pedidos" valor={fmtNum(t.pedidos)} contexto={`${fmtNum(t.realizadas)} realizados`} />
+        <Kpi rotulo="Eficiência" valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
+        <Kpi rotulo="Ocorrências" valor={todasDevs.length} contexto={`${reent} reentrega(s) · ${canc} cancelamento(s)`} />
+        <Kpi rotulo="Valor das NFs" valor={fmtMoeda(todasDevs.reduce((a, d) => a + d.valor, 0))} menor />
+      </Kpis>
+
+      {!ops.length && <p className={s.vazio}>Nenhuma operação desta rota no período filtrado.</p>}
+
+      {porOp.map(({ op, devs }, i) => {
+        const ef = eficiencia(op.realizadas, op.pedidos);
+        const sem = semaforo(ef);
+        return (
+          <article key={`${op.data}-${op.idCarga}`} className={s.operacao}>
+            <header className={s.opCab}>
+              <span className={s.opNum}>{i + 1}</span>
+              <strong>{fmtData(op.data)}</strong>
+              <span className="mono">ID {op.idCarga}</span>
+              <span className="mono">{op.veiculo}</span>
+              <span className={s.opStatus}>{op.status}</span>
+              <span className={s.opEf}>
+                {fmtPct(ef)} <Sinal semaforo={sem} />
+              </span>
+            </header>
+
+            <div className={s.opCorpo}>
+              <dl className={s.equipe}>
+                <div>
+                  <dt>Motorista</dt>
+                  <dd>{rotuloPessoa(op.motorista, op.transportadoras.motorista) || '—'}</dd>
+                </div>
+                <div>
+                  <dt>Ajudante</dt>
+                  <dd>{rotuloPessoa(op.ajudante, op.transportadoras.ajudante) || '—'}</dd>
+                </div>
+                <div>
+                  <dt>Ajudante 2</dt>
+                  <dd>{rotuloPessoa(op.ajudante2, op.transportadoras.ajudante2) || '—'}</dd>
+                </div>
+                <div>
+                  <dt>Recebido por</dt>
+                  <dd>{op.recebidoPor || '—'}</dd>
+                </div>
+              </dl>
+
+              <table className={s.numeros}>
+                <thead>
+                  <tr>
+                    <th>Pedidos</th>
+                    <th>Realizadas</th>
+                    <th>Cancel.</th>
+                    <th>Reent.</th>
+                    <th>Pendentes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>{op.pedidos}</td>
+                    <td>{op.realizadas}</td>
+                    <td>{op.cancelamento}</td>
+                    <td>{op.reentrega}</td>
+                    <td>{op.pendentes}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <Ocorrencias titulo={`Clientes com ocorrência (${devs.length})`} devs={devs} vazio="Nenhuma devolução registrada para este veículo neste dia." />
+          </article>
+        );
+      })}
+
+      {outras.length > 0 && (
+        <article className={s.operacao}>
+          <header className={s.opCab}>
+            <strong>Outras ocorrências registradas para a rota</strong>
+            <span className={s.dica}>sem placa correspondente a uma operação do período</span>
+          </header>
+          <Ocorrencias titulo={`Clientes (${outras.length})`} devs={outras} comData />
+        </article>
+      )}
+    </div>
+  );
+}
+
+function Ocorrencias({ titulo, devs, vazio, comData }: { titulo: string; devs: Devolucao[]; vazio?: string; comData?: boolean }) {
+  if (!devs.length) return vazio ? <p className={s.semOcorrencia}>{vazio}</p> : null;
+  return (
+    <div className={s.ocorrencias}>
+      <h4 className="rotulo">{titulo}</h4>
+      <table>
+        <thead>
+          <tr>
+            {comData && <th>Data</th>}
+            <th>NF</th>
+            <th>Cliente</th>
+            <th>Motivo</th>
+            <th>Setor</th>
+            <th>Tratativa</th>
+            <th data-num>Valor</th>
+            <th>Observação</th>
+          </tr>
+        </thead>
+        <tbody>
+          {devs.map((d) => (
+            <tr key={`${d.data}-${d.nf}`}>
+              {comData && <td>{fmtData(d.data)}</td>}
+              <td className="mono">{d.nf}</td>
+              <td>{d.cliente}</td>
+              <td>{d.motivo}</td>
+              <td>{d.setor}</td>
+              <td data-trat={d.tratativa}>{d.tratativa}</td>
+              <td data-num>{fmtMoeda(d.valor)}</td>
+              <td className={s.obs}>{d.observacao}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

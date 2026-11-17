@@ -36,8 +36,10 @@ export function aplicarFiltros(base: Pick<BaseDados, 'entregas' | 'devolucoes'>,
       em(f.semaforo, e.semaforo ?? ''),
   );
   // Devoluções: período e rota (o nome de bairro da base de devoluções É a rota, REGRAS §8 decisão 6).
-  const fd = base.devolucoes.filter((d) => (!f.periodo || d[k] === f.periodo) && em(f.rota, d.rota));
-  return { fe, fd };
+  const fdPeriodo = base.devolucoes.filter((d) => !f.periodo || d[k] === f.periodo);
+  const fd = fdPeriodo.filter((d) => em(f.rota, d.rota));
+  // fdPeriodo: só o período, usado no detalhe da rota para casar devoluções pela placa do veículo.
+  return { fe, fd, fdPeriodo };
 }
 
 const lista = (rotulo: string, v: string[]) => (v.length <= 3 ? `${rotulo}: ${v.join(', ')}` : `${rotulo}: ${v.slice(0, 3).join(', ')} e mais ${v.length - 3}`);

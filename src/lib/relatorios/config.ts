@@ -4,6 +4,8 @@ import { normalizarFiltros, type Filtros } from '@/lib/dados/filtros';
 export interface ConfigRelatorio {
   filtros: Filtros;
   blocos: string[];
+  /** Rotas com o detalhe completo (pop-up da rota) incluído no relatório. */
+  rotasDetalhe: string[];
   titulo: string;
   observacao: string;
   orientacao: 'paisagem' | 'retrato';
@@ -35,6 +37,7 @@ export function decodificarConfig(cfg: string | null | undefined): ConfigRelator
     return {
       filtros: normalizarFiltros((o.filtros ?? {}) as Record<string, unknown>),
       blocos: Array.isArray(o.blocos) ? o.blocos.filter((b) => typeof b === 'string').slice(0, 50) : [],
+      rotasDetalhe: Array.isArray(o.rotasDetalhe) ? o.rotasDetalhe.filter((b) => typeof b === 'string').slice(0, 100) : [],
       titulo: String(o.titulo ?? '').slice(0, 120),
       observacao: String(o.observacao ?? '').slice(0, 1000),
       orientacao: o.orientacao === 'retrato' ? 'retrato' : 'paisagem',

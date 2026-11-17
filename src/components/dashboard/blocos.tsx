@@ -43,6 +43,8 @@ export interface Contexto {
   limiteLinhas?: number | null;
   /** Na tela: abre o Resumo filtrado num dia (aba "Por dia"). Ausente no PDF. */
   irParaDia?: (data: string) => void;
+  /** Na tela: abre o pop-up com o detalhe da rota (aba "Rotas"). Ausente no PDF. */
+  abrirRota?: (rota: string) => void;
 }
 
 // ------------------------------------------------------------------ dados derivados (cache por filtro)
@@ -496,11 +498,26 @@ const B: Bloco[] = [
   },
   {
     id: 'rotas.tabela', aba: 'rotas', rotulo: 'Tabela de rotas',
-    render: (c) => (
-      <Painel titulo="Todas as rotas" sub={`${d(c.fe).rotas.length} rota(s)`}>
-        <T c={c} linhas={d(c.fe).rotas} colunas={colGrupo('Rota')} ordemInicial={{ coluna: 3, desc: true }} />
-      </Painel>
-    ),
+    render: (c) => {
+      const colunas = colGrupo('Rota');
+      // Na tela, o nome da rota abre o pop-up com todas as operações dela.
+      if (c.abrirRota) {
+        const abrir = c.abrirRota;
+        colunas[0] = {
+          ...colunas[0],
+          render: (l) => (
+            <button type="button" className={s.linkDia} onClick={() => abrir(l.chave)} title="Ver todas as operações desta rota">
+              {l.chave}
+            </button>
+          ),
+        };
+      }
+      return (
+        <Painel titulo="Todas as rotas" sub={`${d(c.fe).rotas.length} rota(s)${c.abrirRota ? ' · clique no nome para ver as operações' : ''}`}>
+          <T c={c} linhas={d(c.fe).rotas} colunas={colunas} ordemInicial={{ coluna: 3, desc: true }} />
+        </Painel>
+      );
+    },
   },
 
   // ============================== EQUIPE
