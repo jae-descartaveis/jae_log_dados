@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { semanaIso } from '@/lib/importacao/parser';
+import { unificarRotas } from '@/lib/regras/rotas';
 import { eficiencia, retornos, semaforo } from '@/lib/regras/indicadores';
 import type { Aviso, BaseDados, Devolucao, Entrega, MotivoCatalogo } from './tipos';
 
@@ -52,6 +53,9 @@ export async function carregarBase(sb: SupabaseClient): Promise<BaseDados> {
     veiculo: r.veiculo ?? '', conferente: r.conferente ?? '', motivo: r.motivo ?? '', setor: r.setor ?? '',
     rca: r.rca ?? '', observacao: r.observacao ?? '', tratativa: r.tratativa,
   }));
+
+  // Mesma rota escrita de formas diferentes (JD x JARDIM, com/sem parênteses) vira uma só.
+  unificarRotas(entregas, devolucoes);
 
   const u = imp.data;
   return {

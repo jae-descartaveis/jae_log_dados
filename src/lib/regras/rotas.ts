@@ -1,0 +1,53 @@
+import { chave } from './normalizacao';
+
+/**
+ * Unificação de rotas descritas da MESMA FORMA (pedido do usuário, 17/11/2026).
+ * Duas grafias são a mesma rota quando, depois de tirar acentos, pontuação e expandir
+ * abreviações comuns, ficam com exatamente as mesmas palavras:
+ *   "JD BOTANICO" = "JARDIM BOTÂNICO"            -> unifica
+ *   "ZONA SUL (LAGOA)" = "ZONA SUL LAGOA"         -> unifica
+ *   "BARRA" x "BARRA OLIMPICA"                    -> NÃO unifica (palavras diferentes)
+ *   "TIJUCA" x "TIJUCA/SAO CRISTOVAO"             -> NÃO unifica ("/" junta outra rota)
+ * Rotas unificadas somam pedidos e realizadas, então a eficiência é a média ponderada.
+ */
+const ABREVIACOES: [RegExp, string][] = [
+  [/\bJD\b/g, 'JARDIM'],
+  [/\bSTA\b/g, 'SANTA'],
+  [/\bSTO\b/g, 'SANTO'],
+  [/\bVL\b/g, 'VILA'],
+  [/\bPQ\b/g, 'PARQUE'],
+  [/\bPCA\b/g, 'PRACA'],
+  [/\bN\s?SRA\b/g, 'NOSSA SENHORA'],
+];
+
+/** Chave de comparação de rota (nunca exibida). */
+export function chaveRota(rota: string): string {
+  let k = chave(rota)
+    .replace(/[().,;:\-_]/g, ' ')
+    .replace(/\s*([/+])\s*/g, '$1');
+  for (const [re, sub] of ABREVIACOES) k = k.replace(re, sub);
+  return k.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Troca, em todas as listas, cada grafia pela forma mais usada do grupo.
+ * Ex.: se "JARDIM BOTANICO" aparece 5 vezes e "JD BOTANICO" 2, todas viram "JARDIM BOTANICO".
+ */
+export function unificarRotas(...listas: { rota: string }[][]): void {
+  const contagem = new Map<string, Map<string, number>>();
+  for (const lista of listas) {
+    for (const x of lista) {
+      if (!x.rota) continue;
+      const k = chaveRota(x.rota);
+      const m = contagem.get(k) ?? new Map<string, number>();
+      m.set(x.rota, (m.get(x.rota) ?? 0) + 1);
+      contagem.set(k, m);
+    }
+  }
+  const nome = new Map<string, string>();
+  for (const [k, m] of contagem) {
+    const [melhor] = [...m].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length || a[0].localeCompare(b[0]));
+    nome.set(k, melhor[0]);
+  }
+  for (const lista of listas) for (const x of lista) if (x.rota) x.rota = nome.get(chaveRota(x.rota)) ?? x.rota;
+}

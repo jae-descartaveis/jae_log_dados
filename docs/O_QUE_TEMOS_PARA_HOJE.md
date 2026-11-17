@@ -26,7 +26,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | # | Item |
 |---|---|
 | 17 | **Entrar no sistema e navegar** (`npm run dev` → http://localhost:3000): dashboard e a tela **Importar planilha**. |
-| 28 | **Validar a aba Resumo (3ª rodada, 17/11)**: KPI Ocorrências; título "Eficiência por rota no dia/na semana/no mês" sobre o semáforo (agora conta rotas); Retornos por motivo com barra em 2 cores (reentregas × cancelamentos), legenda e cabeçalho "ID - Motivo"; no PDF só motivos com ocorrência + linha "Demais N IDs sem ocorrência"; alertas reorganizados em blocos. |
+| 28 | **Validar a aba Resumo (4ª rodada, 17/11)**: linha de eficiência mudando de cor ao cruzar 98% e 95%, eixo até 90%; rotas com a mesma descrição unificadas (média ponderada); alertas só com o que chama atenção (3 piores rotas, reincidentes, equipes com mais ocorrências). |
 | 26 | **Validar a versão 1 do relatório PDF** (botão **Gerar PDF** no dashboard). |
 | 27 | **Validar a tela de Usuários** e **Minha conta**. |
 

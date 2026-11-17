@@ -69,7 +69,7 @@ export function GraficoPedidosRealizadas({ rotulos, pedidos, realizadas }: { rot
  *  - dias seguidos com operação: linha verde contínua;
  *  - passando por dia(s) sem operação: linha verde TRACEJADA ligando os pontos;
  *  - quando o dia que faltava é importado depois, ele entra no lugar e a linha volta a ser contínua.
- * Os pontos são coloridos pelo semáforo quando o gráfico é de eficiência.
+ * Eficiência: pontos e linha coloridos pelo semáforo (a linha troca de cor ao cruzar 98% e 95%).
  */
 export function GraficoLinhaDias(props: {
   rotulos: string[];
@@ -83,6 +83,11 @@ export function GraficoLinhaDias(props: {
   const op = opcoes(pct, true) as ChartOptions<'line'>;
   op.spanGaps = true;
   if (!pct) op.scales = { ...op.scales, y: { ...op.scales!.y, beginAtZero: false, ticks: { precision: 0 } } } as ChartOptions<'line'>['scales'];
+  if (pct) {
+    // Eixo de 90% a 100% (margem abaixo do limite de 95%); desce mais só se algum dia ficar abaixo de 90%.
+    const menor = Math.min(...dados.filter((v): v is number => v !== null), 100);
+    op.scales = { ...op.scales, y: { ...op.scales!.y, min: Math.min(90, Math.floor(menor) - 1), max: 100 } } as ChartOptions<'line'>['scales'];
+  }
   op.plugins!.tooltip = {
     ...op.plugins!.tooltip,
     callbacks: {
@@ -98,7 +103,26 @@ export function GraficoLinhaDias(props: {
     {
       label: props.rotulo,
       data: dados,
-      borderColor: COR.verde,
+      // Eficiência: a linha muda de cor exatamente onde cruza a meta (98%) e o limite (95%).
+      borderColor: pct
+        ? (ctx) => {
+            const { chart } = ctx;
+            const area = chart.chartArea;
+            if (!area) return COR.verde;
+            const y = chart.scales.y;
+            const pos = (v: number) => Math.min(1, Math.max(0, (y.getPixelForValue(v) - area.top) / (area.bottom - area.top || 1)));
+            const meta = pos(SEMAFORO.verde * 100);
+            const limite = pos(SEMAFORO.amarelo * 100);
+            const g = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+            g.addColorStop(0, COR.verde);
+            g.addColorStop(meta, COR.verde);
+            g.addColorStop(meta, COR.amarelo);
+            g.addColorStop(limite, COR.amarelo);
+            g.addColorStop(limite, COR.vermelho);
+            g.addColorStop(1, COR.vermelho);
+            return g;
+          }
+        : COR.verde,
       backgroundColor: dados.map(corPonto),
       pointBorderColor: dados.map(corPonto),
       borderWidth: 2,

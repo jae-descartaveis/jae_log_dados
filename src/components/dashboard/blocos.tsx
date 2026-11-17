@@ -297,66 +297,62 @@ const B: Bloco[] = [
   },
   {
     id: 'resumo.alertas', aba: 'resumo', rotulo: 'Alertas operacionais',
-    render: ({ fe, fd, motivos }) => {
-      const t = d(fe).total;
-      const dev = resumoDevolucoes(fd);
+    /**
+     * Só aparece o que chama atenção (pedido do usuário, 17/11/2026):
+     * 1. as 3 rotas com pior eficiência abaixo da meta;
+     * 2. rotas reincidentes: abaixo da meta em 2+ dias do período (semana/mês);
+     * 3. equipes (motorista + ajudante) com mais ocorrências, a partir de 2.
+     */
+    render: ({ fe, fd }) => {
       const rotas = d(fe).rotas.filter((r) => r.eficiencia !== null);
-      const diverge = fd.length > 0 && (dev.cancelamentos !== t.cancelamento || dev.reentregas !== t.reentrega);
-
-      // 1. Rotas abaixo da meta, da menor eficiência para a maior.
       const abaixo = rotas.filter((r) => r.eficiencia! < META_EFICIENCIA).sort((a, b) => a.eficiencia! - b.eficiencia!);
-      const MAX = 6;
 
-      // 3. Maior volume de IDs = ID de MOTIVO que mais se repetiu (REGRAS §8, decisão 2).
-      const codigo = new Map(motivos.map((m) => [chave(m.descricao), m.codigo]));
-      const top = contar(fd, (x) => x.motivo).slice(0, 3);
+      // Reincidência: eficiência de cada rota em cada dia.
+      const porRotaDia = porGrupo(fe, (e) => `${e.rota}\u0000${e.data}`);
+      const diasAbaixo = new Map<string, number>();
+      for (const g of porRotaDia) {
+        if (g.eficiencia !== null && g.eficiencia < META_EFICIENCIA) {
+          const rota = g.chave.split('\u0000')[0];
+          diasAbaixo.set(rota, (diasAbaixo.get(rota) ?? 0) + 1);
+        }
+      }
+      const variosDias = new Set(fe.map((e) => e.data)).size > 1;
+      const reincidentes = [...diasAbaixo].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
+
+      // Equipe = motorista + ajudante(s) registrados na devolução.
+      const equipes = contar(
+        fd.filter((x) => x.motorista || x.ajudantes),
+        (x) => [x.motorista, x.ajudantes].filter(Boolean).join(' + '),
+      ).filter(([, n]) => n >= 2);
+
+      const nada = !abaixo.length && !reincidentes.length && !equipes.length;
+      const L = (r: React.ReactNode, v: React.ReactNode): [React.ReactNode, React.ReactNode] => [r, v];
 
       return (
-        <Painel titulo="Alertas operacionais">
+        <Painel titulo="Alertas operacionais" sub="Só aparece o que pede atenção no período">
           <div className={s.alertas}>
-            {!fe.length ? (
-              <BlocoAlerta tipo="info" titulo="Nenhuma operação no filtro atual" />
-            ) : (
+            {!fe.length && !fd.length && <BlocoAlerta tipo="info" titulo="Nenhum dado no filtro atual" />}
+            {(fe.length > 0 || fd.length > 0) && nada && <BlocoAlerta tipo="ok" titulo="Nenhum ponto de atenção no período" />}
+
+            {abaixo.length > 0 && (
               <BlocoAlerta
-                tipo={abaixo.some((r) => r.semaforo === 'VERMELHO') ? 'erro' : abaixo.length ? 'aviso' : 'ok'}
-                titulo={abaixo.length ? 'Rotas abaixo da meta de 98%' : 'Todas as rotas na meta de 98%'}
+                tipo={abaixo.some((r) => r.semaforo === 'VERMELHO') ? 'erro' : 'aviso'}
+                titulo={abaixo.length > 3 ? `Piores rotas (${abaixo.length} abaixo da meta de 98%)` : 'Rotas abaixo da meta de 98%'}
                 destaque={`${abaixo.length} de ${rotas.length}`}
               >
-                {abaixo.length > 0 && (
-                  <LinhasAlerta
-                    linhas={[
-                      ...abaixo.slice(0, MAX).map((r): [React.ReactNode, React.ReactNode] => [r.chave, <>{fmtPct(r.eficiencia)} <Sinal semaforo={r.semaforo} /></>]),
-                      ...(abaixo.length > MAX ? [[`e mais ${abaixo.length - MAX} rota(s)`, ''] as [React.ReactNode, React.ReactNode]] : []),
-                    ]}
-                  />
-                )}
+                <LinhasAlerta linhas={abaixo.slice(0, 3).map((r) => L(r.chave, <>{fmtPct(r.eficiencia)} <Sinal semaforo={r.semaforo} /></>))} />
               </BlocoAlerta>
             )}
 
-            <BlocoAlerta tipo={fd.length ? 'aviso' : 'ok'} titulo="Ocorrências no período" destaque={fmtNum(fd.length)}>
-              <LinhasAlerta
-                linhas={[
-                  ['Reentregas', fmtNum(dev.reentregas)],
-                  ['Cancelamentos', fmtNum(dev.cancelamentos)],
-                  ['Valor das NFs', fmtMoeda(dev.valor)],
-                ]}
-              />
-            </BlocoAlerta>
-
-            {top.length > 0 && (
-              <BlocoAlerta tipo="info" titulo="Motivos que mais se repetiram (IDs)">
-                <LinhasAlerta linhas={top.map(([m, n]) => [`${codigo.get(chave(m)) ?? '—'} - ${m}`, `${n}`])} />
+            {variosDias && reincidentes.length > 0 && (
+              <BlocoAlerta tipo="erro" titulo="Rotas reincidentes (abaixo da meta em 2 ou mais dias)" destaque={reincidentes.length}>
+                <LinhasAlerta linhas={reincidentes.slice(0, 3).map(([r, n]) => L(r, `${n} dias`))} />
               </BlocoAlerta>
             )}
 
-            {diverge && (
-              <BlocoAlerta tipo="info" titulo="Conferência entre bases">
-                <LinhasAlerta
-                  linhas={[
-                    ['Base de devoluções (usada no painel, como o Excel)', `${dev.reentregas} reent. · ${dev.cancelamentos} canc.`],
-                    ['Colunas da BASE_DIARIA', `${t.reentrega} reent. · ${t.cancelamento} canc.`],
-                  ]}
-                />
+            {equipes.length > 0 && (
+              <BlocoAlerta tipo="aviso" titulo="Equipes com mais ocorrências" destaque={equipes[0][1]}>
+                <LinhasAlerta linhas={equipes.slice(0, 3).map(([eq, n]) => L(eq, `${n} ocorrências`))} />
               </BlocoAlerta>
             )}
           </div>
