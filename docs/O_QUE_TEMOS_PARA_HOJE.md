@@ -9,7 +9,6 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 33 | **Planilhas Google: respostas para desenhar a sincronização** (ideia em espera: [SINCRONIZACAO_GOOGLE.md](SINCRONIZACAO_GOOGLE.md); peça "me explique a sincronização" quando quiser retomar). | Módulo de sincronização |
 | 34 | **Equivalência de rotas após "APOIO X = X"**: "APOIO JPA" virou "JPA"; é a mesma rota que "JACAREPAGUA"? "APOIO BARRA" virou "BARRA"; é "BARRA SHOPPING", "BARRA OCEANICA" ou outra? Rotas com nomes diferentes nas duas bases (ex.: devoluções "JD BOTANICO") também precisam de equivalência. | Rankings e filtro de rota |
 | 35 | **Carnaval e Corpus Christi** (ponto facultativo nacional): ficam dentro ou fora da operação? Hoje: dentro. | Calendário |
-| 36 | **Reimportar a planilha de 16/11** pela tela Importar: preenche o campo "agregado" das operações de 16/11 e testa a prévia "só o que mudou" (deve mostrar apenas alterações nesse campo). | Dado completo de 16/11 |
 | 20 | **Fechar o cadastro aberto no Supabase** (passo 3 do [SUPABASE.md](SUPABASE.md)): *Authentication → Sign In / Providers*, desligar "Allow new users to sign up" e "Confirm email"; *URL Configuration → Site URL* = `http://localhost:3000`. | Segurança |
 | 3 | **Solicitar ao pessoal do monitoramento acesso às planilhas Google** e levantar links, abas e o que cada uma contém. | Módulo de sincronização |
 | 3b | **Buscar com o pessoal do monitoramento os dashboards diários anteriores**, para carregar o histórico. | Gráficos de evolução, visões semanal e mensal |
@@ -44,7 +43,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 
 ## Concluídos recentemente
 
-- **Decisões de 17/11 aplicadas no sistema** (item 29): uma NF = um motivo (NF 965054: mantida a 1ª linha); motivo 30 corrigido; APOIO X = X; transportadora e agregado em campos próprios, nome com parênteses nos filtros; filtro de rota vale para devoluções; reimportação grava só o que mudou (com antes/depois); alerta de IDs = motivos que mais se repetiram; calendário seg a sex sem feriados nacionais (17/11/2026).
+- **Decisões de 17/11 aplicadas no sistema** (item 29): uma NF = um motivo (NF 965054: mantida a 1ª linha); motivo 30 corrigido; APOIO X = X; transportadora em campo próprio, nome com parênteses nos filtros; filtro de rota vale para devoluções; reimportação grava só o que mudou (com antes/depois); alerta de IDs = motivos que mais se repetiram; calendário seg a sex sem feriados nacionais (17/11/2026).
 - **Decisões de 17/11** registradas em [REGRAS §8](REGRAS_DE_NEGOCIO.md#8-decisões-de-17112026): parênteses = transportadora; AG. = AGR. = agregado; nome de bairro nas devoluções = rota; APOIO X = X; motivo 29 duplicado → 30; uma ocorrência = um motivo (NF 965054 é erro de preenchimento); reimportação absorve só o que mudou; "maior volume de IDs" = motivo mais repetido; feriados fora da operação. Itens 1, 4, 5, 6, 7 e 24 resolvidos (17/11/2026).
 - Logo em vetor e manual de marca: **retirados da lista** a pedido do usuário; voltam quando formos tratar identidade visual (17/11/2026).
 - **Aba Resumo, 2ª rodada** (17/11/2026).

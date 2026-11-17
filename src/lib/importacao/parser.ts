@@ -172,7 +172,6 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
           ajudante: aj1.nome,
           ajudante2: aj2.nome,
           transportadoras: { motorista: mot.transportadora, ajudante: aj1.transportadora, ajudante2: aj2.transportadora },
-          motoristaAgregado: mot.agregado,
           rota: N.rota(v(l, 'rota')),
           ...op,
           retornos: retornos(op),

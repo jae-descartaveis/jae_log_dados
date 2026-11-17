@@ -54,7 +54,6 @@ const linhaEntrega = (e: Entrega): Linha => ({
   veiculo: e.veiculo,
   motorista: e.motorista || null,
   motorista_transportadora: e.transportadoras.motorista,
-  motorista_agregado: e.motoristaAgregado,
   ajudante: e.ajudante || null,
   ajudante_transportadora: e.transportadoras.ajudante,
   ajudante2: e.ajudante2 || null,

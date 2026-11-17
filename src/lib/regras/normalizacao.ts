@@ -17,20 +17,18 @@ export function chave(v: unknown): string {
 const PREFIXOS = /^(AGR?|MOT|AJU)(\.\s*|\s+)/i;
 
 /**
- * Separa nome, transportadora e tipo de um campo de pessoa (REGRAS §8, decisões 4 e 5):
- *   "AG. MAURICIO (MARCONI)"        -> { nome: "MAURICIO", transportadora: "MARCONI", agregado: true }
- *   "AGR. PAULO RODRIGUES"          -> { nome: "PAULO RODRIGUES", transportadora: null, agregado: true }
- *   "MOT. LUIS CLAUDIO"             -> { nome: "LUIS CLAUDIO", transportadora: null, agregado: false }
- *   "AJU. ALEX ALVES SILVA"         -> { nome: "ALEX ALVES SILVA", transportadora: null, agregado: null }
- *   "CAIO DIAS (CONECTA)"           -> { nome: "CAIO DIAS", transportadora: "CONECTA", agregado: null }
+ * Separa nome e transportadora de um campo de pessoa (REGRAS §8, decisões 4 e 5):
+ *   "AG. MAURICIO (MARCONI)"        -> { nome: "MAURICIO", transportadora: "MARCONI" }
+ *   "AGR. PAULO RODRIGUES"          -> { nome: "PAULO RODRIGUES", transportadora: null }
+ *   "MOT. LUIS CLAUDIO"             -> { nome: "LUIS CLAUDIO", transportadora: null }
+ *   "AJU. ALEX ALVES SILVA"         -> { nome: "ALEX ALVES SILVA", transportadora: null }
+ *   "CAIO DIAS (CONECTA)"           -> { nome: "CAIO DIAS", transportadora: "CONECTA" }
  *   "ROBERTO- OMEGA" (formato antigo) -> transportadora "OMEGA"
  *   "AGR. EDNEY ... SILVA / EDUARDO" -> nome = parte antes da barra
- * AG. e AGR. significam o mesmo: agregado. MOT. é motorista (fica só o nome).
+ * Prefixos AG., AGR., MOT. e AJU. são descartados (fica só o nome).
  */
-export function pessoa(v: unknown): { nome: string; transportadora: string | null; agregado: boolean | null } {
+export function pessoa(v: unknown): { nome: string; transportadora: string | null } {
   const bruto = texto(v);
-  const pref = bruto.match(PREFIXOS)?.[1]?.toUpperCase();
-  const agregado = pref === 'AG' || pref === 'AGR' ? true : pref === 'MOT' ? false : null;
   let s = bruto.replace(PREFIXOS, '');
   let transportadora: string | null = null;
 
@@ -46,7 +44,7 @@ export function pessoa(v: unknown): { nome: string; transportadora: string | nul
     }
   }
   s = s.split('/')[0].trim();
-  return { nome: s, transportadora: transportadora === 'PROPRIO' ? 'PRÓPRIO' : transportadora, agregado };
+  return { nome: s, transportadora: transportadora === 'PROPRIO' ? 'PRÓPRIO' : transportadora };
 }
 
 /** Nome para exibir e buscar: com a transportadora entre parênteses, quando houver. */

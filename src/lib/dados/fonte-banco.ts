@@ -19,7 +19,7 @@ type LinhaE = {
   data: string; id_carga: string; veiculo: string; motorista: string | null; motorista_transportadora: string | null;
   ajudante: string | null; ajudante_transportadora: string | null; ajudante2: string | null; ajudante2_transportadora: string | null;
   rota: string; pedidos: number; realizadas: number; cancelamento: number; reentrega: number; pendentes: number;
-  recebido_por: string | null; status: string; motorista_agregado: boolean | null;
+  recebido_por: string | null; status: string;
 };
 type LinhaD = {
   data: string; nf: string; valor_nf: number | null; cliente: string | null; rota: string | null; ajudantes: string | null;
@@ -29,7 +29,7 @@ type LinhaD = {
 
 export async function carregarBase(sb: SupabaseClient): Promise<BaseDados> {
   const [le, ld, imp, mot] = await Promise.all([
-    tudo<LinhaE>(sb, 'entregas', 'id,data,id_carga,veiculo,motorista,motorista_transportadora,ajudante,ajudante_transportadora,ajudante2,ajudante2_transportadora,motorista_agregado,rota,pedidos,realizadas,cancelamento,reentrega,pendentes,recebido_por,status'),
+    tudo<LinhaE>(sb, 'entregas', 'id,data,id_carga,veiculo,motorista,motorista_transportadora,ajudante,ajudante_transportadora,ajudante2,ajudante2_transportadora,rota,pedidos,realizadas,cancelamento,reentrega,pendentes,recebido_por,status'),
     tudo<LinhaD>(sb, 'devolucoes', 'id,data,nf,valor_nf,cliente,rota,ajudantes,motorista,veiculo,conferente,motivo,setor,rca,observacao,tratativa'),
     sb.from('importacoes').select('arquivo_nome, origem, criado_em, avisos').order('criado_em', { ascending: false }).limit(1).maybeSingle(),
     sb.from('motivos').select('codigo, descricao, setor').order('codigo'),
@@ -41,7 +41,6 @@ export async function carregarBase(sb: SupabaseClient): Promise<BaseDados> {
       data: r.data, semana: semanaIso(r.data), mes: r.data.slice(0, 7), idCarga: r.id_carga, veiculo: r.veiculo,
       motorista: r.motorista ?? '', ajudante: r.ajudante ?? '', ajudante2: r.ajudante2 ?? '',
       transportadoras: { motorista: r.motorista_transportadora, ajudante: r.ajudante_transportadora, ajudante2: r.ajudante2_transportadora },
-      motoristaAgregado: r.motorista_agregado,
       rota: r.rota, pedidos: r.pedidos, realizadas: r.realizadas, cancelamento: r.cancelamento, reentrega: r.reentrega,
       pendentes: r.pendentes, retornos: retornos(r), eficiencia: ef, semaforo: semaforo(ef),
       recebidoPor: r.recebido_por ?? '', status: r.status,

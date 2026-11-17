@@ -11,8 +11,6 @@ export interface Entrega {
   ajudante2: string;
   /** Transportadora associada (texto entre parênteses no nome; REGRAS §8, decisão 4). */
   transportadoras: { motorista: string | null; ajudante: string | null; ajudante2: string | null };
-  /** Motorista agregado (prefixo AG./AGR.); false = MOT.; null = sem prefixo. */
-  motoristaAgregado: boolean | null;
   rota: string;
   pedidos: number;
   realizadas: number;
