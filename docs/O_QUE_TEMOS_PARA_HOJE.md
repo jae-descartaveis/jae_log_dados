@@ -48,6 +48,9 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | # | Item | Depende de |
 |---|---|---|
 | 51 | **Otimizar o carregamento do dashboard (PRIORIDADE, antes da carga do histórico)**: carregar só o período filtrado e fazer as somas pesadas (semana, mês, histórico, ciclo das NFs) dentro do banco. Hoje cada abertura baixa o histórico inteiro; com uso diário, o limite de 5 GB/mês do plano gratuito estoura em ~4 a 6 meses. | Antes do item 19 (carga do histórico) |
+| 52 | **Criação da aba Comparativo** no Dashboard. Definir com você no início: o que será comparado (períodos, rotas, equipes, próprios × externos?) e em quais indicadores. | Definição do conteúdo |
+| 53 | **Rastreio das NFs**: acompanhar cada NF devolvida até o desfecho (entregue ou cancelada), comparando a entrada de dados quando o número da NF reaparece (sem atualização manual). Já existe a base: Andamento das reentregas e o ciclo de cada NF. | 40 (fonte com NFs por rota/carga) para confirmar entregas |
+| 54 | **Construção da aba Vales** (hoje em branco no Dashboard). | 47 (sua explicação do conteúdo) |
 | 23 | Tela **Histórico de importações** (quem importou o quê, avisos de cada carga). | — |
 | 25 | **Filtro de erros de digitação** permanente + painel de revisão das correções. | — |
 | 16 | **Sincronização com Google Sheets** (proposta na conversa de 17/11; registrar em `docs/SINCRONIZACAO_GOOGLE.md` após as respostas). | 3, 9, 10, 33 |
