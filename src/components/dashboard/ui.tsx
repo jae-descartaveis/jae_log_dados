@@ -29,6 +29,8 @@ export function Kpi(props: {
   semaforo?: Semaforo | null;
   eficiencia?: boolean;
   de?: React.ReactNode;
+  /** Barra fina dividida (ex.: em aberto × canceladas × entregues), com legenda curta. */
+  partes?: { rotulo: string; valor: number; cor: string }[];
   menor?: boolean;
 }) {
   const faixa = props.semaforo ? COR_SEMAFORO[props.semaforo].cor : undefined;
@@ -40,6 +42,7 @@ export function Kpi(props: {
         {props.valor}
         {props.de !== undefined && <span className={s.kpiDe}> de {props.de}</span>}
       </div>
+      {props.partes && <BarraPartes partes={props.partes} />}
       {props.contexto && <div className={s.kpiCtx}>{props.contexto}</div>}
     </div>
   );
@@ -290,5 +293,25 @@ export function RankingEmpilhado(props: {
         </button>
       )}
     </Painel>
+  );
+}
+
+/** Barra fina dividida em partes, com a legenda "N rótulo" de cada parte logo abaixo. */
+function BarraPartes({ partes }: { partes: { rotulo: string; valor: number; cor: string }[] }) {
+  const total = partes.reduce((a, p) => a + p.valor, 0);
+  return (
+    <div className={s.kpiPartes}>
+      <div className={s.kpiPartesBarra}>
+        {total > 0 && partes.map((p) => (p.valor > 0 ? <span key={p.rotulo} style={{ width: `${(p.valor / total) * 100}%`, background: p.cor }} /> : null))}
+      </div>
+      <div className={s.kpiPartesLegenda}>
+        {partes.map((p) => (
+          <span key={p.rotulo}>
+            <i style={{ background: p.cor }} />
+            <strong>{fmtNum(p.valor)}</strong> {p.rotulo}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }

@@ -817,6 +817,8 @@ const B: Bloco[] = [
       // Reentregas do período (NFs distintas) e quantas seguem sem desfecho (sem cancelamento nem entrega confirmada).
       const nfsReent = [...new Set(fd.filter((x) => x.tratativa === 'REENTREGA').map((x) => x.nf))];
       const abertas = new Set(nfsReent.filter((nf) => ciclos.get(nf)?.situacao === 'em_andamento'));
+      const canceladas = nfsReent.filter((nf) => ciclos.get(nf)?.situacao === 'cancelada').length;
+      const entregues = nfsReent.filter((nf) => ciclos.get(nf)?.situacao === 'entregue').length;
       const valorAbertas = fd.filter((x) => x.tratativa === 'REENTREGA' && abertas.has(x.nf)).reduce((a, x) => a + x.valor, 0);
       const valorCanc = fd.filter((x) => x.tratativa === 'CANCELAR').reduce((a, x) => a + x.valor, 0);
       // Operações com ao menos uma devolução: mesmo dia + mesma placa.
@@ -826,14 +828,23 @@ const B: Bloco[] = [
         <div className={s.kpisDuasLinhas}>
           <Kpis>
             <Kpi rotulo="Ocorrências" valor={r.total} contexto={`${r.clientes} cliente(s)`} />
-            <Kpi rotulo="Reentregas" valor={r.reentregas} contexto={`${r.reentregas} ocorrência(s) em ${nfsReent.length} NF(s)`} />
+            <Kpi
+              rotulo="Reentregas (NFs)"
+              valor={fmtNum(nfsReent.length)}
+              contexto={`${fmtNum(r.reentregas)} tentativa(s) no período`}
+              partes={[
+                { rotulo: 'em aberto', valor: abertas.size, cor: 'var(--amarelo)' },
+                { rotulo: 'canceladas', valor: canceladas, cor: 'var(--vermelho)' },
+                { rotulo: 'entregues', valor: entregues, cor: 'var(--verde)' },
+              ]}
+            />
             <Kpi rotulo="Cancelamentos" valor={r.cancelamentos} contexto={r.total ? `${fmtPct(r.cancelamentos / r.total, 0)} das ocorrências` : ''} />
             <Kpi
               rotulo="Reentregas em aberto"
               valor={fmtNum(abertas.size)}
               de={`${fmtNum(nfsReent.length)} NFs`}
               semaforo={abertas.size ? 'AMARELO' : 'VERDE'}
-              contexto="Sem desfecho: só sai por cancelamento até haver a fonte de NFs entregues"
+              contexto="Sem desfecho confirmado"
             />
             <Kpi
               rotulo="Operações envolvidas em devolução"
