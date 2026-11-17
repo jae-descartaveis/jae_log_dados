@@ -387,6 +387,33 @@
   border: 2px solid var(--jae-teal);
   padding: 0 9px;
 }
+.bloco {
+  min-width: 0;
+}
+.tabelaImpressao {
+  border: 1px solid var(--borda);
+  font-size: 11px;
+}
+.tabelaImpressao th {
+  position: static;
+  cursor: default;
+  padding: 6px 8px;
+  font-size: 10px;
+}
+.tabelaImpressao td {
+  height: 24px;
+  padding: 0 8px;
+  max-width: 220px;
+}
+.tabelaImpressao td[data-num='true'] {
+  font-size: 10.5px;
+}
+.tabelaImpressao thead {
+  display: table-header-group; /* repete o cabeçalho em cada página do PDF */
+}
+.tabelaImpressao tr {
+  break-inside: avoid;
+}
 .vazio {
   padding: 24px;
   text-align: center;

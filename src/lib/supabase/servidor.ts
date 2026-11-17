@@ -1,5 +1,6 @@
 import 'server-only';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 
 export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -20,6 +21,21 @@ export async function supabaseServidor() {
       },
     },
   });
+}
+
+/**
+ * Cliente com a chave SECRETA: ignora o RLS e acessa a administração de usuários.
+ * Só pode ser usado DEPOIS de confirmar que o usuário logado é admin (ver exigirAdmin).
+ */
+export function supabaseAdmin() {
+  return createClient(SUPABASE_URL, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+/** Garante que quem chama é admin ativo; caso contrário lança erro. */
+export async function exigirAdmin(): Promise<Usuario> {
+  const u = await usuarioAtual();
+  if (!u || u.papel !== 'admin') throw new Error('Apenas administradores podem fazer isso.');
+  return u;
 }
 
 export type Papel = 'admin' | 'operador' | 'leitor';

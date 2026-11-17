@@ -1,0 +1,82 @@
+/* Relatório para impressão/PDF. Larguras = área útil da A4 com margem de 10 mm (DESIGN.md §8). */
+.folha {
+  background: #fff;
+  margin: 0 auto;
+  width: 1047px; /* paisagem: 277 mm */
+  padding: 0 0 8px;
+}
+.folha[data-orientacao='retrato'] {
+  width: 718px; /* retrato: 190 mm */
+}
+
+.cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 0 12px;
+  border-bottom: 2px solid var(--jae-teal);
+  margin-bottom: 12px;
+}
+.logo {
+  height: 44px;
+  width: auto;
+}
+.cabTexto {
+  flex: 1;
+  min-width: 0;
+  border-left: 1px solid var(--borda);
+  padding-left: 16px;
+}
+.titulo {
+  font-size: 19px;
+  font-weight: 700;
+}
+.filtros {
+  font-size: 12px;
+  color: var(--texto-sec);
+  margin-top: 2px;
+}
+.gerado {
+  font-size: 11px;
+  color: var(--texto-sec);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.observacao {
+  border-left: 3px solid var(--jae-teal);
+  background: var(--superficie-alt);
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  break-inside: avoid;
+}
+.observacao p {
+  margin-top: 2px;
+  white-space: pre-wrap;
+}
+
+.secao + .secao {
+  margin-top: 16px;
+}
+.secaoTitulo {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--teal-900);
+  border-bottom: 1px solid var(--borda);
+  padding-bottom: 4px;
+  margin-bottom: 10px;
+  break-after: avoid;
+}
+.blocos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.blocos > div {
+  break-inside: avoid;
+}
+/* tabelas podem quebrar entre páginas (o cabeçalho se repete) */
+.blocos > div:has(table) {
+  break-inside: auto;
+}

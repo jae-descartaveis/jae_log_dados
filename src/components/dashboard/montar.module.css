@@ -1,0 +1,202 @@
+.fundo {
+  position: fixed;
+  inset: 0;
+  background: rgb(30 36 34 / 0.35);
+  z-index: 50;
+  display: flex;
+  justify-content: flex-end;
+}
+.painel {
+  width: 460px;
+  max-width: 100%;
+  height: 100%;
+  background: var(--superficie);
+  border-left: 1px solid var(--borda-forte);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.1);
+  display: flex;
+  flex-direction: column;
+}
+.cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--borda);
+  border-top: 3px solid var(--jae-teal);
+}
+.cab h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.fechar {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--texto-sec);
+  display: flex;
+}
+.corpo {
+  flex: 1;
+  overflow: auto;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.filtros {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.dica {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--texto-sec);
+}
+.campos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.campos label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.campos input:not([type='checkbox']),
+.campos textarea {
+  border: 1px solid var(--borda-forte);
+  padding: 7px 10px;
+  background: var(--superficie);
+  resize: vertical;
+}
+.campos input:focus,
+.campos textarea:focus {
+  outline: none;
+  border: 2px solid var(--jae-teal);
+  padding: 6px 9px;
+}
+.linha {
+  display: flex;
+  gap: 24px;
+  align-items: flex-end;
+}
+.segmentado {
+  display: flex;
+  border: 1px solid var(--borda-forte);
+  margin-top: 4px;
+}
+.segmentado button {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  background: var(--superficie);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--texto-sec);
+  cursor: pointer;
+}
+.segmentado button + button {
+  border-left: 1px solid var(--borda-forte);
+}
+.segmentado button[aria-pressed='true'] {
+  background: var(--teal-700);
+  color: #fff;
+}
+.check {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px !important;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 3px 0;
+}
+.check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--teal-700);
+  margin: 0;
+}
+.check .dica {
+  flex-basis: 100%;
+  margin-left: 24px;
+}
+.grupo {
+  border: 1px solid var(--borda);
+  padding: 6px 12px 8px;
+  margin-top: 8px;
+}
+.grupo legend {
+  padding: 0 4px;
+}
+.grupo > .check {
+  padding-left: 24px;
+}
+.atual {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--teal-700);
+  border: 1px solid var(--teal-700);
+  padding: 0 5px;
+}
+.rodape {
+  border-top: 1px solid var(--borda);
+  padding: 12px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.erro {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  border-left: 3px solid var(--vermelho);
+  background: var(--vermelho-bg);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.botoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.botao,
+.botaoPrim {
+  height: 34px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.botao {
+  background: var(--superficie);
+  border: 1px solid var(--borda-forte);
+  color: var(--texto);
+}
+.botao:hover {
+  background: var(--teal-50);
+}
+.botao[aria-disabled='true'] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.botaoPrim {
+  background: var(--teal-700);
+  color: #fff;
+  border: 1px solid var(--teal-700);
+}
+.botaoPrim:hover {
+  background: var(--teal-800);
+}
+.botaoPrim:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

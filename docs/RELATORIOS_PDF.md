@@ -2,7 +2,7 @@
 
 **Requisito:** exportar, a partir do dashboard, um PDF que mostre **somente o que o usuário escolheu ver**, ou seja, os filtros aplicados e os blocos selecionados.
 
-Status: **proposta**, aguardando decisões (§6).
+Status: **versão 1 implementada (17/11/2026) para validação**, usando os padrões propostos nas decisões do §6. Modelos salvos, envio automático e o ícone "incluir no relatório" em cada bloco ficam para a fase 2.
 
 ---
 

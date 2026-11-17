@@ -1,0 +1,78 @@
+import { existsSync } from 'node:fs';
+import type { NextRequest } from 'next/server';
+import puppeteer from 'puppeteer-core';
+import { decodificarConfig } from '@/lib/relatorios/config';
+import { supabaseServidor, usuarioAtual } from '@/lib/supabase/servidor';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+/** Navegador usado para "imprimir" o relatório. Em produção (Vercel) será @sparticuz/chromium. */
+function caminhoNavegador(): string | null {
+  const candidatos = [
+    process.env.NAVEGADOR_PDF,
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ];
+  return candidatos.find((c): c is string => !!c && existsSync(c)) ?? null;
+}
+
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+export async function GET(req: NextRequest) {
+  const usuario = await usuarioAtual();
+  if (!usuario) return new Response('Não autorizado.', { status: 401 });
+
+  const cfgTexto = req.nextUrl.searchParams.get('cfg') ?? '';
+  const cfg = decodificarConfig(cfgTexto);
+  if (!cfg || !cfg.blocos.length) return new Response('Relatório sem blocos selecionados.', { status: 400 });
+
+  const exe = caminhoNavegador();
+  if (!exe) return new Response('Navegador para gerar PDF não encontrado. Defina NAVEGADOR_PDF no .env.local.', { status: 500 });
+
+  const retrato = cfg.orientacao === 'retrato';
+  const origem = req.nextUrl.origin;
+  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ['--disable-gpu', '--no-first-run'] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: retrato ? 718 : 1047, height: 900, deviceScaleFactor: 2 });
+    // A página do relatório roda com a MESMA sessão do usuário: o RLS do banco continua valendo.
+    await browser.setCookie(...req.cookies.getAll().map((c) => ({ name: c.name, value: c.value, domain: req.nextUrl.hostname, path: '/' })));
+    await page.emulateMediaType('screen');
+    await page.goto(`${origem}/relatorio?cfg=${encodeURIComponent(cfgTexto)}`, { waitUntil: 'networkidle0', timeout: 120_000 });
+    await page.waitForFunction(() => window.__relatorioPronto === true, { timeout: 60_000 });
+
+    const pdf = await page.pdf({
+      format: 'A4',
+      landscape: !retrato,
+      printBackground: true,
+      margin: { top: '10mm', bottom: '14mm', left: '10mm', right: '10mm' },
+      displayHeaderFooter: true,
+      headerTemplate: '<div></div>',
+      footerTemplate: `<div style="width:100%;padding:0 10mm;font-family:'Segoe UI',sans-serif;font-size:8px;color:#5C5B57;display:flex;justify-content:space-between">
+        <span>JAE Descartáveis · uso interno · ${esc(cfg.titulo || 'Indicadores de Entregas')}</span>
+        <span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div>`,
+    });
+
+    // Auditoria: quem gerou o quê (o arquivo em si não é guardado).
+    const sb = await supabaseServidor();
+    await sb.from('relatorios_gerados').insert({ usuario_id: usuario.id, configuracao: cfg });
+
+    const carimbo = new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 16).replace(/[-: ]/g, '');
+    return new Response(new Uint8Array(pdf), {
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="jae-relatorio-${carimbo}.pdf"`,
+        'Cache-Control': 'no-store',
+      },
+    });
+  } catch (e) {
+    return new Response(`Falha ao gerar o PDF: ${e instanceof Error ? e.message : e}`, { status: 500 });
+  } finally {
+    await browser.close();
+  }
+}

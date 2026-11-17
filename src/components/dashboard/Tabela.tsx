@@ -20,32 +20,90 @@ interface Props<T> {
   buscavel?: boolean;
   placeholderBusca?: string;
   ordemInicial?: { coluna: number; desc: boolean };
+  /** Relatório PDF: sem busca, sem paginação, sem rolagem interna. */
+  impressao?: boolean;
+  /** Só com impressao: máximo de linhas (null = todas). */
+  limite?: number | null;
 }
 
-export function Tabela<T>({ linhas, colunas, porPagina = 100, buscavel, placeholderBusca, ordemInicial }: Props<T>) {
+export function Tabela<T>(props: Props<T>) {
+  const { linhas, colunas, porPagina = 100, buscavel, placeholderBusca, ordemInicial } = props;
+  if (props.impressao) return <TabelaImpressao linhas={linhas} colunas={colunas} ordemInicial={ordemInicial} limite={props.limite ?? null} />;
+  return <TabelaTela linhas={linhas} colunas={colunas} porPagina={porPagina} buscavel={buscavel} placeholderBusca={placeholderBusca} ordemInicial={ordemInicial} />;
+}
+
+function ordenar<T>(linhas: T[], colunas: Coluna<T>[], ordem: { coluna: number; desc: boolean }) {
+  if (ordem.coluna < 0) return linhas;
+  const c = colunas[ordem.coluna];
+  return [...linhas].sort((a, b) => {
+    const va = c.valor(a), vb = c.valor(b);
+    const cmp = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va ?? '').localeCompare(String(vb ?? ''), 'pt-BR');
+    return ordem.desc ? -cmp : cmp;
+  });
+}
+
+function Celulas<T>({ l, colunas }: { l: T; colunas: Coluna<T>[] }) {
+  return (
+    <>
+      {colunas.map((c) => {
+        const v = c.render ? c.render(l) : c.valor(l);
+        return (
+          <td key={c.rotulo} data-num={c.num} className={c.mono ? 'mono' : undefined} title={typeof v === 'string' ? v : undefined}>
+            {v ?? '—'}
+          </td>
+        );
+      })}
+    </>
+  );
+}
+
+function TabelaImpressao<T>({ linhas, colunas, ordemInicial, limite }: { linhas: T[]; colunas: Coluna<T>[]; ordemInicial?: { coluna: number; desc: boolean }; limite: number | null }) {
+  const ordenadas = ordenar(linhas, colunas, ordemInicial ?? { coluna: -1, desc: false });
+  const visiveis = limite ? ordenadas.slice(0, limite) : ordenadas;
+  return (
+    <div>
+      <table className={`${s.tabela} ${s.tabelaImpressao}`}>
+        <thead>
+          <tr>
+            {colunas.map((c) => (
+              <th key={c.rotulo} data-num={c.num}>{c.rotulo}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {visiveis.map((l, i) => (
+            <tr key={i}>
+              <Celulas l={l} colunas={colunas} />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!visiveis.length && <div className={s.vazio}>Nenhum registro no filtro atual.</div>}
+      {visiveis.length < linhas.length && (
+        <div className={s.rodapeTabela}>
+          Mostrando {visiveis.length} de {linhas.length.toLocaleString('pt-BR')} registros. Gere o relatório com &quot;tabelas completas&quot; para ver todos.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TabelaTela<T>({ linhas, colunas, porPagina = 100, buscavel, placeholderBusca, ordemInicial }: Omit<Props<T>, 'impressao' | 'limite'>) {
   const [ordem, setOrdem] = useState(ordemInicial ?? { coluna: -1, desc: false });
   const [busca, setBusca] = useState('');
   const [pagina, setPagina] = useState(0);
 
   const filtradas = useMemo(() => {
     const q = chave(busca);
-    let r = q ? linhas.filter((l) => colunas.some((c) => chave(c.valor(l)).includes(q))) : linhas;
-    if (ordem.coluna >= 0) {
-      const c = colunas[ordem.coluna];
-      r = [...r].sort((a, b) => {
-        const va = c.valor(a), vb = c.valor(b);
-        const cmp = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va ?? '').localeCompare(String(vb ?? ''), 'pt-BR');
-        return ordem.desc ? -cmp : cmp;
-      });
-    }
-    return r;
+    const r = q ? linhas.filter((l) => colunas.some((c) => chave(c.valor(l)).includes(q))) : linhas;
+    return ordenar(r, colunas, ordem);
   }, [linhas, colunas, busca, ordem]);
 
   const paginas = Math.max(1, Math.ceil(filtradas.length / porPagina));
   const pag = Math.min(pagina, paginas - 1);
   const visiveis = filtradas.slice(pag * porPagina, (pag + 1) * porPagina);
 
-  const ordenar = (i: number) => setOrdem((o) => ({ coluna: i, desc: o.coluna === i ? !o.desc : !!colunas[i].num }));
+  const clicarColuna = (i: number) => setOrdem((o) => ({ coluna: i, desc: o.coluna === i ? !o.desc : !!colunas[i].num }));
 
   return (
     <div>
@@ -69,7 +127,7 @@ export function Tabela<T>({ linhas, colunas, porPagina = 100, buscavel, placehol
           <thead>
             <tr>
               {colunas.map((c, i) => (
-                <th key={c.rotulo} data-num={c.num} onClick={() => ordenar(i)} aria-sort={ordem.coluna === i ? (ordem.desc ? 'descending' : 'ascending') : 'none'}>
+                <th key={c.rotulo} data-num={c.num} onClick={() => clicarColuna(i)} aria-sort={ordem.coluna === i ? (ordem.desc ? 'descending' : 'ascending') : 'none'}>
                   {c.rotulo}
                   {ordem.coluna === i ? (ordem.desc ? ' ↓' : ' ↑') : ''}
                 </th>
@@ -79,14 +137,7 @@ export function Tabela<T>({ linhas, colunas, porPagina = 100, buscavel, placehol
           <tbody>
             {visiveis.map((l, i) => (
               <tr key={i}>
-                {colunas.map((c) => {
-                  const v = c.render ? c.render(l) : c.valor(l);
-                  return (
-                    <td key={c.rotulo} data-num={c.num} className={c.mono ? 'mono' : undefined} title={typeof v === 'string' ? v : undefined}>
-                      {v ?? '—'}
-                    </td>
-                  );
-                })}
+                <Celulas l={l} colunas={colunas} />
               </tr>
             ))}
           </tbody>
