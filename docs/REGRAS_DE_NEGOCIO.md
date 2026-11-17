@@ -209,10 +209,22 @@ Aplicado no banco via Row Level Security, não só na interface.
 
 ## 7. Pendências para a operação confirmar
 
-1. ~~Régua de semáforo~~: definida, régua única do PARÂMETRO do Excel (§3.2).
-2. ROTA na base de devoluções é bairro/destino ou nome da rota? (§2.2)
-3. Significado do texto entre parênteses nos nomes e de `AG.` × `AGR.` (§4.2). **Usuário está verificando.**
-4. Agrupar "APOIO X" com "X"? (§4.3)
-5. Código 29 duplicado / 30 ausente no catálogo de motivos (§2.3).
-6. Reimportar um dia já existente deve **atualizar** os números? (§5)
-7. Quais são as planilhas Google a vincular e o que cada uma contém?
+Ver a lista viva em [O_QUE_TEMOS_PARA_HOJE.md](O_QUE_TEMOS_PARA_HOJE.md). Itens antigos desta seção foram respondidos em 17/11 (§8).
+
+---
+
+## 8. Decisões de 17/11/2026
+
+Respostas do usuário, que **prevalecem** sobre as suposições das seções anteriores. A implementação no código é o item 29 da lista.
+
+| # | Tema | Decisão | Efeito no sistema |
+|---|---|---|---|
+| 1 | Ocorrências × motivo | **Cada ocorrência (NF) tem um único motivo.** A NF 965054 com dois motivos em 20/10 foi erro de preenchimento. | Chave da devolução volta a ser **data + NF**. NF repetida no mesmo dia com outro motivo = erro de digitação: vale a primeira linha, com aviso (§4). |
+| 2 | "Maior volume de IDs" (alerta do Resumo) | É o **ID de motivo que mais se repetiu** no período. | Alerta mostra os motivos mais frequentes: "26 - FALTA DE TEMPO HÁBIL: 12 ocorrências". |
+| 3 | Dias de operação | **Feriados e (a confirmar) domingos/sábados ficam fora da operação.** Se houver dado lançado num desses dias, o dia entra no eixo automaticamente, só ele. | Eixos semanal/mensal sem os dias fora da operação; o dia aparece se tiver dado. Calendário de feriados no banco. |
+| 4 | Texto entre parênteses (motorista e ajudante) | É a **transportadora** associada. | Campo `transportadora`. Nos filtros, o nome aparece **com** os parênteses (ex.: `MAURICIO (MARCONI)`). Possível filtro por transportadora. |
+| 5 | `AG.` × `AGR.` | Mesmo significado: **agregado**. | Campo `agregado = sim` para os dois prefixos. |
+| 6 | ROTA na base de devoluções | Os nomes de bairro **são a rota** (não necessariamente só aquele bairro). | Filtro de rota passa a valer também para devoluções, via tabela de equivalência de nomes (`rotas_alias`) entre as duas bases. |
+| 7 | "APOIO X" | **= rota X.** | Normalização: "APOIO RECREIO" → "RECREIO" (também "ZONA NORTE APOIO" → "ZONA NORTE"). |
+| 8 | Motivo 29 duplicado | O segundo 29 ("FALTA DE PRODUTO NO ATO DA ENTREGA") **é o 30**. | Correção fixa na importação do catálogo. |
+| 9 | Reimportar um dia | **Comparar e absorver só o que for diferente.** | Linhas iguais não são tocadas; só as alteradas são atualizadas, e o relatório da importação lista o que mudou (campo antes/depois). |
