@@ -10,7 +10,8 @@ import { rotuloPessoa } from '@/lib/regras/normalizacao';
 import type { Usuario } from '@/lib/supabase/servidor';
 import { ABAS, LAYOUT, Linhas, type Aba } from './blocos';
 import { MontarRelatorio } from './MontarRelatorio';
-import { PopupRota } from './PopupRota';
+import type { Detalhe } from './DetalheOperacoes';
+import { PopupDetalhe } from './PopupDetalhe';
 import { SelecaoMultipla } from './SelecaoMultipla';
 import s from './dashboard.module.css';
 
@@ -33,7 +34,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
   const [aba, setAba] = useState<Aba>('resumo');
   const [f, setF] = useState<Filtros>({ ...FILTROS_VAZIOS, periodo: dataPainel });
   const [montando, setMontando] = useState(false);
-  const [rotaAberta, setRotaAberta] = useState<string | null>(null);
+  const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
   const muda = <K extends keyof Filtros>(campo: K) => (v: Filtros[K]) => setF((x) => ({ ...x, [campo]: v }));
 
   const chaveP = CHAVE_VISAO[f.visao];
@@ -59,16 +60,17 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       visao: f.visao,
       periodo: f.periodo,
       motivos: base.motivos,
+      colaboradores: base.colaboradores,
       avisos: base.avisos,
       // Data clicável em "Por dia": aplica o filtro daquele dia e abre o Resumo (os demais filtros continuam).
-      abrirRota: (rota: string) => setRotaAberta(rota),
+      abrirDetalhe: (d: Detalhe) => setDetalhe(d),
       irParaDia: (data: string) => {
         setF((x) => ({ ...x, visao: 'dia', periodo: data }));
         setAba('resumo');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       },
     }),
-    [fe, fd, f.visao, f.periodo, base.motivos, base.avisos],
+    [fe, fd, f.visao, f.periodo, base.motivos, base.colaboradores, base.avisos],
   );
 
   const trocarVisao = (v: Visao) => {
@@ -155,7 +157,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       {montando && (
         <MontarRelatorio filtros={f} abaAtual={aba} dataPainel={dataPainel} rotas={[...new Set(fe.map((e) => e.rota))].sort()} fechar={() => setMontando(false)} />
       )}
-      {rotaAberta && <PopupRota rota={rotaAberta} filtros={f} fe={fe} devolucoes={fdPeriodo} fechar={() => setRotaAberta(null)} />}
+      {detalhe && <PopupDetalhe detalhe={detalhe} filtros={f} fe={fe} devolucoes={fdPeriodo} fechar={() => setDetalhe(null)} />}
     </>
   );
 }

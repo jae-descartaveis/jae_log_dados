@@ -7,14 +7,17 @@ import type { Filtros } from '@/lib/dados/filtros';
 import type { Devolucao, Entrega } from '@/lib/dados/tipos';
 import { baixarPdf, urlPrevia } from '@/lib/relatorios/baixar';
 import type { ConfigRelatorio } from '@/lib/relatorios/config';
-import { DetalheRota } from './DetalheRota';
+import { DetalheOperacoes, type Detalhe } from './DetalheOperacoes';
 import m from './montar.module.css';
 import s from './detalhe.module.css';
 
-/** Pop-up com todas as operações de uma rota no período filtrado (e PDF só dela). */
-export function PopupRota(props: { rota: string; filtros: Filtros; fe: Entrega[]; devolucoes: Devolucao[]; fechar: () => void }) {
+const NOME_TIPO = { rota: 'Rota', motorista: 'Motorista', ajudante: 'Ajudante' } as const;
+
+/** Pop-up com todas as operações de uma rota, motorista ou ajudante no período filtrado (e PDF só dele). */
+export function PopupDetalhe(props: { detalhe: Detalhe; filtros: Filtros; fe: Entrega[]; devolucoes: Devolucao[]; fechar: () => void }) {
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const { detalhe } = props;
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && !gerando && props.fechar();
@@ -30,8 +33,8 @@ export function PopupRota(props: { rota: string; filtros: Filtros; fe: Entrega[]
   const cfg: ConfigRelatorio = {
     filtros: props.filtros,
     blocos: [],
-    rotasDetalhe: [props.rota],
-    titulo: `Rota ${props.rota} · ${periodo}`,
+    detalhes: [detalhe],
+    titulo: `${NOME_TIPO[detalhe.tipo]} ${detalhe.nome} · ${periodo}`,
     observacao: '',
     orientacao: 'paisagem',
     tabelasCompletas: true,
@@ -51,17 +54,19 @@ export function PopupRota(props: { rota: string; filtros: Filtros; fe: Entrega[]
 
   return (
     <div className={s.fundo} onMouseDown={(e) => e.target === e.currentTarget && !gerando && props.fechar()}>
-      <div className={s.janela} role="dialog" aria-modal="true" aria-labelledby="titulo-rota">
+      <div className={s.janela} role="dialog" aria-modal="true" aria-labelledby="titulo-detalhe">
         <header className={s.janelaCab}>
-          <h2 id="titulo-rota">
-            {props.rota}
-            <small>Todas as operações da rota · {periodo}</small>
+          <h2 id="titulo-detalhe">
+            {detalhe.nome}
+            <small>
+              {NOME_TIPO[detalhe.tipo]} · todas as operações · {periodo}
+            </small>
           </h2>
           <a className={m.botao} href={urlPrevia(cfg)} target="_blank" rel="noopener">
             <Launch size={16} /> Pré-visualizar
           </a>
           <button className={m.botaoPrim} onClick={gerar} disabled={gerando}>
-            <DocumentPdf size={16} /> {gerando ? 'Gerando PDF...' : 'PDF desta rota'}
+            <DocumentPdf size={16} /> {gerando ? 'Gerando PDF...' : 'Gerar PDF'}
           </button>
           <button className={m.fechar} onClick={props.fechar} aria-label="Fechar" disabled={gerando}>
             <Close size={20} />
@@ -73,7 +78,7 @@ export function PopupRota(props: { rota: string; filtros: Filtros; fe: Entrega[]
           </div>
         )}
         <div className={s.janelaCorpo}>
-          <DetalheRota rota={props.rota} fe={props.fe} devolucoes={props.devolucoes} />
+          <DetalheOperacoes detalhe={detalhe} fe={props.fe} devolucoes={props.devolucoes} />
         </div>
       </div>
     </div>

@@ -7,7 +7,7 @@ import { descreverFiltros, type Filtros } from '@/lib/dados/filtros';
 import { baixarPdf, urlPrevia } from '@/lib/relatorios/baixar';
 import { LIMITE_LINHAS_PADRAO, type ConfigRelatorio } from '@/lib/relatorios/config';
 import { SelecaoMultipla } from './SelecaoMultipla';
-import { ABAS, BLOCOS, LAYOUT, type Aba } from './blocos';
+import { ABAS, BLOCOS, idsDaAba, type Aba } from './blocos';
 import s from './montar.module.css';
 
 interface Props {
@@ -27,7 +27,7 @@ export function MontarRelatorio({ filtros, abaAtual, rotas, fechar }: Props) {
   const [orientacao, setOrientacao] = useState<'paisagem' | 'retrato'>('paisagem');
   const [completas, setCompletas] = useState(false);
   // Padrão: blocos da aba que está aberta.
-  const [blocos, setBlocos] = useState<Set<string>>(() => new Set(LAYOUT[abaAtual].flat()));
+  const [blocos, setBlocos] = useState<Set<string>>(() => new Set(idsDaAba(abaAtual)));
   const [rotasDetalhe, setRotasDetalhe] = useState<string[]>([]);
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -48,16 +48,16 @@ export function MontarRelatorio({ filtros, abaAtual, rotas, fechar }: Props) {
   const alternarAba = (aba: Aba, marcar: boolean) =>
     setBlocos((b) => {
       const n = new Set(b);
-      LAYOUT[aba].flat().forEach((id) => (marcar ? n.add(id) : n.delete(id)));
+      idsDaAba(aba).forEach((id) => (marcar ? n.add(id) : n.delete(id)));
       return n;
     });
 
   // Mantém a ordem do catálogo, independente da ordem de clique.
-  const ordem = ABAS.flatMap((a) => LAYOUT[a.id].flat());
+  const ordem = ABAS.flatMap((a) => idsDaAba(a.id));
   const cfg: ConfigRelatorio = {
     filtros,
     blocos: ordem.filter((id) => blocos.has(id)),
-    rotasDetalhe,
+    detalhes: rotasDetalhe.map((nome) => ({ tipo: 'rota' as const, nome })),
     titulo,
     observacao,
     orientacao,
@@ -133,7 +133,7 @@ export function MontarRelatorio({ filtros, abaAtual, rotas, fechar }: Props) {
           <section>
             <h3 className="rotulo">Blocos do relatório ({cfg.blocos.length})</h3>
             {ABAS.map((a) => {
-              const ids = LAYOUT[a.id].flat();
+              const ids = idsDaAba(a.id);
               const marcados = ids.filter((id) => blocos.has(id)).length;
               return (
                 <fieldset key={a.id} className={s.grupo}>

@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect } from 'react';
-import { ABAS, LAYOUT, Linhas } from '@/components/dashboard/blocos';
-import { DetalheRota } from '@/components/dashboard/DetalheRota';
+import { ABAS, idsDaAba, LAYOUT, Linhas } from '@/components/dashboard/blocos';
+import { DetalheOperacoes } from '@/components/dashboard/DetalheOperacoes';
 import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
 import type { ConfigRelatorio } from '@/lib/relatorios/config';
+import type { Colaborador } from '@/lib/regras/vinculo';
 import s from './relatorio.module.css';
 
 declare global {
@@ -20,15 +21,16 @@ interface Props {
   devolucoesPeriodo: Devolucao[];
   avisos: Aviso[];
   motivos: MotivoCatalogo[];
+  colaboradores: Colaborador[];
   filtrosTexto: string[];
   geradoEm: string;
   geradoPor: string;
   limiteLinhas: number | null;
 }
 
-export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, avisos, motivos, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
+export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, avisos, motivos, colaboradores, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
   const incluir = new Set(cfg.blocos);
-  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, avisos, impressao: true, limiteLinhas };
+  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, colaboradores, avisos, impressao: true, limiteLinhas };
   const retrato = cfg.orientacao === 'retrato';
 
   // Sinaliza ao gerador de PDF que gráficos e fontes terminaram de desenhar.
@@ -71,7 +73,7 @@ export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, avisos, motivos, fil
       )}
 
       {ABAS.map((aba) => {
-        const temBloco = LAYOUT[aba.id].some((linha) => linha.some((id) => incluir.has(id)));
+        const temBloco = idsDaAba(aba.id).some((id) => incluir.has(id));
         if (!temBloco) return null;
         return (
           <section key={aba.id} className={s.secao}>
@@ -83,10 +85,12 @@ export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, avisos, motivos, fil
         );
       })}
 
-      {cfg.rotasDetalhe.map((rota) => (
-        <section key={rota} className={s.secao}>
-          <h2 className={s.secaoTitulo}>Detalhe da rota: {rota}</h2>
-          <DetalheRota rota={rota} fe={fe} devolucoes={devolucoesPeriodo} impressao />
+      {cfg.detalhes.map((dt) => (
+        <section key={`${dt.tipo}:${dt.nome}`} className={s.secao}>
+          <h2 className={s.secaoTitulo}>
+            Detalhe {{ rota: 'da rota', motorista: 'do motorista', ajudante: 'do ajudante' }[dt.tipo]}: {dt.nome}
+          </h2>
+          <DetalheOperacoes detalhe={dt} fe={fe} devolucoes={devolucoesPeriodo} impressao />
         </section>
       ))}
     </div>

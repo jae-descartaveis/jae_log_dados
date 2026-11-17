@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
 
   const cfgTexto = req.nextUrl.searchParams.get('cfg') ?? '';
   const cfg = decodificarConfig(cfgTexto);
-  if (!cfg || (!cfg.blocos.length && !cfg.rotasDetalhe.length)) return new Response('Relatório sem blocos ou rotas selecionados.', { status: 400 });
+  if (!cfg || (!cfg.blocos.length && !cfg.detalhes.length)) return new Response('Relatório sem blocos ou rotas selecionados.', { status: 400 });
 
   const exe = caminhoNavegador();
   if (!exe) return new Response('Navegador para gerar PDF não encontrado. Defina NAVEGADOR_PDF no .env.local.', { status: 500 });

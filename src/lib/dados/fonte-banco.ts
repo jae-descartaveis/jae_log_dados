@@ -2,6 +2,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { semanaIso } from '@/lib/importacao/parser';
 import { unificarRotas } from '@/lib/regras/rotas';
+import type { Colaborador } from '@/lib/regras/vinculo';
 import { eficiencia, retornos, semaforo } from '@/lib/regras/indicadores';
 import type { Aviso, BaseDados, Devolucao, Entrega, MotivoCatalogo } from './tipos';
 
@@ -29,11 +30,12 @@ type LinhaD = {
 };
 
 export async function carregarBase(sb: SupabaseClient): Promise<BaseDados> {
-  const [le, ld, imp, mot] = await Promise.all([
+  const [le, ld, imp, mot, col] = await Promise.all([
     tudo<LinhaE>(sb, 'entregas', 'id,data,id_carga,veiculo,motorista,motorista_transportadora,ajudante,ajudante_transportadora,ajudante2,ajudante2_transportadora,rota,pedidos,realizadas,cancelamento,reentrega,pendentes,recebido_por,status'),
     tudo<LinhaD>(sb, 'devolucoes', 'id,data,nf,valor_nf,cliente,rota,ajudantes,motorista,veiculo,conferente,motivo,setor,rca,observacao,tratativa'),
     sb.from('importacoes').select('arquivo_nome, origem, criado_em, avisos').order('criado_em', { ascending: false }).limit(1).maybeSingle(),
     sb.from('motivos').select('codigo, descricao, setor').order('codigo'),
+    sb.from('colaboradores').select('nome, funcao, vinculo').eq('ativo', true),
   ]);
 
   const entregas: Entrega[] = le.map((r) => {
@@ -63,6 +65,7 @@ export async function carregarBase(sb: SupabaseClient): Promise<BaseDados> {
     entregas,
     devolucoes,
     motivos: (mot.data ?? []) as MotivoCatalogo[],
+    colaboradores: (col.data ?? []) as Colaborador[],
     avisos: (u?.avisos as Aviso[] | undefined) ?? [],
   };
 }

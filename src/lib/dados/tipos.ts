@@ -1,3 +1,4 @@
+import type { Colaborador } from '@/lib/regras/vinculo';
 import type { Semaforo } from '@/lib/regras/indicadores';
 
 export interface Entrega {
@@ -57,6 +58,8 @@ export interface BaseDados {
   devolucoes: Devolucao[];
   /** Catálogo de motivos (aba MOTIVOS RETORNOS). */
   motivos: MotivoCatalogo[];
+  /** Cadastro de vínculo (próprio × externo). Vazio até a informação chegar. */
+  colaboradores: Colaborador[];
   avisos: Aviso[];
 }
 

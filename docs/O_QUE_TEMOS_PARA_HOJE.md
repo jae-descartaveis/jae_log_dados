@@ -13,6 +13,9 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 3 | **Solicitar ao pessoal do monitoramento acesso às planilhas Google** e levantar links, abas e o que cada uma contém. | Módulo de sincronização |
 | 3b | **Buscar com o pessoal do monitoramento os dashboards diários anteriores**, para carregar o histórico. | Gráficos de evolução, visões semanal e mensal |
 | 40 | **Follow-up de reentregas: confirmar se alguma planilha Google traz as NFs por rota/carga** (necessário para confirmar a entrega das 348 reentregas que não reaparecem). Sem atualização manual: só comparação de dados (REGRAS §8, item 18). | Acompanhamento de reentregas |
+| 43 | **Próprios × externos (Equipe)**: trazer a informação de quem é colaborador próprio e quem é externo. O caminho já está pronto: cadastro `colaboradores` no banco (nome como aparece no sistema, função, vínculo). Hoje o indicador mostra "YY x ZZ". Dica: alguns ajudantes já vêm com "(PRÓPRIO)" no nome; confirmar se isso vale como fonte. | Indicador Próprios × externos |
+| 44 | **Rotas extras e atípicas (aba Rotas)**: enumerar os tipos de rota diferenciais a mapear (ex.: "EXTRA", "MISTA EXTRA", outras situações atípicas) e como identificá-las na planilha, para a aba Rotas mostrar quantas rotas foram de cada tipo. | Contagem de rotas extras/atípicas |
+| 45 | **NFs e clientes das entregas** (em breve): quando a fonte chegar, incluir nas operações dos menus expansíveis (pop-ups de rota, motorista e ajudante) as NFs e os clientes entregues, não só os com ocorrência. | Detalhe completo das operações |
 | 18 | **Relatório PDF: validar os padrões da versão 1** ([RELATORIOS_PDF.md §6](RELATORIOS_PDF.md#6-decisões-pendentes-com-você)). | Ajustes do PDF |
 
 ## Contas a criar
@@ -33,6 +36,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 39 | **Validar listas e gráficos novos da aba Rotas (17/11)**: Rotas por volume e Eficiência por rota com ordenação + "Ver todos"; abaixo de Todas as rotas: Pedidos retornados por rota (reentregas × cancelamentos) e Recorrência das rotas (dias na meta × abaixo da meta). |
 | 41 | **Validar o Controle de veículos (17/11)**: fim da aba Rotas, tabela por placa com rotas feitas, dias, rotas atendidas, motoristas, pedidos, retornos e eficiência. |
 | 42 | **Validar (17/11)**: barras de eficiência proporcionais (0–100%); filtro Ambos/Reentregas/Cancelamentos em Pedidos retornados por rota; aba **Equipe** reorganizada (motoristas à esquerda, ajudantes à direita, listas completas abaixo). |
+| 46 | **Validar a aba Equipe (2ª rodada, 17/11)**: títulos Motoristas/Ajudantes com linha divisória; gráficos de volume, número de operações e eficiência; nome clicável nas listas (pop-up com as operações + PDF); KPIs Ajudantes ativos (xx/total), Baixa eficiência, Próprios × externos (YY x ZZ). |
 | 26 | **Validar a versão 1 do relatório PDF** (botão **Gerar PDF** no dashboard). |
 | 27 | **Validar a tela de Usuários** e **Minha conta**. |
 

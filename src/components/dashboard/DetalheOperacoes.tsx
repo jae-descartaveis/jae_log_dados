@@ -9,14 +9,27 @@ import { Kpi, Kpis, Sinal } from './ui';
 import s from './detalhe.module.css';
 
 /**
- * Detalhe de uma rota: todas as operações do período, uma abaixo da outra, cada uma num quadro
+ * Detalhe de uma ROTA, de um MOTORISTA ou de um AJUDANTE: todas as operações do período, uma abaixo da outra, cada uma num quadro
  * com equipe, números e os clientes com ocorrência. Usado no pop-up e no relatório PDF.
  *
  * Clientes vêm da base de devoluções, associados à operação pelo MESMO DIA + MESMA PLACA.
- * Devoluções da rota que não casam com nenhuma placa aparecem no fim, em "Outras ocorrências".
+ * (Só para rota) devoluções da rota que não casam com nenhuma placa aparecem no fim, em "Outras ocorrências".
  */
-export function DetalheRota({ rota, fe, devolucoes, impressao }: { rota: string; fe: Entrega[]; devolucoes: Devolucao[]; impressao?: boolean }) {
-  const ops = fe.filter((e) => e.rota === rota).sort((a, b) => a.data.localeCompare(b.data) || a.idCarga.localeCompare(b.idCarga));
+export type TipoDetalhe = 'rota' | 'motorista' | 'ajudante';
+export interface Detalhe {
+  tipo: TipoDetalhe;
+  nome: string;
+}
+
+/** Operações em que a rota/pessoa aparece (nomes de pessoa com a transportadora, como nos filtros). */
+export function operacoesDe(d: Detalhe, fe: Entrega[]): Entrega[] {
+  if (d.tipo === 'rota') return fe.filter((e) => e.rota === d.nome);
+  if (d.tipo === 'motorista') return fe.filter((e) => rotuloPessoa(e.motorista, e.transportadoras.motorista) === d.nome);
+  return fe.filter((e) => rotuloPessoa(e.ajudante, e.transportadoras.ajudante) === d.nome || rotuloPessoa(e.ajudante2, e.transportadoras.ajudante2) === d.nome);
+}
+
+export function DetalheOperacoes({ detalhe, fe, devolucoes, impressao }: { detalhe: Detalhe; fe: Entrega[]; devolucoes: Devolucao[]; impressao?: boolean }) {
+  const ops = operacoesDe(detalhe, fe).sort((a, b) => a.data.localeCompare(b.data) || a.idCarga.localeCompare(b.idCarga));
   const usadas = new Set<Devolucao>();
   const devsDe = (op: Entrega) => {
     const l = devolucoes.filter((d) => d.data === op.data && d.veiculo && d.veiculo === op.veiculo);
@@ -24,9 +37,9 @@ export function DetalheRota({ rota, fe, devolucoes, impressao }: { rota: string;
     return l;
   };
   const porOp = ops.map((op) => ({ op, devs: devsDe(op) }));
-  const k = chaveRota(rota);
+  const k = detalhe.tipo === 'rota' ? chaveRota(detalhe.nome) : null;
   const dias = new Set(ops.map((o) => o.data));
-  const outras = devolucoes.filter((d) => !usadas.has(d) && chaveRota(d.rota) === k && (dias.size === 0 || dias.has(d.data)));
+  const outras = k === null ? [] : devolucoes.filter((d) => !usadas.has(d) && chaveRota(d.rota) === k && (dias.size === 0 || dias.has(d.data)));
 
   const t = consolidar(ops);
   const todasDevs = [...porOp.flatMap((x) => x.devs), ...outras];
@@ -43,7 +56,7 @@ export function DetalheRota({ rota, fe, devolucoes, impressao }: { rota: string;
         <Kpi rotulo="Valor das NFs" valor={fmtMoeda(todasDevs.reduce((a, d) => a + d.valor, 0))} menor />
       </Kpis>
 
-      {!ops.length && <p className={s.vazio}>Nenhuma operação desta rota no período filtrado.</p>}
+      {!ops.length && <p className={s.vazio}>Nenhuma operação no período filtrado.</p>}
 
       {porOp.map(({ op, devs }, i) => {
         const ef = eficiencia(op.realizadas, op.pedidos);
@@ -53,6 +66,7 @@ export function DetalheRota({ rota, fe, devolucoes, impressao }: { rota: string;
             <header className={s.opCab}>
               <span className={s.opNum}>{i + 1}</span>
               <strong>{fmtData(op.data)}</strong>
+              {detalhe.tipo !== 'rota' && <strong>{op.rota}</strong>}
               <span className="mono">ID {op.idCarga}</span>
               <span className="mono">{op.veiculo}</span>
               <span className={s.opStatus}>{op.status}</span>

@@ -644,3 +644,42 @@
 .linkDia:hover {
   color: var(--teal-900);
 }
+
+/* ---------- colunas com título e linha divisória (Motoristas | Ajudantes) ---------- */
+.colunas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+}
+.coluna {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  min-width: 0;
+}
+.coluna + .coluna {
+  border-left: 1px solid var(--borda-forte);
+}
+.colunasEmpilhadas {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tituloColuna {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--teal-900);
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--jae-teal);
+}
+@media (max-width: 1100px) {
+  .colunas {
+    grid-template-columns: 1fr;
+  }
+  .coluna + .coluna {
+    border-left: 0;
+    border-top: 1px solid var(--borda-forte);
+  }
+}

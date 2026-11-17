@@ -15,7 +15,7 @@ export default async function PaginaRelatorio({ searchParams }: { searchParams: 
   const usuario = await usuarioAtual();
   if (!usuario) redirect('/sem-acesso');
   const cfg = decodificarConfig((await searchParams).cfg);
-  if (!cfg || (!cfg.blocos.length && !cfg.rotasDetalhe.length)) {
+  if (!cfg || (!cfg.blocos.length && !cfg.detalhes.length)) {
     return <main style={{ padding: 32 }}>Relatório sem blocos selecionados. Volte ao dashboard e escolha o que incluir.</main>;
   }
   const base = await carregarBase(await supabaseServidor());
@@ -30,6 +30,7 @@ export default async function PaginaRelatorio({ searchParams }: { searchParams: 
       devolucoesPeriodo={fdPeriodo}
       avisos={base.avisos}
       motivos={base.motivos}
+      colaboradores={base.colaboradores}
       filtrosTexto={descreverFiltros(cfg.filtros)}
       geradoEm={geradoEm}
       geradoPor={usuario.nome}

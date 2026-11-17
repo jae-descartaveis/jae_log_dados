@@ -22,8 +22,10 @@ import {
 } from '@/lib/dados/agregacoes';
 import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
 import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
+import { comparativoVinculo, type Colaborador } from '@/lib/regras/vinculo';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, semaforo, type Semaforo } from '@/lib/regras/indicadores';
+import type { Detalhe } from './DetalheOperacoes';
 import { GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
 import { Barras, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
@@ -36,6 +38,8 @@ export interface Contexto {
   /** Período selecionado no filtro ('' = todo o histórico). Define o eixo dos gráficos. */
   periodo: string;
   motivos: MotivoCatalogo[];
+  /** Cadastro de vínculo próprio × externo (vazio até a informação chegar). */
+  colaboradores: Colaborador[];
   avisos: Aviso[];
   /** true no relatório PDF: tabelas sem busca/paginação/rolagem. */
   impressao?: boolean;
@@ -43,8 +47,8 @@ export interface Contexto {
   limiteLinhas?: number | null;
   /** Na tela: abre o Resumo filtrado num dia (aba "Por dia"). Ausente no PDF. */
   irParaDia?: (data: string) => void;
-  /** Na tela: abre o pop-up com o detalhe da rota (aba "Rotas"). Ausente no PDF. */
-  abrirRota?: (rota: string) => void;
+  /** Na tela: abre o pop-up com todas as operações de uma rota, motorista ou ajudante. Ausente no PDF. */
+  abrirDetalhe?: (d: Detalhe) => void;
 }
 
 // ------------------------------------------------------------------ dados derivados (cache por filtro)
@@ -520,19 +524,19 @@ const B: Bloco[] = [
     render: (c) => {
       const colunas = colGrupo('Rota');
       // Na tela, o nome da rota abre o pop-up com todas as operações dela.
-      if (c.abrirRota) {
-        const abrir = c.abrirRota;
+      if (c.abrirDetalhe) {
+        const abrir = c.abrirDetalhe;
         colunas[0] = {
           ...colunas[0],
           render: (l) => (
-            <button type="button" className={s.linkDia} onClick={() => abrir(l.chave)} title="Ver todas as operações desta rota">
+            <button type="button" className={s.linkDia} onClick={() => abrir({ tipo: 'rota', nome: l.chave })} title="Ver todas as operações desta rota">
               {l.chave}
             </button>
           ),
         };
       }
       return (
-        <Painel titulo="Todas as rotas" sub={`${d(c.fe).rotas.length} rota(s)${c.abrirRota ? ' · clique no nome para ver as operações' : ''}`}>
+        <Painel titulo="Todas as rotas" sub={`${d(c.fe).rotas.length} rota(s)${c.abrirDetalhe ? ' · clique no nome para ver as operações' : ''}`}>
           <T c={c} linhas={d(c.fe).rotas} colunas={colunas} ordemInicial={{ coluna: 3, desc: true }} />
         </Painel>
       );
@@ -637,40 +641,47 @@ const B: Bloco[] = [
   // ============================== EQUIPE
   {
     id: 'equipe.kpis', aba: 'equipe', rotulo: 'Indicadores da equipe',
-    render: ({ fe }) => {
+    render: ({ fe, colaboradores }) => {
       const { motoristas, ajudantes } = d(fe);
-      const abaixoMot = motoristas.filter((a) => a.eficiencia !== null && a.eficiencia < LIMITE_ATENCAO).length;
-      const abaixoAj = ajudantes.filter((a) => a.eficiencia !== null && a.eficiencia < LIMITE_ATENCAO).length;
-      const dupla = fe.filter((e) => e.ajudante2).length;
+      const baixaMot = motoristas.filter((a) => a.eficiencia !== null && a.eficiencia < LIMITE_ATENCAO).length;
+      const baixaAj = ajudantes.filter((a) => a.eficiencia !== null && a.eficiencia < LIMITE_ATENCAO).length;
+      const opsComAj = fe.filter((e) => e.ajudante || e.ajudante2).length;
+      const vinc = comparativoVinculo(fe, colaboradores);
       return (
         <Kpis>
           <Kpi rotulo="Motoristas ativos" valor={motoristas.length} contexto={`${fe.length} operações`} />
-          <Kpi rotulo="Ajudantes ativos" valor={ajudantes.length} contexto={`${fe.filter((e) => e.ajudante || e.ajudante2).length} operações com ajudante`} />
+          <Kpi rotulo="Ajudantes ativos" valor={ajudantes.length} contexto={`${opsComAj}/${fe.length} operações com ajudante`} />
           <Kpi rotulo="Pedidos atendidos" valor={fmtNum(fe.reduce((a, e) => a + e.pedidos, 0))} contexto="Soma das operações" />
           <Kpi
-            rotulo="Abaixo de 95%"
-            valor={abaixoMot + abaixoAj}
-            semaforo={abaixoMot + abaixoAj ? 'VERMELHO' : 'VERDE'}
-            contexto={`${abaixoMot} motorista(s) · ${abaixoAj} ajudante(s)`}
+            rotulo="Baixa eficiência"
+            valor={baixaMot + baixaAj}
+            semaforo={baixaMot + baixaAj ? 'VERMELHO' : 'VERDE'}
+            contexto={`Abaixo de 95%: ${baixaMot} motorista(s) · ${baixaAj} ajudante(s)`}
           />
-          <Kpi rotulo="Operações em dupla" valor={dupla} contexto={fe.length ? `${fmtPct(dupla / fe.length, 0)} das operações` : ''} />
+          {/* Preparado: aguardando o cadastro de vínculo (src/lib/regras/vinculo.ts). */}
+          <Kpi
+            rotulo="Próprios × externos"
+            valor={vinc ? `${fmtNum(vinc.proprio)} x ${fmtNum(vinc.externo)}` : 'YY x ZZ'}
+            menor
+            contexto={vinc ? `Entregas realizadas${vinc.semCadastro ? ` · ${fmtNum(vinc.semCadastro)} sem cadastro` : ''}` : 'Aguardando cadastro de vínculo'}
+          />
         </Kpis>
       );
     },
   },
-  // Esquerda: motoristas (volume em cima, eficiência embaixo). Direita: ajudantes, na mesma ordem.
+  // ---- Coluna da esquerda: motoristas. Coluna da direita: ajudantes. (LAYOUT.equipe)
   {
     id: 'equipe.motVolume', aba: 'equipe', rotulo: 'Motoristas por volume',
     render: (c) => (
-      <Ranking titulo="Motoristas por volume" sub={`Pedidos · ${d(c.fe).motoristas.length} motorista(s)`} dados={d(c.fe).motoristas.map((m) => [m.chave, m.pedidos])} inicial={10} impressao={c.impressao} />
+      <Ranking titulo="Volume (pedidos)" sub={`${d(c.fe).motoristas.length} motorista(s)`} dados={d(c.fe).motoristas.map((m) => [m.chave, m.pedidos])} inicial={10} impressao={c.impressao} />
     ),
   },
   {
     id: 'equipe.ajuVolume', aba: 'equipe', rotulo: 'Ajudantes por volume',
     render: (c) => (
       <Ranking
-        titulo="Ajudantes por volume"
-        sub={`Pedidos · ${d(c.fe).ajudantes.length} ajudante(s) · operação em dupla conta para os dois`}
+        titulo="Volume (pedidos)"
+        sub={`${d(c.fe).ajudantes.length} ajudante(s) · operação em dupla conta para os dois`}
         dados={d(c.fe).ajudantes.map((a) => [a.chave, a.pedidos])}
         inicial={10}
         impressao={c.impressao}
@@ -678,10 +689,22 @@ const B: Bloco[] = [
     ),
   },
   {
+    id: 'equipe.motOperacoes', aba: 'equipe', rotulo: 'Motoristas por número de operações',
+    render: (c) => (
+      <Ranking titulo="Número de operações" sub="Rotas feitas no período" dados={d(c.fe).motoristas.map((m) => [m.chave, m.operacoes])} inicial={10} impressao={c.impressao} />
+    ),
+  },
+  {
+    id: 'equipe.ajuOperacoes', aba: 'equipe', rotulo: 'Ajudantes por número de operações',
+    render: (c) => (
+      <Ranking titulo="Número de operações" sub="Rotas feitas no período" dados={d(c.fe).ajudantes.map((a) => [a.chave, a.operacoes])} inicial={10} impressao={c.impressao} />
+    ),
+  },
+  {
     id: 'equipe.motEficiencia', aba: 'equipe', rotulo: 'Eficiência por motorista',
     render: (c) => (
       <Ranking
-        titulo="Eficiência por motorista"
+        titulo="Eficiência"
         sub="Cor = semáforo"
         dados={d(c.fe).motoristas.filter((m) => m.eficiencia !== null).map((m) => [m.chave, m.eficiencia! * 100])}
         formatar={pctBarra}
@@ -697,7 +720,7 @@ const B: Bloco[] = [
     id: 'equipe.ajuEficiencia', aba: 'equipe', rotulo: 'Eficiência por ajudante',
     render: (c) => (
       <Ranking
-        titulo="Eficiência por ajudante"
+        titulo="Eficiência"
         sub="Cor = semáforo"
         dados={d(c.fe).ajudantes.filter((a) => a.eficiencia !== null).map((a) => [a.chave, a.eficiencia! * 100])}
         formatar={pctBarra}
@@ -710,22 +733,12 @@ const B: Bloco[] = [
     ),
   },
   {
-    id: 'equipe.motTabela', aba: 'equipe', rotulo: 'Tabela de motoristas',
-    render: (c) => (
-      <Painel titulo="Todos os motoristas" sub={`${d(c.fe).motoristas.length} pessoa(s)`}>
-        <T c={c} linhas={d(c.fe).motoristas} ordemInicial={{ coluna: 3, desc: true }}
-          colunas={colGrupo('Motorista', [{ rotulo: 'Méd. ped./op.', valor: (l) => +(l.pedidos / l.operacoes).toFixed(1), num: true }])} />
-      </Painel>
-    ),
+    id: 'equipe.motTabela', aba: 'equipe', rotulo: 'Lista de motoristas',
+    render: (c) => <TabelaPessoas c={c} tipo="motorista" linhas={d(c.fe).motoristas} />,
   },
   {
-    id: 'equipe.ajuTabela', aba: 'equipe', rotulo: 'Tabela de ajudantes',
-    render: (c) => (
-      <Painel titulo="Todos os ajudantes" sub={`${d(c.fe).ajudantes.length} pessoa(s)`}>
-        <T c={c} linhas={d(c.fe).ajudantes} ordemInicial={{ coluna: 3, desc: true }}
-          colunas={colGrupo('Ajudante', [{ rotulo: 'Méd. ped./op.', valor: (l) => +(l.pedidos / l.operacoes).toFixed(1), num: true }])} />
-      </Painel>
-    ),
+    id: 'equipe.ajuTabela', aba: 'equipe', rotulo: 'Lista de ajudantes',
+    render: (c) => <TabelaPessoas c={c} tipo="ajudante" linhas={d(c.fe).ajudantes} />,
   },
 
   // ============================== DEVOLUÇÕES
@@ -832,8 +845,17 @@ export const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'registros', rotulo: 'Registros' },
 ];
 
-/** Disposição dos blocos em cada aba: cada linha tem 1 bloco (largura total) ou 2 (lado a lado). */
-export const LAYOUT: Record<Aba, string[][]> = {
+/**
+ * Disposição dos blocos em cada aba. Cada item é:
+ * - uma linha: 1 bloco (largura total) ou 2 (lado a lado);
+ * - ou um par de COLUNAS com título e linha divisória (ex.: Motoristas | Ajudantes),
+ *   cada coluna com seus blocos empilhados.
+ */
+export type Colunas = { titulos: [string, string]; esquerda: string[]; direita: string[] };
+export type ItemLayout = string[] | Colunas;
+const ehColunas = (x: ItemLayout): x is Colunas => !Array.isArray(x);
+
+export const LAYOUT: Record<Aba, ItemLayout[]> = {
   resumo: [
     ['resumo.kpis'],
     ['resumo.semaforo'],
@@ -845,8 +867,11 @@ export const LAYOUT: Record<Aba, string[][]> = {
   rotas: [['rotas.kpis'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia'], ['rotas.veiculos']],
   equipe: [
     ['equipe.kpis'],
-    ['equipe.motVolume', 'equipe.ajuVolume'],
-    ['equipe.motEficiencia', 'equipe.ajuEficiencia'],
+    {
+      titulos: ['Motoristas', 'Ajudantes'],
+      esquerda: ['equipe.motVolume', 'equipe.motOperacoes', 'equipe.motEficiencia'],
+      direita: ['equipe.ajuVolume', 'equipe.ajuOperacoes', 'equipe.ajuEficiencia'],
+    },
     ['equipe.motTabela'],
     ['equipe.ajuTabela'],
   ],
@@ -854,30 +879,85 @@ export const LAYOUT: Record<Aba, string[][]> = {
   registros: [['reg.tabela'], ['reg.avisos']],
 };
 
-/** Renderiza linhas de blocos. `incluir` filtra quais blocos aparecem (relatório). */
-export function Linhas({ linhas, c, incluir, colunas = true }: { linhas: string[][]; c: Contexto; incluir?: Set<string>; colunas?: boolean }) {
+/** Todos os ids de bloco de uma aba, na ordem de exibição (esquerda antes da direita). */
+export function idsDaAba(aba: Aba): string[] {
+  return LAYOUT[aba].flatMap((x) => (ehColunas(x) ? [...x.esquerda, ...x.direita] : x));
+}
+
+/** Renderiza a disposição de uma aba. `incluir` filtra quais blocos aparecem (relatório). */
+export function Linhas({ linhas, c, incluir, colunas = true }: { linhas: ItemLayout[]; c: Contexto; incluir?: Set<string>; colunas?: boolean }) {
+  const mostra = (id: string) => (!incluir || incluir.has(id)) && (BLOCOS[id].visivel?.(c) ?? true);
+  const bloco = (id: string) => (
+    <div key={id} className={s.bloco} data-bloco={id}>
+      {BLOCOS[id].render(c)}
+    </div>
+  );
   return (
     <>
-      {linhas.map((linha) => {
-        const ids = linha.filter((id) => (!incluir || incluir.has(id)) && (BLOCOS[id].visivel?.(c) ?? true));
-        if (!ids.length) return null;
-        if (ids.length === 1 || !colunas) {
-          return ids.map((id) => (
-            <div key={id} className={s.bloco} data-bloco={id}>
-              {BLOCOS[id].render(c)}
+      {linhas.map((item, i) => {
+        if (ehColunas(item)) {
+          const esq = item.esquerda.filter(mostra);
+          const dir = item.direita.filter(mostra);
+          if (!esq.length && !dir.length) return null;
+          if (!colunas) {
+            // Retrato (PDF): uma coluna depois da outra, cada uma com seu título.
+            return (
+              <div key={i} className={s.colunasEmpilhadas}>
+                {esq.length > 0 && <h3 className={s.tituloColuna}>{item.titulos[0]}</h3>}
+                {esq.map(bloco)}
+                {dir.length > 0 && <h3 className={s.tituloColuna}>{item.titulos[1]}</h3>}
+                {dir.map(bloco)}
+              </div>
+            );
+          }
+          return (
+            <div key={i} className={s.colunas}>
+              <div className={s.coluna}>
+                <h3 className={s.tituloColuna}>{item.titulos[0]}</h3>
+                {esq.map(bloco)}
+              </div>
+              <div className={s.coluna}>
+                <h3 className={s.tituloColuna}>{item.titulos[1]}</h3>
+                {dir.map(bloco)}
+              </div>
             </div>
-          ));
+          );
         }
+        const ids = item.filter(mostra);
+        if (!ids.length) return null;
+        if (ids.length === 1 || !colunas) return ids.map(bloco);
         return (
           <div key={ids.join('+')} className={s.g2}>
-            {ids.map((id) => (
-              <div key={id} className={s.bloco} data-bloco={id}>
-                {BLOCOS[id].render(c)}
-              </div>
-            ))}
+            {ids.map(bloco)}
           </div>
         );
       })}
     </>
+  );
+}
+
+/** Lista completa de motoristas ou ajudantes; o nome abre o pop-up com as operações da pessoa. */
+function TabelaPessoas({ c, tipo, linhas }: { c: Contexto; tipo: 'motorista' | 'ajudante'; linhas: LinhaGrupo[] }) {
+  const colunas = colGrupo(tipo === 'motorista' ? 'Motorista' : 'Ajudante', [
+    { rotulo: 'Méd. ped./op.', valor: (l) => +(l.pedidos / l.operacoes).toFixed(1), num: true },
+  ]);
+  if (c.abrirDetalhe) {
+    const abrir = c.abrirDetalhe;
+    colunas[0] = {
+      ...colunas[0],
+      render: (l) => (
+        <button type="button" className={s.linkDia} onClick={() => abrir({ tipo, nome: l.chave })} title="Ver as operações em que participou">
+          {l.chave}
+        </button>
+      ),
+    };
+  }
+  return (
+    <Painel
+      titulo={tipo === 'motorista' ? 'Todos os motoristas' : 'Todos os ajudantes'}
+      sub={`${linhas.length} pessoa(s)${c.abrirDetalhe ? ' · clique no nome para ver as operações' : ''}`}
+    >
+      <T c={c} linhas={linhas} ordemInicial={{ coluna: 3, desc: true }} colunas={colunas} />
+    </Painel>
   );
 }
