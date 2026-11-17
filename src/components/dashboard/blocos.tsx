@@ -26,7 +26,7 @@ import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, semaforo, type Semaforo } from '@/lib/regras/indicadores';
 import { GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
-import { Alerta, Barras, COR_SEMAFORO, Kpi, Kpis, Painel, Ranking, Sinal } from './ui';
+import { Barras, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
 import s from './dashboard.module.css';
 
 export interface Contexto {
@@ -77,7 +77,6 @@ function eixoTempo(c: Contexto, comDevolucoes: boolean): { chaves: string[]; rot
 
 const corEf = (v: number) => COR_SEMAFORO[semaforo(v / 100) ?? 'VERMELHO'].cor;
 const pctBarra = (v: number) => `${v.toFixed(1).replace('.', ',')}%`;
-const contSem = (fe: Entrega[], x: Semaforo) => fe.filter((e) => e.semaforo === x).length;
 
 const colGrupo = (rotulo: string, extra: Coluna<LinhaGrupo>[] = []): Coluna<LinhaGrupo>[] => [
   { rotulo, valor: (l) => l.chave },
@@ -126,36 +125,55 @@ const B: Bloco[] = [
     render: ({ fe, fd }) => {
       const t = d(fe).total;
       const dev = resumoDevolucoes(fd);
+      const ocorrencias = dev.reentregas + dev.cancelamentos;
+      const pctPed = (n: number) => (t.pedidos ? `${fmtPct(n / t.pedidos)} dos pedidos` : '—');
       return (
         <Kpis>
           <Kpi rotulo="Pedidos" valor={fmtNum(t.pedidos)} contexto={`${t.operacoes} operações`} />
           <Kpi rotulo="Realizadas" valor={fmtNum(t.realizadas)} contexto={`${fmtPct(t.eficiencia)} do total`} />
           <Kpi rotulo="Eficiência" valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
           {/* Excel: reentregas/cancelamentos do painel = NFs da base de devoluções por tratativa (REGRAS §3.1) */}
-          <Kpi rotulo="Retornos (reentregas)" valor={fmtNum(dev.reentregas)} contexto={t.pedidos ? `${fmtPct(dev.reentregas / t.pedidos)} dos pedidos` : 'NFs para reentregar'} />
-          <Kpi rotulo="Cancelamentos" valor={fmtNum(dev.cancelamentos)} contexto={t.pedidos ? `${fmtPct(dev.cancelamentos / t.pedidos)} dos pedidos` : 'NFs canceladas'} />
+          <Kpi rotulo="Ocorrências" valor={fmtNum(ocorrencias)} contexto={`Retornos + cancelamentos · ${pctPed(ocorrencias)}`} />
+          <Kpi rotulo="Retornos (reentregas)" valor={fmtNum(dev.reentregas)} contexto={pctPed(dev.reentregas)} />
+          <Kpi rotulo="Cancelamentos" valor={fmtNum(dev.cancelamentos)} contexto={pctPed(dev.cancelamentos)} />
           <Kpi rotulo="Rotas operadas" valor={new Set(fe.map((e) => e.rota)).size} contexto={`${new Set(fe.map((e) => e.data)).size} dia(s)`} />
         </Kpis>
       );
     },
   },
   {
-    id: 'resumo.semaforo', aba: 'resumo', rotulo: 'Contagem por semáforo',
-    render: ({ fe }) => (
-      <div className={s.semaforos}>
-        {(['VERDE', 'AMARELO', 'VERMELHO'] as Semaforo[]).map((x) => (
-          <div key={x} className={s.semaforoCel} style={{ borderLeftColor: COR_SEMAFORO[x].cor, background: COR_SEMAFORO[x].bg }}>
-            <span className={s.semaforoNum} style={{ color: COR_SEMAFORO[x].cor }}>{contSem(fe, x)}</span>
-            <span>
-              <Sinal semaforo={x} />
-              <span style={{ display: 'block', fontSize: 12, color: 'var(--texto-sec)' }}>
-                {{ VERDE: 'Eficiência ≥ 98%', AMARELO: '95% a 97,99%', VERMELHO: 'Abaixo de 95%' }[x]}
-              </span>
-            </span>
+    id: 'resumo.semaforo', aba: 'resumo', rotulo: 'Eficiência por rota (semáforo)',
+    render: ({ fe, visao, periodo }) => {
+      // Conta ROTAS pela eficiência consolidada no período (dia, semana ou mês).
+      const rotas = d(fe).rotas.filter((r) => r.semaforo);
+      const n = (x: Semaforo) => rotas.filter((r) => r.semaforo === x).length;
+      const quando = !periodo
+        ? 'em todo o histórico'
+        : { dia: `no dia ${FMT_PERIODO.dia(periodo)}`, semana: `na semana ${FMT_PERIODO.semana(periodo)}`, mes: `no mês ${FMT_PERIODO.mes(periodo)}` }[visao];
+      return (
+        <div>
+          <div className={s.tituloFaixa}>
+            <h2>Eficiência por rota {quando}</h2>
+            <p>
+              Quantas das {rotas.length} rotas ficaram em cada faixa. Eficiência = pedidos realizados ÷ pedidos da rota{visao !== 'dia' && periodo ? ', somando todos os dias do período' : ''}.
+            </p>
           </div>
-        ))}
-      </div>
-    ),
+          <div className={s.semaforos}>
+            {(['VERDE', 'AMARELO', 'VERMELHO'] as Semaforo[]).map((x) => (
+              <div key={x} className={s.semaforoCel} style={{ borderLeftColor: COR_SEMAFORO[x].cor, background: COR_SEMAFORO[x].bg }}>
+                <span className={s.semaforoNum} style={{ color: COR_SEMAFORO[x].cor }}>{n(x)}</span>
+                <span>
+                  <Sinal semaforo={x} />
+                  <span style={{ display: 'block', fontSize: 12, color: 'var(--texto-sec)' }}>
+                    {{ VERDE: 'rota(s) com eficiência ≥ 98%', AMARELO: 'rota(s) entre 95% e 97,99%', VERMELHO: 'rota(s) abaixo de 95%' }[x]}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    },
   },
   {
     id: 'resumo.eficienciaDia', aba: 'resumo', rotulo: 'Eficiência por dia (semanal / mensal)',
@@ -238,30 +256,41 @@ const B: Bloco[] = [
     render: (c) => {
       const dev = resumoDevolucoes(c.fd);
       // Todos os motivos possíveis do catálogo (com zero), mais algum que esteja fora dele.
-      const cont = new Map<string, number>();
-      for (const x of c.fd) cont.set(chave(x.motivo), (cont.get(chave(x.motivo)) ?? 0) + 1);
+      // Cada barra é dividida em reentregas + cancelamentos.
+      const cont = new Map<string, [number, number]>();
+      for (const x of c.fd) {
+        const k = chave(x.motivo);
+        const v = cont.get(k) ?? [0, 0];
+        if (x.tratativa === 'CANCELAR') v[1]++;
+        else v[0]++;
+        cont.set(k, v);
+      }
       const vistos = new Set<string>();
-      const dados: [string, number][] = c.motivos.map((m) => {
+      const dados = c.motivos.map((m) => {
         vistos.add(chave(m.descricao));
-        return [`${m.codigo ?? '—'} - ${m.descricao}`, cont.get(chave(m.descricao)) ?? 0];
+        return { rotulo: `${m.codigo ?? '—'} - ${m.descricao}`, partes: cont.get(chave(m.descricao)) ?? [0, 0] };
       });
       for (const x of c.fd) {
         const k = chave(x.motivo);
         if (!vistos.has(k)) {
           vistos.add(k);
-          dados.push([`— - ${x.motivo || '(sem motivo)'}`, cont.get(k) ?? 0]);
+          dados.push({ rotulo: `— - ${x.motivo || '(sem motivo)'}`, partes: cont.get(k) ?? [0, 0] });
         }
       }
+      const comOcorrencia = dados.filter((x) => x.partes[0] + x.partes[1] > 0).length;
       return (
-        <Ranking
+        <RankingEmpilhado
           titulo="Retornos por motivo"
-          sub={`${dev.total} ocorrência(s) · ${dev.reentregas} reentrega(s) · ${dev.cancelamentos} cancelamento(s) · "Ver todos" inclui motivos sem ocorrência`}
+          sub={`${dev.total} ocorrência(s) em ${comOcorrencia} motivo(s)${c.impressao ? '' : ' · "Ver todos" inclui motivos sem ocorrência'}`}
+          cabecalho={['ID - Motivo', 'Ocorrências']}
+          series={[
+            { nome: `Reentregas (${dev.reentregas})`, cor: 'var(--amarelo)' },
+            { nome: `Cancelamentos (${dev.cancelamentos})`, cor: 'var(--vermelho)' },
+          ]}
           dados={dados}
-          cor={() => 'var(--amarelo)'}
-          ordemPadrao="desc"
-          inicial={Math.max(1, Math.min(10, dados.filter((x) => x[1] > 0).length))}
-          rotuloLargo
+          inicial={Math.max(1, Math.min(10, comOcorrencia))}
           impressao={c.impressao}
+          textoZerados={(n) => `Demais ${n} IDs sem ocorrência no período.`}
         />
       );
     },
@@ -271,11 +300,12 @@ const B: Bloco[] = [
     render: ({ fe, fd, motivos }) => {
       const t = d(fe).total;
       const dev = resumoDevolucoes(fd);
+      const rotas = d(fe).rotas.filter((r) => r.eficiencia !== null);
       const diverge = fd.length > 0 && (dev.cancelamentos !== t.cancelamento || dev.reentregas !== t.reentrega);
 
       // 1. Rotas abaixo da meta, da menor eficiência para a maior.
-      const abaixo = d(fe).rotas.filter((r) => r.eficiencia !== null && r.eficiencia < META_EFICIENCIA).sort((a, b) => a.eficiencia! - b.eficiencia!);
-      const piorSem = abaixo.some((r) => r.semaforo === 'VERMELHO') ? 'erro' : 'aviso';
+      const abaixo = rotas.filter((r) => r.eficiencia! < META_EFICIENCIA).sort((a, b) => a.eficiencia! - b.eficiencia!);
+      const MAX = 6;
 
       // 3. Maior volume de IDs = ID de MOTIVO que mais se repetiu (REGRAS §8, decisão 2).
       const codigo = new Map(motivos.map((m) => [chave(m.descricao), m.codigo]));
@@ -283,36 +313,53 @@ const B: Bloco[] = [
 
       return (
         <Painel titulo="Alertas operacionais">
-          {!fe.length && <Alerta tipo="info">Nenhuma operação no filtro atual.</Alerta>}
-
-          {fe.length > 0 &&
-            (abaixo.length ? (
-              <Alerta tipo={piorSem}>
-                <strong>{abaixo.length} rota(s) abaixo da meta de 98%</strong>, da menor eficiência para a maior:{' '}
-                {abaixo.map((r) => `${r.chave} (${fmtPct(r.eficiencia)})`).join(' · ')}
-              </Alerta>
+          <div className={s.alertas}>
+            {!fe.length ? (
+              <BlocoAlerta tipo="info" titulo="Nenhuma operação no filtro atual" />
             ) : (
-              <Alerta tipo="ok">Todas as {d(fe).rotas.length} rotas atingiram a meta de 98%.</Alerta>
-            ))}
+              <BlocoAlerta
+                tipo={abaixo.some((r) => r.semaforo === 'VERMELHO') ? 'erro' : abaixo.length ? 'aviso' : 'ok'}
+                titulo={abaixo.length ? 'Rotas abaixo da meta de 98%' : 'Todas as rotas na meta de 98%'}
+                destaque={`${abaixo.length} de ${rotas.length}`}
+              >
+                {abaixo.length > 0 && (
+                  <LinhasAlerta
+                    linhas={[
+                      ...abaixo.slice(0, MAX).map((r): [React.ReactNode, React.ReactNode] => [r.chave, <>{fmtPct(r.eficiencia)} <Sinal semaforo={r.semaforo} /></>]),
+                      ...(abaixo.length > MAX ? [[`e mais ${abaixo.length - MAX} rota(s)`, ''] as [React.ReactNode, React.ReactNode]] : []),
+                    ]}
+                  />
+                )}
+              </BlocoAlerta>
+            )}
 
-          <Alerta tipo={fd.length ? 'aviso' : 'ok'}>
-            <strong>{fd.length} ocorrência(s) de devolução/reentrega</strong> no período: {dev.cancelamentos} cancelamento(s) e {dev.reentregas}{' '}
-            reentrega(s), {fmtMoeda(dev.valor)} em NFs.
-          </Alerta>
+            <BlocoAlerta tipo={fd.length ? 'aviso' : 'ok'} titulo="Ocorrências no período" destaque={fmtNum(fd.length)}>
+              <LinhasAlerta
+                linhas={[
+                  ['Reentregas', fmtNum(dev.reentregas)],
+                  ['Cancelamentos', fmtNum(dev.cancelamentos)],
+                  ['Valor das NFs', fmtMoeda(dev.valor)],
+                ]}
+              />
+            </BlocoAlerta>
 
-          {top.length > 0 && (
-            <Alerta tipo="info">
-              <strong>Maior volume de IDs (motivos que mais se repetiram):</strong>{' '}
-              {top.map(([m, n]) => `${codigo.get(chave(m)) ?? '—'} - ${m}: ${n} ocorrência(s)`).join(' · ')}
-            </Alerta>
-          )}
+            {top.length > 0 && (
+              <BlocoAlerta tipo="info" titulo="Motivos que mais se repetiram (IDs)">
+                <LinhasAlerta linhas={top.map(([m, n]) => [`${codigo.get(chave(m)) ?? '—'} - ${m}`, `${n}`])} />
+              </BlocoAlerta>
+            )}
 
-          {diverge && (
-            <Alerta tipo="info">
-              Conferência entre bases: a base de devoluções tem {dev.cancelamentos} cancelamento(s) e {dev.reentregas} reentrega(s); as colunas da BASE_DIARIA somam{' '}
-              {t.cancelamento} e {t.reentrega}. O painel segue a base de devoluções, como o Excel.
-            </Alerta>
-          )}
+            {diverge && (
+              <BlocoAlerta tipo="info" titulo="Conferência entre bases">
+                <LinhasAlerta
+                  linhas={[
+                    ['Base de devoluções (usada no painel, como o Excel)', `${dev.reentregas} reent. · ${dev.cancelamentos} canc.`],
+                    ['Colunas da BASE_DIARIA', `${t.reentrega} reent. · ${t.cancelamento} canc.`],
+                  ]}
+                />
+              </BlocoAlerta>
+            )}
+          </div>
         </Painel>
       );
     },

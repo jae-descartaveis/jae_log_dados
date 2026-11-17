@@ -143,3 +143,118 @@ export function Alerta({ tipo, children }: { tipo: TipoAlerta; children: React.R
     </div>
   );
 }
+
+/**
+ * Bloco de alerta estruturado: título, número em destaque e linhas "rótulo | valor".
+ * Substitui as frases longas dos alertas antigos.
+ */
+export function BlocoAlerta(props: { tipo: TipoAlerta; titulo: string; destaque?: React.ReactNode; children?: React.ReactNode }) {
+  const a = ALERTA[props.tipo];
+  return (
+    <section className={s.blocoAlerta} style={{ borderLeftColor: a.cor }}>
+      <header className={s.blocoAlertaCab} style={{ background: a.bg }}>
+        <a.Icone size={16} style={{ color: a.cor, flexShrink: 0 }} />
+        <span className={s.blocoAlertaTitulo}>{props.titulo}</span>
+        {props.destaque !== undefined && (
+          <span className={s.blocoAlertaDestaque} style={{ color: a.cor }}>
+            {props.destaque}
+          </span>
+        )}
+      </header>
+      {props.children && <div className={s.blocoAlertaCorpo}>{props.children}</div>}
+    </section>
+  );
+}
+
+/** Linhas "rótulo | valor" dentro de um BlocoAlerta. */
+export function LinhasAlerta({ linhas }: { linhas: [React.ReactNode, React.ReactNode][] }) {
+  return (
+    <dl className={s.linhasAlerta}>
+      {linhas.map(([r, v], i) => (
+        <div key={i}>
+          <dt>{r}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * Ranking com a barra dividida em partes (ex.: reentregas + cancelamentos), com legenda
+ * e cabeçalho de colunas. Na tela: ordenação e "Ver todos". No PDF (impressao): só as
+ * linhas com valor, e uma última linha avisando quantas ficaram sem ocorrência.
+ */
+export function RankingEmpilhado(props: {
+  titulo: string;
+  sub?: React.ReactNode;
+  cabecalho: [string, string];
+  series: { nome: string; cor: string }[];
+  dados: { rotulo: string; partes: number[] }[];
+  inicial?: number;
+  impressao?: boolean;
+  textoZerados?: (n: number) => string;
+}) {
+  const [ordem, setOrdem] = useState<'asc' | 'desc'>('desc');
+  const [aberto, setAberto] = useState(false);
+  const total = (x: { partes: number[] }) => x.partes.reduce((a, b) => a + b, 0);
+  const ordenados = [...props.dados].sort((a, b) => (ordem === 'asc' ? total(a) - total(b) : total(b) - total(a)) || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+  const comValor = ordenados.filter((x) => total(x) > 0);
+  const inicial = props.inicial ?? 12;
+  const visiveis = props.impressao ? comValor : aberto ? ordenados : ordenados.slice(0, inicial);
+  const zerados = ordenados.length - comValor.length;
+  const max = Math.max(1, ...props.dados.map(total));
+
+  return (
+    <Painel
+      titulo={props.titulo}
+      sub={props.sub}
+      acao={
+        !props.impressao && (
+          <div className={s.ordem} role="group" aria-label="Ordenar">
+            <button aria-pressed={ordem === 'desc'} onClick={() => setOrdem('desc')} title="Do maior para o menor">
+              <ArrowDown size={16} /> Maior
+            </button>
+            <button aria-pressed={ordem === 'asc'} onClick={() => setOrdem('asc')} title="Do menor para o maior">
+              <ArrowUp size={16} /> Menor
+            </button>
+          </div>
+        )
+      }
+    >
+      <div className={s.legenda}>
+        {props.series.map((x) => (
+          <span key={x.nome}>
+            <i style={{ background: x.cor }} /> {x.nome}
+          </span>
+        ))}
+      </div>
+      <div className={`${s.barra} ${s.barraLarga} ${s.barraCab}`}>
+        <span>{props.cabecalho[0]}</span>
+        <span />
+        <span className={s.barraValor}>{props.cabecalho[1]}</span>
+      </div>
+      {visiveis.length === 0 && <div className={s.vazio}>Sem ocorrências no filtro atual.</div>}
+      {visiveis.map((x) => (
+        <div className={`${s.barra} ${s.barraLarga}`} key={x.rotulo}>
+          <span className={s.barraRotulo} title={x.rotulo}>
+            {x.rotulo}
+          </span>
+          <span className={s.barraTrilho} style={{ display: 'flex' }} title={props.series.map((sr, i) => `${sr.nome}: ${x.partes[i]}`).join(' · ')}>
+            {x.partes.map((p, i) => (p > 0 ? <span key={i} style={{ width: `${(p / max) * 100}%`, background: props.series[i].cor, height: '100%' }} /> : null))}
+          </span>
+          <span className={s.barraValor}>{fmtNum(total(x))}</span>
+        </div>
+      ))}
+      {props.impressao && zerados > 0 && (
+        <div className={s.linhaZerados}>{props.textoZerados ? props.textoZerados(zerados) : `Demais ${zerados} itens sem ocorrência no período.`}</div>
+      )}
+      {!props.impressao && ordenados.length > inicial && (
+        <button className={s.expandir} onClick={() => setAberto(!aberto)}>
+          {aberto ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          {aberto ? 'Recolher' : `Ver todos (${ordenados.length})`}
+        </button>
+      )}
+    </Painel>
+  );
+}

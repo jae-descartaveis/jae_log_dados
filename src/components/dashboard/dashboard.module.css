@@ -515,3 +515,116 @@
     width: 100%;
   }
 }
+
+/* ---------- ranking empilhado ---------- */
+.legenda {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--texto-sec);
+  margin-bottom: 8px;
+}
+.legenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legenda i {
+  width: 10px;
+  height: 10px;
+  display: inline-block;
+}
+.barraCab {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+  border-bottom: 1px solid var(--borda);
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+}
+.barraCab .barraValor {
+  font-family: inherit;
+  font-size: 11px;
+}
+.linhaZerados {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--jae-cinza);
+  background: var(--superficie-alt);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-sec);
+}
+
+/* ---------- alertas estruturados ---------- */
+.alertas {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.blocoAlerta {
+  border: 1px solid var(--borda);
+  border-left: 3px solid;
+}
+.blocoAlertaCab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+}
+.blocoAlertaTitulo {
+  font-size: 13px;
+  font-weight: 700;
+  flex: 1;
+}
+.blocoAlertaDestaque {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.blocoAlertaCorpo {
+  padding: 4px 10px 8px;
+  font-size: 13px;
+}
+.linhasAlerta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--borda);
+}
+.linhasAlerta div:last-child {
+  border-bottom: 0;
+}
+.linhasAlerta dt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.linhasAlerta dd {
+  font-family: var(--fonte-mono);
+  font-size: 12px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- título da faixa de semáforo ---------- */
+.tituloFaixa {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.tituloFaixa h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+.tituloFaixa p {
+  font-size: 12px;
+  color: var(--texto-sec);
+}
