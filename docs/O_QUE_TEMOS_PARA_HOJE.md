@@ -46,10 +46,10 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 ## Próximos passos de desenvolvimento
 
 | # | Item | Depende de |
-| 51 | **Otimizar o carregamento do dashboard (PRIORIDADE, antes da carga do histórico)**: carregar só o período filtrado e fazer as somas pesadas (semana, mês, histórico, ciclo das NFs) dentro do banco. Hoje cada abertura baixa o histórico inteiro; com uso diário, o limite de 5 GB/mês do plano gratuito estoura em ~4 a 6 meses. | Antes do item 19 (carga do histórico) |
 |---|---|---|
+| 51 | **Otimizar o carregamento do dashboard (PRIORIDADE, antes da carga do histórico)**: carregar só o período filtrado e fazer as somas pesadas (semana, mês, histórico, ciclo das NFs) dentro do banco. Hoje cada abertura baixa o histórico inteiro; com uso diário, o limite de 5 GB/mês do plano gratuito estoura em ~4 a 6 meses. | Antes do item 19 (carga do histórico) |
 | 23 | Tela **Histórico de importações** (quem importou o quê, avisos de cada carga). | — |
-| 25 | **Filtro de erros de digitação** permanente + painel de revisão das correções. | 29 |
+| 25 | **Filtro de erros de digitação** permanente + painel de revisão das correções. | — |
 | 16 | **Sincronização com Google Sheets** (proposta na conversa de 17/11; registrar em `docs/SINCRONIZACAO_GOOGLE.md` após as respostas). | 3, 9, 10, 33 |
 | 15 | Relatório PDF **fase 2**: ajustes da validação, modelos salvos, geração na Vercel. | 18, 26 |
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
