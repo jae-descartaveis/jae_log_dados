@@ -31,6 +31,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 37 | **Validar aba Por dia e aba Rotas (17/11)**: data clicável em "Por dia" abre o Resumo daquele dia; KPIs de Rotas: Operações (+ títulos distintos), Maior volume em uma operação, Maior volume acumulado, Pedidos retornados (em X operações), Eficiência média do período, Rotas abaixo de 95% (sem lista), Média pedidos/rota. |
 | 38 | **Validar o detalhe da rota (17/11)**: aba Rotas → tabela "Todas as rotas" → clicar no nome. Pop-up com as operações (quadros com equipe, números, clientes com ocorrência); botões Pré-visualizar e "PDF desta rota"; no Montar relatório, seção "Detalhe de rotas". |
 | 39 | **Validar listas e gráficos novos da aba Rotas (17/11)**: Rotas por volume e Eficiência por rota com ordenação + "Ver todos"; abaixo de Todas as rotas: Pedidos retornados por rota (reentregas × cancelamentos) e Recorrência das rotas (dias na meta × abaixo da meta). |
+| 41 | **Validar o Controle de veículos (17/11)**: fim da aba Rotas, tabela por placa com rotas feitas, dias, rotas atendidas, motoristas, pedidos, retornos e eficiência. |
 | 26 | **Validar a versão 1 do relatório PDF** (botão **Gerar PDF** no dashboard). |
 | 27 | **Validar a tela de Usuários** e **Minha conta**. |
 

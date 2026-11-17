@@ -591,6 +591,45 @@ const B: Bloco[] = [
       );
     },
   },
+  {
+    id: 'rotas.veiculos', aba: 'rotas', rotulo: 'Controle de veículos (por placa)',
+    render: (c) => {
+      // Uma linha por placa: quantas rotas (operações) fez e com que eficiência.
+      const porPlaca = porGrupo(c.fe, (e) => e.veiculo);
+      const extras = new Map<string, { rotas: Set<string>; motoristas: Set<string> }>();
+      for (const e of c.fe) {
+        const x = extras.get(e.veiculo) ?? { rotas: new Set<string>(), motoristas: new Set<string>() };
+        x.rotas.add(e.rota);
+        if (e.motorista) x.motoristas.add(rotuloPessoa(e.motorista, e.transportadoras.motorista));
+        extras.set(e.veiculo, x);
+      }
+      const abaixo = porPlaca.filter((p) => p.eficiencia !== null && p.eficiencia < META_EFICIENCIA).length;
+      return (
+        <Painel
+          titulo="Controle de veículos (por placa)"
+          sub={`${porPlaca.length} veículo(s) · ${c.fe.length} rota(s) feita(s) no período · ${abaixo} veículo(s) abaixo da meta de 98%`}
+        >
+          <T
+            c={c}
+            linhas={porPlaca}
+            ordemInicial={{ coluna: 1, desc: true }}
+            colunas={[
+              { rotulo: 'Placa', valor: (p) => p.chave, mono: true },
+              { rotulo: 'Rotas feitas', valor: (p) => p.operacoes, num: true },
+              { rotulo: 'Dias', valor: (p) => p.dias, num: true },
+              { rotulo: 'Rotas atendidas', valor: (p) => [...(extras.get(p.chave)?.rotas ?? [])].sort().join(', ') },
+              { rotulo: 'Motorista(s)', valor: (p) => [...(extras.get(p.chave)?.motoristas ?? [])].sort().join(', ') },
+              { rotulo: 'Pedidos', valor: (p) => p.pedidos, num: true },
+              { rotulo: 'Realizadas', valor: (p) => p.realizadas, num: true },
+              { rotulo: 'Retornos', valor: (p) => p.retornos, num: true },
+              { rotulo: 'Eficiência', valor: (p) => p.eficiencia, render: (p) => fmtPct(p.eficiencia), num: true },
+              { rotulo: 'Semáforo', valor: (p) => p.semaforo, render: (p) => <Sinal semaforo={p.semaforo} /> },
+            ]}
+          />
+        </Painel>
+      );
+    },
+  },
 
   // ============================== EQUIPE
   {
@@ -754,7 +793,7 @@ export const LAYOUT: Record<Aba, string[][]> = {
     ['resumo.retornos', 'resumo.alertas'],
   ],
   dia: [['dia.evolucao'], ['dia.tabela']],
-  rotas: [['rotas.kpis'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia']],
+  rotas: [['rotas.kpis'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia'], ['rotas.veiculos']],
   equipe: [['equipe.kpis'], ['equipe.volume', 'equipe.eficiencia'], ['equipe.tabela']],
   devolucoes: [['dev.kpis'], ['dev.motivos', 'dev.setor'], ['dev.tabela']],
   registros: [['reg.tabela'], ['reg.avisos']],
