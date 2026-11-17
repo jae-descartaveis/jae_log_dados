@@ -36,6 +36,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | # | Item |
 |---|---|
 | 17 | **Entrar no sistema e navegar** (`npm run dev` → http://localhost:3000, com seu e-mail e senha do Supabase): dashboard, as 6 abas, e a tela **Importar planilha** (pode reenviar a planilha de 13/11: a prévia deve mostrar 0 novas e 30 + 541 atualizadas). Dizer o que mudar. |
+| 28 | **Validar a nova aba Resumo**: Eficiência antes de Retornos nos KPIs; gráficos que mudam com a visão (diária = por rota/motivo; semanal = seg a sáb; mensal = dias do mês); novos alertas. Responder: (a) "maior volume de IDs" = rotas com mais cargas (IDs) no período, é isso? (b) o eixo mensal deve descontar **feriados** (novembro tem 25 dias seg-sáb; com Finados e Consciência Negra, 23)? |
 | 26 | **Validar a versão 1 do relatório PDF**: no dashboard, botão **Gerar PDF** → marcar blocos → *Pré-visualizar* e *Gerar PDF*. Ainda não foi testado com login (ver nota abaixo). |
 | 27 | **Validar a tela de Usuários** (menu *Usuários*): criar um leitor de teste, editar, gerar nova senha, desativar; e **Minha conta** (trocar a própria senha). |
 

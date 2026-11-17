@@ -53,9 +53,11 @@ export function Sinal({ semaforo }: { semaforo: Semaforo | null }) {
 }
 
 /** Barras horizontais simples (ranking). Cor padrão: teal-700. */
-export function Barras(props: { dados: [string, number][]; formatar?: (n: number) => string; cor?: (v: number) => string; max?: number }) {
+/** `min` define onde a barra começa (ex.: 80 para eficiência, deixando visíveis diferenças de poucos pontos). */
+export function Barras(props: { dados: [string, number][]; formatar?: (n: number) => string; cor?: (v: number) => string; max?: number; min?: number }) {
   if (!props.dados.length) return <div className={s.vazio}>Sem dados no filtro atual.</div>;
-  const max = props.max ?? Math.max(...props.dados.map((d) => d[1]), 1);
+  const min = props.min ?? 0;
+  const max = (props.max ?? Math.max(...props.dados.map((d) => d[1]), 1)) - min;
   const f = props.formatar ?? fmtNum;
   return (
     <div>
@@ -63,7 +65,7 @@ export function Barras(props: { dados: [string, number][]; formatar?: (n: number
         <div className={s.barra} key={rotulo}>
           <span className={s.barraRotulo} title={rotulo}>{rotulo}</span>
           <span className={s.barraTrilho}>
-            <span className={s.barraPreench} style={{ display: 'block', width: `${Math.max(0, (v / max) * 100)}%`, background: props.cor?.(v) ?? 'var(--teal-700)' }} />
+            <span className={s.barraPreench} style={{ display: 'block', width: `${Math.min(100, Math.max(0, ((v - min) / (max || 1)) * 100))}%`, background: props.cor?.(v) ?? 'var(--teal-700)' }} />
           </span>
           <span className={s.barraValor}>{f(v)}</span>
         </div>

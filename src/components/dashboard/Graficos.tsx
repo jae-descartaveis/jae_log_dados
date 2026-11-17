@@ -63,12 +63,43 @@ export function GraficoPedidosRealizadas({ rotulos, pedidos, realizadas }: { rot
   );
 }
 
-export function GraficoEficiencia({ rotulos, valores }: { rotulos: string[]; valores: (number | null)[] }) {
+/**
+ * Retornos empilhados (cancelamentos + reentregas) por dia/período.
+ * Substitui "Pedidos × Realizadas": como a diferença entre os dois é sempre pequena,
+ * mostrar o que NÃO foi entregue deixa a variação visível.
+ */
+export function GraficoRetornos(props: { rotulos: string[]; cancelamentos: number[]; reentregas: number[]; detalhe?: (i: number) => string }) {
+  const op = opcoes(false, true) as ChartOptions<'bar'>;
+  op.scales = {
+    ...op.scales,
+    x: { ...op.scales!.x, stacked: true },
+    y: { ...op.scales!.y, stacked: true, beginAtZero: true, ticks: { precision: 0 } },
+  } as ChartOptions<'bar'>['scales'];
+  op.plugins!.tooltip = { ...op.plugins!.tooltip, callbacks: { footer: (itens) => (props.detalhe && itens[0] ? props.detalhe(itens[0].dataIndex) : '') } };
+  return (
+    <div className={s.grafico}>
+      <Bar
+        options={op}
+        data={{
+          labels: props.rotulos,
+          datasets: [
+            { label: 'Cancelamentos', data: props.cancelamentos, backgroundColor: COR.vermelho, borderRadius: 0, maxBarThickness: 36 },
+            { label: 'Reentregas', data: props.reentregas, backgroundColor: COR.amarelo, borderRadius: 0, maxBarThickness: 36 },
+          ],
+        }}
+      />
+    </div>
+  );
+}
+
+export function GraficoEficiencia({ rotulos, valores, detalhe }: { rotulos: string[]; valores: (number | null)[]; detalhe?: (i: number) => string }) {
   const pct = valores.map((v) => (v === null ? null : +(v * 100).toFixed(2)));
+  const op = opcoes(true, true) as ChartOptions<'line'>;
+  if (detalhe) op.plugins!.tooltip = { ...op.plugins!.tooltip, callbacks: { ...op.plugins!.tooltip!.callbacks, footer: (itens) => (itens[0] ? detalhe(itens[0].dataIndex) : '') } };
   return (
     <div className={s.grafico}>
       <Line
-        options={opcoes(true, true) as ChartOptions<'line'>}
+        options={op}
         data={{
           labels: rotulos,
           datasets: [

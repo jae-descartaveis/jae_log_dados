@@ -58,6 +58,38 @@ export function resumoDevolucoes(devs: Devolucao[]) {
   };
 }
 
+// ---------- dias de um período ----------
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * Dias úteis de operação (segunda a sábado) de uma semana ISO ('2026-W46') ou de um mês ('2026-11').
+ * Para a visão diária ou sem período, retorna null (o eixo usa os próprios períodos).
+ */
+export function diasDoPeriodo(visao: Visao, periodo: string): string[] | null {
+  if (!periodo || visao === 'dia') return null;
+  if (visao === 'semana') {
+    const [ano, sem] = periodo.split('-W').map(Number);
+    const jan4 = new Date(Date.UTC(ano, 0, 4));
+    const segunda = new Date(jan4);
+    segunda.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() || 7) - 1) + (sem - 1) * 7);
+    return Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(segunda);
+      d.setUTCDate(segunda.getUTCDate() + i);
+      return iso(d);
+    });
+  }
+  const [ano, mes] = periodo.split('-').map(Number);
+  const dias: string[] = [];
+  for (let d = new Date(Date.UTC(ano, mes - 1, 1)); d.getUTCMonth() === mes - 1; d.setUTCDate(d.getUTCDate() + 1)) {
+    if (d.getUTCDay() !== 0) dias.push(iso(d)); // sem domingos
+  }
+  return dias;
+}
+
+const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+/** '2026-11-16' -> 'seg 16/11' */
+export const fmtDiaSemana = (d: string) => `${DIAS_SEMANA[new Date(`${d}T00:00:00Z`).getUTCDay()]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
+
 // ---------- formatação ----------
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 export const fmtData = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');

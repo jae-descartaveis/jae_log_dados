@@ -25,7 +25,7 @@ interface Props {
 
 export function Relatorio({ cfg, fe, fd, avisos, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
   const incluir = new Set(cfg.blocos);
-  const ctx = { fe, fd, visao: cfg.filtros.visao, avisos, impressao: true, limiteLinhas };
+  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, avisos, impressao: true, limiteLinhas };
   const retrato = cfg.orientacao === 'retrato';
 
   // Sinaliza ao gerador de PDF que gráficos e fontes terminaram de desenhar.

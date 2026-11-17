@@ -8,6 +8,8 @@
 import {
   CHAVE_VISAO,
   contar,
+  diasDoPeriodo,
+  fmtDiaSemana,
   FMT_PERIODO,
   fmtData,
   fmtMoeda,
@@ -21,7 +23,7 @@ import {
 import type { Aviso, Devolucao, Entrega } from '@/lib/dados/tipos';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, semaforo, type Semaforo } from '@/lib/regras/indicadores';
-import { GraficoEficiencia, GraficoPedidosRealizadas } from './Graficos';
+import { GraficoEficiencia, GraficoPedidosRealizadas, GraficoRetornos } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
 import { Alerta, Barras, COR_SEMAFORO, Kpi, Kpis, Painel, Sinal } from './ui';
 import s from './dashboard.module.css';
@@ -30,6 +32,8 @@ export interface Contexto {
   fe: Entrega[];
   fd: Devolucao[];
   visao: Visao;
+  /** Período selecionado no filtro ('' = todo o histórico). Define o eixo dos gráficos. */
+  periodo: string;
   avisos: Aviso[];
   /** true no relatório PDF: tabelas sem busca/paginação/rolagem. */
   impressao?: boolean;
@@ -50,6 +54,21 @@ function d(fe: Entrega[]) {
   let r = cache.get(fe);
   if (!r) cache.set(fe, (r = calcular(fe)));
   return r;
+}
+
+// ------------------------------------------------------------------ eixo de tempo dos gráficos do Resumo
+/**
+ * - Diária com um dia escolhido  -> não há série no tempo (gráficos por rota/motivo).
+ * - Semanal/mensal com período   -> eixo = dias de seg a sáb da semana / do mês.
+ * - Sem período (todo histórico) -> eixo = cada dia, semana ou mês com dados.
+ */
+function eixoTempo(c: Contexto, comDevolucoes: boolean): { chaves: string[]; rotulos: string[]; chave: (x: { data: string; semana: string; mes: string }) => string } | null {
+  if (c.visao === 'dia' && c.periodo) return null;
+  const dias = diasDoPeriodo(c.visao, c.periodo);
+  if (dias) return { chaves: dias, rotulos: dias.map(fmtDiaSemana), chave: (x) => x.data };
+  const k = CHAVE_VISAO[c.visao];
+  const chaves = [...new Set([...c.fe, ...(comDevolucoes ? c.fd : [])].map((x) => x[k]))].sort();
+  return { chaves, rotulos: chaves.map(FMT_PERIODO[c.visao]), chave: (x) => x[k] };
 }
 
 const corEf = (v: number) => COR_SEMAFORO[semaforo(v / 100) ?? 'VERMELHO'].cor;
@@ -105,9 +124,9 @@ const B: Bloco[] = [
         <Kpis>
           <Kpi rotulo="Pedidos" valor={fmtNum(t.pedidos)} contexto={`${t.operacoes} operações`} />
           <Kpi rotulo="Realizadas" valor={fmtNum(t.realizadas)} contexto={`${fmtPct(t.eficiencia)} do total`} />
+          <Kpi rotulo="Eficiência" valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
           {/* Excel: cancelamentos/reentregas do painel = NFs da base de devoluções (REGRAS §3.1) */}
           <Kpi rotulo="Retornos" valor={fmtNum(t.retornos)} contexto={`${dev.cancelamentos} cancelamento(s) · ${dev.reentregas} reentrega(s)`} />
-          <Kpi rotulo="Eficiência" valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
           <Kpi rotulo="Rotas operadas" valor={new Set(fe.map((e) => e.rota)).size} contexto={`${new Set(fe.map((e) => e.data)).size} dia(s)`} />
         </Kpis>
       );
@@ -132,23 +151,63 @@ const B: Bloco[] = [
     ),
   },
   {
-    id: 'resumo.volume', aba: 'resumo', rotulo: 'Volume por período',
-    render: ({ fe, visao }) => {
-      const p = porGrupo(fe, (e) => e[CHAVE_VISAO[visao]]).sort((a, b) => a.chave.localeCompare(b.chave));
+    id: 'resumo.eficiencia', aba: 'resumo', rotulo: 'Eficiência (por dia ou, num dia só, por rota)',
+    render: (c) => {
+      const eixo = eixoTempo(c, false);
+      if (!eixo) {
+        // Visão diária: um dia só não forma série; mostra as rotas com menor eficiência.
+        const rotas = d(c.fe).rotas.filter((r) => r.eficiencia !== null).sort((a, b) => a.eficiencia! - b.eficiencia! || b.pedidos - a.pedidos);
+        return (
+          <Painel titulo="Eficiência por rota" sub="12 menores do dia · escala de 80% a 100% · cor = semáforo">
+            <Barras dados={rotas.slice(0, 12).map((r) => [r.chave, r.eficiencia! * 100])} formatar={pctBarra} cor={corEf} min={80} max={100} />
+          </Painel>
+        );
+      }
+      const g = new Map(porGrupo(c.fe, eixo.chave).map((x) => [x.chave, x]));
+      const v = eixo.chaves.map((k) => g.get(k));
       return (
-        <Painel titulo="Volume por período" sub={`${p.length} período(s)`}>
-          <GraficoPedidosRealizadas rotulos={p.map((x) => FMT_PERIODO[visao](x.chave))} pedidos={p.map((x) => x.pedidos)} realizadas={p.map((x) => x.realizadas)} />
+        <Painel titulo="Eficiência por dia" sub={`${v.filter(Boolean).length} de ${eixo.chaves.length} dia(s) com operação`}>
+          <GraficoEficiencia
+            rotulos={eixo.rotulos}
+            valores={v.map((x) => x?.eficiencia ?? null)}
+            detalhe={(i) => (v[i] ? `${fmtNum(v[i]!.realizadas)} de ${fmtNum(v[i]!.pedidos)} pedidos` : 'Sem operação registrada')}
+          />
         </Painel>
       );
     },
   },
   {
-    id: 'resumo.eficiencia', aba: 'resumo', rotulo: 'Eficiência por período',
-    render: ({ fe, visao }) => {
-      const p = porGrupo(fe, (e) => e[CHAVE_VISAO[visao]]).sort((a, b) => a.chave.localeCompare(b.chave));
+    id: 'resumo.retornos', aba: 'resumo', rotulo: 'Retornos (por dia ou, num dia só, por motivo)',
+    render: (c) => {
+      const eixo = eixoTempo(c, true);
+      if (!eixo) {
+        const dev = resumoDevolucoes(c.fd);
+        return (
+          <Painel titulo="Retornos do dia por motivo" sub={`${dev.cancelamentos} cancelamento(s) · ${dev.reentregas} reentrega(s) · ${fmtMoeda(dev.valor)}`}>
+            <Barras dados={contar(c.fd, (x) => x.motivo).slice(0, 12)} cor={() => 'var(--amarelo)'} />
+          </Painel>
+        );
+      }
+      const porChave = new Map<string, { c: number; r: number }>();
+      for (const x of c.fd) {
+        const k = eixo.chave(x);
+        const t = porChave.get(k) ?? { c: 0, r: 0 };
+        if (x.tratativa === 'CANCELAR') t.c++;
+        else if (x.tratativa === 'REENTREGA') t.r++;
+        porChave.set(k, t);
+      }
+      const ped = new Map(porGrupo(c.fe, eixo.chave).map((x) => [x.chave, x]));
       return (
-        <Painel titulo="Eficiência por período">
-          <GraficoEficiencia rotulos={p.map((x) => FMT_PERIODO[visao](x.chave))} valores={p.map((x) => x.eficiencia)} />
+        <Painel titulo="Retornos por dia" sub="NFs da base de devoluções, por tratativa">
+          <GraficoRetornos
+            rotulos={eixo.rotulos}
+            cancelamentos={eixo.chaves.map((k) => porChave.get(k)?.c ?? 0)}
+            reentregas={eixo.chaves.map((k) => porChave.get(k)?.r ?? 0)}
+            detalhe={(i) => {
+              const p = ped.get(eixo.chaves[i]);
+              return p ? `Pedidos: ${fmtNum(p.pedidos)} · Eficiência: ${fmtPct(p.eficiencia)}` : 'Sem operação registrada no dia';
+            }}
+          />
         </Painel>
       );
     },
@@ -166,27 +225,51 @@ const B: Bloco[] = [
     render: ({ fe, fd }) => {
       const t = d(fe).total;
       const dev = resumoDevolucoes(fd);
-      const vermelhas = fe.filter((e) => e.semaforo === 'VERMELHO');
-      const nAm = contSem(fe, 'AMARELO');
       const diverge = fd.length > 0 && (dev.cancelamentos !== t.cancelamento || dev.reentregas !== t.reentrega);
+
+      // 1. Rotas abaixo da meta, da menor eficiência para a maior.
+      const abaixo = d(fe).rotas.filter((r) => r.eficiencia !== null && r.eficiencia < META_EFICIENCIA).sort((a, b) => a.eficiencia! - b.eficiencia!);
+      const piorSem = abaixo.some((r) => r.semaforo === 'VERMELHO') ? 'erro' : 'aviso';
+
+      // 3. Maior volume de IDs (cargas) e de pedidos por rota no período.
+      const porIds = d(fe).rotas
+        .map((r) => ({ rota: r.chave, ids: new Set(fe.filter((e) => e.rota === r.chave).map((e) => e.idCarga)).size, pedidos: r.pedidos }))
+        .sort((a, b) => b.ids - a.ids || b.pedidos - a.pedidos);
+      const totalIds = new Set(fe.map((e) => e.idCarga)).size;
+      const top = porIds.slice(0, 3);
+
       return (
         <Painel titulo="Alertas operacionais">
-          {t.eficiencia !== null && t.eficiencia < LIMITE_ATENCAO && <Alerta tipo="erro">Eficiência do período em {fmtPct(t.eficiencia)}, abaixo de 95%. Verificar retornos.</Alerta>}
-          {vermelhas.length > 0 && (
-            <Alerta tipo="erro">
-              {vermelhas.length} operação(ões) em VERMELHO: {vermelhas.map((e) => `${e.rota} (${fmtPct(e.eficiencia)})`).join(', ')}.
+          {!fe.length && <Alerta tipo="info">Nenhuma operação no filtro atual.</Alerta>}
+
+          {fe.length > 0 &&
+            (abaixo.length ? (
+              <Alerta tipo={piorSem}>
+                <strong>{abaixo.length} rota(s) abaixo da meta de 98%</strong>, da menor eficiência para a maior:{' '}
+                {abaixo.map((r) => `${r.chave} (${fmtPct(r.eficiencia)})`).join(' · ')}
+              </Alerta>
+            ) : (
+              <Alerta tipo="ok">Todas as {d(fe).rotas.length} rotas atingiram a meta de 98%.</Alerta>
+            ))}
+
+          <Alerta tipo={fd.length ? 'aviso' : 'ok'}>
+            <strong>{fd.length} ocorrência(s) de devolução/reentrega</strong> no período: {dev.cancelamentos} cancelamento(s) e {dev.reentregas}{' '}
+            reentrega(s), {fmtMoeda(dev.valor)} em NFs.
+          </Alerta>
+
+          {fe.length > 0 && (
+            <Alerta tipo="info">
+              <strong>Maior volume de IDs:</strong> {totalIds} carga(s) no período.{' '}
+              {top.map((x) => `${x.rota}: ${x.ids} ID(s), ${fmtNum(x.pedidos)} pedidos`).join(' · ')}
             </Alerta>
           )}
-          {nAm > 0 && <Alerta tipo="aviso">{nAm} operação(ões) em AMARELO, entre 95% e 97,99%.</Alerta>}
-          {fd.length > 0 && <Alerta tipo="aviso">{fd.length} ocorrência(s) de devolução/reentrega no período.</Alerta>}
+
           {diverge && (
             <Alerta tipo="info">
               Conferência entre bases: a base de devoluções tem {dev.cancelamentos} cancelamento(s) e {dev.reentregas} reentrega(s); as colunas da BASE_DIARIA somam{' '}
               {t.cancelamento} e {t.reentrega}. O painel segue a base de devoluções, como o Excel.
             </Alerta>
           )}
-          {t.eficiencia !== null && t.eficiencia >= META_EFICIENCIA && <Alerta tipo="ok">Eficiência de {fmtPct(t.eficiencia)}: meta JAE de 98% atingida.</Alerta>}
-          {!fe.length && <Alerta tipo="info">Nenhuma operação no filtro atual.</Alerta>}
         </Painel>
       );
     },
@@ -430,7 +513,7 @@ export const ABAS: { id: Aba; rotulo: string }[] = [
 
 /** Disposição dos blocos em cada aba: cada linha tem 1 bloco (largura total) ou 2 (lado a lado). */
 export const LAYOUT: Record<Aba, string[][]> = {
-  resumo: [['resumo.kpis'], ['resumo.semaforo'], ['resumo.volume', 'resumo.eficiencia'], ['resumo.topRotas', 'resumo.alertas']],
+  resumo: [['resumo.kpis'], ['resumo.semaforo'], ['resumo.eficiencia', 'resumo.retornos'], ['resumo.topRotas', 'resumo.alertas']],
   dia: [['dia.evolucao'], ['dia.tabela']],
   rotas: [['rotas.kpis'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela']],
   equipe: [['equipe.kpis'], ['equipe.volume', 'equipe.eficiencia'], ['equipe.tabela']],

@@ -43,7 +43,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
     [entregas, devolucoes, chaveP],
   );
   const { fe, fd } = useMemo(() => aplicarFiltros(base, f), [base, f]);
-  const ctx = useMemo(() => ({ fe, fd, visao: f.visao, avisos: base.avisos }), [fe, fd, f.visao, base.avisos]);
+  const ctx = useMemo(() => ({ fe, fd, visao: f.visao, periodo: f.periodo, avisos: base.avisos }), [fe, fd, f.visao, f.periodo, base.avisos]);
 
   const trocarVisao = (v: Visao) => {
     const ult = entregas[entregas.length - 1];
@@ -74,8 +74,9 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
 
       {imp && (
         <div className={s.faixaInfo}>
-          Última importação: {imp.arquivo} em {new Date(imp.em).toLocaleString('pt-BR')} · {entregas.length} operações · {devolucoes.length} devoluções no
-          banco · {base.avisos.length} aviso(s) de qualidade na última importação
+          Última importação: {imp.arquivo} em {new Date(imp.em).toLocaleString('pt-BR')} · Dias com operações no banco:{' '}
+          <strong>{datas.length <= 8 ? datas.map(fmtData).join(', ') : `${datas.length} dias, de ${fmtData(datas[0])} a ${fmtData(dataPainel)}`}</strong> ·{' '}
+          {entregas.length} operações · {devolucoes.length} devoluções · {base.avisos.length} aviso(s) na última importação
         </div>
       )}
 
