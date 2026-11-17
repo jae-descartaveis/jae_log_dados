@@ -41,6 +41,8 @@ export interface Contexto {
   impressao?: boolean;
   /** Máx. de linhas por tabela no PDF (null = completa). */
   limiteLinhas?: number | null;
+  /** Na tela: abre o Resumo filtrado num dia (aba "Por dia"). Ausente no PDF. */
+  irParaDia?: (data: string) => void;
 }
 
 // ------------------------------------------------------------------ dados derivados (cache por filtro)
@@ -410,7 +412,18 @@ const B: Bloco[] = [
       return (
         <Painel titulo="Resumo por dia" sub={`${dias.length} dia(s)`}>
           <T c={c} linhas={dias} ordemInicial={{ coluna: 0, desc: true }} colunas={[
-            { rotulo: 'Data', valor: (x) => x.chave, render: (x) => fmtData(x.chave) },
+            {
+              rotulo: 'Data',
+              valor: (x) => x.chave,
+              render: (x) =>
+                c.irParaDia ? (
+                  <button type="button" className={s.linkDia} onClick={() => c.irParaDia!(x.chave)} title="Abrir o resumo deste dia">
+                    {fmtData(x.chave)}
+                  </button>
+                ) : (
+                  fmtData(x.chave)
+                ),
+            },
             { rotulo: 'Rotas', valor: (x) => rotasDia(x.chave), num: true },
             { rotulo: 'Pedidos', valor: (x) => x.pedidos, num: true },
             { rotulo: 'Realizadas', valor: (x) => x.realizadas, num: true },
@@ -431,16 +444,32 @@ const B: Bloco[] = [
     id: 'rotas.kpis', aba: 'rotas', rotulo: 'Indicadores de rotas',
     render: ({ fe }) => {
       const rotas = d(fe).rotas;
-      const top = [...rotas].sort((a, b) => b.pedidos - a.pedidos)[0];
-      const comRet = rotas.filter((r) => r.retornos > 0);
+      const t = d(fe).total;
+      // Maior volume em UMA operação e maior volume ACUMULADO pelo título da rota.
+      const topOp = [...fe].sort((a, b) => b.pedidos - a.pedidos)[0];
+      const topRota = [...rotas].sort((a, b) => b.pedidos - a.pedidos)[0];
+      // Pedidos retornados = cancelamentos + reentregas das operações (BASE_DIARIA).
+      const opsComRetorno = fe.filter((e) => e.retornos > 0).length;
       const abaixo = rotas.filter((r) => r.eficiencia !== null && r.eficiencia < LIMITE_ATENCAO);
       const ped = rotas.reduce((a, r) => a + r.pedidos, 0);
       return (
         <Kpis>
-          <Kpi rotulo="Rotas distintas" valor={rotas.length} contexto={`${fe.length} operações`} />
-          <Kpi rotulo="Maior volume" valor={top?.chave ?? '—'} menor contexto={top ? `${top.pedidos} pedidos` : ''} />
-          <Kpi rotulo="Com retorno" valor={comRet.length} contexto={`${comRet.reduce((a, r) => a + r.retornos, 0)} retornos`} />
-          <Kpi rotulo="Abaixo de 95%" valor={abaixo.length} semaforo={abaixo.length ? 'VERMELHO' : 'VERDE'} contexto={abaixo.map((r) => r.chave).join(', ') || 'Nenhuma'} />
+          <Kpi rotulo="Operações" valor={fmtNum(fe.length)} contexto={`${rotas.length} títulos de rotas distintos`} />
+          <Kpi
+            rotulo="Maior volume (uma operação)"
+            valor={topOp?.rota ?? '—'}
+            menor
+            contexto={topOp ? `${fmtNum(topOp.pedidos)} pedidos · ID ${topOp.idCarga} · ${fmtData(topOp.data)}` : ''}
+          />
+          <Kpi
+            rotulo="Maior volume acumulado"
+            valor={topRota?.chave ?? '—'}
+            menor
+            contexto={topRota ? `${fmtNum(topRota.pedidos)} pedidos em ${topRota.operacoes} operação(ões)` : ''}
+          />
+          <Kpi rotulo="Pedidos retornados" valor={fmtNum(t.retornos)} contexto={`em ${opsComRetorno} operação(ões)`} />
+          <Kpi rotulo="Eficiência média do período" valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto="Média ponderada pelos pedidos" />
+          <Kpi rotulo="Rotas abaixo de 95%" valor={abaixo.length} semaforo={abaixo.length ? 'VERMELHO' : 'VERDE'} contexto={`de ${rotas.length} rotas`} />
           <Kpi rotulo="Média pedidos/rota" valor={rotas.length ? (ped / rotas.length).toFixed(1).replace('.', ',') : '—'} />
         </Kpis>
       );

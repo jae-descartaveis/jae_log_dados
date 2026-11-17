@@ -51,7 +51,20 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
   );
   const { fe, fd } = useMemo(() => aplicarFiltros(base, f), [base, f]);
   const ctx = useMemo(
-    () => ({ fe, fd, visao: f.visao, periodo: f.periodo, motivos: base.motivos, avisos: base.avisos }),
+    () => ({
+      fe,
+      fd,
+      visao: f.visao,
+      periodo: f.periodo,
+      motivos: base.motivos,
+      avisos: base.avisos,
+      // Data clicável em "Por dia": aplica o filtro daquele dia e abre o Resumo (os demais filtros continuam).
+      irParaDia: (data: string) => {
+        setF((x) => ({ ...x, visao: 'dia', periodo: data }));
+        setAba('resumo');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+    }),
     [fe, fd, f.visao, f.periodo, base.motivos, base.avisos],
   );
 
