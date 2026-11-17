@@ -301,9 +301,11 @@ const B: Bloco[] = [
      * Só aparece o que chama atenção (pedido do usuário, 17/11/2026):
      * 1. as 3 rotas com pior eficiência abaixo da meta;
      * 2. rotas reincidentes: abaixo da meta em 2+ dias do período (semana/mês);
-     * 3. equipes (motorista + ajudante) com mais ocorrências, a partir de 2.
+     * 3. equipes (motorista + ajudante) com mais ocorrências, a partir de 2;
+     * 4. motivo com mais reentregas e motivo com mais cancelamentos (separados);
+     * 5. clientes com mais devoluções, a partir de 2.
      */
-    render: ({ fe, fd }) => {
+    render: ({ fe, fd, motivos }) => {
       const rotas = d(fe).rotas.filter((r) => r.eficiencia !== null);
       const abaixo = rotas.filter((r) => r.eficiencia! < META_EFICIENCIA).sort((a, b) => a.eficiencia! - b.eficiencia!);
 
@@ -325,7 +327,16 @@ const B: Bloco[] = [
         (x) => [x.motorista, x.ajudantes].filter(Boolean).join(' + '),
       ).filter(([, n]) => n >= 2);
 
-      const nada = !abaixo.length && !reincidentes.length && !equipes.length;
+      // Motivo com mais reentregas e motivo com mais cancelamentos, separados.
+      const codigo = new Map(motivos.map((m) => [chave(m.descricao), m.codigo]));
+      const comId = (m: string) => `${codigo.get(chave(m)) ?? '—'} - ${m}`;
+      const [topReent] = contar(fd.filter((x) => x.tratativa === 'REENTREGA'), (x) => x.motivo);
+      const [topCanc] = contar(fd.filter((x) => x.tratativa === 'CANCELAR'), (x) => x.motivo);
+
+      // Clientes com mais devoluções (a partir de 2 no período).
+      const clientes = contar(fd.filter((x) => x.cliente), (x) => x.cliente).filter(([, n]) => n >= 2);
+
+      const nada = !abaixo.length && !reincidentes.length && !equipes.length && !topReent && !topCanc && !clientes.length;
       const L = (r: React.ReactNode, v: React.ReactNode): [React.ReactNode, React.ReactNode] => [r, v];
 
       return (
@@ -353,6 +364,24 @@ const B: Bloco[] = [
             {equipes.length > 0 && (
               <BlocoAlerta tipo="aviso" titulo="Equipes com mais ocorrências" destaque={equipes[0][1]}>
                 <LinhasAlerta linhas={equipes.slice(0, 3).map(([eq, n]) => L(eq, `${n} ocorrências`))} />
+              </BlocoAlerta>
+            )}
+
+            {topReent && (
+              <BlocoAlerta tipo="aviso" titulo="Motivo com mais reentregas" destaque={topReent[1]}>
+                <LinhasAlerta linhas={[L(comId(topReent[0]), `${topReent[1]} reentregas`)]} />
+              </BlocoAlerta>
+            )}
+
+            {topCanc && (
+              <BlocoAlerta tipo="erro" titulo="Motivo com mais cancelamentos" destaque={topCanc[1]}>
+                <LinhasAlerta linhas={[L(comId(topCanc[0]), `${topCanc[1]} cancelamentos`)]} />
+              </BlocoAlerta>
+            )}
+
+            {clientes.length > 0 && (
+              <BlocoAlerta tipo="aviso" titulo="Clientes com mais devoluções" destaque={clientes[0][1]}>
+                <LinhasAlerta linhas={clientes.slice(0, 3).map(([c, n]) => L(c, `${n} devoluções`))} />
               </BlocoAlerta>
             )}
           </div>

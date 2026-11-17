@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/dados/agregacoes';
 import type { Usuario } from '@/lib/supabase/servidor';
+import { Notificacoes } from './Notificacoes';
 import s from './topo.module.css';
 
 const NOME_PAPEL = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' } as const;
@@ -38,6 +39,7 @@ export function Topo({ usuario, ativo, dataPainel }: { usuario: Usuario; ativo: 
         </nav>
       </div>
       <div className={s.dir}>
+        <Notificacoes usuarioId={usuario.id} />
         <Link href="/conta" className={s.usuario} aria-current={ativo === 'conta' ? 'page' : undefined} title="Minha conta">
           <UserAvatar size={20} />
           <span>

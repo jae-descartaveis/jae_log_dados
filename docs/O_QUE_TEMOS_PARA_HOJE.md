@@ -26,7 +26,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | # | Item |
 |---|---|
 | 17 | **Entrar no sistema e navegar** (`npm run dev` → http://localhost:3000): dashboard e a tela **Importar planilha**. |
-| 28 | **Validar a aba Resumo (4ª rodada, 17/11)**: linha de eficiência mudando de cor ao cruzar 98% e 95%, eixo até 90%; rotas com a mesma descrição unificadas (média ponderada); alertas só com o que chama atenção (3 piores rotas, reincidentes, equipes com mais ocorrências). |
+| 28 | **Validar a aba Resumo (4ª e 5ª rodadas, 17/11)**: linha de eficiência mudando de cor ao cruzar 98% e 95%, eixo até 90%; rotas com a mesma descrição unificadas (média ponderada); alertas só com o que chama atenção (3 piores rotas, reincidentes, equipes com mais ocorrências).; alertas de motivo com mais reentregas, com mais cancelamentos e clientes com mais devoluções; **ícone de notificações** (sino, canto superior direito) com as inconsistências das planilhas. |
 | 26 | **Validar a versão 1 do relatório PDF** (botão **Gerar PDF** no dashboard). |
 | 27 | **Validar a tela de Usuários** e **Minha conta**. |
 
