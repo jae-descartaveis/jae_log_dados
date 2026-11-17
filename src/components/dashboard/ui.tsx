@@ -194,16 +194,22 @@ export function RankingEmpilhado(props: {
   inicial?: number;
   impressao?: boolean;
   textoZerados?: (n: number) => string;
+  /** Rótulos curtos das séries para o filtro "Ambos / X / Y" (na tela). Sem isso, não há filtro. */
+  filtroSeries?: string[];
 }) {
   const [ordem, setOrdem] = useState<'asc' | 'desc'>('desc');
   const [aberto, setAberto] = useState(false);
+  // -1 = todas as séries (padrão); senão, só a série escolhida.
+  const [serie, setSerie] = useState(-1);
+  const sel = props.impressao ? -1 : serie;
+  const dados = sel < 0 ? props.dados : props.dados.map((x) => ({ ...x, partes: x.partes.map((p, i) => (i === sel ? p : 0)) }));
   const total = (x: { partes: number[] }) => x.partes.reduce((a, b) => a + b, 0);
-  const ordenados = [...props.dados].sort((a, b) => (ordem === 'asc' ? total(a) - total(b) : total(b) - total(a)) || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+  const ordenados = [...dados].sort((a, b) => (ordem === 'asc' ? total(a) - total(b) : total(b) - total(a)) || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
   const comValor = ordenados.filter((x) => total(x) > 0);
   const inicial = props.inicial ?? 12;
   const visiveis = props.impressao ? comValor : aberto ? ordenados : ordenados.slice(0, inicial);
   const zerados = ordenados.length - comValor.length;
-  const max = Math.max(1, ...props.dados.map(total));
+  const max = Math.max(1, ...dados.map(total));
 
   return (
     <Painel
@@ -222,9 +228,21 @@ export function RankingEmpilhado(props: {
         )
       }
     >
+      {props.filtroSeries && !props.impressao && (
+        <div className={s.ordem} role="group" aria-label="Mostrar" style={{ marginBottom: 8, width: 'fit-content' }}>
+          <button aria-pressed={serie === -1} onClick={() => setSerie(-1)}>
+            Ambos
+          </button>
+          {props.filtroSeries.map((rotulo, i) => (
+            <button key={rotulo} aria-pressed={serie === i} onClick={() => setSerie(i)}>
+              <i style={{ width: 10, height: 10, display: 'inline-block', background: props.series[i].cor }} /> {rotulo}
+            </button>
+          ))}
+        </div>
+      )}
       <div className={s.legenda}>
-        {props.series.map((x) => (
-          <span key={x.nome}>
+        {props.series.map((x, i) => (
+          <span key={x.nome} style={sel >= 0 && sel !== i ? { opacity: 0.35 } : undefined}>
             <i style={{ background: x.cor }} /> {x.nome}
           </span>
         ))}

@@ -52,9 +52,13 @@ type Participacao = Entrega & { nome: string };
 const cache = new WeakMap<Entrega[], ReturnType<typeof calcular>>();
 function calcular(fe: Entrega[]) {
   const rotas = porGrupo(fe, (e) => e.rota);
-  const participacoes: Participacao[] = fe.flatMap((e) => [e.ajudante, e.ajudante2].filter(Boolean).map((nome) => ({ ...e, nome })));
+  // Pessoas identificadas com a transportadora entre parênteses (REGRAS §8, decisão 4).
+  const participacoes: Participacao[] = fe.flatMap((e) =>
+    [rotuloPessoa(e.ajudante, e.transportadoras.ajudante), rotuloPessoa(e.ajudante2, e.transportadoras.ajudante2)].filter(Boolean).map((nome) => ({ ...e, nome })),
+  );
   const ajudantes = porGrupo(participacoes, (e) => (e as Participacao).nome);
-  return { total: consolidar(fe), rotas, ajudantes, dias: porGrupo(fe, (e) => e.data).sort((a, b) => a.chave.localeCompare(b.chave)) };
+  const motoristas = porGrupo(fe.filter((e) => e.motorista), (e) => rotuloPessoa(e.motorista, e.transportadoras.motorista));
+  return { total: consolidar(fe), rotas, ajudantes, motoristas, dias: porGrupo(fe, (e) => e.data).sort((a, b) => a.chave.localeCompare(b.chave)) };
 }
 function d(fe: Entrega[]) {
   let r = cache.get(fe);
@@ -228,11 +232,10 @@ const B: Bloco[] = [
       return (
         <Ranking
           titulo="Eficiência por rota"
-          sub={`${rotas.length} rota(s) · escala de 80% a 100% · cor = semáforo`}
+          sub={`${rotas.length} rota(s) · cor = semáforo`}
           dados={rotas.map((r) => [r.chave, r.eficiencia! * 100])}
           formatar={pctBarra}
           cor={corEf}
-          min={80}
           max={100}
           ordemPadrao="asc"
           impressao={c.impressao}
@@ -500,11 +503,10 @@ const B: Bloco[] = [
       return (
         <Ranking
           titulo="Eficiência por rota"
-          sub={`${rotas.length} rota(s) · escala de 80% a 100% · cor = semáforo`}
+          sub={`${rotas.length} rota(s) · cor = semáforo`}
           dados={rotas.map((r) => [r.chave, r.eficiencia! * 100])}
           formatar={pctBarra}
           cor={corEf}
-          min={80}
           max={100}
           ordemPadrao="asc"
           inicial={15}
@@ -557,6 +559,7 @@ const B: Bloco[] = [
           inicial={Math.max(1, Math.min(15, comRetorno))}
           impressao={c.impressao}
           textoZerados={(n) => `Demais ${n} rotas sem pedido retornado no período.`}
+          filtroSeries={['Reentregas', 'Cancelamentos']}
         />
       );
     },
@@ -635,42 +638,88 @@ const B: Bloco[] = [
   {
     id: 'equipe.kpis', aba: 'equipe', rotulo: 'Indicadores da equipe',
     render: ({ fe }) => {
-      const ajs = d(fe).ajudantes;
-      const top = [...ajs].sort((a, b) => b.pedidos - a.pedidos)[0];
-      const abaixo = ajs.filter((a) => a.eficiencia !== null && a.eficiencia < LIMITE_ATENCAO);
+      const { motoristas, ajudantes } = d(fe);
+      const abaixoMot = motoristas.filter((a) => a.eficiencia !== null && a.eficiencia < LIMITE_ATENCAO).length;
+      const abaixoAj = ajudantes.filter((a) => a.eficiencia !== null && a.eficiencia < LIMITE_ATENCAO).length;
       const dupla = fe.filter((e) => e.ajudante2).length;
       return (
         <Kpis>
-          <Kpi rotulo="Ajudantes ativos" valor={ajs.length} contexto={`${fe.length} operações`} />
-          <Kpi rotulo="Maior volume" valor={top?.chave ?? '—'} menor contexto={top ? `${top.pedidos} pedidos` : ''} />
+          <Kpi rotulo="Motoristas ativos" valor={motoristas.length} contexto={`${fe.length} operações`} />
+          <Kpi rotulo="Ajudantes ativos" valor={ajudantes.length} contexto={`${fe.filter((e) => e.ajudante || e.ajudante2).length} operações com ajudante`} />
           <Kpi rotulo="Pedidos atendidos" valor={fmtNum(fe.reduce((a, e) => a + e.pedidos, 0))} contexto="Soma das operações" />
-          <Kpi rotulo="Abaixo de 95%" valor={abaixo.length} semaforo={abaixo.length ? 'VERMELHO' : 'VERDE'} contexto={abaixo.map((a) => a.chave).join(', ') || 'Nenhum'} />
+          <Kpi
+            rotulo="Abaixo de 95%"
+            valor={abaixoMot + abaixoAj}
+            semaforo={abaixoMot + abaixoAj ? 'VERMELHO' : 'VERDE'}
+            contexto={`${abaixoMot} motorista(s) · ${abaixoAj} ajudante(s)`}
+          />
           <Kpi rotulo="Operações em dupla" valor={dupla} contexto={fe.length ? `${fmtPct(dupla / fe.length, 0)} das operações` : ''} />
         </Kpis>
       );
     },
   },
+  // Esquerda: motoristas (volume em cima, eficiência embaixo). Direita: ajudantes, na mesma ordem.
   {
-    id: 'equipe.volume', aba: 'equipe', rotulo: 'Ranking por volume',
-    render: ({ fe }) => (
-      <Painel titulo="Ranking por volume" sub="Pedidos (operações em dupla contam para os dois)">
-        <Barras dados={[...d(fe).ajudantes].sort((a, b) => b.pedidos - a.pedidos).slice(0, 15).map((a) => [a.chave, a.pedidos])} />
+    id: 'equipe.motVolume', aba: 'equipe', rotulo: 'Motoristas por volume',
+    render: (c) => (
+      <Ranking titulo="Motoristas por volume" sub={`Pedidos · ${d(c.fe).motoristas.length} motorista(s)`} dados={d(c.fe).motoristas.map((m) => [m.chave, m.pedidos])} inicial={10} impressao={c.impressao} />
+    ),
+  },
+  {
+    id: 'equipe.ajuVolume', aba: 'equipe', rotulo: 'Ajudantes por volume',
+    render: (c) => (
+      <Ranking
+        titulo="Ajudantes por volume"
+        sub={`Pedidos · ${d(c.fe).ajudantes.length} ajudante(s) · operação em dupla conta para os dois`}
+        dados={d(c.fe).ajudantes.map((a) => [a.chave, a.pedidos])}
+        inicial={10}
+        impressao={c.impressao}
+      />
+    ),
+  },
+  {
+    id: 'equipe.motEficiencia', aba: 'equipe', rotulo: 'Eficiência por motorista',
+    render: (c) => (
+      <Ranking
+        titulo="Eficiência por motorista"
+        sub="Cor = semáforo"
+        dados={d(c.fe).motoristas.filter((m) => m.eficiencia !== null).map((m) => [m.chave, m.eficiencia! * 100])}
+        formatar={pctBarra}
+        cor={corEf}
+        max={100}
+        ordemPadrao="asc"
+        inicial={10}
+        impressao={c.impressao}
+      />
+    ),
+  },
+  {
+    id: 'equipe.ajuEficiencia', aba: 'equipe', rotulo: 'Eficiência por ajudante',
+    render: (c) => (
+      <Ranking
+        titulo="Eficiência por ajudante"
+        sub="Cor = semáforo"
+        dados={d(c.fe).ajudantes.filter((a) => a.eficiencia !== null).map((a) => [a.chave, a.eficiencia! * 100])}
+        formatar={pctBarra}
+        cor={corEf}
+        max={100}
+        ordemPadrao="asc"
+        inicial={10}
+        impressao={c.impressao}
+      />
+    ),
+  },
+  {
+    id: 'equipe.motTabela', aba: 'equipe', rotulo: 'Tabela de motoristas',
+    render: (c) => (
+      <Painel titulo="Todos os motoristas" sub={`${d(c.fe).motoristas.length} pessoa(s)`}>
+        <T c={c} linhas={d(c.fe).motoristas} ordemInicial={{ coluna: 3, desc: true }}
+          colunas={colGrupo('Motorista', [{ rotulo: 'Méd. ped./op.', valor: (l) => +(l.pedidos / l.operacoes).toFixed(1), num: true }])} />
       </Painel>
     ),
   },
   {
-    id: 'equipe.eficiencia', aba: 'equipe', rotulo: 'Ranking por eficiência',
-    render: ({ fe }) => (
-      <Painel titulo="Ranking por eficiência" sub="Das menores para as maiores · cor = semáforo">
-        <Barras
-          dados={d(fe).ajudantes.filter((a) => a.eficiencia !== null).sort((a, b) => a.eficiencia! - b.eficiencia! || a.pedidos - b.pedidos).slice(0, 15).map((a) => [a.chave, a.eficiencia! * 100])}
-          formatar={pctBarra} cor={corEf} max={100}
-        />
-      </Painel>
-    ),
-  },
-  {
-    id: 'equipe.tabela', aba: 'equipe', rotulo: 'Tabela de ajudantes',
+    id: 'equipe.ajuTabela', aba: 'equipe', rotulo: 'Tabela de ajudantes',
     render: (c) => (
       <Painel titulo="Todos os ajudantes" sub={`${d(c.fe).ajudantes.length} pessoa(s)`}>
         <T c={c} linhas={d(c.fe).ajudantes} ordemInicial={{ coluna: 3, desc: true }}
@@ -794,7 +843,13 @@ export const LAYOUT: Record<Aba, string[][]> = {
   ],
   dia: [['dia.evolucao'], ['dia.tabela']],
   rotas: [['rotas.kpis'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia'], ['rotas.veiculos']],
-  equipe: [['equipe.kpis'], ['equipe.volume', 'equipe.eficiencia'], ['equipe.tabela']],
+  equipe: [
+    ['equipe.kpis'],
+    ['equipe.motVolume', 'equipe.ajuVolume'],
+    ['equipe.motEficiencia', 'equipe.ajuEficiencia'],
+    ['equipe.motTabela'],
+    ['equipe.ajuTabela'],
+  ],
   devolucoes: [['dev.kpis'], ['dev.motivos', 'dev.setor'], ['dev.tabela']],
   registros: [['reg.tabela'], ['reg.avisos']],
 };
