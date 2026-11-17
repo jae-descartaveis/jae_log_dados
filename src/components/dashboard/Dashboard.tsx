@@ -1,6 +1,6 @@
 'use client';
 
-import { Calendar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Renew, Reset, Table, UserMultiple } from '@carbon/icons-react';
+import { Calendar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Renew, Reset, Table, Ticket, UserMultiple } from '@carbon/icons-react';
 import { useMemo, useState } from 'react';
 import { Topo } from '@/components/Topo';
 import { CHAVE_VISAO, FMT_PERIODO, fmtData, type Visao } from '@/lib/dados/agregacoes';
@@ -21,6 +21,7 @@ const ICONE: Record<Aba, typeof IcoResumo> = {
   rotas: Delivery,
   equipe: UserMultiple,
   devolucoes: Renew,
+  vales: Ticket,
   registros: Table,
 };
 

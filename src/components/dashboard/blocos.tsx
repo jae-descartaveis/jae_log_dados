@@ -186,7 +186,7 @@ function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] 
 }
 
 // ------------------------------------------------------------------ catálogo
-export type Aba = 'resumo' | 'dia' | 'rotas' | 'equipe' | 'devolucoes' | 'registros';
+export type Aba = 'resumo' | 'dia' | 'rotas' | 'equipe' | 'devolucoes' | 'vales' | 'registros';
 
 export interface Bloco {
   id: string;
@@ -208,14 +208,14 @@ const B: Bloco[] = [
       const pctPed = (n: number) => (t.pedidos ? `${fmtPct(n / t.pedidos)} dos pedidos` : '—');
       return (
         <Kpis>
-          <Kpi rotulo="Pedidos" valor={fmtNum(t.pedidos)} contexto={`${t.operacoes} operações`} />
+          <Kpi rotulo="Pedidos" valor={fmtNum(t.pedidos)} contexto={`${new Set(fe.map((e) => e.data)).size} dia(s)`} />
           <Kpi rotulo="Realizadas" valor={fmtNum(t.realizadas)} contexto={`${fmtPct(t.eficiencia)} do total`} />
-          <Kpi rotulo="Eficiência" valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
+          <Kpi rotulo="Operações" valor={fmtNum(t.operacoes)} contexto={`${new Set(fe.map((e) => e.rota)).size} títulos de rota`} />
+          <Kpi rotulo="Eficiência" eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
           {/* Excel: reentregas/cancelamentos do painel = NFs da base de devoluções por tratativa (REGRAS §3.1) */}
           <Kpi rotulo="Ocorrências" valor={fmtNum(ocorrencias)} contexto={`Retornos + cancelamentos · ${pctPed(ocorrencias)}`} />
           <Kpi rotulo="Retornos (reentregas)" valor={fmtNum(dev.reentregas)} contexto={pctPed(dev.reentregas)} />
           <Kpi rotulo="Cancelamentos" valor={fmtNum(dev.cancelamentos)} contexto={pctPed(dev.cancelamentos)} />
-          <Kpi rotulo="Rotas operadas" valor={new Set(fe.map((e) => e.rota)).size} contexto={`${new Set(fe.map((e) => e.data)).size} dia(s)`} />
         </Kpis>
       );
     },
@@ -544,7 +544,7 @@ const B: Bloco[] = [
             contexto={topRota ? `${fmtNum(topRota.pedidos)} pedidos em ${topRota.operacoes} operação(ões)` : ''}
           />
           <Kpi rotulo="Pedidos retornados" valor={fmtNum(t.retornos)} contexto={`em ${opsComRetorno} operação(ões)`} />
-          <Kpi rotulo="Eficiência média do período" valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto="Média ponderada pelos pedidos" />
+          <Kpi rotulo="Eficiência média do período" eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto="Média ponderada pelos pedidos" />
           <Kpi rotulo="Rotas abaixo de 95%" valor={abaixo.length} semaforo={abaixo.length ? 'VERMELHO' : 'VERDE'} contexto={`de ${rotas.length} rotas`} />
           <Kpi rotulo="Média pedidos/rota" valor={rotas.length ? (ped / rotas.length).toFixed(1).replace('.', ',') : '—'} />
         </Kpis>
@@ -811,31 +811,40 @@ const B: Bloco[] = [
   // ============================== DEVOLUÇÕES
   {
     id: 'dev.kpis', aba: 'devolucoes', rotulo: 'Indicadores de devoluções',
-    render: ({ fd, devolucoesTodas }) => {
+    render: ({ fe, fd, devolucoesTodas }) => {
       const r = resumoDevolucoes(fd);
       const ciclos = ciclosNF(devolucoesTodas, hojeIso());
-      // Reentregas do período e quantas seguem em aberto (sem cancelamento nem entrega confirmada).
+      // Reentregas do período (NFs distintas) e quantas seguem sem desfecho (sem cancelamento nem entrega confirmada).
       const nfsReent = [...new Set(fd.filter((x) => x.tratativa === 'REENTREGA').map((x) => x.nf))];
       const abertas = new Set(nfsReent.filter((nf) => ciclos.get(nf)?.situacao === 'em_andamento'));
       const valorAbertas = fd.filter((x) => x.tratativa === 'REENTREGA' && abertas.has(x.nf)).reduce((a, x) => a + x.valor, 0);
       const valorCanc = fd.filter((x) => x.tratativa === 'CANCELAR').reduce((a, x) => a + x.valor, 0);
+      // Operações com ao menos uma devolução: mesmo dia + mesma placa.
+      const comDev = new Set(fd.map((x) => `${x.data}|${x.veiculo}`));
+      const opsEnvolvidas = fe.filter((e) => comDev.has(`${e.data}|${e.veiculo}`)).length;
       return (
         <div className={s.kpisDuasLinhas}>
           <Kpis>
             <Kpi rotulo="Ocorrências" valor={r.total} contexto={`${r.clientes} cliente(s)`} />
-            <Kpi rotulo="Reentregas" valor={r.reentregas} contexto={r.total ? `${fmtPct(r.reentregas / r.total, 0)} das ocorrências` : ''} />
+            <Kpi rotulo="Reentregas" valor={r.reentregas} contexto={`${r.reentregas} ocorrência(s) em ${nfsReent.length} NF(s)`} />
             <Kpi rotulo="Cancelamentos" valor={r.cancelamentos} contexto={r.total ? `${fmtPct(r.cancelamentos / r.total, 0)} das ocorrências` : ''} />
             <Kpi
               rotulo="Reentregas em aberto"
-              valor={`${abertas.size}/${nfsReent.length}`}
+              valor={fmtNum(abertas.size)}
+              de={`${fmtNum(nfsReent.length)} NFs`}
               semaforo={abertas.size ? 'AMARELO' : 'VERDE'}
-              contexto="Sem cancelamento nem entrega confirmada"
+              contexto="Sem desfecho: só sai por cancelamento até haver a fonte de NFs entregues"
             />
-            <Kpi rotulo="Rotas envolvidas em devolução" valor={r.rotas} contexto="Rotas com ao menos uma ocorrência" />
+            <Kpi
+              rotulo="Operações envolvidas em devolução"
+              valor={fmtNum(opsEnvolvidas)}
+              de={fmtNum(fe.length)}
+              contexto="Operações com ao menos uma NF devolvida (dia + placa)"
+            />
           </Kpis>
           <Kpis>
             <Kpi rotulo="Valor de cancelamentos" valor={fmtMoeda(valorCanc)} menor contexto="Soma das NFs canceladas no período" />
-            <Kpi rotulo="Valor de reentregas em aberto" valor={fmtMoeda(valorAbertas)} menor contexto="Confirmação de entrega depende das NFs por rota (pendente)" />
+            <Kpi rotulo="Valor de reentregas em aberto" valor={fmtMoeda(valorAbertas)} menor contexto="Sem desfecho confirmado (ver Reentregas em aberto)" />
             <Kpi rotulo="Valor arriscado total" valor={fmtMoeda(r.valor)} menor contexto="Soma de todas as NFs devolvidas no período" />
           </Kpis>
         </div>
@@ -949,6 +958,16 @@ const B: Bloco[] = [
     },
   },
 
+  // ============================== VALES (conteúdo a definir pelo usuário)
+  {
+    id: 'vales.vazio', aba: 'vales', rotulo: 'Vales (em construção)',
+    render: () => (
+      <Painel titulo="Vales" sub="Em construção">
+        <p style={{ fontSize: 13, color: 'var(--texto-sec)' }}>Esta aba será definida em breve.</p>
+      </Painel>
+    ),
+  },
+
   // ============================== REGISTROS
   {
     id: 'reg.tabela', aba: 'registros', rotulo: 'Tabela de operações',
@@ -996,6 +1015,7 @@ export const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'rotas', rotulo: 'Rotas' },
   { id: 'equipe', rotulo: 'Equipe' },
   { id: 'devolucoes', rotulo: 'Devoluções' },
+  { id: 'vales', rotulo: 'Vales' },
   { id: 'registros', rotulo: 'Registros' },
 ];
 
@@ -1030,6 +1050,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
     ['equipe.ajuTabela'],
   ],
   devolucoes: [['dev.kpis'], ['dev.motivos', 'dev.setor'], ['dev.andamento'], ['dev.tabela']],
+  vales: [['vales.vazio']],
   registros: [['reg.tabela'], ['reg.avisos']],
 };
 

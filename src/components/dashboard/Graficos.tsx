@@ -82,11 +82,29 @@ export function GraficoLinhaDias(props: {
   const dados = props.valores.map((v) => (v === null ? null : pct ? +(v * 100).toFixed(2) : v));
   const op = opcoes(pct, true) as ChartOptions<'line'>;
   op.spanGaps = true;
-  if (!pct) op.scales = { ...op.scales, y: { ...op.scales!.y, beginAtZero: false, ticks: { precision: 0 } } } as ChartOptions<'line'>['scales'];
+  const valores = dados.filter((v): v is number => v !== null);
+  if (!pct) {
+    // Margem de 10% acima e abaixo dos valores: a linha nunca encosta no teto nem no piso do eixo.
+    const menor = valores.length ? Math.min(...valores) : 0;
+    const maior = valores.length ? Math.max(...valores) : 10;
+    op.scales = {
+      ...op.scales,
+      y: { ...op.scales!.y, beginAtZero: false, min: Math.max(0, Math.floor(menor * 0.9)), max: Math.ceil(maior * 1.1) || 10, ticks: { precision: 0 } },
+    } as ChartOptions<'line'>['scales'];
+  }
   if (pct) {
-    // Eixo de 90% a 100% (margem abaixo do limite de 95%); desce mais só se algum dia ficar abaixo de 90%.
-    const menor = Math.min(...dados.filter((v): v is number => v !== null), 100);
-    op.scales = { ...op.scales, y: { ...op.scales!.y, min: Math.min(90, Math.floor(menor) - 1), max: 100 } } as ChartOptions<'line'>['scales'];
+    // Eixo de 90% até um pouco acima de 100%, para os pontos em 100% não encostarem no teto.
+    // Desce mais só se algum dia ficar abaixo de 90% (com folga). Marcas acima de 100% não aparecem.
+    const menor = valores.length ? Math.min(...valores) : 100;
+    op.scales = {
+      ...op.scales,
+      y: {
+        ...op.scales!.y,
+        min: Math.min(90, Math.floor(menor * 0.98)),
+        max: 101,
+        ticks: { callback: (v: string | number) => (Number(v) <= 100 ? `${v}%` : '') },
+      },
+    } as ChartOptions<'line'>['scales'];
   }
   op.plugins!.tooltip = {
     ...op.plugins!.tooltip,

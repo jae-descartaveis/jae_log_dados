@@ -16,13 +16,29 @@ export function Kpis({ children }: { children: React.ReactNode }) {
   return <div className={s.kpis}>{children}</div>;
 }
 
-export function Kpi(props: { rotulo: string; valor: React.ReactNode; contexto?: React.ReactNode; semaforo?: Semaforo | null; menor?: boolean }) {
+/**
+ * Quadro de indicador.
+ * - `semaforo`: faixa colorida no topo do quadro.
+ * - `eficiencia`: o próprio valor é escrito na cor do semáforo (todo dado de eficiência).
+ * - `de`: total ao lado, menor e sem destaque ("158 de 162").
+ */
+export function Kpi(props: {
+  rotulo: string;
+  valor: React.ReactNode;
+  contexto?: React.ReactNode;
+  semaforo?: Semaforo | null;
+  eficiencia?: boolean;
+  de?: React.ReactNode;
+  menor?: boolean;
+}) {
   const faixa = props.semaforo ? COR_SEMAFORO[props.semaforo].cor : undefined;
+  const corValor = props.eficiencia && faixa ? faixa : undefined;
   return (
     <div className={s.kpi} style={faixa ? { borderTopColor: faixa } : undefined}>
       <div className="rotulo">{props.rotulo}</div>
-      <div className={`${s.kpiValor} ${props.menor ? s.kpiValorMenor : ''}`} title={typeof props.valor === 'string' ? props.valor : undefined}>
+      <div className={`${s.kpiValor} ${props.menor ? s.kpiValorMenor : ''}`} title={typeof props.valor === 'string' ? props.valor : undefined} style={corValor ? { color: corValor } : undefined}>
         {props.valor}
+        {props.de !== undefined && <span className={s.kpiDe}> de {props.de}</span>}
       </div>
       {props.contexto && <div className={s.kpiCtx}>{props.contexto}</div>}
     </div>

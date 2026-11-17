@@ -795,3 +795,21 @@
   height: 18px;
   background: var(--borda-forte);
 }
+
+/* ---------- destaque dos quadros de KPI ---------- */
+.kpi {
+  border-top-width: 5px;
+}
+.kpiDe {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--texto-sec);
+}
+.kpi .sinal {
+  font-size: 12px;
+  font-weight: 700;
+}
+.kpi .sinal::before {
+  width: 13px;
+  height: 13px;
+}

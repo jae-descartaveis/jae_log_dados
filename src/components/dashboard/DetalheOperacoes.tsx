@@ -51,7 +51,7 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, impressao }: { detal
       <Kpis>
         <Kpi rotulo="Operações" valor={ops.length} contexto={`${dias.size} dia(s)`} />
         <Kpi rotulo="Pedidos" valor={fmtNum(t.pedidos)} contexto={`${fmtNum(t.realizadas)} realizados`} />
-        <Kpi rotulo="Eficiência" valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
+        <Kpi rotulo="Eficiência" eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
         <Kpi rotulo="Ocorrências" valor={todasDevs.length} contexto={`${reent} reentrega(s) · ${canc} cancelamento(s)`} />
         <Kpi rotulo="Valor das NFs" valor={fmtMoeda(todasDevs.reduce((a, d) => a + d.valor, 0))} menor />
       </Kpis>
