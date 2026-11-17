@@ -56,7 +56,6 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 
 ## Concluídos recentemente
 
-- **Ocorrências contam NFs distintas** (17/11/2026): o "TOTAL DE NF" do Excel (505) = NFs distintas da base (541 linhas). A 2ª tentativa de uma NF não é nova ocorrência. Item 50 resolvido.
 
 - **Decisões de 17/11 aplicadas no sistema** (item 29): uma NF = um motivo (NF 965054: mantida a 1ª linha); motivo 30 corrigido; APOIO X = X; transportadora em campo próprio, nome com parênteses nos filtros; filtro de rota vale para devoluções; reimportação grava só o que mudou (com antes/depois); alerta de IDs = motivos que mais se repetiram; calendário seg a sex sem feriados nacionais (17/11/2026).
 - **Decisões de 17/11** registradas em [REGRAS §8](REGRAS_DE_NEGOCIO.md#8-decisões-de-17112026): parênteses = transportadora; AG. = AGR. = agregado; nome de bairro nas devoluções = rota; APOIO X = X; motivo 29 duplicado → 30; uma ocorrência = um motivo (NF 965054 é erro de preenchimento); reimportação absorve só o que mudou; "maior volume de IDs" = motivo mais repetido; feriados fora da operação. Itens 1, 4, 5, 6, 7 e 24 resolvidos (17/11/2026).

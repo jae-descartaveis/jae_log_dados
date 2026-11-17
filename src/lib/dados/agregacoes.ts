@@ -49,25 +49,18 @@ export function contar<T>(itens: T[], chave: (t: T) => string): [string, number]
 }
 
 /**
- * Resumo das devoluções contando NFs DISTINTAS, como o "TOTAL DE NF" do Excel
- * (505 NFs para 541 linhas na base de 13/11): a 2ª tentativa de uma NF não é nova ocorrência.
- * - total: NFs distintas no período;
- * - reentregas / cancelamentos: NFs com ao menos uma linha daquela tratativa no período
- *   (uma NF reentregue e cancelada no mesmo período entra nos dois);
- * - tentativas: linhas da base no período (todas as tentativas);
- * - valor: valor de cada NF contado uma vez.
+ * Resumo das devoluções. Cada LINHA da base é uma ocorrência: a 2ª tentativa de uma NF
+ * soma de novo (decisão do usuário, 17/11/2026). `nfs` traz as NFs distintas, para os
+ * indicadores que precisam olhar por NF (ex.: Reentregas em aberto).
  */
 export function resumoDevolucoes(devs: Devolucao[]) {
-  const nfs = (l: Devolucao[]) => new Set(l.map((d) => d.nf)).size;
-  const valorPorNF = new Map<string, number>();
-  for (const d of devs) valorPorNF.set(d.nf, d.valor);
   return {
-    total: nfs(devs),
-    reentregas: nfs(devs.filter((d) => d.tratativa === 'REENTREGA')),
-    cancelamentos: nfs(devs.filter((d) => d.tratativa === 'CANCELAR')),
-    tentativas: devs.length,
+    total: devs.length,
+    reentregas: devs.filter((d) => d.tratativa === 'REENTREGA').length,
+    cancelamentos: devs.filter((d) => d.tratativa === 'CANCELAR').length,
+    nfs: new Set(devs.map((d) => d.nf)).size,
     tentativasReentrega: devs.filter((d) => d.tratativa === 'REENTREGA').length,
-    valor: [...valorPorNF.values()].reduce((s, v) => s + v, 0),
+    valor: devs.reduce((s, d) => s + d.valor, 0),
     rotas: new Set(devs.map((d) => d.rota).filter(Boolean)).size,
     clientes: new Set(devs.map((d) => d.cliente).filter(Boolean)).size,
   };
