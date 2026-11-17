@@ -94,7 +94,13 @@ export const fmtDiaSemana = (d: string) => `${DIAS_SEMANA[new Date(`${d}T00:00:0
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 export const fmtData = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
 export const fmtMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
-export const fmtSemana = (s: string) => `Sem. ${s.slice(6)}/${s.slice(2, 4)}`;
+/** Semana ISO -> "16Nov - 21Nov" (segunda a sábado). */
+export const fmtSemana = (s: string) => {
+  const dias = diasDoPeriodo('semana', s);
+  if (!dias) return s;
+  const f = (d: string) => `${d.slice(8, 10)}${MESES[Number(d.slice(5, 7)) - 1]}`;
+  return `${f(dias[0])} - ${f(dias[dias.length - 1])}`;
+};
 export const FMT_PERIODO: Record<Visao, (s: string) => string> = { dia: fmtData, semana: fmtSemana, mes: fmtMes };
 export const fmtNum = (n: number) => n.toLocaleString('pt-BR');
 export const fmtPct = (n: number | null, casas = 1) =>

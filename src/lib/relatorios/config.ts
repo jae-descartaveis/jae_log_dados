@@ -1,4 +1,4 @@
-import { FILTROS_VAZIOS, type Filtros } from '@/lib/dados/filtros';
+import { normalizarFiltros, type Filtros } from '@/lib/dados/filtros';
 
 /** Tudo o que define um relatório. Vai codificado na URL (?cfg=) e, no futuro, em modelos salvos. */
 export interface ConfigRelatorio {
@@ -32,10 +32,8 @@ export function decodificarConfig(cfg: string | null | undefined): ConfigRelator
   if (!cfg) return null;
   try {
     const o = JSON.parse(deBase64Url(cfg)) as Partial<ConfigRelatorio>;
-    const f = { ...FILTROS_VAZIOS, ...(o.filtros ?? {}) };
-    if (!['dia', 'semana', 'mes'].includes(f.visao)) f.visao = 'dia';
     return {
-      filtros: f,
+      filtros: normalizarFiltros((o.filtros ?? {}) as Record<string, unknown>),
       blocos: Array.isArray(o.blocos) ? o.blocos.filter((b) => typeof b === 'string').slice(0, 50) : [],
       titulo: String(o.titulo ?? '').slice(0, 120),
       observacao: String(o.observacao ?? '').slice(0, 1000),

@@ -20,12 +20,13 @@ import {
   type LinhaGrupo,
   type Visao,
 } from '@/lib/dados/agregacoes';
-import type { Aviso, Devolucao, Entrega } from '@/lib/dados/tipos';
+import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
+import { chave } from '@/lib/regras/normalizacao';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, semaforo, type Semaforo } from '@/lib/regras/indicadores';
-import { GraficoEficiencia, GraficoPedidosRealizadas, GraficoRetornos } from './Graficos';
+import { GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
-import { Alerta, Barras, COR_SEMAFORO, Kpi, Kpis, Painel, Sinal } from './ui';
+import { Alerta, Barras, COR_SEMAFORO, Kpi, Kpis, Painel, Ranking, Sinal } from './ui';
 import s from './dashboard.module.css';
 
 export interface Contexto {
@@ -34,6 +35,7 @@ export interface Contexto {
   visao: Visao;
   /** Período selecionado no filtro ('' = todo o histórico). Define o eixo dos gráficos. */
   periodo: string;
+  motivos: MotivoCatalogo[];
   avisos: Aviso[];
   /** true no relatório PDF: tabelas sem busca/paginação/rolagem. */
   impressao?: boolean;
@@ -111,6 +113,8 @@ export interface Bloco {
   aba: Aba;
   rotulo: string;
   render: (c: Contexto) => React.ReactNode;
+  /** Quando existir e retornar false, o bloco não aparece (ex.: gráficos por dia na visão diária). */
+  visivel?: (c: Contexto) => boolean;
 }
 
 const B: Bloco[] = [
@@ -125,8 +129,9 @@ const B: Bloco[] = [
           <Kpi rotulo="Pedidos" valor={fmtNum(t.pedidos)} contexto={`${t.operacoes} operações`} />
           <Kpi rotulo="Realizadas" valor={fmtNum(t.realizadas)} contexto={`${fmtPct(t.eficiencia)} do total`} />
           <Kpi rotulo="Eficiência" valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
-          {/* Excel: cancelamentos/reentregas do painel = NFs da base de devoluções (REGRAS §3.1) */}
-          <Kpi rotulo="Retornos" valor={fmtNum(t.retornos)} contexto={`${dev.cancelamentos} cancelamento(s) · ${dev.reentregas} reentrega(s)`} />
+          {/* Excel: reentregas/cancelamentos do painel = NFs da base de devoluções por tratativa (REGRAS §3.1) */}
+          <Kpi rotulo="Retornos (reentregas)" valor={fmtNum(dev.reentregas)} contexto={t.pedidos ? `${fmtPct(dev.reentregas / t.pedidos)} dos pedidos` : 'NFs para reentregar'} />
+          <Kpi rotulo="Cancelamentos" valor={fmtNum(dev.cancelamentos)} contexto={t.pedidos ? `${fmtPct(dev.cancelamentos / t.pedidos)} dos pedidos` : 'NFs canceladas'} />
           <Kpi rotulo="Rotas operadas" valor={new Set(fe.map((e) => e.rota)).size} contexto={`${new Set(fe.map((e) => e.data)).size} dia(s)`} />
         </Kpis>
       );
@@ -151,23 +156,17 @@ const B: Bloco[] = [
     ),
   },
   {
-    id: 'resumo.eficiencia', aba: 'resumo', rotulo: 'Eficiência (por dia ou, num dia só, por rota)',
+    id: 'resumo.eficienciaDia', aba: 'resumo', rotulo: 'Eficiência por dia (semanal / mensal)',
+    visivel: (c) => eixoTempo(c, false) !== null,
     render: (c) => {
-      const eixo = eixoTempo(c, false);
-      if (!eixo) {
-        // Visão diária: um dia só não forma série; mostra as rotas com menor eficiência.
-        const rotas = d(c.fe).rotas.filter((r) => r.eficiencia !== null).sort((a, b) => a.eficiencia! - b.eficiencia! || b.pedidos - a.pedidos);
-        return (
-          <Painel titulo="Eficiência por rota" sub="12 menores do dia · escala de 80% a 100% · cor = semáforo">
-            <Barras dados={rotas.slice(0, 12).map((r) => [r.chave, r.eficiencia! * 100])} formatar={pctBarra} cor={corEf} min={80} max={100} />
-          </Painel>
-        );
-      }
+      const eixo = eixoTempo(c, false)!;
       const g = new Map(porGrupo(c.fe, eixo.chave).map((x) => [x.chave, x]));
       const v = eixo.chaves.map((k) => g.get(k));
       return (
-        <Painel titulo="Eficiência por dia" sub={`${v.filter(Boolean).length} de ${eixo.chaves.length} dia(s) com operação`}>
-          <GraficoEficiencia
+        <Painel titulo="Eficiência por dia" sub={`${v.filter(Boolean).length} de ${eixo.chaves.length} dia(s) com operação · tracejado = passa por dia sem operação`}>
+          <GraficoLinhaDias
+            tipo="eficiencia"
+            rotulo="Eficiência"
             rotulos={eixo.rotulos}
             valores={v.map((x) => x?.eficiencia ?? null)}
             detalhe={(i) => (v[i] ? `${fmtNum(v[i]!.realizadas)} de ${fmtNum(v[i]!.pedidos)} pedidos` : 'Sem operação registrada')}
@@ -177,48 +176,93 @@ const B: Bloco[] = [
     },
   },
   {
-    id: 'resumo.retornos', aba: 'resumo', rotulo: 'Retornos (por dia ou, num dia só, por motivo)',
+    id: 'resumo.pedidosDia', aba: 'resumo', rotulo: 'Pedidos por dia (semanal / mensal)',
+    visivel: (c) => eixoTempo(c, false) !== null,
     render: (c) => {
-      const eixo = eixoTempo(c, true);
-      if (!eixo) {
-        const dev = resumoDevolucoes(c.fd);
-        return (
-          <Painel titulo="Retornos do dia por motivo" sub={`${dev.cancelamentos} cancelamento(s) · ${dev.reentregas} reentrega(s) · ${fmtMoeda(dev.valor)}`}>
-            <Barras dados={contar(c.fd, (x) => x.motivo).slice(0, 12)} cor={() => 'var(--amarelo)'} />
-          </Painel>
-        );
-      }
-      const porChave = new Map<string, { c: number; r: number }>();
-      for (const x of c.fd) {
-        const k = eixo.chave(x);
-        const t = porChave.get(k) ?? { c: 0, r: 0 };
-        if (x.tratativa === 'CANCELAR') t.c++;
-        else if (x.tratativa === 'REENTREGA') t.r++;
-        porChave.set(k, t);
-      }
-      const ped = new Map(porGrupo(c.fe, eixo.chave).map((x) => [x.chave, x]));
+      const eixo = eixoTempo(c, false)!;
+      const g = new Map(porGrupo(c.fe, eixo.chave).map((x) => [x.chave, x]));
+      const v = eixo.chaves.map((k) => g.get(k));
+      const comDados = v.filter(Boolean);
+      const media = comDados.length ? comDados.reduce((a, x) => a + x!.pedidos, 0) / comDados.length : 0;
       return (
-        <Painel titulo="Retornos por dia" sub="NFs da base de devoluções, por tratativa">
-          <GraficoRetornos
+        <Painel titulo="Pedidos por dia" sub={comDados.length ? `Média de ${fmtNum(Math.round(media))} pedidos por dia com operação` : 'Sem operações no período'}>
+          <GraficoLinhaDias
+            tipo="numero"
+            rotulo="Pedidos"
             rotulos={eixo.rotulos}
-            cancelamentos={eixo.chaves.map((k) => porChave.get(k)?.c ?? 0)}
-            reentregas={eixo.chaves.map((k) => porChave.get(k)?.r ?? 0)}
-            detalhe={(i) => {
-              const p = ped.get(eixo.chaves[i]);
-              return p ? `Pedidos: ${fmtNum(p.pedidos)} · Eficiência: ${fmtPct(p.eficiencia)}` : 'Sem operação registrada no dia';
-            }}
+            valores={v.map((x) => x?.pedidos ?? null)}
+            detalhe={(i) => (v[i] ? `${v[i]!.operacoes} operação(ões) · eficiência ${fmtPct(v[i]!.eficiencia)}` : 'Sem operação registrada')}
           />
         </Painel>
       );
     },
   },
   {
-    id: 'resumo.topRotas', aba: 'resumo', rotulo: 'Top rotas por volume',
-    render: ({ fe }) => (
-      <Painel titulo="Top rotas por volume" sub="Pedidos">
-        <Barras dados={[...d(fe).rotas].sort((a, b) => b.pedidos - a.pedidos).slice(0, 12).map((r) => [r.chave, r.pedidos])} />
-      </Painel>
-    ),
+    id: 'resumo.eficienciaRota', aba: 'resumo', rotulo: 'Eficiência por rota',
+    render: (c) => {
+      const rotas = d(c.fe).rotas.filter((r) => r.eficiencia !== null);
+      return (
+        <Ranking
+          titulo="Eficiência por rota"
+          sub={`${rotas.length} rota(s) · escala de 80% a 100% · cor = semáforo`}
+          dados={rotas.map((r) => [r.chave, r.eficiencia! * 100])}
+          formatar={pctBarra}
+          cor={corEf}
+          min={80}
+          max={100}
+          ordemPadrao="asc"
+          impressao={c.impressao}
+        />
+      );
+    },
+  },
+  {
+    id: 'resumo.pedidosRota', aba: 'resumo', rotulo: 'Pedidos por rota',
+    render: (c) => {
+      const rotas = d(c.fe).rotas;
+      return (
+        <Ranking
+          titulo="Pedidos por rota"
+          sub={`${rotas.length} rota(s) · ${fmtNum(rotas.reduce((a, r) => a + r.pedidos, 0))} pedidos`}
+          dados={rotas.map((r) => [r.chave, r.pedidos])}
+          ordemPadrao="desc"
+          impressao={c.impressao}
+        />
+      );
+    },
+  },
+  {
+    id: 'resumo.retornos', aba: 'resumo', rotulo: 'Retornos por motivo',
+    render: (c) => {
+      const dev = resumoDevolucoes(c.fd);
+      // Todos os motivos possíveis do catálogo (com zero), mais algum que esteja fora dele.
+      const cont = new Map<string, number>();
+      for (const x of c.fd) cont.set(chave(x.motivo), (cont.get(chave(x.motivo)) ?? 0) + 1);
+      const vistos = new Set<string>();
+      const dados: [string, number][] = c.motivos.map((m) => {
+        vistos.add(chave(m.descricao));
+        return [`${m.codigo ?? '—'} - ${m.descricao}`, cont.get(chave(m.descricao)) ?? 0];
+      });
+      for (const x of c.fd) {
+        const k = chave(x.motivo);
+        if (!vistos.has(k)) {
+          vistos.add(k);
+          dados.push([`— - ${x.motivo || '(sem motivo)'}`, cont.get(k) ?? 0]);
+        }
+      }
+      return (
+        <Ranking
+          titulo="Retornos por motivo"
+          sub={`${dev.total} ocorrência(s) · ${dev.reentregas} reentrega(s) · ${dev.cancelamentos} cancelamento(s) · "Ver todos" inclui motivos sem ocorrência`}
+          dados={dados}
+          cor={() => 'var(--amarelo)'}
+          ordemPadrao="desc"
+          inicial={Math.max(1, Math.min(10, dados.filter((x) => x[1] > 0).length))}
+          rotuloLargo
+          impressao={c.impressao}
+        />
+      );
+    },
   },
   {
     id: 'resumo.alertas', aba: 'resumo', rotulo: 'Alertas operacionais',
@@ -513,7 +557,13 @@ export const ABAS: { id: Aba; rotulo: string }[] = [
 
 /** Disposição dos blocos em cada aba: cada linha tem 1 bloco (largura total) ou 2 (lado a lado). */
 export const LAYOUT: Record<Aba, string[][]> = {
-  resumo: [['resumo.kpis'], ['resumo.semaforo'], ['resumo.eficiencia', 'resumo.retornos'], ['resumo.topRotas', 'resumo.alertas']],
+  resumo: [
+    ['resumo.kpis'],
+    ['resumo.semaforo'],
+    ['resumo.eficienciaDia', 'resumo.pedidosDia'], // só semanal/mensal/histórico
+    ['resumo.eficienciaRota', 'resumo.pedidosRota'],
+    ['resumo.retornos', 'resumo.alertas'],
+  ],
   dia: [['dia.evolucao'], ['dia.tabela']],
   rotas: [['rotas.kpis'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela']],
   equipe: [['equipe.kpis'], ['equipe.volume', 'equipe.eficiencia'], ['equipe.tabela']],
@@ -526,7 +576,7 @@ export function Linhas({ linhas, c, incluir, colunas = true }: { linhas: string[
   return (
     <>
       {linhas.map((linha) => {
-        const ids = incluir ? linha.filter((id) => incluir.has(id)) : linha;
+        const ids = linha.filter((id) => (!incluir || incluir.has(id)) && (BLOCOS[id].visivel?.(c) ?? true));
         if (!ids.length) return null;
         if (ids.length === 1 || !colunas) {
           return ids.map((id) => (

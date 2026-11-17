@@ -2,7 +2,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { semanaIso } from '@/lib/importacao/parser';
 import { eficiencia, retornos, semaforo } from '@/lib/regras/indicadores';
-import type { Aviso, BaseDados, Devolucao, Entrega } from './tipos';
+import type { Aviso, BaseDados, Devolucao, Entrega, MotivoCatalogo } from './tipos';
 
 /** Busca todas as linhas, contornando o limite de 1000 por consulta da API. */
 async function tudo<T>(sb: SupabaseClient, tabela: string, colunas: string): Promise<T[]> {
@@ -28,10 +28,11 @@ type LinhaD = {
 };
 
 export async function carregarBase(sb: SupabaseClient): Promise<BaseDados> {
-  const [le, ld, imp] = await Promise.all([
+  const [le, ld, imp, mot] = await Promise.all([
     tudo<LinhaE>(sb, 'entregas', 'id,data,id_carga,veiculo,motorista,motorista_empresa,ajudante,ajudante_empresa,ajudante2,ajudante2_empresa,rota,pedidos,realizadas,cancelamento,reentrega,pendentes,recebido_por,status'),
     tudo<LinhaD>(sb, 'devolucoes', 'id,data,nf,valor_nf,cliente,rota,ajudantes,motorista,veiculo,conferente,motivo,setor,rca,observacao,tratativa'),
     sb.from('importacoes').select('arquivo_nome, origem, criado_em, avisos').order('criado_em', { ascending: false }).limit(1).maybeSingle(),
+    sb.from('motivos').select('codigo, descricao, setor').order('codigo'),
   ]);
 
   const entregas: Entrega[] = le.map((r) => {
@@ -57,6 +58,7 @@ export async function carregarBase(sb: SupabaseClient): Promise<BaseDados> {
     ultimaImportacao: u ? { arquivo: u.arquivo_nome ?? '', em: u.criado_em, origem: u.origem } : null,
     entregas,
     devolucoes,
+    motivos: (mot.data ?? []) as MotivoCatalogo[],
     avisos: (u?.avisos as Aviso[] | undefined) ?? [],
   };
 }

@@ -55,5 +55,13 @@ export interface BaseDados {
   ultimaImportacao: { arquivo: string; em: string; origem: string } | null;
   entregas: Entrega[];
   devolucoes: Devolucao[];
+  /** Catálogo de motivos (aba MOTIVOS RETORNOS). */
+  motivos: MotivoCatalogo[];
   avisos: Aviso[];
+}
+
+export interface MotivoCatalogo {
+  codigo: number | null;
+  descricao: string;
+  setor: string;
 }

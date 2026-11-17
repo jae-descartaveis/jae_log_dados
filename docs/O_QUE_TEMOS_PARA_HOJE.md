@@ -36,7 +36,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | # | Item |
 |---|---|
 | 17 | **Entrar no sistema e navegar** (`npm run dev` → http://localhost:3000, com seu e-mail e senha do Supabase): dashboard, as 6 abas, e a tela **Importar planilha** (pode reenviar a planilha de 13/11: a prévia deve mostrar 0 novas e 30 + 541 atualizadas). Dizer o que mudar. |
-| 28 | **Validar a nova aba Resumo**: Eficiência antes de Retornos nos KPIs; gráficos que mudam com a visão (diária = por rota/motivo; semanal = seg a sáb; mensal = dias do mês); novos alertas. Responder: (a) "maior volume de IDs" = rotas com mais cargas (IDs) no período, é isso? (b) o eixo mensal deve descontar **feriados** (novembro tem 25 dias seg-sáb; com Finados e Consciência Negra, 23)? |
+| 28 | **Validar a aba Resumo (2ª rodada, 17/11)**: KPIs Reentregas e Cancelamentos separados; Eficiência por rota e Pedidos por rota lado a lado (ordenar maior/menor, "Ver todos"); Retornos por motivo com "ID - significado" (expande para todos os motivos do catálogo); filtros de seleção múltipla + Motorista; semana como "16Nov - 21Nov"; linhas verdes contínuas/tracejadas; Pedidos por dia ao lado da Eficiência por dia (semanal/mensal). Ainda em aberto: (a) "maior volume de IDs" = rotas com mais cargas? (b) descontar **feriados** no eixo mensal? |
 | 26 | **Validar a versão 1 do relatório PDF**: no dashboard, botão **Gerar PDF** → marcar blocos → *Pré-visualizar* e *Gerar PDF*. Ainda não foi testado com login (ver nota abaixo). |
 | 27 | **Validar a tela de Usuários** (menu *Usuários*): criar um leitor de teste, editar, gerar nova senha, desativar; e **Minha conta** (trocar a própria senha). |
 

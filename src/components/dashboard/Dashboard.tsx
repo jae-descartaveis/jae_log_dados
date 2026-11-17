@@ -9,6 +9,7 @@ import type { BaseDados, Entrega } from '@/lib/dados/tipos';
 import type { Usuario } from '@/lib/supabase/servidor';
 import { ABAS, LAYOUT, Linhas, type Aba } from './blocos';
 import { MontarRelatorio } from './MontarRelatorio';
+import { SelecaoMultipla } from './SelecaoMultipla';
 import s from './dashboard.module.css';
 
 const ICONE: Record<Aba, typeof IcoResumo> = {
@@ -30,20 +31,24 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
   const [aba, setAba] = useState<Aba>('resumo');
   const [f, setF] = useState<Filtros>({ ...FILTROS_VAZIOS, periodo: dataPainel });
   const [montando, setMontando] = useState(false);
-  const muda = (campo: keyof Filtros) => (v: string) => setF((x) => ({ ...x, [campo]: v }));
+  const muda = <K extends keyof Filtros>(campo: K) => (v: Filtros[K]) => setF((x) => ({ ...x, [campo]: v }));
 
   const chaveP = CHAVE_VISAO[f.visao];
   const opcoes = useMemo(
     () => ({
       periodos: unicos([...entregas, ...devolucoes].map((e) => e[chaveP])).reverse(),
       rotas: unicos(entregas.map((e) => e.rota)),
+      motoristas: unicos(entregas.map((e) => e.motorista)),
       ajudantes: unicos(entregas.flatMap((e) => [e.ajudante, e.ajudante2])),
       recebidos: unicos(entregas.map((e) => e.recebidoPor)),
     }),
     [entregas, devolucoes, chaveP],
   );
   const { fe, fd } = useMemo(() => aplicarFiltros(base, f), [base, f]);
-  const ctx = useMemo(() => ({ fe, fd, visao: f.visao, periodo: f.periodo, avisos: base.avisos }), [fe, fd, f.visao, f.periodo, base.avisos]);
+  const ctx = useMemo(
+    () => ({ fe, fd, visao: f.visao, periodo: f.periodo, motivos: base.motivos, avisos: base.avisos }),
+    [fe, fd, f.visao, f.periodo, base.motivos, base.avisos],
+  );
 
   const trocarVisao = (v: Visao) => {
     const ult = entregas[entregas.length - 1];
@@ -93,10 +98,11 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
         </div>
         <Seletor rotulo={{ dia: 'Data', semana: 'Semana', mes: 'Mês' }[f.visao]} valor={f.periodo} mudar={muda('periodo')} opcoes={opcoes.periodos} formatar={fmtP} todos="Todo o histórico" />
         <span className={s.sep} />
-        <Seletor rotulo="Rota" valor={f.rota} mudar={muda('rota')} opcoes={opcoes.rotas} />
-        <Seletor rotulo="Ajudante" valor={f.ajudante} mudar={muda('ajudante')} opcoes={opcoes.ajudantes} />
-        <Seletor rotulo="Recebido por" valor={f.recebido} mudar={muda('recebido')} opcoes={opcoes.recebidos} />
-        <Seletor rotulo="Semáforo" valor={f.semaforo} mudar={muda('semaforo')} opcoes={['VERDE', 'AMARELO', 'VERMELHO']} />
+        <SelecaoMultipla rotulo="Rota" valor={f.rota} mudar={muda('rota')} opcoes={opcoes.rotas} />
+        <SelecaoMultipla rotulo="Motorista" valor={f.motorista} mudar={muda('motorista')} opcoes={opcoes.motoristas} />
+        <SelecaoMultipla rotulo="Ajudante" valor={f.ajudante} mudar={muda('ajudante')} opcoes={opcoes.ajudantes} />
+        <SelecaoMultipla rotulo="Recebido por" valor={f.recebido} mudar={muda('recebido')} opcoes={opcoes.recebidos} />
+        <SelecaoMultipla rotulo="Semáforo" valor={f.semaforo} mudar={muda('semaforo')} opcoes={['VERDE', 'AMARELO', 'VERMELHO']} />
         <div className={s.acoes}>
           <button className={s.botao} onClick={() => setF((x) => ({ ...FILTROS_VAZIOS, visao: x.visao }))}>
             <Reset size={16} /> Limpar

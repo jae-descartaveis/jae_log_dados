@@ -9,6 +9,7 @@ import {
   LineElement,
   PointElement,
   Tooltip,
+  type ChartDataset,
   type ChartOptions,
 } from 'chart.js';
 import { Bar, Line } from 'react-chartjs-2';
@@ -64,51 +65,60 @@ export function GraficoPedidosRealizadas({ rotulos, pedidos, realizadas }: { rot
 }
 
 /**
- * Retornos empilhados (cancelamentos + reentregas) por dia/período.
- * Substitui "Pedidos × Realizadas": como a diferença entre os dois é sempre pequena,
- * mostrar o que NÃO foi entregue deixa a variação visível.
+ * Linha por dia com a regra de falhas (pedido do usuário, 17/11/2026):
+ *  - dias seguidos com operação: linha verde contínua;
+ *  - passando por dia(s) sem operação: linha verde TRACEJADA ligando os pontos;
+ *  - quando o dia que faltava é importado depois, ele entra no lugar e a linha volta a ser contínua.
+ * Os pontos são coloridos pelo semáforo quando o gráfico é de eficiência.
  */
-export function GraficoRetornos(props: { rotulos: string[]; cancelamentos: number[]; reentregas: number[]; detalhe?: (i: number) => string }) {
-  const op = opcoes(false, true) as ChartOptions<'bar'>;
-  op.scales = {
-    ...op.scales,
-    x: { ...op.scales!.x, stacked: true },
-    y: { ...op.scales!.y, stacked: true, beginAtZero: true, ticks: { precision: 0 } },
-  } as ChartOptions<'bar'>['scales'];
-  op.plugins!.tooltip = { ...op.plugins!.tooltip, callbacks: { footer: (itens) => (props.detalhe && itens[0] ? props.detalhe(itens[0].dataIndex) : '') } };
-  return (
-    <div className={s.grafico}>
-      <Bar
-        options={op}
-        data={{
-          labels: props.rotulos,
-          datasets: [
-            { label: 'Cancelamentos', data: props.cancelamentos, backgroundColor: COR.vermelho, borderRadius: 0, maxBarThickness: 36 },
-            { label: 'Reentregas', data: props.reentregas, backgroundColor: COR.amarelo, borderRadius: 0, maxBarThickness: 36 },
-          ],
-        }}
-      />
-    </div>
-  );
-}
+export function GraficoLinhaDias(props: {
+  rotulos: string[];
+  valores: (number | null)[];
+  tipo: 'eficiencia' | 'numero';
+  rotulo: string;
+  detalhe?: (i: number) => string;
+}) {
+  const pct = props.tipo === 'eficiencia';
+  const dados = props.valores.map((v) => (v === null ? null : pct ? +(v * 100).toFixed(2) : v));
+  const op = opcoes(pct, true) as ChartOptions<'line'>;
+  op.spanGaps = true;
+  if (!pct) op.scales = { ...op.scales, y: { ...op.scales!.y, beginAtZero: false, ticks: { precision: 0 } } } as ChartOptions<'line'>['scales'];
+  op.plugins!.tooltip = {
+    ...op.plugins!.tooltip,
+    callbacks: {
+      ...op.plugins!.tooltip!.callbacks,
+      label: (c) => (c.raw === null ? '' : `${c.dataset.label}: ${pct ? `${Number(c.raw).toFixed(1).replace('.', ',')}%` : Number(c.raw).toLocaleString('pt-BR')}`),
+      footer: (itens) => (props.detalhe && itens[0] ? props.detalhe(itens[0].dataIndex) : ''),
+    },
+  };
+  const corPonto = (v: number | null) =>
+    v === null || !pct ? COR.verde : v / 100 >= SEMAFORO.verde ? COR.verde : v / 100 >= SEMAFORO.amarelo ? COR.amarelo : COR.vermelho;
 
-export function GraficoEficiencia({ rotulos, valores, detalhe }: { rotulos: string[]; valores: (number | null)[]; detalhe?: (i: number) => string }) {
-  const pct = valores.map((v) => (v === null ? null : +(v * 100).toFixed(2)));
-  const op = opcoes(true, true) as ChartOptions<'line'>;
-  if (detalhe) op.plugins!.tooltip = { ...op.plugins!.tooltip, callbacks: { ...op.plugins!.tooltip!.callbacks, footer: (itens) => (itens[0] ? detalhe(itens[0].dataIndex) : '') } };
+  const datasets: ChartDataset<'line', (number | null)[]>[] = [
+    {
+      label: props.rotulo,
+      data: dados,
+      borderColor: COR.verde,
+      backgroundColor: dados.map(corPonto),
+      pointBorderColor: dados.map(corPonto),
+      borderWidth: 2,
+      pointRadius: 4,
+      pointHoverRadius: 6,
+      pointStyle: 'rect',
+      tension: 0,
+      segment: { borderDash: (ctx) => (ctx.p1DataIndex - ctx.p0DataIndex > 1 ? [6, 4] : undefined) },
+    },
+  ];
+  if (pct) {
+    // Referências em cinza/vermelho pontilhado, para não confundir com o tracejado verde das falhas.
+    datasets.push(
+      { label: `Meta ${SEMAFORO.verde * 100}%`, data: props.rotulos.map(() => SEMAFORO.verde * 100), borderColor: COR.cinza, borderWidth: 1, borderDash: [2, 3], pointRadius: 0, pointHoverRadius: 0 },
+      { label: `Limite ${SEMAFORO.amarelo * 100}%`, data: props.rotulos.map(() => SEMAFORO.amarelo * 100), borderColor: COR.vermelho, borderWidth: 1, borderDash: [2, 3], pointRadius: 0, pointHoverRadius: 0 },
+    );
+  }
   return (
     <div className={s.grafico}>
-      <Line
-        options={op}
-        data={{
-          labels: rotulos,
-          datasets: [
-            { label: 'Eficiência', data: pct, borderColor: COR.teal700, backgroundColor: COR.teal700, borderWidth: 2, pointRadius: 3, pointStyle: 'rect', tension: 0 },
-            { label: `Meta ${SEMAFORO.verde * 100}%`, data: rotulos.map(() => SEMAFORO.verde * 100), borderColor: COR.verde, borderWidth: 1, borderDash: [4, 4], pointRadius: 0 },
-            { label: `Limite ${SEMAFORO.amarelo * 100}%`, data: rotulos.map(() => SEMAFORO.amarelo * 100), borderColor: COR.vermelho, borderWidth: 1, borderDash: [4, 4], pointRadius: 0 },
-          ],
-        }}
-      />
+      <Line options={op} data={{ labels: props.rotulos, datasets }} />
     </div>
   );
 }

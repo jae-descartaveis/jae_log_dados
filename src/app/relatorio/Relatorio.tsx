@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { ABAS, LAYOUT, Linhas } from '@/components/dashboard/blocos';
-import type { Aviso, Devolucao, Entrega } from '@/lib/dados/tipos';
+import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
 import type { ConfigRelatorio } from '@/lib/relatorios/config';
 import s from './relatorio.module.css';
 
@@ -17,15 +17,16 @@ interface Props {
   fe: Entrega[];
   fd: Devolucao[];
   avisos: Aviso[];
+  motivos: MotivoCatalogo[];
   filtrosTexto: string[];
   geradoEm: string;
   geradoPor: string;
   limiteLinhas: number | null;
 }
 
-export function Relatorio({ cfg, fe, fd, avisos, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
+export function Relatorio({ cfg, fe, fd, avisos, motivos, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
   const incluir = new Set(cfg.blocos);
-  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, avisos, impressao: true, limiteLinhas };
+  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, avisos, impressao: true, limiteLinhas };
   const retrato = cfg.orientacao === 'retrato';
 
   // Sinaliza ao gerador de PDF que gráficos e fontes terminaram de desenhar.
