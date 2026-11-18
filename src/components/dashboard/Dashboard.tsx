@@ -1,9 +1,10 @@
 'use client';
 
 import { Calendar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Renew, Reset, Table, Ticket, UserMultiple } from '@carbon/icons-react';
-import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useMemo, useState, useTransition } from 'react';
 import { Topo } from '@/components/Topo';
-import { CHAVE_VISAO, FMT_PERIODO, fmtData, type Visao } from '@/lib/dados/agregacoes';
+import { chaveDoPeriodo, FMT_PERIODO, fmtData, type Visao } from '@/lib/dados/agregacoes';
 import { aplicarFiltros, FILTROS_VAZIOS, type Filtros } from '@/lib/dados/filtros';
 import type { BaseDados, Entrega } from '@/lib/dados/tipos';
 import { rotuloPessoa } from '@/lib/regras/normalizacao';
@@ -27,21 +28,33 @@ const ICONE: Record<Aba, typeof IcoResumo> = {
 
 const unicos = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
+/**
+ * Visão e período vêm do endereço da página: trocar faz o servidor carregar só aquele período
+ * (otimização, item 51). Os outros filtros (rota, motorista...) agem na hora sobre o que já veio.
+ */
 export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario }) {
   const { entregas, devolucoes } = base;
-  const datas = useMemo(() => unicos(entregas.map((e) => e.data)), [entregas]);
-  const dataPainel = datas[datas.length - 1] ?? '';
+  const { visao, periodo } = base.periodo;
+  const router = useRouter();
+  const [carregando, iniciar] = useTransition();
+
+  const diasComOperacao = useMemo(() => base.datas.filter((x) => x.operacoes > 0).map((x) => x.data), [base.datas]);
+  const dataPainel = diasComOperacao[diasComOperacao.length - 1] ?? '';
 
   const [aba, setAba] = useState<Aba>('resumo');
-  const [f, setF] = useState<Filtros>({ ...FILTROS_VAZIOS, periodo: dataPainel });
+  const [lista, setLista] = useState<Filtros>(FILTROS_VAZIOS);
   const [montando, setMontando] = useState(false);
   const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
-  const muda = <K extends keyof Filtros>(campo: K) => (v: Filtros[K]) => setF((x) => ({ ...x, [campo]: v }));
+  const f: Filtros = useMemo(() => ({ ...lista, visao, periodo }), [lista, visao, periodo]);
+  const muda = <K extends keyof Filtros>(campo: K) => (v: Filtros[K]) => setLista((x) => ({ ...x, [campo]: v }));
 
-  const chaveP = CHAVE_VISAO[f.visao];
+  const irPara = (v: Visao, p: string) =>
+    iniciar(() => router.push(`/dashboard?visao=${v}&periodo=${encodeURIComponent(p || 'todos')}`, { scroll: false }));
+
   const opcoes = useMemo(
     () => ({
-      periodos: unicos([...entregas, ...devolucoes].map((e) => e[chaveP])).reverse(),
+      // Períodos com dado no banco inteiro (consulta leve), não só no período carregado.
+      periodos: unicos(base.datas.map((x) => chaveDoPeriodo(visao, x.data))).reverse(),
       // Rotas das duas bases (o bairro na base de devoluções é a rota).
       rotas: unicos([...entregas.map((e) => e.rota), ...devolucoes.map((d) => d.rota)]),
       // Nome com a transportadora entre parênteses (REGRAS §8, decisão 4).
@@ -51,40 +64,39 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       ),
       recebidos: unicos(entregas.map((e) => e.recebidoPor)),
     }),
-    [entregas, devolucoes, chaveP],
+    [base.datas, entregas, devolucoes, visao],
   );
   const { fe, fd, fdPeriodo } = useMemo(() => aplicarFiltros(base, f), [base, f]);
   const ctx = useMemo(
     () => ({
       fe,
       fd,
-      visao: f.visao,
-      periodo: f.periodo,
+      visao,
+      periodo,
       motivos: base.motivos,
       colaboradores: base.colaboradores,
-      devolucoesTodas: base.devolucoes,
+      devolucoesTodas: base.devolucoesCiclo,
       avisos: base.avisos,
-      // Data clicável em "Por dia": aplica o filtro daquele dia e abre o Resumo (os demais filtros continuam).
       abrirDetalhe: (d: Detalhe) => setDetalhe(d),
+      // Data clicável em "Por dia": abre o Resumo daquele dia (os demais filtros continuam).
       irParaDia: (data: string) => {
-        setF((x) => ({ ...x, visao: 'dia', periodo: data }));
         setAba('resumo');
+        irPara('dia', data);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       },
     }),
-    [fe, fd, f.visao, f.periodo, base.motivos, base.colaboradores, base.devolucoes, base.avisos],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fe, fd, visao, periodo, base.motivos, base.colaboradores, base.devolucoesCiclo, base.avisos],
   );
 
-  const trocarVisao = (v: Visao) => {
-    const ult = entregas[entregas.length - 1];
-    setF((x) => ({ ...x, visao: v, periodo: ult ? ult[CHAVE_VISAO[v]] : '' }));
-  };
+  // Ao trocar a visão, abre o período (dia/semana/mês) do último dia com operação.
+  const trocarVisao = (v: Visao) => irPara(v, dataPainel ? chaveDoPeriodo(v, dataPainel) : '');
 
-  const fmtP = FMT_PERIODO[f.visao];
-  const rotuloPeriodo = f.periodo ? fmtP(f.periodo) : 'Todo o histórico';
+  const fmtP = FMT_PERIODO[visao];
+  const rotuloPeriodo = periodo ? fmtP(periodo) : 'Todo o histórico';
   const imp = base.ultimaImportacao;
 
-  if (!entregas.length && !devolucoes.length) {
+  if (!base.datas.length) {
     return (
       <>
         <Topo usuario={usuario} ativo="dashboard" />
@@ -102,26 +114,42 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
     <>
       <Topo usuario={usuario} ativo="dashboard" dataPainel={dataPainel} />
 
-      {imp && (
-        <div className={s.faixaInfo}>
-          Última importação: {imp.arquivo} em {new Date(imp.em).toLocaleString('pt-BR')} · Dias com operações no banco:{' '}
-          <strong>{datas.length <= 8 ? datas.map(fmtData).join(', ') : `${datas.length} dias, de ${fmtData(datas[0])} a ${fmtData(dataPainel)}`}</strong> ·{' '}
-          {entregas.length} operações · {devolucoes.length} devoluções · {base.avisos.length} aviso(s) na última importação
-        </div>
-      )}
+      <div className={s.faixaInfo}>
+        {carregando ? (
+          <strong>Carregando o período...</strong>
+        ) : (
+          <>
+            {imp && <>Última importação: {imp.arquivo} em {new Date(imp.em).toLocaleString('pt-BR')} · </>}
+            Dias com operações no banco:{' '}
+            <strong>
+              {diasComOperacao.length <= 8
+                ? diasComOperacao.map(fmtData).join(', ')
+                : `${diasComOperacao.length} dias, de ${fmtData(diasComOperacao[0])} a ${fmtData(dataPainel)}`}
+            </strong>{' '}
+            · Neste período: {entregas.length} operações · {devolucoes.length} devoluções · {base.avisos.length} aviso(s) na última importação
+          </>
+        )}
+      </div>
 
       <div className={s.filtros}>
         <div className={s.campo}>
           <span className="rotulo">Visão</span>
           <div className={s.segmentado} role="group">
             {(['dia', 'semana', 'mes'] as Visao[]).map((v) => (
-              <button key={v} aria-pressed={f.visao === v} onClick={() => trocarVisao(v)}>
+              <button key={v} aria-pressed={visao === v} onClick={() => trocarVisao(v)} disabled={carregando}>
                 {{ dia: 'Diária', semana: 'Semanal', mes: 'Mensal' }[v]}
               </button>
             ))}
           </div>
         </div>
-        <Seletor rotulo={{ dia: 'Data', semana: 'Semana', mes: 'Mês' }[f.visao]} valor={f.periodo} mudar={muda('periodo')} opcoes={opcoes.periodos} formatar={fmtP} todos="Todo o histórico" />
+        <Seletor
+          rotulo={{ dia: 'Data', semana: 'Semana', mes: 'Mês' }[visao]}
+          valor={periodo}
+          mudar={(p) => irPara(visao, p)}
+          opcoes={opcoes.periodos}
+          formatar={fmtP}
+          todos="Todo o histórico"
+        />
         <span className={s.sep} />
         <SelecaoMultipla rotulo="Rota" valor={f.rota} mudar={muda('rota')} opcoes={opcoes.rotas} />
         <SelecaoMultipla rotulo="Motorista" valor={f.motorista} mudar={muda('motorista')} opcoes={opcoes.motoristas} />
@@ -129,7 +157,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
         <SelecaoMultipla rotulo="Recebido por" valor={f.recebido} mudar={muda('recebido')} opcoes={opcoes.recebidos} />
         <SelecaoMultipla rotulo="Semáforo" valor={f.semaforo} mudar={muda('semaforo')} opcoes={['VERDE', 'AMARELO', 'VERMELHO']} />
         <div className={s.acoes}>
-          <button className={s.botao} onClick={() => setF((x) => ({ ...FILTROS_VAZIOS, visao: x.visao }))}>
+          <button className={s.botao} onClick={() => setLista(FILTROS_VAZIOS)}>
             <Reset size={16} /> Limpar
           </button>
           <button className={s.botao} onClick={() => exportarCsv(fe, rotuloPeriodo)}>
@@ -152,7 +180,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
         })}
       </nav>
 
-      <main className={s.conteudo}>
+      <main className={s.conteudo} style={carregando ? { opacity: 0.5, pointerEvents: 'none' } : undefined} aria-busy={carregando}>
         <Linhas linhas={LAYOUT[aba]} c={ctx} />
       </main>
 

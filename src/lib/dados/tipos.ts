@@ -51,11 +51,24 @@ export interface Aviso {
   mensagem: string;
 }
 
+export interface DataDisponivel {
+  data: string;
+  operacoes: number;
+  devolucoes: number;
+}
+
+/** Dados de UM período (otimização, item 51). `periodo` = '' quer dizer todo o histórico. */
 export interface BaseDados {
+  periodo: { visao: 'dia' | 'semana' | 'mes'; periodo: string };
+  /** Todas as datas com dados no banco (leve: só contagens), para seletores e faixa de informações. */
+  datas: DataDisponivel[];
   /** Última importação gravada no banco (null se o banco estiver vazio). */
   ultimaImportacao: { arquivo: string; em: string; origem: string } | null;
+  /** Operações e devoluções SÓ do período carregado. */
   entregas: Entrega[];
   devolucoes: Devolucao[];
+  /** Devoluções do período + histórico completo das mesmas NFs (ciclo de cada NF). */
+  devolucoesCiclo: Devolucao[];
   /** Catálogo de motivos (aba MOTIVOS RETORNOS). */
   motivos: MotivoCatalogo[];
   /** Cadastro de vínculo (próprio × externo). Vazio até a informação chegar. */

@@ -48,7 +48,6 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 
 | # | Item | Depende de |
 |---|---|---|
-| 51 | **Otimizar o carregamento do dashboard (PRIORIDADE, antes da carga do histórico)**: carregar só o período filtrado e fazer as somas pesadas (semana, mês, histórico, ciclo das NFs) dentro do banco. Hoje cada abertura baixa o histórico inteiro; com uso diário, o limite de 5 GB/mês do plano gratuito estoura em ~4 a 6 meses. | Antes do item 19 (carga do histórico) |
 | 52 | **Criação da aba Comparativo** no Dashboard. Definir com você no início: o que será comparado (períodos, rotas, equipes, próprios × externos?) e em quais indicadores. | Definição do conteúdo |
 | 53 | **Rastreio das NFs**: acompanhar cada NF devolvida até o desfecho (entregue ou cancelada), comparando a entrada de dados quando o número da NF reaparece (sem atualização manual). Já existe a base: Andamento das reentregas e o ciclo de cada NF. | 40 (fonte com NFs por rota/carga) para confirmar entregas |
 | 54 | **Construção da aba Vales** (hoje em branco no Dashboard). | 47 (sua explicação do conteúdo) |
@@ -60,6 +59,8 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 19 | Carga do histórico **anterior a 22/09**, se um dia for necessário (hoje: não considerar). | — |
 
 ## Concluídos recentemente
+
+- **Otimização do carregamento** (item 51, 18/11/2026): o dashboard carrega só o período escolhido (período no endereço da página); datas e grafias de rota vêm de consultas leves; ciclo das NFs busca só as NFs do período. Medido: dia 34 KB, semana 50 KB, mês 241 KB (antes: 703 KB sempre).
 
 - **Histórico de operações desde 22/09 carregado** (18/11/2026): planilha "diária" (uma aba por dia), só nos dias que faltavam; 13, 16 e 17/11 mantidos do dashboard Excel. Banco: 38 dias, 1.226 operações, 20.103 pedidos, 97,2%. Importação #5.
 

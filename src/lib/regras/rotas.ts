@@ -33,17 +33,17 @@ export function chaveRota(rota: string): string {
  * Troca, em todas as listas, cada grafia pela forma mais usada do grupo.
  * Ex.: se "JARDIM BOTANICO" aparece 5 vezes e "JD BOTANICO" 2, todas viram "JARDIM BOTANICO".
  */
-export function unificarRotas(...listas: { rota: string }[][]): void {
+export function unificarRotas(listas: { rota: string }[][], frequenciaHistorico?: Map<string, number>): void {
+  // Com a frequência do histórico inteiro (vinda do banco), o nome escolhido não muda conforme o período carregado.
   const contagem = new Map<string, Map<string, number>>();
-  for (const lista of listas) {
-    for (const x of lista) {
-      if (!x.rota) continue;
-      const k = chaveRota(x.rota);
-      const m = contagem.get(k) ?? new Map<string, number>();
-      m.set(x.rota, (m.get(x.rota) ?? 0) + 1);
-      contagem.set(k, m);
-    }
-  }
+  const somar = (rota: string, n: number) => {
+    const k = chaveRota(rota);
+    const m = contagem.get(k) ?? new Map<string, number>();
+    m.set(rota, (m.get(rota) ?? 0) + n);
+    contagem.set(k, m);
+  };
+  if (frequenciaHistorico?.size) for (const [rota, n] of frequenciaHistorico) somar(rota, n);
+  else for (const lista of listas) for (const x of lista) if (x.rota) somar(x.rota, 1);
   const nome = new Map<string, string>();
   for (const [k, m] of contagem) {
     const [melhor] = [...m].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length || a[0].localeCompare(b[0]));

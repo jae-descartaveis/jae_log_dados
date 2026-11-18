@@ -93,6 +93,25 @@ function diasCorridos(visao: 'semana' | 'mes', periodo: string): string[] {
  * dias de operação (seg a sex, sem feriado nacional) + qualquer dia fora da operação
  * que tenha dado lançado. Para a visão diária ou sem período, retorna null.
  */
+/** Primeiro e último dia (corridos) de um período; null = todo o histórico. */
+export function intervaloDoPeriodo(visao: Visao, periodo: string): { de: string; ate: string } | null {
+  if (!periodo) return null;
+  if (visao === 'dia') return { de: periodo, ate: periodo };
+  const dias = diasCorridos(visao, periodo);
+  return { de: dias[0], ate: dias[dias.length - 1] };
+}
+
+/** Chave do período de uma data na visão escolhida (dia, semana ISO ou mês). */
+export function chaveDoPeriodo(visao: Visao, data: string): string {
+  if (visao === 'dia') return data;
+  if (visao === 'mes') return data.slice(0, 7);
+  const d = new Date(`${data}T00:00:00Z`);
+  const dia = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dia);
+  const inicioAno = Date.UTC(d.getUTCFullYear(), 0, 1);
+  return `${d.getUTCFullYear()}-W${String(Math.ceil(((d.getTime() - inicioAno) / 86_400_000 + 1) / 7)).padStart(2, '0')}`;
+}
+
 export function diasDoPeriodo(visao: Visao, periodo: string, diasComDados: Set<string> = new Set()): string[] | null {
   if (!periodo || visao === 'dia') return null;
   return diasCorridos(visao, periodo).filter((d) => diaDeOperacao(d) || diasComDados.has(d));

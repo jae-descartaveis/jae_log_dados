@@ -18,7 +18,8 @@ export default async function PaginaRelatorio({ searchParams }: { searchParams: 
   if (!cfg || (!cfg.blocos.length && !cfg.detalhes.length)) {
     return <main style={{ padding: 32 }}>Relatório sem blocos selecionados. Volte ao dashboard e escolha o que incluir.</main>;
   }
-  const base = await carregarBase(await supabaseServidor());
+  // Carrega só o período do relatório (otimização, item 51).
+  const base = await carregarBase(await supabaseServidor(), { visao: cfg.filtros.visao, periodo: cfg.filtros.periodo || 'todos' });
   const { fe, fd, fdPeriodo } = aplicarFiltros(base, cfg.filtros);
   const geradoEm = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 
@@ -31,7 +32,7 @@ export default async function PaginaRelatorio({ searchParams }: { searchParams: 
       avisos={base.avisos}
       motivos={base.motivos}
       colaboradores={base.colaboradores}
-      devolucoesTodas={base.devolucoes}
+      devolucoesTodas={base.devolucoesCiclo}
       filtrosTexto={descreverFiltros(cfg.filtros)}
       geradoEm={geradoEm}
       geradoPor={usuario.nome}
