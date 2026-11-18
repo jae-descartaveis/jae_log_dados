@@ -208,6 +208,12 @@ async function lerFusion(fila: { id: string; data: string }[], salvas: Record<st
     defaultViewport: null,
     args: ['--no-first-run', '--no-default-browser-check'],
   });
+  // Ctrl+C: salva o progresso e fecha o navegador antes de sair (amanhã continua de onde parou).
+  process.once('SIGINT', () => {
+    salvar();
+    console.log('\nInterrompido. Progresso salvo: rode o mesmo comando de novo para continuar.');
+    browser.close().finally(() => process.exit(130));
+  });
   try {
     const page = (await browser.pages())[0] ?? (await browser.newPage());
     type Extraido = { temRelatorio: boolean; pedidosCabecalho: string; pedidos: PedidoTexto[] };
