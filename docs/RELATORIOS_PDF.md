@@ -1,4 +1,13 @@
-# Relatórios em PDF — proposta de fluxo
+# Relatórios em PDF
+
+Este documento tem duas partes:
+
+- **Parte A — PDFs que o sistema gera** (exportação do dashboard). Logo abaixo.
+- **Parte B — PDFs que o sistema lê: romaneios do Fusion DMS** (qual NF esteve em qual rota). [Ir para a Parte B](#parte-b--romaneios-do-fusion-dms-nf-por-rota).
+
+---
+
+# Parte A — Exportação do dashboard em PDF
 
 **Requisito:** exportar, a partir do dashboard, um PDF que mostre **somente o que o usuário escolheu ver**, ou seja, os filtros aplicados e os blocos selecionados.
 
@@ -101,3 +110,136 @@ Na tela, cada bloco também ganha um ícone discreto ("incluir no relatório"). 
 3. **Tabelas longas** (ex.: 541 devoluções): completas por padrão ou limitadas às N primeiras (ex.: 50) com a opção "completa"?
 4. **Identificação**: o PDF mostra "Gerado por <nome>"? Recomendado para auditoria.
 5. **Envio automático** (ex.: PDF do dia anterior por e-mail às 8h): interessa? Muda pouco agora, mas define a fase 2.
+
+
+---
+
+# Parte B — Romaneios do Fusion DMS (NF por rota)
+
+Status: **robô executável testado em 18/11/2026** (1 dia). Gravação no banco e uso interno: **a construir** conforme este desenho. Item 64 da lista.
+
+## B1. Objetivo
+
+Saber **qual NF esteve em qual rota, em qual dia**. É só isso que importa nos romaneios: as demais informações do relatório do Fusion servem, no máximo, para conferência.
+
+Com isso, o **pedido** deixa de ser só um número somado na rota (coluna PEDIDOS da planilha) e passa a existir **um por um, com seu código e sua NF**.
+
+Uso **interno**, não aparece como bloco novo no dashboard:
+
+1. **Re-entrega**: descobrir sozinho se uma NF que voltou foi re-entregue ou não (hoje toda reentrega não cancelada fica "em aberto" para sempre, por falta dessa informação).
+2. **Ligação exata** devolução → operação pela NF (hoje é por placa + dia, com aproximação; regra 43).
+3. **Conferência**: número de pedidos do romaneio × coluna PEDIDOS da planilha.
+
+## B2. O que o Fusion entrega (fato, teste de 18/11/2026)
+
+- O **ID de carga da planilha diária é o número do romaneio** no Fusion.
+- O "Relatório Realizado da Carga" tem endereço fixo: `fusiondms.com.br/html/track/gestaoromaneio/get_relatorio_romaneio.php?r=<ID de carga>`. O robô abre esse endereço; não precisa de menus, filtro de data nem impressão em PDF.
+- Teste de 18/11: **34 de 34 romaneios lidos**, **544 pedidos** (= TOTAL do dia na planilha), **544 NFs distintas**, 1 NF por pedido, nenhum pedido sem NF, contagem da tabela = cabeçalho em todos.
+- Colunas da relação de pedidos (22): Ordem, Pedido, NF, Volume, Chave NFE, Qt Volume, Prenota ERP, Código ERP, Razão Social, Nome Fantasia, Endereço, Nº Endereço, CEP, Telefone, Valor Pedido, Peso, Tipo Pgto., Bairro, Cidade, Ref de Entrega, Restrição de Entrega, Observações.
+
+## B3. O que guardamos e o que não
+
+| Guardamos | Por quê |
+|---|---|
+| Data da operação, ID de carga (romaneio) | Liga o pedido à operação da planilha (`entregas`: data + id_carga) |
+| Ordem | Posição na rota (conferência; útil para saber em que ponto da rota a NF estava) |
+| **Pedido** (código) | Identidade do pedido |
+| **NF** | O que liga com a base de devoluções |
+| Valor do pedido | Conferência com o valor da NF na base de devoluções |
+
+**Não guardamos**: razão social, nome fantasia, endereço, número, CEP, telefone, peso, volume, chave NFE, códigos ERP, referência/restrição de entrega, observações. O cliente já vem da base de devoluções quando a NF volta; o resto é dado pessoal ou operacional sem uso aqui.
+
+Para facilitar, **o próprio robô passa a extrair só as colunas guardadas** (Ordem, Pedido, NF, Valor) e as contagens do cabeçalho; o restante nem sai da página do Fusion. O arquivo do teste de 18/11, que tem todas as colunas, é apagado depois da migração.
+
+## B4. Fluxo
+
+```
+FASE 1 (agora): executável no computador do Igor
+──────────────────────────────────────────────
+ npm run fusion -- --de AAAA-MM-DD --ate AAAA-MM-DD
+   │ 1. IDs de carga do período: banco (entregas); dia ainda fora do banco → planilha Google
+   │ 2. Edge abre; o usuário faz o login no Fusion (senha não é guardada)
+   │ 3. Para cada ID: abre o relatório, extrai Ordem/Pedido/NF/Valor + contagem do cabeçalho
+   │    (pausa de 1,5 s entre relatórios; retoma de onde parou)
+   ▼
+ Arquivo temporário: dados-locais/fusion/romaneios.json   (fora do git)
+   │
+   ▼
+ Importação "Fusion" (mesma filosofia da porta única)
+   │ - compara com o banco e grava SÓ o que mudou (antes/depois)
+   │ - registra em `importacoes` com origem `fusion_dms`
+   │ - avisos: pedidos do romaneio ≠ PEDIDOS da planilha; romaneio sem operação na planilha
+   ▼
+ Banco (Supabase): tabela `pedidos`
+   │
+   ▼
+ Uso interno: ciclo das NFs (re-entrega), ligação devolução → operação, conferência
+
+FASE 2 (depois que a fase 1 estiver estável): automático
+──────────────────────────────────────────────
+ GitHub Actions, todo dia às 22h30 (depois do corte das 22h)
+   - login automático com usuário e senha guardados como segredos do GitHub
+   - lê os romaneios do dia e grava direto (sem arquivo intermediário)
+```
+
+## B5. Modelo de dados
+
+Tabela nova **`pedidos`** (migração 0008):
+
+| Coluna | Tipo | Observação |
+|---|---|---|
+| `data` | date | Data da **operação** (a da planilha), não a do Fusion: o romaneio pode começar 00:27 do dia |
+| `id_carga` | text | Romaneio = ID de carga da planilha |
+| `ordem` | int | Posição na rota |
+| `pedido` | text | Código do pedido |
+| `nf` | text | Número da NF |
+| `valor` | numeric | Valor do pedido |
+| `importacao_id` | bigint | Importação que gravou/alterou a linha |
+
+- **Chave única**: `data + id_carga + pedido`. O mesmo pedido/NF pode aparecer em vários dias (cada saída para entrega é uma linha): é exatamente isso que mostra a re-entrega.
+- Índices em `nf` e em `data, id_carga`.
+- Permissões (RLS) iguais às de `entregas`: todos os papéis leem, admin/operador gravam.
+- `importacoes.origem` ganha o valor `fusion_dms`.
+- `entregas.pedidos` (número da planilha) continua como está; a tabela `pedidos` é o detalhe dele.
+
+Volume: ~550 linhas por dia, ~12 mil por mês. Insignificante para o banco.
+
+## B6. Regras de uso
+
+**Tentativa de entrega** = a NF aparece num romaneio (dia D, rota R).
+
+**Situação de cada NF** (alimenta o ciclo que já existe em "Andamento das reentregas", sem bloco novo):
+
+| Caso | Situação |
+|---|---|
+| Última tentativa tem devolução **CANCELAR** na base de devoluções | Cancelada |
+| Última tentativa tem devolução **REENTREGA** e a NF ainda não saiu de novo | Aguardando nova saída (em aberto) |
+| Última tentativa **sem** devolução naquele dia | **Entregue** (em D, na rota R) |
+
+- "Entregue" só vale depois que a base de devoluções do dia D estiver no banco (vem com o dashboard Excel da manhã seguinte). Antes disso, a NF fica "em rota".
+- Devolução e tentativa são casadas pela NF e pela data. Se as datas não baterem (base de devoluções com a data do registro, não da saída), aceitar a devolução do dia D ou do dia útil seguinte; a confirmar nos primeiros dias.
+- **Ligação devolução → operação**: pela NF (exata). A regra 43 (placa + dia, com aproximação) fica só para NFs que não aparecem em nenhum romaneio.
+- **Conferência**: número de pedidos do romaneio ≠ PEDIDOS da planilha vira aviso da importação (sino de notificações).
+
+## B7. Segurança e privacidade
+
+- Senha do Fusion: **fase 1** nunca é guardada (login na janela do robô). **Fase 2**: só como segredo do GitHub (criptografado), igual às chaves do Supabase. Nunca no código, no chat ou no log.
+- Sessão do navegador do robô: `dados-locais/fusion-perfil` (fora do git).
+- Dados de clientes do relatório (endereço, telefone etc.) **não são extraídos** (B3).
+- Log do robô: só contagens e IDs de carga.
+- Ritmo: um relatório a cada 1,5 s, para não sobrecarregar o Fusion.
+- Robô usa o usuário do Igor, que hoje só é usado para isso. Se a Fusion/Praxio liberar API, ela substitui o robô (mais estável).
+
+## B8. Ordem de construção
+
+1. Robô extrai só as colunas guardadas (B3); apagar o arquivo de teste completo.
+2. Migração 0008 (`pedidos`, origem `fusion_dms`).
+3. Importação Fusion (diff, antes/depois, avisos de conferência).
+4. Carga desde 22/09 (~1.260 romaneios, ~40 min).
+5. Ciclo das NFs com "entregue" inferido (B6) e ligação devolução → operação pela NF.
+6. Fase 2 (automático às 22h30), depois de alguns dias estável.
+
+## B9. Pontos a confirmar
+
+1. A data da base de devoluções é a da saída do veículo ou a do registro do retorno? (define a tolerância de B6)
+2. NF que aparece num romaneio e **não** volta, mas também não teve baixa de entrega no Fusion: tratamos como entregue (proposta) ou existe outra fonte de confirmação?
