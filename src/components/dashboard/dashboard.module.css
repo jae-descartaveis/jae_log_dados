@@ -1034,3 +1034,13 @@
   left: auto;
   right: -6px;
 }
+/* Ranking com contexto depois do valor (eficiência por rota: ocorrências e pedidos). */
+.barraComExtra {
+  grid-template-columns: minmax(120px, 200px) 1fr 52px 120px;
+}
+.barraExtra {
+  font-size: 11px;
+  color: var(--texto-sec);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

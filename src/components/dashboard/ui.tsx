@@ -108,6 +108,8 @@ export function Ranking(props: {
   inicial?: number;
   rotuloLargo?: boolean;
   impressao?: boolean;
+  /** Texto curto depois do valor (ex.: ocorrências e pedidos da rota), para dar contexto à %. */
+  extra?: (rotulo: string) => string;
 }) {
   const [ordem, setOrdem] = useState(props.ordemPadrao ?? 'desc');
   const [aberto, setAberto] = useState(false);
@@ -133,7 +135,7 @@ export function Ranking(props: {
         )
       }
     >
-      <Barras dados={visiveis} formatar={props.formatar} cor={props.cor} min={props.min} max={max} rotuloLargo={props.rotuloLargo} />
+      <Barras dados={visiveis} formatar={props.formatar} cor={props.cor} min={props.min} max={max} rotuloLargo={props.rotuloLargo} extra={props.extra} />
       {!props.impressao && ordenados.length > inicial && (
         <button className={s.expandir} onClick={() => setAberto(!aberto)}>
           {aberto ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -145,7 +147,7 @@ export function Ranking(props: {
 }
 
 /** `min` define onde a barra começa (ex.: 80 para eficiência, deixando visíveis diferenças de poucos pontos). */
-export function Barras(props: { dados: [string, number][]; formatar?: (n: number) => string; cor?: (v: number) => string; max?: number; min?: number; rotuloLargo?: boolean }) {
+export function Barras(props: { dados: [string, number][]; formatar?: (n: number) => string; cor?: (v: number) => string; max?: number; min?: number; rotuloLargo?: boolean; extra?: (rotulo: string) => string }) {
   if (!props.dados.length) return <div className={s.vazio}>Sem dados no filtro atual.</div>;
   const min = props.min ?? 0;
   const max = (props.max ?? Math.max(...props.dados.map((d) => d[1]), 1)) - min;
@@ -153,12 +155,13 @@ export function Barras(props: { dados: [string, number][]; formatar?: (n: number
   return (
     <div>
       {props.dados.map(([rotulo, v]) => (
-        <div className={`${s.barra} ${props.rotuloLargo ? s.barraLarga : ''}`} key={rotulo}>
+        <div className={`${s.barra} ${props.rotuloLargo ? s.barraLarga : ''} ${props.extra ? s.barraComExtra : ''}`} key={rotulo}>
           <span className={s.barraRotulo} title={rotulo}>{rotulo}</span>
           <span className={s.barraTrilho}>
             <span className={s.barraPreench} style={{ display: 'block', width: `${Math.min(100, Math.max(0, ((v - min) / (max || 1)) * 100))}%`, background: props.cor?.(v) ?? 'var(--teal-700)' }} />
           </span>
           <span className={s.barraValor}>{f(v)}</span>
+          {props.extra && <span className={s.barraExtra}>{props.extra(rotulo)}</span>}
         </div>
       ))}
     </div>

@@ -393,7 +393,11 @@ const B: Bloco[] = [
       return (
         <Ranking
           titulo="Eficiência por rota"
-          sub={`${rotas.length} rota(s) · cor = semáforo`}
+          sub={`${rotas.length} rota(s) · cor = semáforo · depois da %: ocorrências (cancelamentos + reentregas) e pedidos da rota`}
+          extra={(rota) => {
+            const r = rotas.find((x) => x.chave === rota)!;
+            return `${fmtNum(r.retornos)} ocorr. · ${fmtNum(r.pedidos)} ped.`;
+          }}
           dados={rotas.map((r) => [r.chave, r.eficiencia! * 100])}
           formatar={pctBarra}
           cor={corEf}
@@ -665,7 +669,11 @@ const B: Bloco[] = [
       return (
         <Ranking
           titulo="Eficiência por rota"
-          sub={`${rotas.length} rota(s) · cor = semáforo`}
+          sub={`${rotas.length} rota(s) · cor = semáforo · depois da %: ocorrências (cancelamentos + reentregas) e pedidos da rota`}
+          extra={(rota) => {
+            const r = rotas.find((x) => x.chave === rota)!;
+            return `${fmtNum(r.retornos)} ocorr. · ${fmtNum(r.pedidos)} ped.`;
+          }}
           dados={rotas.map((r) => [r.chave, r.eficiencia! * 100])}
           formatar={pctBarra}
           cor={corEf}
