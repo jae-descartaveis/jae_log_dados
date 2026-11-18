@@ -1,0 +1,55 @@
+# Corte das 22h (item 58): grava o dia da planilha Google "diária" no banco,
+# pela mesma importação do upload (só o que mudou, com antes/depois).
+# Segredos (Settings → Secrets and variables → Actions): ver docs/CORTE_22H.md.
+name: Corte das 22h
+
+on:
+  schedule:
+    # 01:00 UTC = 22:00 em São Paulo (UTC−3, sem horário de verão). O GitHub pode atrasar alguns minutos.
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      data:
+        description: 'Dia a gravar (AAAA-MM-DD). Vazio = hoje.'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corte-22h
+  cancel-in-progress: false
+
+jobs:
+  corte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Credencial do robô Google (arquivo temporário)
+        env:
+          GOOGLE_CREDENCIAIS_JSON: ${{ secrets.GOOGLE_CREDENCIAIS_JSON }}
+        run: printf '%s' "$GOOGLE_CREDENCIAIS_JSON" > credenciais-google.json
+
+      - name: Gravar o dia
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GOOGLE_PLANILHA_DIARIA_ID: ${{ secrets.GOOGLE_PLANILHA_DIARIA_ID }}
+          # Dia escolhido no disparo manual (validado pelo script: só AAAA-MM-DD).
+          DIA: ${{ github.event.inputs.data }}
+        run: |
+          if [ -n "$DIA" ]; then npm run -s corte-google -- --data "$DIA"; else npm run -s corte-google; fi
+
+      - name: Apagar a credencial
+        if: always()
+        run: rm -f credenciais-google.json

@@ -55,7 +55,23 @@ function interpretar(aba: string, linhas: Celula[][]) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(linhas), aba);
   const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
   const r = lerPlanilha(buf, { statusVazio: '', rotaOriginal: true });
-  return { entregas: r.entregas, avisos: r.avisos };
+  // Linha repetida idêntica (mesmo ID e mesmos números) conta uma vez só, como na importação
+  // (caso real: 16/11, ID 1193762 duas vezes). IDs repetidos com dados diferentes ficam, com aviso.
+  const vistas = new Map<string, Entrega>();
+  const entregas: Entrega[] = [];
+  const avisos = [...r.avisos];
+  for (const e of r.entregas) {
+    const anterior = e.idCarga ? vistas.get(e.idCarga) : undefined;
+    const igual = anterior && JSON.stringify({ ...anterior, status: '' }) === JSON.stringify({ ...e, status: '' });
+    if (igual) {
+      avisos.push({ aba, linha: 0, tipo: 'duplicada', mensagem: `ID ${e.idCarga} (${e.rota}) aparece duas vezes com os mesmos dados; contado uma vez.` });
+      continue;
+    }
+    if (anterior) avisos.push({ aba, linha: 0, tipo: 'duplicada', mensagem: `ID ${e.idCarga} repetido com dados diferentes (${anterior.rota} e ${e.rota}); as duas linhas aparecem.` });
+    if (e.idCarga) vistas.set(e.idCarga, e);
+    entregas.push(e);
+  }
+  return { entregas, avisos };
 }
 
 // ---------- Credenciais Google ----------
@@ -106,6 +122,34 @@ async function lerDoGoogle(data: string, id: string, cliente: JWT): Promise<Leit
     }
     return { ...vazio, estado: 'erro', diasDisponiveis, mensagem: `Falha ao ler a planilha Google${st ? ` (código ${st})` : ''}.` };
   }
+}
+
+/**
+ * Corte das 22h (item 58) e reconciliação: lê as abas dos dias pedidos (uma só chamada ao Google)
+ * e devolve uma planilha .xlsx com elas, no formato da "diária", para a MESMA importação do upload.
+ */
+export async function planilhaDosDias(dias: string[]): Promise<{ bytes: Uint8Array; encontrados: string[]; faltando: string[] }> {
+  const id = process.env.GOOGLE_PLANILHA_DIARIA_ID;
+  const cliente = clienteGoogle();
+  if (!id || !cliente) throw new Error('Planilha Google não configurada (GOOGLE_PLANILHA_DIARIA_ID e credenciais; ver docs/GOOGLE_SHEETS.md).');
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}`;
+  const meta = await cliente.request<{ sheets?: { properties?: { title?: string } }[] }>({ url: `${base}?fields=sheets.properties.title`, timeout: 30000 });
+  const abas = (meta.data.sheets ?? []).map((s) => s.properties?.title ?? '');
+  const pedidos = dias.map((d) => ({ d, aba: abas.find((t) => t.trim() === abaDoDia(d)) }));
+  const achados = pedidos.filter((x): x is { d: string; aba: string } => !!x.aba);
+
+  const wb = XLSX.utils.book_new();
+  for (let i = 0; i < achados.length; i += 40) {
+    const lote = achados.slice(i, i + 40);
+    const q = lote.map((x) => `ranges=${encodeURIComponent(`'${x.aba.replace(/'/g, "''")}'`)}`).join('&');
+    const r = await cliente.request<{ valueRanges?: { values?: Celula[][] }[] }>({
+      url: `${base}/values:batchGet?${q}&valueRenderOption=UNFORMATTED_VALUE`,
+      timeout: 60000,
+    });
+    lote.forEach((x, j) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(r.data.valueRanges?.[j]?.values ?? []), abaDoDia(x.d)));
+  }
+  const bytes = achados.length ? new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer) : new Uint8Array();
+  return { bytes, encontrados: achados.map((x) => x.d), faltando: pedidos.filter((x) => !x.aba).map((x) => x.d) };
 }
 
 function lerDoArquivo(data: string, caminho: string): LeituraAoVivo {

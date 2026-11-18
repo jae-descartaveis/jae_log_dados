@@ -52,3 +52,10 @@ Planilha Google ──(aviso ou consulta)──► sistema lê a aba (conta de s
 - **Etapa 1 — botão Ao vivo:** o servidor lê a aba do dia **na hora** (conta de serviço, só leitura) e mostra um painel do dia que se atualiza a cada 1–2 min. **Nada é gravado no banco.** Funciona sem o sistema estar no ar 24 h.
 - **Etapa 2 — corte das 22h:** às 22h o dia é gravado a partir da planilha Google como **provisório**. Na manhã seguinte, a importação do **dashboard Excel** (oficial) reconcilia: grava só as diferenças (relatório com antes/depois) e acrescenta o que só o Excel tem (placa, recebido por, base de devoluções). Exige agendamento diário: Vercel (plano gratuito permite 1 tarefa agendada por dia) ou disparo manual.
 - Passo a passo da conta de serviço: [GOOGLE_SHEETS.md](GOOGLE_SHEETS.md).
+
+
+## Atualização de 18/11/2026
+
+- Ao vivo atualiza a cada **5 minutos**.
+- Corte das 22h feito com **GitHub Actions** (não precisa da Vercel): [CORTE_22H.md](CORTE_22H.md).
+- Planilha Google e dashboard Excel têm a **mesma prioridade** (REGRAS, regra 46).

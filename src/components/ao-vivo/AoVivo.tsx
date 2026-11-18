@@ -12,7 +12,7 @@ import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
 import s from './ao-vivo.module.css';
 
 /** Intervalo de atualização automática do painel. */
-const INTERVALO_MS = 2 * 60_000;
+const INTERVALO_MS = 5 * 60_000;
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const emAtencao = (e: Entrega) => chave(e.status).startsWith('ATEN');
@@ -53,7 +53,7 @@ export function AoVivo({ hoje }: { hoje: string }) {
     [data],
   );
 
-  // Busca ao abrir/trocar o dia e a cada 2 min, só com a aba do navegador visível.
+  // Busca ao abrir/trocar o dia e a cada 5 min, só com a aba do navegador visível.
   useEffect(() => {
     buscar();
     const t = setInterval(() => {
@@ -93,7 +93,7 @@ export function AoVivo({ hoje }: { hoje: string }) {
           <span className={s.marca} data-ativo={leitura?.estado === 'ok' && data === hoje} />
           {leitura ? (
             <>
-              {leitura.origem === 'arquivo_teste' ? 'Arquivo local de teste' : 'Planilha Google'} · aba {leitura.aba} · lido às {hora(leitura.lidoEm)} · atualiza a cada 2 min
+              {leitura.origem === 'arquivo_teste' ? 'Arquivo local de teste' : 'Planilha Google'} · aba {leitura.aba} · lido às {hora(leitura.lidoEm)} · atualiza a cada 5 min
             </>
           ) : (
             'Lendo a planilha...'
@@ -192,7 +192,7 @@ export function AoVivo({ hoje }: { hoje: string }) {
                 <ul className={s.avisos}>
                   {inconsistencias.slice(0, 30).map((a, i) => (
                     <li key={i}>
-                      Linha {a.linha}: {a.mensagem}
+                      {a.linha ? `Linha ${a.linha}: ` : ""}{a.mensagem}
                     </li>
                   ))}
                 </ul>
