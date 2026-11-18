@@ -1,6 +1,6 @@
 'use client';
 
-import { Renew, WarningAlt } from '@carbon/icons-react';
+import { Renew, Undo, WarningAlt } from '@carbon/icons-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Kpi, Kpis, Painel } from '@/components/dashboard/ui';
 import d from '@/components/dashboard/dashboard.module.css';
@@ -16,13 +16,16 @@ const INTERVALO_MS = 5 * 60_000;
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const emAtencao = (e: Entrega) => chave(e.status).startsWith('ATEN');
+/** Status RETORNANDO (azul na planilha do monitoramento). */
+const emRetorno = (e: Entrega) => chave(e.status).startsWith('RETORN');
+const plural = (n: number, um: string, varios: string) => `${fmtNum(n)} ${n === 1 ? um : varios}`;
 const finalizada = (e: Entrega) => chave(e.status) === 'FINALIZADO';
 /** Número como na planilha: zero aparece vazio nas colunas de quantidade. */
 const qtd = (n: number) => (n ? fmtNum(n) : '');
 
 function Status({ e }: { e: Entrega }) {
   const st = e.status || '';
-  const tipo = emAtencao(e) ? 'atencao' : finalizada(e) ? 'finalizado' : st ? 'outro' : 'vazio';
+  const tipo = emAtencao(e) ? 'atencao' : emRetorno(e) ? 'retorno' : finalizada(e) ? 'finalizado' : st ? 'outro' : 'vazio';
   return (
     <span className={s.status} data-tipo={tipo}>
       {st || 'em rota'}
@@ -70,6 +73,7 @@ export function AoVivo({ hoje }: { hoje: string }) {
   const entregas = useMemo(() => leitura?.entregas ?? [], [leitura]);
   const tot = useMemo(() => consolidar(entregas), [entregas]);
   const atencao = useMemo(() => entregas.filter(emAtencao), [entregas]);
+  const retornando = useMemo(() => entregas.filter(emRetorno), [entregas]);
   const nFinalizadas = entregas.filter(finalizada).length;
   const diaFechado = tot.pendentes === 0 && entregas.length > 0;
   const dias = useMemo(() => [...new Set([hoje, ...(leitura?.diasDisponiveis ?? [])])].sort().reverse().slice(0, 15), [hoje, leitura]);
@@ -109,8 +113,7 @@ export function AoVivo({ hoje }: { hoje: string }) {
 
       <main className={d.conteudo} aria-busy={carregando}>
         <div className={s.aviso}>
-          <strong>Provisório.</strong> Dados lidos agora da planilha do monitoramento, sem gravar no banco. O oficial continua sendo o
-          dashboard Excel importado na manhã seguinte.
+          <strong>Provisório.</strong> Dados lidos agora da planilha do monitoramento. Eles entram no dashboard às 22h.
         </div>
 
         {leitura && leitura.estado !== 'ok' && (
@@ -153,34 +156,29 @@ export function AoVivo({ hoje }: { hoje: string }) {
                 contexto="pedidos pendentes"
                 partes={[
                   { rotulo: 'Realizadas', valor: tot.realizadas, cor: 'var(--teal-700)' },
-                  { rotulo: 'Retornos', valor: tot.retornos, cor: 'var(--amarelo)' },
+                  { rotulo: 'Ocorrências', valor: tot.retornos, cor: 'var(--amarelo)' },
                   { rotulo: 'Pendentes', valor: tot.pendentes, cor: 'var(--borda-forte)' },
                 ]}
               />
-              <Kpi rotulo="Retornos" valor={fmtNum(tot.retornos)} contexto={`${fmtNum(tot.reentrega)} reentr. · ${fmtNum(tot.cancelamento)} cancel.`} />
+              <Kpi
+                rotulo="Ocorrências"
+                valor={fmtNum(tot.retornos)}
+                contexto={
+                  <span className={s.ocorrencias}>
+                    <span data-tipo="reentrega">{plural(tot.reentrega, 'reentrega', 'reentregas')}</span>
+                    <span data-tipo="cancelamento">{plural(tot.cancelamento, 'cancelamento', 'cancelamentos')}</span>
+                  </span>
+                }
+              />
               <Kpi rotulo="Rotas finalizadas" valor={fmtNum(nFinalizadas)} de={fmtNum(entregas.length)} />
               <Kpi rotulo="Em atenção" valor={fmtNum(atencao.length)} semaforo={atencao.length ? 'AMARELO' : null} contexto={atencao.length ? 'marcadas na planilha' : 'nenhuma rota marcada'} />
             </Kpis>
 
+            {retornando.length > 0 && (
+              <BlocoRotas tipo="retorno" titulo={plural(retornando.length, 'rota retornando', 'rotas retornando')} rotas={retornando} />
+            )}
             {atencao.length > 0 && (
-              <section className={s.atencao}>
-                <h2>
-                  <WarningAlt size={16} /> {atencao.length} rota(s) com marcação de atenção
-                </h2>
-                <div className={s.atencaoLista}>
-                  {atencao.map((e) => (
-                    <div key={`${e.idCarga}-${e.veiculo}`} className={s.atencaoItem}>
-                      <strong>{e.rota || '(sem rota)'}</strong>
-                      <span>
-                        {e.veiculo} · {rotuloPessoa(e.motorista, e.transportadoras.motorista) || 'sem motorista'}
-                      </span>
-                      <span className={s.atencaoNum}>
-                        {fmtNum(e.realizadas)} de {fmtNum(e.pedidos)} realizadas · {fmtNum(e.pendentes)} pendente(s) · {fmtPct(e.eficiencia, 2)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
+              <BlocoRotas tipo="atencao" titulo={`${plural(atencao.length, 'rota', 'rotas')} com marcação de atenção`} rotas={atencao} />
             )}
 
             <Painel titulo="Planilha do dia" sub={`Aba ${leitura.aba} · mesma ordem e colunas da planilha do monitoramento`}>
@@ -202,6 +200,32 @@ export function AoVivo({ hoje }: { hoje: string }) {
         )}
       </main>
     </>
+  );
+}
+
+/** Rotas destacadas pelo STATUS da planilha: RETORNANDO (azul) e ATENÇÃO (laranja), nas cores da planilha. */
+function BlocoRotas({ tipo, titulo, rotas }: { tipo: 'retorno' | 'atencao'; titulo: string; rotas: Entrega[] }) {
+  const Icone = tipo === 'atencao' ? WarningAlt : Undo;
+  return (
+    <section className={s.bloco} data-tipo={tipo}>
+      <h2>
+        <Icone size={16} /> {titulo}
+      </h2>
+      <div className={s.blocoLista}>
+        {rotas.map((e) => (
+          <div key={`${e.idCarga}-${e.veiculo}-${e.rota}`} className={s.blocoItem}>
+            <strong>{e.rota || '(sem rota)'}</strong>
+            <span>
+              {e.veiculo} · {rotuloPessoa(e.motorista, e.transportadoras.motorista) || 'sem motorista'}
+            </span>
+            <span className={s.blocoNum}>
+              {fmtNum(e.realizadas)} de {fmtNum(e.pedidos)} realizadas · {fmtNum(e.pendentes)} pendente(s) · {fmtPct(e.eficiencia, 2)}
+              {e.reentrega + e.cancelamento > 0 && ` · ${plural(e.reentrega + e.cancelamento, 'ocorrência', 'ocorrências')}`}
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -231,7 +255,7 @@ function PlanilhaDoDia({ entregas, tot }: { entregas: Entrega[]; tot: ReturnType
           </thead>
           <tbody>
             {entregas.map((e, i) => (
-              <tr key={i} data-atencao={emAtencao(e)}>
+              <tr key={i} data-situacao={emAtencao(e) ? 'atencao' : emRetorno(e) ? 'retorno' : undefined}>
                 <td className="mono">{e.veiculo}</td>
                 <td>{rotuloPessoa(e.motorista, e.transportadoras.motorista)}</td>
                 <td>{rotuloPessoa(e.ajudante, e.transportadoras.ajudante)}</td>

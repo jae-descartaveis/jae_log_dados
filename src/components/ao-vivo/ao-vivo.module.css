@@ -49,27 +49,33 @@
   gap: 2px;
 }
 
-/* ---------- Rotas em atenção ---------- */
-.atencao {
-  background: var(--amarelo-bg);
-  border: 1px solid var(--amarelo);
+/* ---------- Rotas destacadas pelo STATUS (cores da planilha: RETORNANDO azul, ATENÇÃO laranja) ---------- */
+.bloco {
+  --cor: var(--amarelo);
+  --fundo: var(--amarelo-bg);
+  background: var(--fundo);
+  border: 1px solid var(--cor);
   border-left-width: 4px;
   padding: 12px 16px;
 }
-.atencao h2 {
+.bloco[data-tipo='retorno'] {
+  --cor: #2f6fd6;
+  --fundo: #e6eefc;
+}
+.bloco h2 {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 14px;
   margin: 0 0 10px;
-  color: var(--amarelo);
+  color: var(--cor);
 }
-.atencaoLista {
+.blocoLista {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 8px;
 }
-.atencaoItem {
+.blocoItem {
   background: var(--superficie);
   border: 1px solid var(--borda);
   padding: 8px 10px;
@@ -78,12 +84,27 @@
   gap: 2px;
   font-size: 12px;
 }
-.atencaoItem strong {
+.blocoItem strong {
   font-size: 14px;
 }
-.atencaoNum {
+.blocoNum {
   font-variant-numeric: tabular-nums;
   color: var(--texto-sec);
+}
+
+/* Ocorrências: reentregas e cancelamentos por extenso, em destaque. */
+.ocorrencias {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ocorrencias [data-tipo='reentrega'] {
+  color: var(--amarelo);
+}
+.ocorrencias [data-tipo='cancelamento'] {
+  color: var(--vermelho);
 }
 
 /* ---------- Repetição da planilha ---------- */
@@ -120,12 +141,20 @@
 .planilha tbody tr:nth-child(even) td {
   background: var(--superficie-alt);
 }
-.planilha tr[data-atencao='true'] td {
+.planilha tr[data-situacao='atencao'] td {
   background: var(--amarelo-bg);
   font-weight: 600;
 }
-.planilha tr[data-atencao='true'] td:first-child {
+.planilha tr[data-situacao='atencao'] td:first-child {
   box-shadow: inset 4px 0 0 var(--amarelo);
+}
+/* RETORNANDO: azul, como na planilha do monitoramento. */
+.planilha tr[data-situacao='retorno'] td {
+  background: #e6eefc;
+  font-weight: 600;
+}
+.planilha tr[data-situacao='retorno'] td:first-child {
+  box-shadow: inset 4px 0 0 #2f6fd6;
 }
 .status {
   display: inline-block;
@@ -139,6 +168,11 @@
 .status[data-tipo='atencao'] {
   background: var(--amarelo);
   border-color: var(--amarelo);
+  color: #fff;
+}
+.status[data-tipo='retorno'] {
+  background: #2f6fd6;
+  border-color: #2f6fd6;
   color: #fff;
 }
 .status[data-tipo='finalizado'] {

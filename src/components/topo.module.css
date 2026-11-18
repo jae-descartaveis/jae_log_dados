@@ -111,4 +111,15 @@
   height: 8px;
   margin: 0 4px;
   background: var(--vermelho);
+  animation: aoVivoPisca 1.6s ease-in-out infinite;
+}
+@keyframes aoVivoPisca {
+  50% {
+    opacity: 0.2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aoVivo {
+    animation: none;
+  }
 }
