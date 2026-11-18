@@ -54,7 +54,7 @@ function interpretar(aba: string, linhas: Celula[][]) {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(linhas), aba);
   const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
-  const r = lerPlanilha(buf);
+  const r = lerPlanilha(buf, { statusVazio: '', rotaOriginal: true });
   return { entregas: r.entregas, avisos: r.avisos };
 }
 

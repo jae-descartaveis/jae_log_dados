@@ -79,7 +79,14 @@ export interface ResultadoLeitura {
   abasEncontradas: { entregas?: string; devolucoes?: string; motivos?: string; porDia?: string[] };
 }
 
-export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura {
+export interface OpcoesLeitura {
+  /** Status quando a célula está vazia. Importação: FINALIZADO (dia fechado). Ao vivo: "" (em rota). */
+  statusVazio?: string;
+  /** Mantém a rota como digitada (sem unificar "APOIO X" em X). Usado só no Ao vivo, que repete a planilha. */
+  rotaOriginal?: boolean;
+}
+
+export function lerPlanilha(buffer: ArrayBuffer | Uint8Array, opcoes: OpcoesLeitura = {}): ResultadoLeitura {
   const wb = XLSX.read(buffer, { type: 'array', cellDates: false });
   const avisos: Aviso[] = [];
   const abas = {
@@ -183,13 +190,13 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
         ajudante: aj1.nome,
         ajudante2: aj2.nome,
         transportadoras: { motorista: mot.transportadora, ajudante: aj1.transportadora, ajudante2: aj2.transportadora },
-        rota: N.rota(v(l, 'rota')),
+        rota: opcoes.rotaOriginal ? N.texto(v(l, 'rota')) : N.rota(v(l, 'rota')),
         ...op,
         retornos: retornos(op),
         eficiencia: ef,
         semaforo: semaforo(ef),
         recebidoPor: N.texto(v(l, 'recebido_por')),
-        status: N.texto(v(l, 'status')) || 'FINALIZADO',
+        status: N.texto(v(l, 'status')) || (opcoes.statusVazio ?? 'FINALIZADO'),
       });
     });
   };

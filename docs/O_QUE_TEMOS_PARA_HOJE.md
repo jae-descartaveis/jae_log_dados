@@ -46,7 +46,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 ## Próximos passos de desenvolvimento
 
 | # | Item | Depende de |
-| 57 | **Botão Ao vivo** (construído em 18/11; falta só o acesso do Google): painel do dia em andamento lendo a aba `DD-MM-AAAA` da planilha Google na hora (só leitura, atualiza a cada 1–2 min, nada gravado). | 10, ID da planilha |
+| 57 | **Botão Ao vivo** (construído em 18/11; falta só o acesso do Google): % do dia em destaque, rotas com STATUS ATENÇÃO destacadas, repetição da planilha com quadro de totais (observações ignoradas); painel do dia em andamento lendo a aba `DD-MM-AAAA` da planilha Google na hora (só leitura, atualiza a cada 1–2 min, nada gravado). | 10, ID da planilha |
 | 58 | **Corte das 22h**: gravar o dia a partir da planilha Google como provisório; na manhã seguinte o dashboard Excel reconcilia (grava diferenças, mostra antes/depois). | 57, 9 (Vercel) |
 |---|---|---|
 | 52 | **Criação da aba Comparativo** no Dashboard. Definir com você no início: o que será comparado (períodos, rotas, equipes, próprios × externos?) e em quais indicadores. | Definição do conteúdo |

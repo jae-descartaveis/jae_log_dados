@@ -1,34 +1,34 @@
 'use client';
 
-import { Renew } from '@carbon/icons-react';
+import { Renew, WarningAlt } from '@carbon/icons-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Kpi, Kpis, Painel, Sinal } from '@/components/dashboard/ui';
-import { Tabela, type Coluna } from '@/components/dashboard/Tabela';
+import { Kpi, Kpis, Painel } from '@/components/dashboard/ui';
 import d from '@/components/dashboard/dashboard.module.css';
 import { fmtData, fmtDiaSemana, fmtNum, fmtPct } from '@/lib/dados/agregacoes';
 import type { Entrega } from '@/lib/dados/tipos';
 import type { LeituraAoVivo } from '@/lib/google/planilha-diaria';
 import { consolidar } from '@/lib/regras/indicadores';
+import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
 import s from './ao-vivo.module.css';
 
 /** Intervalo de atualização automática do painel. */
 const INTERVALO_MS = 2 * 60_000;
 
-const COLUNAS: Coluna<Entrega>[] = [
-  { rotulo: 'Rota', valor: (e) => e.rota },
-  { rotulo: 'ID', valor: (e) => e.idCarga, mono: true },
-  { rotulo: 'Veículo', valor: (e) => e.veiculo, mono: true },
-  { rotulo: 'Motorista', valor: (e) => e.motorista },
-  { rotulo: 'Pedidos', valor: (e) => e.pedidos, num: true },
-  { rotulo: 'Realizadas', valor: (e) => e.realizadas, num: true },
-  { rotulo: 'Cancel.', valor: (e) => e.cancelamento, num: true },
-  { rotulo: 'Reentr.', valor: (e) => e.reentrega, num: true },
-  { rotulo: 'Pendentes', valor: (e) => e.pendentes, num: true },
-  { rotulo: 'Eficiência', valor: (e) => e.eficiencia, render: (e) => fmtPct(e.eficiencia), num: true },
-  { rotulo: 'Sinal', valor: (e) => e.semaforo, render: (e) => <Sinal semaforo={e.semaforo} /> },
-];
-
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const emAtencao = (e: Entrega) => chave(e.status).startsWith('ATEN');
+const finalizada = (e: Entrega) => chave(e.status) === 'FINALIZADO';
+/** Número como na planilha: zero aparece vazio nas colunas de quantidade. */
+const qtd = (n: number) => (n ? fmtNum(n) : '');
+
+function Status({ e }: { e: Entrega }) {
+  const st = e.status || '';
+  const tipo = emAtencao(e) ? 'atencao' : finalizada(e) ? 'finalizado' : st ? 'outro' : 'vazio';
+  return (
+    <span className={s.status} data-tipo={tipo}>
+      {st || 'em rota'}
+    </span>
+  );
+}
 
 export function AoVivo({ hoje }: { hoje: string }) {
   const [data, setData] = useState(hoje);
@@ -69,7 +69,9 @@ export function AoVivo({ hoje }: { hoje: string }) {
 
   const entregas = useMemo(() => leitura?.entregas ?? [], [leitura]);
   const tot = useMemo(() => consolidar(entregas), [entregas]);
-  const andamento = tot.pedidos ? (tot.pedidos - tot.pendentes) / tot.pedidos : null;
+  const atencao = useMemo(() => entregas.filter(emAtencao), [entregas]);
+  const nFinalizadas = entregas.filter(finalizada).length;
+  const diaFechado = tot.pendentes === 0 && entregas.length > 0;
   const dias = useMemo(() => [...new Set([hoje, ...(leitura?.diasDisponiveis ?? [])])].sort().reverse().slice(0, 15), [hoje, leitura]);
   const inconsistencias = (leitura?.avisos ?? []).filter((a) => a.tipo !== 'informativo');
 
@@ -137,29 +139,56 @@ export function AoVivo({ hoje }: { hoje: string }) {
         {leitura?.estado === 'ok' && (
           <>
             <Kpis>
-              <Kpi rotulo="Operações" valor={fmtNum(entregas.length)} contexto={`${new Set(entregas.map((e) => e.rota)).size} rota(s)`} />
-              <Kpi rotulo="Pedidos" valor={fmtNum(tot.pedidos)} />
+              {/* Semáforo só com o dia fechado: no meio do dia os pendentes derrubam a % naturalmente. */}
+              <Kpi
+                rotulo="% do dia"
+                valor={fmtPct(tot.eficiencia, 2)}
+                semaforo={diaFechado ? tot.semaforo : null}
+                eficiencia
+                contexto={`${fmtNum(tot.realizadas)} realizadas de ${fmtNum(tot.pedidos)} pedidos${diaFechado ? '' : ' · parcial'}`}
+              />
               <Kpi
                 rotulo="Andamento"
-                valor={fmtPct(andamento)}
-                contexto={`${fmtNum(tot.pendentes)} pendente(s)`}
+                valor={fmtNum(tot.pendentes)}
+                contexto="pedidos pendentes"
                 partes={[
                   { rotulo: 'Realizadas', valor: tot.realizadas, cor: 'var(--teal-700)' },
                   { rotulo: 'Retornos', valor: tot.retornos, cor: 'var(--amarelo)' },
                   { rotulo: 'Pendentes', valor: tot.pendentes, cor: 'var(--borda-forte)' },
                 ]}
               />
-              <Kpi rotulo="Realizadas" valor={fmtNum(tot.realizadas)} de={fmtNum(tot.pedidos)} />
               <Kpi rotulo="Retornos" valor={fmtNum(tot.retornos)} contexto={`${fmtNum(tot.reentrega)} reentr. · ${fmtNum(tot.cancelamento)} cancel.`} />
-              <Kpi rotulo="Eficiência" valor={fmtPct(tot.eficiencia)} semaforo={tot.semaforo} eficiencia contexto={tot.pendentes ? 'parcial: pendentes ainda contam como não realizadas' : undefined} />
+              <Kpi rotulo="Rotas finalizadas" valor={fmtNum(nFinalizadas)} de={fmtNum(entregas.length)} />
+              <Kpi rotulo="Em atenção" valor={fmtNum(atencao.length)} semaforo={atencao.length ? 'AMARELO' : null} contexto={atencao.length ? 'marcadas na planilha' : 'nenhuma rota marcada'} />
             </Kpis>
 
-            <Painel titulo="Operações do dia" sub={`${entregas.length} operação(ões) · menor eficiência primeiro`}>
-              <Tabela linhas={entregas} colunas={COLUNAS} ordemInicial={{ coluna: 9, desc: false }} buscavel placeholderBusca="Buscar rota, placa, motorista..." />
+            {atencao.length > 0 && (
+              <section className={s.atencao}>
+                <h2>
+                  <WarningAlt size={16} /> {atencao.length} rota(s) com marcação de atenção
+                </h2>
+                <div className={s.atencaoLista}>
+                  {atencao.map((e) => (
+                    <div key={`${e.idCarga}-${e.veiculo}`} className={s.atencaoItem}>
+                      <strong>{e.rota || '(sem rota)'}</strong>
+                      <span>
+                        {e.veiculo} · {rotuloPessoa(e.motorista, e.transportadoras.motorista) || 'sem motorista'}
+                      </span>
+                      <span className={s.atencaoNum}>
+                        {fmtNum(e.realizadas)} de {fmtNum(e.pedidos)} realizadas · {fmtNum(e.pendentes)} pendente(s) · {fmtPct(e.eficiencia, 2)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <Painel titulo="Planilha do dia" sub={`Aba ${leitura.aba} · mesma ordem e colunas da planilha do monitoramento`}>
+              <PlanilhaDoDia entregas={entregas} tot={tot} />
             </Painel>
 
             {inconsistencias.length > 0 && (
-              <Painel titulo="Pontos de atenção na planilha" sub={`${inconsistencias.length} aviso(s) da leitura`}>
+              <Painel titulo="Pontos de atenção na leitura" sub={`${inconsistencias.length} aviso(s)`}>
                 <ul className={s.avisos}>
                   {inconsistencias.slice(0, 30).map((a, i) => (
                     <li key={i}>
@@ -172,6 +201,72 @@ export function AoVivo({ hoje }: { hoje: string }) {
           </>
         )}
       </main>
+    </>
+  );
+}
+
+/** Repetição da aba do dia: mesmas colunas e ordem; linhas em atenção destacadas; quadro de totais ao final. */
+function PlanilhaDoDia({ entregas, tot }: { entregas: Entrega[]; tot: ReturnType<typeof consolidar> }) {
+  return (
+    <>
+      <div className={s.rolagem}>
+        <table className={s.planilha}>
+          <thead>
+            <tr>
+              <th>Veículo</th>
+              <th>Motorista</th>
+              <th>Ajudante</th>
+              <th>Ajudante 2</th>
+              <th>Rota</th>
+              <th>ID</th>
+              <th data-num>Pedidos</th>
+              <th data-num>Realizadas</th>
+              <th data-num>Cancelamento</th>
+              <th data-num>Reentrega</th>
+              <th data-num>%</th>
+              <th data-num>Pendentes</th>
+              <th>Recebido</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entregas.map((e, i) => (
+              <tr key={i} data-atencao={emAtencao(e)}>
+                <td className="mono">{e.veiculo}</td>
+                <td>{rotuloPessoa(e.motorista, e.transportadoras.motorista)}</td>
+                <td>{rotuloPessoa(e.ajudante, e.transportadoras.ajudante)}</td>
+                <td>{rotuloPessoa(e.ajudante2, e.transportadoras.ajudante2)}</td>
+                <td>{e.rota}</td>
+                <td className="mono">{e.idCarga}</td>
+                <td data-num>{qtd(e.pedidos)}</td>
+                <td data-num>{qtd(e.realizadas)}</td>
+                <td data-num>{qtd(e.cancelamento)}</td>
+                <td data-num>{qtd(e.reentrega)}</td>
+                <td data-num>{fmtPct(e.eficiencia, 2)}</td>
+                <td data-num>{qtd(e.pendentes)}</td>
+                <td>{e.recebidoPor}</td>
+                <td>
+                  <Status e={e} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className={s.totais}>
+        <dl>
+          <dt>Total</dt>
+          <dd>{fmtNum(tot.pedidos)}</dd>
+          <dt>Realizadas</dt>
+          <dd>{fmtNum(tot.realizadas)}</dd>
+          <dt>Retornos</dt>
+          <dd>{fmtNum(tot.retornos)}</dd>
+          <dt>Pendentes</dt>
+          <dd>{fmtNum(tot.pendentes)}</dd>
+        </dl>
+        <div className={s.totalPct}>{fmtPct(tot.eficiencia, 2)}</div>
+      </div>
     </>
   );
 }
