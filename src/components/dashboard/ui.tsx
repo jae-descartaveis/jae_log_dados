@@ -215,15 +215,22 @@ export function RankingEmpilhado(props: {
   textoZerados?: (n: number) => string;
   /** Rótulos curtos das séries para o filtro "Ambos / X / Y" (na tela). Sem isso, não há filtro. */
   filtroSeries?: string[];
+  /** Rótulos curtos das séries para ordenar por elas ("Ordenar por: Total / X / Y"). Sem isso, ordena só pelo total. */
+  ordenarPorSerie?: string[];
 }) {
   const [ordem, setOrdem] = useState<'asc' | 'desc'>('desc');
   const [aberto, setAberto] = useState(false);
   // -1 = todas as séries (padrão); senão, só a série escolhida.
   const [serie, setSerie] = useState(-1);
+  // Critério de ordenação: -1 = total; senão, a série de índice escolhido.
+  const [criterio, setCriterio] = useState(-1);
   const sel = props.impressao ? -1 : serie;
   const dados = sel < 0 ? props.dados : props.dados.map((x) => ({ ...x, partes: x.partes.map((p, i) => (i === sel ? p : 0)) }));
   const total = (x: { partes: number[] }) => x.partes.reduce((a, b) => a + b, 0);
-  const ordenados = [...dados].sort((a, b) => (ordem === 'asc' ? total(a) - total(b) : total(b) - total(a)) || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+  const chaveOrdem = (x: { partes: number[] }) => (criterio < 0 || props.impressao ? total(x) : x.partes[criterio] ?? 0);
+  const ordenados = [...dados].sort(
+    (a, b) => (ordem === 'asc' ? chaveOrdem(a) - chaveOrdem(b) : chaveOrdem(b) - chaveOrdem(a)) || total(b) - total(a) || a.rotulo.localeCompare(b.rotulo, 'pt-BR'),
+  );
   const comValor = ordenados.filter((x) => total(x) > 0);
   const inicial = props.inicial ?? 12;
   const visiveis = props.impressao ? comValor : aberto ? ordenados : ordenados.slice(0, inicial);
@@ -236,13 +243,27 @@ export function RankingEmpilhado(props: {
       sub={props.sub}
       acao={
         !props.impressao && (
-          <div className={s.ordem} role="group" aria-label="Ordenar">
-            <button aria-pressed={ordem === 'desc'} onClick={() => setOrdem('desc')} title="Do maior para o menor">
-              <ArrowDown size={16} /> Maior
-            </button>
-            <button aria-pressed={ordem === 'asc'} onClick={() => setOrdem('asc')} title="Do menor para o maior">
-              <ArrowUp size={16} /> Menor
-            </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {props.ordenarPorSerie && (
+              <div className={s.ordem} role="group" aria-label="Ordenar por">
+                <button aria-pressed={criterio === -1} onClick={() => setCriterio(-1)} title="Ordenar pelo total">
+                  Total
+                </button>
+                {props.ordenarPorSerie.map((rotulo, i) => (
+                  <button key={rotulo} aria-pressed={criterio === i} onClick={() => setCriterio(i)} title={`Ordenar por ${rotulo.toLowerCase()}`}>
+                    <i style={{ width: 10, height: 10, display: 'inline-block', background: props.series[i].cor }} /> {rotulo}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className={s.ordem} role="group" aria-label="Ordenar">
+              <button aria-pressed={ordem === 'desc'} onClick={() => setOrdem('desc')} title="Do maior para o menor">
+                <ArrowDown size={16} /> Maior
+              </button>
+              <button aria-pressed={ordem === 'asc'} onClick={() => setOrdem('asc')} title="Do menor para o maior">
+                <ArrowUp size={16} /> Menor
+              </button>
+            </div>
           </div>
         )
       }

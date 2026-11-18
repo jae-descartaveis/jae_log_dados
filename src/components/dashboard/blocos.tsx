@@ -895,11 +895,36 @@ const B: Bloco[] = [
     },
   },
   {
-    id: 'dev.motivos', aba: 'devolucoes', rotulo: 'Motivos de devolução',
+    id: 'dev.motivos', aba: 'devolucoes', rotulo: 'Ocorrências por motivo',
     render: (c) => {
+      // Cada barra = ocorrências do motivo, dividida em reentregas e cancelamentos.
       const codigo = new Map(c.motivos.map((m) => [chave(m.descricao), m.codigo]));
-      const dados = contar(c.fd, (x) => x.motivo).map(([m, n]): [string, number] => [`${codigo.get(chave(m)) ?? '—'} - ${m}`, n]);
-      return <Ranking titulo="Motivos de devolução" sub={`${c.fd.length} ocorrência(s) · ID - Motivo`} dados={dados} rotuloLargo inicial={10} impressao={c.impressao} />;
+      const porMotivo = new Map<string, { rotulo: string; partes: [number, number] }>();
+      for (const x of c.fd) {
+        const k = chave(x.motivo);
+        const v = porMotivo.get(k) ?? { rotulo: `${codigo.get(k) ?? '—'} - ${x.motivo || '(sem motivo)'}`, partes: [0, 0] as [number, number] };
+        if (x.tratativa === 'CANCELAR') v.partes[1]++;
+        else v.partes[0]++;
+        porMotivo.set(k, v);
+      }
+      const dados = [...porMotivo.values()];
+      const reent = dados.reduce((a, x) => a + x.partes[0], 0);
+      const canc = dados.reduce((a, x) => a + x.partes[1], 0);
+      return (
+        <RankingEmpilhado
+          titulo="Ocorrências por motivo"
+          sub={`${c.fd.length} ocorrência(s) em ${dados.length} motivo(s)`}
+          cabecalho={['ID - Motivo', 'Ocorrências']}
+          series={[
+            { nome: `Reentregas (${reent})`, cor: 'var(--amarelo)' },
+            { nome: `Cancelamentos (${canc})`, cor: 'var(--vermelho)' },
+          ]}
+          dados={dados}
+          ordenarPorSerie={['Reentregas', 'Cancelamentos']}
+          inicial={10}
+          impressao={c.impressao}
+        />
+      );
     },
   },
   {
