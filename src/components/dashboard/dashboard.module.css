@@ -1013,3 +1013,24 @@
   color: var(--amarelo);
   font-weight: 600;
 }
+/* KPIs: "?" discreto no canto inferior direito do quadro; o balão abre para cima e para a esquerda. */
+.kpi {
+  position: relative;
+}
+.ajudaCanto {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  margin: 0;
+  border-color: var(--borda);
+  color: var(--borda-forte);
+  font-size: 9px;
+  width: 13px;
+  height: 13px;
+}
+.ajudaCanto .ajudaTexto {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: auto;
+  right: -6px;
+}

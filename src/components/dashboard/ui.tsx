@@ -16,9 +16,9 @@ export const COR_SEMAFORO: Record<Semaforo, { cor: string; bg: string }> = {
  * Balão de ajuda "?": abre só ao passar o mouse (ou focar pelo teclado).
  * Não aparece no relatório PDF (regra em dashboard.module.css: [data-relatorio] e @media print).
  */
-export function Ajuda({ texto }: { texto: string }) {
+export function Ajuda({ texto, canto }: { texto: string; /** No canto inferior direito do quadro (KPIs). */ canto?: boolean }) {
   return (
-    <span className={s.ajuda} tabIndex={0} aria-label={texto}>
+    <span className={`${s.ajuda} ${canto ? s.ajudaCanto : ''}`} tabIndex={0} aria-label={texto}>
       ?<span className={s.ajudaTexto} role="tooltip">{texto}</span>
     </span>
   );
@@ -51,10 +51,8 @@ export function Kpi(props: {
   const corValor = props.eficiencia && faixa ? faixa : undefined;
   return (
     <div className={s.kpi} style={faixa ? { borderTopColor: faixa } : undefined}>
-      <div className="rotulo">
-        {props.rotulo}
-        {props.ajuda && <Ajuda texto={props.ajuda} />}
-      </div>
+      <div className="rotulo">{props.rotulo}</div>
+      {props.ajuda && <Ajuda texto={props.ajuda} canto />}
       <div className={`${s.kpiValor} ${props.menor ? s.kpiValorMenor : ''}`} title={typeof props.valor === 'string' ? props.valor : undefined} style={corValor ? { color: corValor } : undefined}>
         {props.valor}
         {props.de !== undefined && <span className={s.kpiDe}> de {props.de}</span>}
