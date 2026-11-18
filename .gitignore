@@ -21,6 +21,8 @@ service-account*.json
 dashboard_jae_completo*.html
 referencias/
 dados-locais/
+planilhas carga/
+*.pdf
 !tests/fixtures/*.anon.xlsx
 
 # sistema
