@@ -51,7 +51,7 @@ export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, devolucoesTodas, avi
   }, []);
 
   return (
-    <div className={s.folha} data-orientacao={cfg.orientacao}>
+    <div className={s.folha} data-orientacao={cfg.orientacao} data-relatorio>
       <header className={s.cabecalho}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/marca/logo-provisoria.png" alt="JAE Descartáveis" className={s.logo} />

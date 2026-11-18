@@ -5,6 +5,7 @@ import { fmtData, fmtMoeda, fmtNum, fmtPct } from '@/lib/dados/agregacoes';
 import type { Devolucao, Entrega } from '@/lib/dados/tipos';
 import { rotuloPessoa } from '@/lib/regras/normalizacao';
 import { chaveRota } from '@/lib/regras/rotas';
+import { ligarDevolucoes } from '@/lib/dados/ligacao';
 import { Kpi, Kpis, Sinal } from './ui';
 import s from './detalhe.module.css';
 
@@ -30,13 +31,7 @@ export function operacoesDe(d: Detalhe, fe: Entrega[]): Entrega[] {
 
 export function DetalheOperacoes({ detalhe, fe, devolucoes, impressao }: { detalhe: Detalhe; fe: Entrega[]; devolucoes: Devolucao[]; impressao?: boolean }) {
   const ops = operacoesDe(detalhe, fe).sort((a, b) => a.data.localeCompare(b.data) || a.idCarga.localeCompare(b.idCarga));
-  const usadas = new Set<Devolucao>();
-  const devsDe = (op: Entrega) => {
-    const l = devolucoes.filter((d) => d.data === op.data && d.veiculo && d.veiculo === op.veiculo);
-    l.forEach((d) => usadas.add(d));
-    return l;
-  };
-  const porOp = ops.map((op) => ({ op, devs: devsDe(op) }));
+  const { usadas, aproximadas, porOp } = ligarDevolucoes(ops, fe, devolucoes);
   const k = detalhe.tipo === 'rota' ? chaveRota(detalhe.nome) : null;
   const dias = new Set(ops.map((o) => o.data));
   const outras = k === null ? [] : devolucoes.filter((d) => !usadas.has(d) && chaveRota(d.rota) === k && (dias.size === 0 || dias.has(d.data)));
@@ -58,7 +53,7 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, impressao }: { detal
 
       {!ops.length && <p className={s.vazio}>Nenhuma operação no período filtrado.</p>}
 
-      {porOp.map(({ op, devs }, i) => {
+      {porOp.map(({ op, devs, semNfCancel, semNfReent }, i) => {
         const ef = eficiencia(op.realizadas, op.pedidos);
         const sem = semaforo(ef);
         return (
@@ -117,7 +112,19 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, impressao }: { detal
               </table>
             </div>
 
-            <Ocorrencias titulo={`Clientes com ocorrência (${devs.length})`} devs={devs} vazio="Nenhuma devolução registrada para este veículo neste dia." />
+            <Ocorrencias
+              titulo={`Clientes com ocorrência (${devs.length})`}
+              devs={devs}
+              aproximadas={aproximadas}
+              vazio={semNfCancel + semNfReent ? undefined : 'Nenhuma devolução registrada para este veículo neste dia.'}
+            />
+            {semNfCancel + semNfReent > 0 && (
+              <p className={s.semNf}>
+                {[semNfCancel && `${semNfCancel} cancelamento(s)`, semNfReent && `${semNfReent} reentrega(s)`].filter(Boolean).join(' e ')} desta operação
+                {semNfCancel + semNfReent > 1 ? ' não têm' : ' não tem'} NF na base de devoluções: motivo não informado. A planilha diária registra o retorno,
+                mas a base de devoluções não tem nota deste dia para esta placa.
+              </p>
+            )}
           </article>
         );
       })}
@@ -135,7 +142,7 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, impressao }: { detal
   );
 }
 
-function Ocorrencias({ titulo, devs, vazio, comData }: { titulo: string; devs: Devolucao[]; vazio?: string; comData?: boolean }) {
+function Ocorrencias({ titulo, devs, vazio, comData, aproximadas }: { titulo: string; devs: Devolucao[]; vazio?: string; comData?: boolean; aproximadas?: Set<Devolucao> }) {
   if (!devs.length) return vazio ? <p className={s.semOcorrencia}>{vazio}</p> : null;
   return (
     <div className={s.ocorrencias}>
@@ -157,7 +164,14 @@ function Ocorrencias({ titulo, devs, vazio, comData }: { titulo: string; devs: D
           {devs.map((d) => (
             <tr key={`${d.data}-${d.nf}`}>
               {comData && <td>{fmtData(d.data)}</td>}
-              <td className="mono">{d.nf}</td>
+              <td className="mono">
+                {d.nf}
+                {aproximadas?.has(d) && (
+                  <span className={s.aproximada} title="Ligada pela rota/motorista do dia: a placa na base de devoluções é diferente da planilha diária">
+                    placa na base: {d.veiculo || '(vazia)'}
+                  </span>
+                )}
+              </td>
               <td>{d.cliente}</td>
               <td>{d.motivo}</td>
               <td>{d.setor}</td>

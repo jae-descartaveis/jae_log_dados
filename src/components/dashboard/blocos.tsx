@@ -197,6 +197,63 @@ export interface Bloco {
   visivel?: (c: Contexto) => boolean;
 }
 
+// ------------------------------------------------------------------ textos dos balões "?"
+const AJUDA = {
+  pedidos: 'Soma da coluna PEDIDOS da planilha diária em todas as operações do período.',
+  realizadas: 'Soma da coluna REALIZADAS: pedidos entregues no período.',
+  operacoes: 'Cada linha da planilha diária: um veículo fazendo uma rota em um dia.',
+  eficiencia: 'Realizadas ÷ pedidos, somando o período inteiro (não é a média das porcentagens). Verde a partir de 98%, amarelo de 95% a 98%, vermelho abaixo de 95%.',
+  ocorrencias: 'Cancelamentos + reentregas + novas tentativas de reentrega da mesma NF. Cada linha da base de devoluções conta uma vez: uma NF que voltou duas vezes soma 2.',
+  reentregas: 'Linhas da base de devoluções com tratativa REENTREGA no período (cada tentativa conta).',
+  cancelamentos: 'Linhas da base de devoluções com tratativa CANCELAR no período.',
+  reentregasNfs: 'NFs distintas com reentrega no período. A barra mostra o desfecho de cada uma: em aberto (sem desfecho), cancelada depois, ou entregue (não voltou mais).',
+  reentregasAbertas: 'NFs com reentrega que ainda não têm desfecho: não foram canceladas e não há confirmação de entrega.',
+  opsEnvolvidas: 'Operações com pelo menos uma NF na base de devoluções, ligadas pelo mesmo dia e a mesma placa.',
+  valorArriscado: 'Soma do valor de todas as NFs devolvidas no período (reentregas e cancelamentos).',
+  motivos: 'Cada barra soma as ocorrências do motivo (reentregas em amarelo, cancelamentos em vermelho). Clique no motivo para ver as notas. Ordenar por Reentregas ou Cancelamentos mostra só aquela parte.',
+};
+
+/** Notas (linhas da base de devoluções) de um motivo no período, para a expansão do gráfico por motivo. */
+function NotasDoMotivo({ fd, chaveMotivo, serie }: { fd: Devolucao[]; chaveMotivo: string; serie: number }) {
+  const trat = serie === 0 ? 'REENTREGA' : serie === 1 ? 'CANCELAR' : null;
+  const notas = fd
+    .filter((x) => chave(x.motivo) === chaveMotivo && (!trat || (trat === 'CANCELAR' ? x.tratativa === 'CANCELAR' : x.tratativa !== 'CANCELAR')))
+    .sort((a, b) => b.data.localeCompare(a.data) || a.nf.localeCompare(b.nf));
+  if (!notas.length) return <div className={s.vazio}>Nenhuma nota no filtro atual.</div>;
+  return (
+    <table className={s.notasMotivo}>
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>NF</th>
+          <th>Cliente</th>
+          <th>Rota</th>
+          <th>Veículo</th>
+          <th>Motorista</th>
+          <th>Tratativa</th>
+          <th data-num>Valor</th>
+          <th>Observação</th>
+        </tr>
+      </thead>
+      <tbody>
+        {notas.map((x, i) => (
+          <tr key={`${x.data}-${x.nf}-${i}`}>
+            <td>{fmtData(x.data)}</td>
+            <td className="mono">{x.nf}</td>
+            <td>{x.cliente}</td>
+            <td>{x.rota}</td>
+            <td className="mono">{x.veiculo}</td>
+            <td>{x.motorista}</td>
+            <td data-trat={x.tratativa}>{x.tratativa}</td>
+            <td data-num>{fmtMoeda(x.valor)}</td>
+            <td style={{ color: 'var(--texto-sec)' }}>{x.observacao}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 const B: Bloco[] = [
   // ============================== RESUMO
   {
@@ -208,14 +265,14 @@ const B: Bloco[] = [
       const pctPed = (n: number) => (t.pedidos ? `${fmtPct(n / t.pedidos)} dos pedidos` : '—');
       return (
         <Kpis>
-          <Kpi rotulo="Pedidos" valor={fmtNum(t.pedidos)} contexto={`${new Set(fe.map((e) => e.data)).size} dia(s)`} />
-          <Kpi rotulo="Realizadas" valor={fmtNum(t.realizadas)} contexto={`${fmtPct(t.eficiencia)} do total`} />
-          <Kpi rotulo="Operações" valor={fmtNum(t.operacoes)} contexto={`${new Set(fe.map((e) => e.rota)).size} títulos de rota`} />
-          <Kpi rotulo="Eficiência" eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
+          <Kpi rotulo="Pedidos" ajuda={AJUDA.pedidos} valor={fmtNum(t.pedidos)} contexto={`${new Set(fe.map((e) => e.data)).size} dia(s)`} />
+          <Kpi rotulo="Realizadas" ajuda={AJUDA.realizadas} valor={fmtNum(t.realizadas)} contexto={`${fmtPct(t.eficiencia)} do total`} />
+          <Kpi rotulo="Operações" ajuda={AJUDA.operacoes} valor={fmtNum(t.operacoes)} contexto={`${new Set(fe.map((e) => e.rota)).size} títulos de rota`} />
+          <Kpi rotulo="Eficiência" ajuda={AJUDA.eficiencia} eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
           {/* Excel: reentregas/cancelamentos do painel = NFs da base de devoluções por tratativa (REGRAS §3.1) */}
-          <Kpi rotulo="Ocorrências" valor={fmtNum(ocorrencias)} contexto={`Retornos + cancelamentos · ${pctPed(ocorrencias)}`} />
-          <Kpi rotulo="Retornos (reentregas)" valor={fmtNum(dev.reentregas)} contexto={pctPed(dev.reentregas)} />
-          <Kpi rotulo="Cancelamentos" valor={fmtNum(dev.cancelamentos)} contexto={pctPed(dev.cancelamentos)} />
+          <Kpi rotulo="Ocorrências" ajuda={AJUDA.ocorrencias} valor={fmtNum(ocorrencias)} contexto={`Retornos + cancelamentos · ${pctPed(ocorrencias)}`} />
+          <Kpi rotulo="Retornos (reentregas)" ajuda={AJUDA.reentregas} valor={fmtNum(dev.reentregas)} contexto={pctPed(dev.reentregas)} />
+          <Kpi rotulo="Cancelamentos" ajuda={AJUDA.cancelamentos} valor={fmtNum(dev.cancelamentos)} contexto={pctPed(dev.cancelamentos)} />
         </Kpis>
       );
     },
@@ -320,6 +377,7 @@ const B: Bloco[] = [
           <GraficoLinhaDias
             tipo="numero"
             rotulo="Pedidos"
+            teto={1000}
             rotulos={eixo.rotulos}
             valores={v.map((x) => x?.pedidos ?? null)}
             detalhe={(i) => (v[i] ? `${v[i]!.operacoes} operação(ões) · eficiência ${fmtPct(v[i]!.eficiencia)}` : 'Sem operação registrada')}
@@ -378,13 +436,13 @@ const B: Bloco[] = [
       const vistos = new Set<string>();
       const dados = c.motivos.map((m) => {
         vistos.add(chave(m.descricao));
-        return { rotulo: `${m.codigo ?? '—'} - ${m.descricao}`, partes: cont.get(chave(m.descricao)) ?? [0, 0] };
+        return { rotulo: `${m.codigo ?? '—'} - ${m.descricao}`, chave: chave(m.descricao), partes: cont.get(chave(m.descricao)) ?? [0, 0] };
       });
       for (const x of c.fd) {
         const k = chave(x.motivo);
         if (!vistos.has(k)) {
           vistos.add(k);
-          dados.push({ rotulo: `— - ${x.motivo || '(sem motivo)'}`, partes: cont.get(k) ?? [0, 0] });
+          dados.push({ rotulo: `— - ${x.motivo || '(sem motivo)'}`, chave: k, partes: cont.get(k) ?? [0, 0] });
         }
       }
       const comOcorrencia = dados.filter((x) => x.partes[0] + x.partes[1] > 0).length;
@@ -401,6 +459,7 @@ const B: Bloco[] = [
           inicial={Math.max(1, Math.min(10, comOcorrencia))}
           impressao={c.impressao}
           textoZerados={(n) => `Demais ${n} IDs sem ocorrência no período.`}
+          expandir={(x, serie) => <NotasDoMotivo fd={c.fd} chaveMotivo={x.chave ?? ''} serie={serie} />}
         />
       );
     },
@@ -859,9 +918,10 @@ const B: Bloco[] = [
       return (
         <div className={s.kpisDuasLinhas}>
           <Kpis>
-            <Kpi rotulo="Ocorrências" valor={r.total} contexto={`${r.nfs} NF(s) · ${r.clientes} cliente(s)`} />
+            <Kpi rotulo="Ocorrências" ajuda={AJUDA.ocorrencias} valor={r.total} contexto={`${r.nfs} NF(s) · ${r.clientes} cliente(s)`} />
             <Kpi
               rotulo="Reentregas (NFs)"
+              ajuda={AJUDA.reentregasNfs}
               valor={fmtNum(nfsReent.length)}
               contexto={`${fmtNum(r.tentativasReentrega)} tentativa(s) no período`}
               partes={[
@@ -870,9 +930,10 @@ const B: Bloco[] = [
                 { rotulo: 'entregues', valor: entregues, cor: 'var(--verde)' },
               ]}
             />
-            <Kpi rotulo="Cancelamentos" valor={r.cancelamentos} contexto={r.total ? `${fmtPct(r.cancelamentos / r.total, 0)} das ocorrências` : ''} />
+            <Kpi rotulo="Cancelamentos" ajuda={AJUDA.cancelamentos} valor={r.cancelamentos} contexto={r.total ? `${fmtPct(r.cancelamentos / r.total, 0)} das ocorrências` : ''} />
             <Kpi
               rotulo="Reentregas em aberto"
+              ajuda={AJUDA.reentregasAbertas}
               valor={fmtNum(abertas.size)}
               de={`${fmtNum(nfsReent.length)} NFs`}
               semaforo={abertas.size ? 'AMARELO' : 'VERDE'}
@@ -880,6 +941,7 @@ const B: Bloco[] = [
             />
             <Kpi
               rotulo="Operações envolvidas em devolução"
+              ajuda={AJUDA.opsEnvolvidas}
               valor={fmtNum(opsEnvolvidas)}
               de={fmtNum(fe.length)}
               contexto="Operações com ao menos uma NF devolvida (dia + placa)"
@@ -888,7 +950,7 @@ const B: Bloco[] = [
           <Kpis>
             <Kpi rotulo="Valor de cancelamentos" valor={fmtMoeda(valorCanc)} menor contexto="Soma das NFs canceladas no período" />
             <Kpi rotulo="Valor de reentregas em aberto" valor={fmtMoeda(valorAbertas)} menor contexto="Sem desfecho confirmado (ver Reentregas em aberto)" />
-            <Kpi rotulo="Valor arriscado total" valor={fmtMoeda(r.valor)} menor contexto="Soma de todas as NFs devolvidas no período" />
+            <Kpi rotulo="Valor arriscado total" ajuda={AJUDA.valorArriscado} valor={fmtMoeda(r.valor)} menor contexto="Soma de todas as NFs devolvidas no período" />
           </Kpis>
         </div>
       );
@@ -902,7 +964,7 @@ const B: Bloco[] = [
       const porMotivo = new Map<string, { rotulo: string; partes: [number, number] }>();
       for (const x of c.fd) {
         const k = chave(x.motivo);
-        const v = porMotivo.get(k) ?? { rotulo: `${codigo.get(k) ?? '—'} - ${x.motivo || '(sem motivo)'}`, partes: [0, 0] as [number, number] };
+        const v = porMotivo.get(k) ?? { rotulo: `${codigo.get(k) ?? '—'} - ${x.motivo || '(sem motivo)'}`, chave: k, partes: [0, 0] as [number, number] };
         if (x.tratativa === 'CANCELAR') v.partes[1]++;
         else v.partes[0]++;
         porMotivo.set(k, v);
@@ -921,8 +983,11 @@ const B: Bloco[] = [
           ]}
           dados={dados}
           ordenarPorSerie={['Reentregas', 'Cancelamentos']}
+          ordenarFiltra
+          ajuda={AJUDA.motivos}
           inicial={10}
           impressao={c.impressao}
+          expandir={(x, serie) => <NotasDoMotivo fd={c.fd} chaveMotivo={x.chave ?? ''} serie={serie} />}
         />
       );
     },

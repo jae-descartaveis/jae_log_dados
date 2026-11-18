@@ -77,6 +77,8 @@ export function GraficoLinhaDias(props: {
   tipo: 'eficiencia' | 'numero';
   rotulo: string;
   detalhe?: (i: number) => string;
+  /** Só para tipo "numero": eixo fixo de 0 até este valor (passa dele só se algum valor for maior). */
+  teto?: number;
 }) {
   const pct = props.tipo === 'eficiencia';
   const dados = props.valores.map((v) => (v === null ? null : pct ? +(v * 100).toFixed(2) : v));
@@ -87,9 +89,14 @@ export function GraficoLinhaDias(props: {
     // Margem de 10% acima e abaixo dos valores: a linha nunca encosta no teto nem no piso do eixo.
     const menor = valores.length ? Math.min(...valores) : 0;
     const maior = valores.length ? Math.max(...valores) : 10;
+    // Com `teto` (ex.: pedidos por dia, 0–1000): eixo fixo de 0 até o teto; só passa dele
+    // quando algum valor for maior, e aí ganha 10% de folga.
+    const y = props.teto
+      ? { min: 0, max: maior > props.teto ? Math.ceil((maior * 1.1) / 100) * 100 : props.teto }
+      : { min: Math.max(0, Math.floor(menor * 0.9)), max: Math.ceil(maior * 1.1) || 10 };
     op.scales = {
       ...op.scales,
-      y: { ...op.scales!.y, beginAtZero: false, min: Math.max(0, Math.floor(menor * 0.9)), max: Math.ceil(maior * 1.1) || 10, ticks: { precision: 0 } },
+      y: { ...op.scales!.y, beginAtZero: false, ...y, ticks: { precision: 0 } },
     } as ChartOptions<'line'>['scales'];
   }
   if (pct) {

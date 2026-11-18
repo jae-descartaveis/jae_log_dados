@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowDown, ArrowUp, CheckmarkFilled, ChevronDown, ChevronUp, Information, WarningAlt } from '@carbon/icons-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { Semaforo } from '@/lib/regras/indicadores';
 import { fmtNum } from '@/lib/dados/agregacoes';
 import s from './dashboard.module.css';
@@ -11,6 +11,18 @@ export const COR_SEMAFORO: Record<Semaforo, { cor: string; bg: string }> = {
   AMARELO: { cor: 'var(--amarelo)', bg: 'var(--amarelo-bg)' },
   VERMELHO: { cor: 'var(--vermelho)', bg: 'var(--vermelho-bg)' },
 };
+
+/**
+ * Balão de ajuda "?": abre só ao passar o mouse (ou focar pelo teclado).
+ * Não aparece no relatório PDF (regra em dashboard.module.css: [data-relatorio] e @media print).
+ */
+export function Ajuda({ texto }: { texto: string }) {
+  return (
+    <span className={s.ajuda} tabIndex={0} aria-label={texto}>
+      ?<span className={s.ajudaTexto} role="tooltip">{texto}</span>
+    </span>
+  );
+}
 
 export function Kpis({ children }: { children: React.ReactNode }) {
   return <div className={s.kpis}>{children}</div>;
@@ -32,12 +44,17 @@ export function Kpi(props: {
   /** Barra fina dividida (ex.: em aberto × canceladas × entregues), com legenda curta. */
   partes?: { rotulo: string; valor: number; cor: string }[];
   menor?: boolean;
+  /** Texto do balão "?" ao lado do rótulo (só na tela). */
+  ajuda?: string;
 }) {
   const faixa = props.semaforo ? COR_SEMAFORO[props.semaforo].cor : undefined;
   const corValor = props.eficiencia && faixa ? faixa : undefined;
   return (
     <div className={s.kpi} style={faixa ? { borderTopColor: faixa } : undefined}>
-      <div className="rotulo">{props.rotulo}</div>
+      <div className="rotulo">
+        {props.rotulo}
+        {props.ajuda && <Ajuda texto={props.ajuda} />}
+      </div>
       <div className={`${s.kpiValor} ${props.menor ? s.kpiValorMenor : ''}`} title={typeof props.valor === 'string' ? props.valor : undefined} style={corValor ? { color: corValor } : undefined}>
         {props.valor}
         {props.de !== undefined && <span className={s.kpiDe}> de {props.de}</span>}
@@ -48,12 +65,15 @@ export function Kpi(props: {
   );
 }
 
-export function Painel(props: { titulo: string; sub?: React.ReactNode; acao?: React.ReactNode; children: React.ReactNode }) {
+export function Painel(props: { titulo: string; sub?: React.ReactNode; acao?: React.ReactNode; ajuda?: string; children: React.ReactNode }) {
   return (
     <section className={s.painel}>
       <div className={s.painelCab}>
         <div>
-          <h2 className="rotulo">{props.titulo}</h2>
+          <h2 className="rotulo">
+            {props.titulo}
+            {props.ajuda && <Ajuda texto={props.ajuda} />}
+          </h2>
           {props.sub && <div className={s.painelSub}>{props.sub}</div>}
         </div>
         {props.acao}
@@ -80,6 +100,7 @@ export function Sinal({ semaforo }: { semaforo: Semaforo | null }) {
 export function Ranking(props: {
   titulo: string;
   sub?: React.ReactNode;
+  ajuda?: string;
   dados: [string, number][];
   formatar?: (n: number) => string;
   cor?: (v: number) => string;
@@ -100,6 +121,7 @@ export function Ranking(props: {
     <Painel
       titulo={props.titulo}
       sub={props.sub}
+      ajuda={props.ajuda}
       acao={
         !props.impressao && (
           <div className={s.ordem} role="group" aria-label="Ordenar">
@@ -209,8 +231,16 @@ export function RankingEmpilhado(props: {
   sub?: React.ReactNode;
   cabecalho: [string, string];
   series: { nome: string; cor: string }[];
-  dados: { rotulo: string; partes: number[] }[];
+  dados: { rotulo: string; partes: number[]; chave?: string }[];
   inicial?: number;
+  ajuda?: string;
+  /**
+   * Com ordenarPorSerie: ao escolher uma série para ordenar, as barras e o valor passam a
+   * mostrar SÓ aquela série (ex.: "Cancelamentos" tira as reentregas). "Total" volta tudo.
+   */
+  ordenarFiltra?: boolean;
+  /** Na tela: clicar no rótulo abre, abaixo da barra, este conteúdo. `serie` = série em foco (-1 = todas). */
+  expandir?: (item: { rotulo: string; partes: number[]; chave?: string }, serie: number) => React.ReactNode;
   impressao?: boolean;
   textoZerados?: (n: number) => string;
   /** Rótulos curtos das séries para o filtro "Ambos / X / Y" (na tela). Sem isso, não há filtro. */
@@ -224,7 +254,15 @@ export function RankingEmpilhado(props: {
   const [serie, setSerie] = useState(-1);
   // Critério de ordenação: -1 = total; senão, a série de índice escolhido.
   const [criterio, setCriterio] = useState(-1);
-  const sel = props.impressao ? -1 : serie;
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const alternar = (k: string) =>
+    setAbertos((a) => {
+      const n = new Set(a);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+  const sel = props.impressao ? -1 : props.ordenarFiltra ? criterio : serie;
   const dados = sel < 0 ? props.dados : props.dados.map((x) => ({ ...x, partes: x.partes.map((p, i) => (i === sel ? p : 0)) }));
   const total = (x: { partes: number[] }) => x.partes.reduce((a, b) => a + b, 0);
   const chaveOrdem = (x: { partes: number[] }) => (criterio < 0 || props.impressao ? total(x) : x.partes[criterio] ?? 0);
@@ -241,6 +279,7 @@ export function RankingEmpilhado(props: {
     <Painel
       titulo={props.titulo}
       sub={props.sub}
+      ajuda={props.ajuda}
       acao={
         !props.impressao && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -293,17 +332,32 @@ export function RankingEmpilhado(props: {
         <span className={s.barraValor}>{props.cabecalho[1]}</span>
       </div>
       {visiveis.length === 0 && <div className={s.vazio}>Sem ocorrências no filtro atual.</div>}
-      {visiveis.map((x) => (
-        <div className={`${s.barra} ${s.barraLarga}`} key={x.rotulo}>
-          <span className={s.barraRotulo} title={x.rotulo}>
-            {x.rotulo}
-          </span>
+      {visiveis.map((x) => {
+        const k = x.chave ?? x.rotulo;
+        const podeAbrir = !!props.expandir && !props.impressao && total(x) > 0;
+        const aberto = podeAbrir && abertos.has(k);
+        return (
+        <Fragment key={x.rotulo}>
+        <div className={`${s.barra} ${s.barraLarga}`}>
+          {podeAbrir ? (
+            <button type="button" className={s.barraRotuloBotao} onClick={() => alternar(k)} aria-expanded={aberto} title={`${x.rotulo} · clique para ver as notas`}>
+              {aberto ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              <span>{x.rotulo}</span>
+            </button>
+          ) : (
+            <span className={s.barraRotulo} title={x.rotulo}>
+              {x.rotulo}
+            </span>
+          )}
           <span className={s.barraTrilho} style={{ display: 'flex' }} title={props.series.map((sr, i) => `${sr.nome}: ${x.partes[i]}`).join(' · ')}>
             {x.partes.map((p, i) => (p > 0 ? <span key={i} style={{ width: `${(p / max) * 100}%`, background: props.series[i].cor, height: '100%' }} /> : null))}
           </span>
           <span className={s.barraValor}>{fmtNum(total(x))}</span>
         </div>
-      ))}
+        {aberto && <div className={s.barraExpandida}>{props.expandir!(x, sel)}</div>}
+        </Fragment>
+        );
+      })}
       {props.impressao && zerados > 0 && (
         <div className={s.linhaZerados}>{props.textoZerados ? props.textoZerados(zerados) : `Demais ${zerados} itens sem ocorrência no período.`}</div>
       )}

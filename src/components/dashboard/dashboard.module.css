@@ -891,3 +891,125 @@
   background: var(--teal-50);
   font-weight: 600;
 }
+
+/* ---------- Balão de ajuda "?" (só na tela; some no PDF) ---------- */
+.ajuda {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+  border: 1px solid var(--borda-forte);
+  color: var(--texto-sec);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  vertical-align: 1px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.ajuda:hover,
+.ajuda:focus {
+  border-color: var(--teal-700);
+  color: var(--teal-700);
+  outline: none;
+}
+.ajudaTexto {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -8px;
+  z-index: 40;
+  width: 260px;
+  padding: 8px 10px;
+  background: var(--texto);
+  color: var(--superficie);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+.ajuda:hover .ajudaTexto,
+.ajuda:focus .ajudaTexto {
+  display: block;
+}
+:global([data-relatorio]) .ajuda {
+  display: none;
+}
+@media print {
+  .ajuda {
+    display: none;
+  }
+}
+
+/* ---------- Ranking: rótulo clicável e linha expandida ---------- */
+.barraRotuloBotao {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--teal-700);
+  cursor: pointer;
+  text-align: left;
+}
+.barraRotuloBotao span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.barraRotuloBotao:hover span {
+  text-decoration: underline;
+}
+.barraExpandida {
+  margin: 4px 0 10px;
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--teal-700);
+  background: var(--superficie);
+  max-height: 360px;
+  overflow: auto;
+}
+.notasMotivo {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.notasMotivo th {
+  position: sticky;
+  top: 0;
+  text-align: left;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+  background: var(--superficie-alt);
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--borda-forte);
+}
+.notasMotivo td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--borda);
+  vertical-align: top;
+}
+.notasMotivo [data-num] {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.notasMotivo td[data-trat='CANCELAR'] {
+  color: var(--vermelho);
+  font-weight: 600;
+}
+.notasMotivo td[data-trat='REENTREGA'] {
+  color: var(--amarelo);
+  font-weight: 600;
+}

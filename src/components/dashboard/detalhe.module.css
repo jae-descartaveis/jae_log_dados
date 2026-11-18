@@ -215,3 +215,18 @@
     width: 100%;
   }
 }
+/* Retorno da planilha diária sem NF na base de devoluções (motivo desconhecido). */
+.semNf {
+  margin: 0 12px 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  background: var(--amarelo-bg);
+  border-left: 3px solid var(--amarelo);
+}
+/* NF ligada pela rota/motorista porque a placa da base de devoluções é outra. */
+.aproximada {
+  display: block;
+  font-size: 10px;
+  color: var(--amarelo);
+  font-family: inherit;
+}
