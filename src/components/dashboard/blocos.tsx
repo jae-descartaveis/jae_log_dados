@@ -31,7 +31,7 @@ import { consolidar, semaforo, type Semaforo } from '@/lib/regras/indicadores';
 import type { Detalhe } from './DetalheOperacoes';
 import { GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
-import { Barras, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
+import { Barras, BarrasDivididas, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
 import s from './dashboard.module.css';
 
 export interface Contexto {
@@ -929,16 +929,67 @@ const B: Bloco[] = [
   },
   {
     id: 'dev.setor', aba: 'devolucoes', rotulo: 'Setor responsável e tratativa',
-    render: ({ fd }) => (
-      <Painel titulo="Setor responsável" sub="Ocorrências por setor">
-        <div className={s.barrasGrandes}>
-          <Barras dados={contar(fd, (x) => x.setor)} cor={() => 'var(--teal-900)'} />
-        </div>
-        <div style={{ marginTop: 20 }} />
-        <h3 className="rotulo" style={{ marginBottom: 6 }}>Tratativa</h3>
-        <Barras dados={contar(fd, (x) => x.tratativa ?? '')} cor={() => 'var(--jae-cinza)'} />
-      </Painel>
-    ),
+    render: ({ fd, motivos }) => {
+      // Setor: barra dividida em reentregas e cancelamentos.
+      const porSetor = new Map<string, [number, number]>();
+      for (const x of fd) {
+        const k = x.setor || '(sem setor)';
+        const v = porSetor.get(k) ?? [0, 0];
+        if (x.tratativa === 'CANCELAR') v[1]++;
+        else v[0]++;
+        porSetor.set(k, v);
+      }
+      // IDs de motivo de cada setor (catálogo), destacando os que tiveram ocorrência no período.
+      const comOcorrencia = new Set(fd.map((x) => chave(x.motivo)));
+      const idsPorSetor = new Map<string, { codigo: number | null; descricao: string; ativo: boolean }[]>();
+      for (const m of motivos) {
+        const l = idsPorSetor.get(m.setor) ?? [];
+        l.push({ codigo: m.codigo, descricao: m.descricao, ativo: comOcorrencia.has(chave(m.descricao)) });
+        idsPorSetor.set(m.setor, l);
+      }
+      const reent = fd.filter((x) => x.tratativa === 'REENTREGA').length;
+      const canc = fd.filter((x) => x.tratativa === 'CANCELAR').length;
+      const series = [
+        { nome: 'Reentregas', cor: 'var(--amarelo)' },
+        { nome: 'Cancelamentos', cor: 'var(--vermelho)' },
+      ];
+      return (
+        <Painel titulo="Setor responsável" sub="Ocorrências por setor">
+          <BarrasDivididas grande series={series} dados={[...porSetor].map(([rotulo, partes]) => ({ rotulo, partes }))} />
+
+          <div className={s.idsSetor}>
+            <h3 className="rotulo">IDs de motivo por setor</h3>
+            {[...idsPorSetor]
+              .sort((a, b) => b[1].length - a[1].length)
+              .map(([setor, ids]) => (
+                <div key={setor}>
+                  <strong>{setor}</strong>
+                  <span className="ids">
+                    {ids
+                      .sort((a, b) => (a.codigo ?? 999) - (b.codigo ?? 999))
+                      .map((m) => (
+                        <i key={m.descricao} data-ativo={m.ativo} title={`${m.codigo ?? '—'} - ${m.descricao}${m.ativo ? ' (com ocorrência no período)' : ''}`}>
+                          {m.codigo ?? '—'}
+                        </i>
+                      ))}
+                  </span>
+                </div>
+              ))}
+            <span style={{ color: 'var(--texto-sec)', fontSize: 11 }}>Em destaque: IDs com ocorrência no período. Passe o mouse para ver o motivo.</span>
+          </div>
+
+          <div style={{ marginTop: 16 }} />
+          <h3 className="rotulo" style={{ marginBottom: 6 }}>Tratativa</h3>
+          <BarrasDivididas
+            series={series}
+            dados={[
+              { rotulo: 'REENTREGA', partes: [reent, 0] },
+              { rotulo: 'CANCELAR', partes: [0, canc] },
+            ]}
+          />
+        </Painel>
+      );
+    },
   },
   {
     id: 'dev.andamento', aba: 'devolucoes', rotulo: 'Andamento das reentregas',

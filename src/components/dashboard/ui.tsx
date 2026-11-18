@@ -336,3 +336,33 @@ function BarraPartes({ partes }: { partes: { rotulo: string; valor: number; cor:
     </div>
   );
 }
+
+/** Barras divididas em partes (sem painel próprio), com legenda; para usar dentro de um Painel. */
+export function BarrasDivididas(props: { dados: { rotulo: string; partes: number[] }[]; series: { nome: string; cor: string }[]; grande?: boolean }) {
+  const total = (x: { partes: number[] }) => x.partes.reduce((a, b) => a + b, 0);
+  const linhas = [...props.dados].filter((x) => total(x) > 0).sort((a, b) => total(b) - total(a));
+  const max = Math.max(1, ...linhas.map(total));
+  if (!linhas.length) return <div className={s.vazio}>Sem dados no filtro atual.</div>;
+  return (
+    <div className={props.grande ? s.barrasGrandes : undefined}>
+      <div className={s.legenda}>
+        {props.series.map((x) => (
+          <span key={x.nome}>
+            <i style={{ background: x.cor }} /> {x.nome}
+          </span>
+        ))}
+      </div>
+      {linhas.map((x) => (
+        <div className={s.barra} key={x.rotulo}>
+          <span className={s.barraRotulo} title={x.rotulo}>
+            {x.rotulo}
+          </span>
+          <span className={s.barraTrilho} style={{ display: 'flex' }} title={props.series.map((sr, i) => `${sr.nome}: ${x.partes[i]}`).join(' · ')}>
+            {x.partes.map((p, i) => (p > 0 ? <span key={i} style={{ width: `${(p / max) * 100}%`, background: props.series[i].cor, height: '100%' }} /> : null))}
+          </span>
+          <span className={s.barraValor}>{fmtNum(total(x))}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
