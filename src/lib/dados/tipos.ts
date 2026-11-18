@@ -47,7 +47,7 @@ export interface Devolucao {
 export interface Aviso {
   aba: string;
   linha: number; // linha na planilha (1 = primeira); 0 = aviso geral
-  tipo: 'rejeitada' | 'data_corrigida' | 'fechamento' | 'percentual' | 'motivo_fora_catalogo' | 'duplicada' | 'permissao';
+  tipo: 'rejeitada' | 'data_corrigida' | 'fechamento' | 'percentual' | 'motivo_fora_catalogo' | 'duplicada' | 'permissao' | 'informativo';
   mensagem: string;
 }
 

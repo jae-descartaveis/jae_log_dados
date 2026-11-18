@@ -7,6 +7,8 @@
  *   npm run importar -- <arquivo.xlsx> [mais arquivos...] [--usuario email@dominio]
  *   npm run importar -- dados-locais/            (todos os .xlsx da pasta)
  *   npm run importar -- arquivo.xlsx --previa    (só mostra o que faria)
+ *   npm run importar -- diaria.xlsx --so-dias-novos --a-partir-de 2026-09-22
+ *     (planilha "diária" para histórico: só datas que ainda não estão no banco)
  */
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -18,9 +20,15 @@ process.loadEnvFile('.env.local');
 async function main() {
   const args = process.argv.slice(2);
   const previa = args.includes('--previa');
+  // Planilha "diária" para histórico: só datas que ainda não estão no banco, e a partir de uma data.
+  const apenasDatasNovas = args.includes('--so-dias-novos');
+  const iDe = args.indexOf('--a-partir-de');
+  const aPartirDe = iDe >= 0 ? args[iDe + 1] : undefined;
+  const opcoes = { apenasDatasNovas, aPartirDe };
   const iEmail = args.indexOf('--usuario');
   const email = iEmail >= 0 ? args[iEmail + 1] : null;
-  const alvos = args.filter((a, i) => !a.startsWith('--') && (iEmail < 0 || i !== iEmail + 1));
+  const valores = new Set([iEmail, iDe].filter((x) => x >= 0).map((x) => x + 1));
+  const alvos = args.filter((a, i) => !a.startsWith('--') && !valores.has(i));
   if (!alvos.length) throw new Error('Informe ao menos um arquivo .xlsx ou uma pasta.');
 
   const arquivos: string[] = [];
@@ -48,8 +56,8 @@ async function main() {
     const bytes = new Uint8Array(await readFile(arq));
     const nome = path.basename(arq);
     const r = previa
-      ? await planejarImportacao(sb, bytes)
-      : await gravarImportacao(sb, { arquivo: bytes, arquivoNome: nome, usuarioId: autor.id, origem: 'upload_xlsx', podeAtualizarMotivos: autor.papel === 'admin' });
+      ? await planejarImportacao(sb, bytes, opcoes)
+      : await gravarImportacao(sb, { arquivo: bytes, arquivoNome: nome, usuarioId: autor.id, origem: 'upload_xlsx', podeAtualizarMotivos: autor.papel === 'admin', opcoes });
     const c = r.contagem;
     console.log(
       `${previa ? '[PRÉVIA] ' : ''}${nome} (${r.datas.primeira} a ${r.datas.ultima}) · ` +

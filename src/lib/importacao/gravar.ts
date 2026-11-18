@@ -134,7 +134,15 @@ function comparar(tabela: Tabela, linhas: Linha[], banco: Map<string, Linha>, al
 
 // ------------------------------------------------------------------ planejar e gravar
 /** Lê a planilha e calcula o que vai mudar, SEM gravar nada (usado na prévia). */
-export async function planejarImportacao(sb: SupabaseClient, arquivo: Uint8Array): Promise<Plano> {
+export interface OpcoesPlano {
+  /** Planilha "diária" (uma aba por dia) para preencher histórico: grava só operações de datas que ainda não existem
+   *  no banco. Nos dias que já existem, vale o que veio do dashboard Excel (decisão do usuário, 18/11/2026). */
+  apenasDatasNovas?: boolean;
+  /** Ignora operações antes desta data (AAAA-MM-DD). */
+  aPartirDe?: string;
+}
+
+export async function planejarImportacao(sb: SupabaseClient, arquivo: Uint8Array, opcoes: OpcoesPlano = {}): Promise<Plano> {
   const r = lerPlanilha(arquivo);
   const avisos = [...r.avisos];
 
@@ -161,7 +169,25 @@ export async function planejarImportacao(sb: SupabaseClient, arquivo: Uint8Array
     }
     mD.set(k, l);
   }
-  const linhasE = [...mE.values()];
+  let linhasE = [...mE.values()];
+  if (opcoes.aPartirDe) {
+    const antes = linhasE.filter((l) => String(l.data) < opcoes.aPartirDe!).length;
+    linhasE = linhasE.filter((l) => String(l.data) >= opcoes.aPartirDe!);
+    if (antes) avisos.push({ aba: 'operações', linha: 0, tipo: 'informativo', mensagem: `${antes} operação(ões) antes de ${opcoes.aPartirDe} ignorada(s).` });
+  }
+  if (opcoes.apenasDatasNovas && linhasE.length) {
+    const datas = [...new Set(linhasE.map((l) => String(l.data)))];
+    const { data, error } = await sb.from('entregas').select('data').in('data', datas);
+    if (error) throw new Error(`Erro ao consultar datas existentes: ${error.message}`);
+    const jaNoBanco = new Set((data ?? []).map((x) => x.data as string));
+    if (jaNoBanco.size) {
+      linhasE = linhasE.filter((l) => !jaNoBanco.has(String(l.data)));
+      avisos.push({
+        aba: 'operações', linha: 0, tipo: 'informativo',
+        mensagem: `Dias já existentes mantidos como estão (vale o dashboard Excel): ${[...jaNoBanco].sort().map((d) => d.split('-').reverse().join('/')).join(', ')}.`,
+      });
+    }
+  }
   const linhasD = [...mD.values()];
 
   const datasE = [...new Set(linhasE.map((l) => String(l.data)))];
@@ -206,9 +232,10 @@ export async function gravarImportacao(
     podeAtualizarMotivos: boolean;
     /** false na sincronização automática: sem mudança, não registra nada. */
     registrarSemMudanca?: boolean;
+    opcoes?: OpcoesPlano;
   },
 ): Promise<ResultadoGravacao> {
-  const plano = await planejarImportacao(sb, args.arquivo);
+  const plano = await planejarImportacao(sb, args.arquivo, args.opcoes);
   const { entregas: ce, devolucoes: cd } = plano.contagem;
   if (!ce.lidas && !cd.lidas) {
     throw new Error('Nenhuma operação ou devolução encontrada. Confira se a planilha tem as abas BASE_DIARIA e BASE DEV-REENT.');
