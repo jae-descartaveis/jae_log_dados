@@ -14,7 +14,8 @@
  *
  * Uso:
  *   npm run fusion -- --de 2026-09-22 --ate 2026-11-18
- *   npm run fusion                                   (só hoje)
+ *   npm run fusion                                   (só hoje; dia fora do banco usa os IDs da planilha Google)
+ *   npm run fusion -- --de 2026-09-22 --ate 2026-11-18 --listar   (só conta os IDs, sem abrir o navegador)
  *   npm run fusion -- --de 2026-11-18 --ate 2026-11-18 --refazer   (lê de novo mesmo os já lidos)
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,6 +23,8 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { createClient } from '@supabase/supabase-js';
 import puppeteer from 'puppeteer-core';
+import { planilhaDosDias } from '../src/lib/google/planilha-diaria';
+import { lerPlanilha } from '../src/lib/importacao/parser';
 
 process.loadEnvFile('.env.local');
 
@@ -117,12 +120,25 @@ async function main() {
     ids.push(...data.filter((x) => /^\d+$/.test(x.id_carga)).map((x) => ({ id: x.id_carga as string, data: x.data as string })));
     if (data.length < 1000) break;
   }
+  // Dias que ainda não estão no banco (ex.: hoje, antes do corte das 22h): IDs da planilha Google.
+  const noBanco = new Set(ids.map((x) => x.data));
+  const faltam: string[] = [];
+  for (let d = de; d <= ate; d = new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) if (!noBanco.has(d)) faltam.push(d);
+  if (faltam.length) {
+    const { bytes, encontrados } = await planilhaDosDias(faltam);
+    if (encontrados.length) {
+      const doGoogle = lerPlanilha(bytes).entregas.filter((e) => /^\d+$/.test(e.idCarga));
+      const vistos = new Set<string>();
+      for (const e of doGoogle) if (!vistos.has(e.idCarga)) (vistos.add(e.idCarga), ids.push({ id: e.idCarga, data: e.data }));
+      console.log(`${encontrados.length} dia(s) ainda fora do banco: IDs lidos da planilha Google.`);
+    }
+  }
 
   mkdirSync(PASTA, { recursive: true });
   const salvas: Record<string, Leitura> = existsSync(ARQUIVO) ? JSON.parse(readFileSync(ARQUIVO, 'utf8')) : {};
   const fila = ids.filter((x) => refazer || !salvas[x.id]?.ok);
-  console.log(`Período ${de} a ${ate}: ${ids.length} ID(s) de carga no banco, ${fila.length} para ler.`);
-  if (!fila.length) return;
+  console.log(`Período ${de} a ${ate}: ${ids.length} ID(s) de carga, ${fila.length} para ler.`);
+  if (!fila.length || args.includes('--listar')) return; // --listar: só mostra a contagem, sem abrir o navegador
 
   const browser = await puppeteer.launch({
     executablePath: navegador(),
