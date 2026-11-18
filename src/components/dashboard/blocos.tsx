@@ -22,7 +22,7 @@ import {
 } from '@/lib/dados/agregacoes';
 import { CheckmarkFilled, CloseFilled, InProgress } from '@carbon/icons-react';
 import { Fragment } from 'react';
-import { ciclosNF, ROTULO_SITUACAO, type CicloNF, type SituacaoNF } from '@/lib/dados/reentregas';
+import { ciclosNF, ROTULO_SITUACAO, type CicloNF, type SaidaNF, type SituacaoNF } from '@/lib/dados/reentregas';
 import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
 import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
 import { comparativoVinculo, type Colaborador } from '@/lib/regras/vinculo';
@@ -43,6 +43,10 @@ export interface Contexto {
   motivos: MotivoCatalogo[];
   /** Todas as devoluções do banco (sem filtro), para montar o ciclo de cada NF. */
   devolucoesTodas: Devolucao[];
+  /** Saídas (romaneios do Fusion) das NFs devolvidas: re-entrega confirmada (docs/RELATORIOS_PDF.md, Parte B). */
+  saidasNF: SaidaNF[];
+  /** Último dia com a base de devoluções no banco. */
+  ultimaDataDevolucoes: string;
   /** Cadastro de vínculo próprio × externo (vazio até a informação chegar). */
   colaboradores: Colaborador[];
   avisos: Aviso[];
@@ -171,12 +175,36 @@ function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] 
             </div>
           </Fragment>
         ))}
+        {ciclo.entrega && (
+          <>
+            <span className={s.etapaSeta}>→</span>
+            <div className={s.etapa} style={{ borderTopColor: 'var(--verde)' }}>
+              <strong style={{ color: 'var(--verde)' }}>Entregue · {fmtData(ciclo.entrega.data)}</strong>
+              <div>
+                Rota {ciclo.entrega.rota || '—'} · romaneio <span className="mono">{ciclo.entrega.idCarga}</span>
+              </div>
+              <div style={{ color: 'var(--texto-sec)' }}>Saiu de novo e não voltou (romaneio do Fusion)</div>
+            </div>
+          </>
+        )}
         {ciclo.situacao === 'em_andamento' && (
           <>
             <span className={s.etapaSeta}>→</span>
             <div className={s.etapa} style={{ borderTopColor: 'var(--borda-forte)', borderStyle: 'dashed' }}>
-              <strong>Entrega não confirmada</strong>
-              <div style={{ color: 'var(--texto-sec)' }}>Aguardando a fonte com as NFs entregues por rota</div>
+              {ciclo.emRota ? (
+                <>
+                  <strong>Em rota · {fmtData(ciclo.emRota.data)}</strong>
+                  <div>
+                    Rota {ciclo.emRota.rota || '—'} · romaneio <span className="mono">{ciclo.emRota.idCarga}</span>
+                  </div>
+                  <div style={{ color: 'var(--texto-sec)' }}>Saiu de novo; a base de devoluções desse dia ainda não chegou</div>
+                </>
+              ) : (
+                <>
+                  <strong>Aguardando nova saída</strong>
+                  <div style={{ color: 'var(--texto-sec)' }}>Ainda não apareceu em nenhum romaneio depois da última devolução</div>
+                </>
+              )}
             </div>
           </>
         )}
@@ -910,9 +938,9 @@ const B: Bloco[] = [
   // ============================== DEVOLUÇÕES
   {
     id: 'dev.kpis', aba: 'devolucoes', rotulo: 'Indicadores de devoluções',
-    render: ({ fe, fd, devolucoesTodas }) => {
+    render: ({ fe, fd, devolucoesTodas, saidasNF, ultimaDataDevolucoes }) => {
       const r = resumoDevolucoes(fd);
-      const ciclos = ciclosNF(devolucoesTodas, hojeIso());
+      const ciclos = ciclosNF(devolucoesTodas, hojeIso(), { saidas: saidasNF, ultimaDataDevolucoes });
       // Reentregas do período (NFs distintas) e quantas seguem sem desfecho (sem cancelamento nem entrega confirmada).
       const nfsReent = [...new Set(fd.filter((x) => x.tratativa === 'REENTREGA').map((x) => x.nf))];
       const abertas = new Set(nfsReent.filter((nf) => ciclos.get(nf)?.situacao === 'em_andamento'));
@@ -1067,7 +1095,7 @@ const B: Bloco[] = [
   {
     id: 'dev.andamento', aba: 'devolucoes', rotulo: 'Andamento das reentregas',
     render: (c) => {
-      const ciclos = ciclosNF(c.devolucoesTodas, hojeIso());
+      const ciclos = ciclosNF(c.devolucoesTodas, hojeIso(), { saidas: c.saidasNF, ultimaDataDevolucoes: c.ultimaDataDevolucoes });
       const nfs = [...new Set(c.fd.filter((x) => x.tratativa === 'REENTREGA').map((x) => x.nf))];
       const linhas = nfs.map((nf) => ciclos.get(nf)).filter((x): x is CicloNF => !!x);
       const porSit = (sit: SituacaoNF) => linhas.filter((x) => x.situacao === sit).length;
@@ -1108,6 +1136,12 @@ const B: Bloco[] = [
               { rotulo: '1ª devolução', valor: (x) => x.tentativas[0].data, render: (x) => fmtData(x.tentativas[0].data) },
               { rotulo: 'Última ocorrência', valor: (x) => x.tentativas[x.tentativas.length - 1].data, render: (x) => fmtData(x.tentativas[x.tentativas.length - 1].data) },
               { rotulo: 'Último motivo', valor: (x) => x.tentativas[x.tentativas.length - 1].motivo },
+              {
+                rotulo: 'Entrega',
+                valor: (x) => x.entrega?.data ?? x.emRota?.data ?? '',
+                render: (x) =>
+                  x.entrega ? `${fmtData(x.entrega.data)} · ${x.entrega.rota || x.entrega.idCarga}` : x.emRota ? `em rota ${fmtData(x.emRota.data)} · ${x.emRota.rota || x.emRota.idCarga}` : '—',
+              },
             ]}
             expandir={(x) => <Etapas ciclo={x} motivos={c.motivos} />}
           />
@@ -1118,7 +1152,7 @@ const B: Bloco[] = [
   {
     id: 'dev.tabela', aba: 'devolucoes', rotulo: 'Registros de devoluções',
     render: (c) => {
-      const ciclos = ciclosNF(c.devolucoesTodas, hojeIso());
+      const ciclos = ciclosNF(c.devolucoesTodas, hojeIso(), { saidas: c.saidasNF, ultimaDataDevolucoes: c.ultimaDataDevolucoes });
       const codigo = new Map(c.motivos.map((m) => [chave(m.descricao), m.codigo]));
       const idMotivo = (m: string) => `${codigo.get(chave(m)) ?? '—'} - ${m}`;
       // Cancelamento recebe X automaticamente; reentrega segue a situação do ciclo da NF.

@@ -6,6 +6,7 @@ import type { Colaborador } from '@/lib/regras/vinculo';
 import { eficiencia, retornos, semaforo } from '@/lib/regras/indicadores';
 import { chaveDoPeriodo, intervaloDoPeriodo, type Visao } from './agregacoes';
 import { igualarIntervalos, somarDias, type Intervalo, type Lado, type TipoComparacao } from './comparativo';
+import { ultimaDataComDevolucoes, type SaidaNF } from './reentregas';
 import type { Aviso, BaseDados, DataDisponivel, Devolucao, Entrega, MotivoCatalogo } from './tipos';
 
 /**
@@ -44,6 +45,27 @@ async function historicoDasNFs(sb: SupabaseClient, nfs: string[]): Promise<Linha
     saida.push(...((data ?? []) as unknown as LinhaD[]));
   }
   return saida;
+}
+
+/**
+ * Saídas das NFs para entrega: em quais romaneios (operações) cada NF apareceu, com a rota
+ * (tabela `pedidos`, vinda do Fusion DMS; docs/RELATORIOS_PDF.md, Parte B).
+ */
+async function saidasDasNFs(sb: SupabaseClient, nfs: string[]): Promise<SaidaNF[]> {
+  const linhas: { nf: string; data: string; id_carga: string }[] = [];
+  for (let i = 0; i < nfs.length; i += 200) {
+    const { data, error } = await sb.from('pedidos').select('nf,data,id_carga').in('nf', nfs.slice(i, i + 200)).limit(10000);
+    if (error) throw new Error(`Erro ao ler as saídas das NFs: ${error.message}`);
+    linhas.push(...((data ?? []) as typeof linhas));
+  }
+  const rotas = new Map<string, string>();
+  const ids = [...new Set(linhas.map((l) => l.id_carga))];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await sb.from('entregas').select('data,id_carga,rota').in('id_carga', ids.slice(i, i + 200)).limit(10000);
+    if (error) throw new Error(`Erro ao ler as rotas das saídas: ${error.message}`);
+    for (const e of data ?? []) rotas.set(`${e.data}|${e.id_carga}`, e.rota);
+  }
+  return linhas.map((l) => ({ nf: l.nf, data: l.data, idCarga: l.id_carga, rota: rotas.get(`${l.data}|${l.id_carga}`) ?? '' }));
 }
 
 type LinhaE = {
@@ -112,10 +134,12 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
   const entregas = le.map(paraEntrega);
   const devolucoes = ld.map(paraDevolucao);
   const devolucoesExtras = extras.map(paraDevolucao);
+  // Saídas (romaneios do Fusion) das NFs devolvidas: re-entrega confirmada e ligação pela NF.
+  const saidasNF = await saidasDasNFs(sb, [...new Set(ld.map((r) => r.nf))]);
 
   // Mesma rota escrita de formas diferentes vira uma só, com o nome mais usado NO HISTÓRICO.
   const freq = new Map(((rpcRotas.data ?? []) as { rota: string; n: number }[]).map((x) => [x.rota, Number(x.n)]));
-  unificarRotas([entregas, devolucoes, devolucoesExtras], freq);
+  unificarRotas([entregas, devolucoes, devolucoesExtras, saidasNF], freq);
 
   const u = imp.data;
   return {
@@ -125,6 +149,8 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
     entregas,
     devolucoes,
     devolucoesCiclo: [...devolucoes, ...devolucoesExtras],
+    saidasNF,
+    ultimaDataDevolucoes: ultimaDataComDevolucoes(datas),
     motivos: (mot.data ?? []) as MotivoCatalogo[],
     colaboradores: (col.data ?? []) as Colaborador[],
     avisos: (u?.avisos as Aviso[] | undefined) ?? [],
@@ -210,17 +236,21 @@ export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComp
     tudo<LinhaD>(sb, 'devolucoes', COLS_D, efetivo.b),
   ]);
   // Histórico das NFs dos dois lados (para "reentregas em aberto").
-  const hist = (await historicoDasNFs(sb, [...new Set([...dA, ...dB].map((r) => r.nf))])).map(paraDevolucao);
+  const nfs = [...new Set([...dA, ...dB].map((r) => r.nf))];
+  const [hist, saidas] = await Promise.all([historicoDasNFs(sb, nfs).then((l) => l.map(paraDevolucao)), saidasDasNFs(sb, nfs)]);
+  const ultimaDataDevolucoes = ultimaDataComDevolucoes(datas);
 
-  const A = { intervalo: efetivo.a, fe: eA.map(paraEntrega), fd: dA.map(paraDevolucao), ciclo: [] as Devolucao[] };
-  const B = { intervalo: efetivo.b, fe: eB.map(paraEntrega), fd: dB.map(paraDevolucao), ciclo: [] as Devolucao[] };
+  const vazio = () => ({ devolucoes: [] as Devolucao[], saidas: [] as SaidaNF[], ultimaDataDevolucoes });
+  const A: Lado = { intervalo: efetivo.a, fe: eA.map(paraEntrega), fd: dA.map(paraDevolucao), ciclo: vazio() };
+  const B: Lado = { intervalo: efetivo.b, fe: eB.map(paraEntrega), fd: dB.map(paraDevolucao), ciclo: vazio() };
   // Mesma unificação de nomes de rota nos dois lados (senão a mesma rota apareceria com dois nomes).
   const freq = new Map(((rpcRotas.data ?? []) as { rota: string; n: number }[]).map((x) => [x.rota, Number(x.n)]));
-  unificarRotas([A.fe, A.fd, B.fe, B.fd, hist], freq);
-  const nfsA = new Set(A.fd.map((d) => d.nf));
-  const nfsB = new Set(B.fd.map((d) => d.nf));
-  A.ciclo = hist.filter((d) => nfsA.has(d.nf));
-  B.ciclo = hist.filter((d) => nfsB.has(d.nf));
+  unificarRotas([A.fe, A.fd, B.fe, B.fd, hist, saidas], freq);
+  for (const l of [A, B]) {
+    const doLado = new Set(l.fd.map((d) => d.nf));
+    l.ciclo.devolucoes = hist.filter((d) => doLado.has(d.nf));
+    l.ciclo.saidas = saidas.filter((x) => doLado.has(x.nf));
+  }
 
   return {
     tipo, chaveA, chaveB, igualar, igualado: efetivo.igualado, inteiroA, inteiroB, A, B, ultimoDia, datas,

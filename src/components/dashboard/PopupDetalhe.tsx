@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { FMT_PERIODO } from '@/lib/dados/agregacoes';
 import type { Filtros } from '@/lib/dados/filtros';
 import type { Devolucao, Entrega } from '@/lib/dados/tipos';
+import type { SaidaNF } from '@/lib/dados/reentregas';
 import { baixarPdf, urlPrevia } from '@/lib/relatorios/baixar';
 import type { ConfigRelatorio } from '@/lib/relatorios/config';
 import { DetalheOperacoes, type Detalhe } from './DetalheOperacoes';
@@ -14,7 +15,7 @@ import s from './detalhe.module.css';
 const NOME_TIPO = { rota: 'Rota', motorista: 'Motorista', ajudante: 'Ajudante' } as const;
 
 /** Pop-up com todas as operações de uma rota, motorista ou ajudante no período filtrado (e PDF só dele). */
-export function PopupDetalhe(props: { detalhe: Detalhe; filtros: Filtros; fe: Entrega[]; devolucoes: Devolucao[]; fechar: () => void }) {
+export function PopupDetalhe(props: { detalhe: Detalhe; filtros: Filtros; fe: Entrega[]; devolucoes: Devolucao[]; saidas: SaidaNF[]; fechar: () => void }) {
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const { detalhe } = props;
@@ -78,7 +79,7 @@ export function PopupDetalhe(props: { detalhe: Detalhe; filtros: Filtros; fe: En
           </div>
         )}
         <div className={s.janelaCorpo}>
-          <DetalheOperacoes detalhe={detalhe} fe={props.fe} devolucoes={props.devolucoes} />
+          <DetalheOperacoes detalhe={detalhe} fe={props.fe} devolucoes={props.devolucoes} saidas={props.saidas} />
         </div>
       </div>
     </div>

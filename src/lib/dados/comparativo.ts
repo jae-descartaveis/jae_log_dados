@@ -11,7 +11,7 @@
  */
 import { consolidar } from '@/lib/regras/indicadores';
 import { rotuloPessoa } from '@/lib/regras/normalizacao';
-import { ciclosNF } from './reentregas';
+import { ciclosNF, type SaidaNF } from './reentregas';
 import type { Devolucao, Entrega } from './tipos';
 
 export type TipoComparacao = 'mes' | 'semana' | 'dia' | 'livre';
@@ -47,8 +47,14 @@ export interface Lado {
   intervalo: Intervalo;
   fe: Entrega[];
   fd: Devolucao[];
-  /** Devoluções do lado + histórico completo das mesmas NFs (para "reentregas em aberto"). */
-  ciclo: Devolucao[];
+  /** Ciclo das NFs do lado: histórico completo das devoluções e as saídas (Fusion), para "reentregas em aberto". */
+  ciclo: CicloLado;
+}
+
+export interface CicloLado {
+  devolucoes: Devolucao[];
+  saidas: SaidaNF[];
+  ultimaDataDevolucoes: string;
 }
 
 export interface Medidas {
@@ -77,7 +83,7 @@ export interface Indicador {
   proporcao: Proporcao;
   fonte: Fonte;
   /** Valor sobre um conjunto de operações/devoluções (usado também em cada item da quebra). */
-  valor: (fe: Entrega[], fd: Devolucao[], ciclo: Devolucao[], hoje: string) => number | null;
+  valor: (fe: Entrega[], fd: Devolucao[], ciclo: CicloLado, hoje: string) => number | null;
   /** Devoluções: quais linhas entram no indicador (para listar as notas). */
   linhas?: (fd: Devolucao[]) => Devolucao[];
   ajuda: string;
@@ -152,11 +158,11 @@ export const INDICADORES: Indicador[] = [
   {
     id: 'reentAbertas', grupo: 'Devoluções', rotulo: 'Reentregas em aberto (NFs)', formato: 'num', direcao: 'desce', proporcao: null, fonte: 'devolucoes',
     valor: (_fe, fd, ciclo, hoje) => {
-      const ciclos = ciclosNF(ciclo, hoje);
+      const ciclos = ciclosNF(ciclo.devolucoes, hoje, { saidas: ciclo.saidas, ultimaDataDevolucoes: ciclo.ultimaDataDevolucoes });
       return new Set(reent(fd).map((d) => d.nf).filter((nf) => ciclos.get(nf)?.situacao === 'em_andamento')).size;
     },
     linhas: reent,
-    ajuda: 'NFs com reentrega no período que, até hoje, não têm desfecho (não foram canceladas nem confirmadas como entregues). Períodos mais antigos tiveram mais tempo para se resolver.',
+    ajuda: 'NFs com reentrega no período que, até hoje, não têm desfecho: não foram canceladas nem saíram de novo sem voltar (romaneios do Fusion). Períodos mais antigos tiveram mais tempo para se resolver.',
   },
   {
     id: 'valorArriscado', grupo: 'Devoluções', rotulo: 'Valor arriscado', formato: 'moeda', direcao: 'desce', proporcao: 'dia', fonte: 'devolucoes',
@@ -266,7 +272,7 @@ export function quebrar(ind: Indicador, dim: Dimensao, A: Lado, B: Lado, hoje: s
   const itens: ItemQuebra[] = [...grupos].map(([chave, g]) => {
     const vazio = (x: { fe: Entrega[]; fd: Devolucao[] }) => (ind.fonte === 'devolucoes' ? !x.fd.length : !x.fe.length);
     // Item sem nada num dos lados: para contagens e valores é 0; para % não existe (null).
-    const val = (x: { fe: Entrega[]; fd: Devolucao[] }, ciclo: Devolucao[]) =>
+    const val = (x: { fe: Entrega[]; fd: Devolucao[] }, ciclo: CicloLado) =>
       vazio(x) && ind.formato === 'pct' ? null : ind.valor(x.fe, x.fd, ciclo, hoje) ?? (ind.formato === 'pct' ? null : 0);
     const a = val(g.a, A.ciclo);
     const b = val(g.b, B.ciclo);

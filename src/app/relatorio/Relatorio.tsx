@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { ABAS, idsDaAba, LAYOUT, Linhas } from '@/components/dashboard/blocos';
 import { DetalheOperacoes } from '@/components/dashboard/DetalheOperacoes';
 import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
+import type { SaidaNF } from '@/lib/dados/reentregas';
 import type { ConfigRelatorio } from '@/lib/relatorios/config';
 import type { Colaborador } from '@/lib/regras/vinculo';
 import s from './relatorio.module.css';
@@ -23,15 +24,17 @@ interface Props {
   motivos: MotivoCatalogo[];
   colaboradores: Colaborador[];
   devolucoesTodas: Devolucao[];
+  saidasNF: SaidaNF[];
+  ultimaDataDevolucoes: string;
   filtrosTexto: string[];
   geradoEm: string;
   geradoPor: string;
   limiteLinhas: number | null;
 }
 
-export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, devolucoesTodas, avisos, motivos, colaboradores, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
+export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, devolucoesTodas, saidasNF, ultimaDataDevolucoes, avisos, motivos, colaboradores, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
   const incluir = new Set(cfg.blocos);
-  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, colaboradores, devolucoesTodas, avisos, impressao: true, limiteLinhas };
+  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, colaboradores, devolucoesTodas, saidasNF, ultimaDataDevolucoes, avisos, impressao: true, limiteLinhas };
   const retrato = cfg.orientacao === 'retrato';
 
   // Sinaliza ao gerador de PDF que gráficos e fontes terminaram de desenhar.
@@ -91,7 +94,7 @@ export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, devolucoesTodas, avi
           <h2 className={s.secaoTitulo}>
             Detalhe {{ rota: 'da rota', motorista: 'do motorista', ajudante: 'do ajudante' }[dt.tipo]}: {dt.nome}
           </h2>
-          <DetalheOperacoes detalhe={dt} fe={fe} devolucoes={devolucoesPeriodo} impressao />
+          <DetalheOperacoes detalhe={dt} fe={fe} devolucoes={devolucoesPeriodo} saidas={saidasNF} impressao />
         </section>
       ))}
     </div>

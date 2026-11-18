@@ -6,6 +6,7 @@ import type { Devolucao, Entrega } from '@/lib/dados/tipos';
 import { rotuloPessoa } from '@/lib/regras/normalizacao';
 import { chaveRota } from '@/lib/regras/rotas';
 import { ligarDevolucoes } from '@/lib/dados/ligacao';
+import type { SaidaNF } from '@/lib/dados/reentregas';
 import { Kpi, Kpis, Sinal } from './ui';
 import s from './detalhe.module.css';
 
@@ -29,9 +30,9 @@ export function operacoesDe(d: Detalhe, fe: Entrega[]): Entrega[] {
   return fe.filter((e) => rotuloPessoa(e.ajudante, e.transportadoras.ajudante) === d.nome || rotuloPessoa(e.ajudante2, e.transportadoras.ajudante2) === d.nome);
 }
 
-export function DetalheOperacoes({ detalhe, fe, devolucoes, impressao }: { detalhe: Detalhe; fe: Entrega[]; devolucoes: Devolucao[]; impressao?: boolean }) {
+export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], impressao }: { detalhe: Detalhe; fe: Entrega[]; devolucoes: Devolucao[]; saidas?: SaidaNF[]; impressao?: boolean }) {
   const ops = operacoesDe(detalhe, fe).sort((a, b) => a.data.localeCompare(b.data) || a.idCarga.localeCompare(b.idCarga));
-  const { usadas, aproximadas, porOp } = ligarDevolucoes(ops, fe, devolucoes);
+  const { usadas, aproximadas, porOp } = ligarDevolucoes(ops, fe, devolucoes, saidas);
   const k = detalhe.tipo === 'rota' ? chaveRota(detalhe.nome) : null;
   const dias = new Set(ops.map((o) => o.data));
   const outras = k === null ? [] : devolucoes.filter((d) => !usadas.has(d) && chaveRota(d.rota) === k && (dias.size === 0 || dias.has(d.data)));

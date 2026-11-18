@@ -1,4 +1,5 @@
 import type { Devolucao, Entrega } from './tipos';
+import type { SaidaNF } from './reentregas';
 import { chaveRota } from '@/lib/regras/rotas';
 
 const placa = (v: string) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -14,16 +15,25 @@ const ehCancel = (d: Devolucao) => d.tratativa === 'CANCELAR';
 
 /**
  * Liga as devoluções às operações (REGRAS §8, regra 43):
- *  1. mesmo dia + mesma placa (placa comparada sem espaço/hífen);
+ *  0. pela NF: a NF devolvida estava no romaneio (Fusion) de qual operação no dia (exato);
+ *  1. NF fora dos romaneios do dia: mesmo dia + mesma placa (placa comparada sem espaço/hífen);
  *  2. se a operação tem mais cancel./reentr. do que notas ligadas: devolução do MESMO DIA cuja placa não
  *     é de nenhuma operação do dia (placa digitada diferente), com a mesma rota ou o mesmo motorista;
  *  3. o que ainda faltar aparece na operação como "sem NF na base de devoluções" (motivo não informado).
  */
-export function ligarDevolucoes(ops: Entrega[], todasOps: Entrega[], devolucoes: Devolucao[]) {
+export function ligarDevolucoes(ops: Entrega[], todasOps: Entrega[], devolucoes: Devolucao[], saidas: SaidaNF[] = []) {
   const usadas = new Set<Devolucao>();
   const aproximadas = new Set<Devolucao>();
+  // 0. Pela NF (exata): a NF devolvida estava no romaneio de qual operação naquele dia (Fusion DMS).
+  //    A placa só vale para NFs que não aparecem em nenhum romaneio do dia.
+  const romaneio = new Map(saidas.map((x) => [`${x.data}|${x.nf}`, x.idCarga]));
   const porOp = ops.map((op) => {
-    const devs = devolucoes.filter((d) => d.data === op.data && placa(d.veiculo) && placa(d.veiculo) === placa(op.veiculo));
+    const devs = devolucoes.filter((d) => {
+      if (d.data !== op.data) return false;
+      const id = romaneio.get(`${d.data}|${d.nf}`);
+      if (id !== undefined) return id === op.idCarga;
+      return !!placa(d.veiculo) && placa(d.veiculo) === placa(op.veiculo);
+    });
     devs.forEach((d) => usadas.add(d));
     return { op, devs };
   });
@@ -44,6 +54,7 @@ export function ligarDevolucoes(ops: Entrega[], todasOps: Entrega[], devolucoes:
       (d) =>
         d.data === op.data &&
         !usadas.has(d) &&
+        !romaneio.has(`${d.data}|${d.nf}`) &&
         !placasDoDia.get(op.data)?.has(placa(d.veiculo)) &&
         (chaveRota(d.rota) === rotaOp || palavras(d.motorista).some((w) => nomes.includes(w))),
     );

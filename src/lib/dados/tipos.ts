@@ -1,3 +1,4 @@
+import type { SaidaNF } from './reentregas';
 import type { Colaborador } from '@/lib/regras/vinculo';
 import type { Semaforo } from '@/lib/regras/indicadores';
 
@@ -69,6 +70,10 @@ export interface BaseDados {
   devolucoes: Devolucao[];
   /** Devoluções do período + histórico completo das mesmas NFs (ciclo de cada NF). */
   devolucoesCiclo: Devolucao[];
+  /** Saídas (romaneios do Fusion) das NFs devolvidas do período: re-entrega confirmada e ligação pela NF. */
+  saidasNF: SaidaNF[];
+  /** Último dia com a base de devoluções no banco ("entregue" só vale até esse dia). */
+  ultimaDataDevolucoes: string;
   /** Catálogo de motivos (aba MOTIVOS RETORNOS). */
   motivos: MotivoCatalogo[];
   /** Cadastro de vínculo (próprio × externo). Vazio até a informação chegar. */
