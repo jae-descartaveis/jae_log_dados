@@ -47,7 +47,7 @@ A "conta de serviço" é um **usuário robô** do Google: a planilha é comparti
 ## 5. Compartilhar a planilha diária com o robô
 
 1. Abra a planilha "diária" no Google Sheets.
-2. **Compartilhar** → cole o **e-mail da conta de serviço** (passo 3.4).
+2. **Compartilhar** → cole o **e-mail da conta de serviço** (passo 3.4). "jae-dados-leitor@jae-dados.iam.gserviceaccount.com"
 3. Permissão: **Leitor**.
 4. **Desmarque** "Notificar pessoas" (o robô não lê e-mail) → **Compartilhar**.
    - Se o compartilhamento for bloqueado ("fora da organização"), é a mesma política do Workspace: precisa da liberação do administrador.
@@ -94,3 +94,11 @@ Ele confere três coisas, sem exibir a chave: (1) o arquivo de chave, (2) o logi
 - **"ACESSO LIBERADO"**: mostra o nome da planilha e as últimas abas `DD-MM-AAAA`. Avise o Claude: "acesso Google liberado".
 
 Outra forma: abra a planilha → **Compartilhar** e veja se o e-mail do robô aparece na lista de pessoas com acesso.
+
+## Testar o painel Ao vivo antes da liberação
+
+O painel (menu **Ao vivo**) já está pronto. Enquanto o Google não libera, ele pode ler um `.xlsx` local no mesmo formato (uma aba por dia):
+```
+AO_VIVO_ARQUIVO_TESTE=planilhas carga/ENTREGAS - 22.09-16.11(1).xlsx
+```
+no `.env.local`. **Quando o acesso sair, apague essa linha** e reinicie o `npm run dev`: o painel passa a ler a planilha Google.

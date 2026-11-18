@@ -104,3 +104,11 @@
     padding: 0 16px;
   }
 }
+/* Marcador do link "Ao vivo": quadrado vermelho (sem cantos arredondados). */
+.aoVivo {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px;
+  background: var(--vermelho);
+}

@@ -1,0 +1,50 @@
+.estado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--texto-sec);
+  align-self: center;
+}
+/* Marcador quadrado (DESIGN.md: sem cantos arredondados). Pulsa só no dia de hoje com leitura ok. */
+.marca {
+  width: 8px;
+  height: 8px;
+  background: var(--borda-forte);
+  flex: none;
+}
+.marca[data-ativo='true'] {
+  background: var(--vermelho);
+  animation: pulso 1.6s ease-in-out infinite;
+}
+@keyframes pulso {
+  50% {
+    opacity: 0.25;
+  }
+}
+.falha {
+  color: var(--vermelho);
+}
+.aviso {
+  border-left: 3px solid var(--amarelo);
+  background: var(--amarelo-bg);
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.dica {
+  margin-top: 8px;
+  color: var(--texto-sec);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.avisos {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--texto-sec);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
