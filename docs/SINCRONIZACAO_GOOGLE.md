@@ -1,6 +1,6 @@
 # Sincronização com Google Sheets — proposta
 
-Status: **em espera** (pedido do usuário em 17/11/2026: "segure essa ideia, quando eu pedir explique novamente"). Atraso de alguns minutos foi considerado **aceitável**.
+Status: **retomada em 18/11/2026**, em duas etapas (abaixo). Atraso de alguns minutos é aceitável.
 
 ## Objetivo
 Quando o monitoramento edita a planilha, o dado entra no banco e o dashboard se atualiza sozinho, passando pela mesma **porta única de importação**.
@@ -45,3 +45,10 @@ Planilha Google ──(aviso ou consulta)──► sistema lê a aba (conta de s
 2. Botão "Sincronizar agora" para uma planilha (validar o mapeamento).
 3. Consulta automática a cada 5 min.
 4. Aviso em tempo real + dashboard atualizando sozinho.
+
+## Decisões de 18/11/2026
+
+- A planilha Google é a **"diária"**: uma aba por dia, nomeada `DD-MM-AAAA` (mesmo formato já aceito pela importação).
+- **Etapa 1 — botão Ao vivo:** o servidor lê a aba do dia **na hora** (conta de serviço, só leitura) e mostra um painel do dia que se atualiza a cada 1–2 min. **Nada é gravado no banco.** Funciona sem o sistema estar no ar 24 h.
+- **Etapa 2 — corte das 22h:** às 22h o dia é gravado a partir da planilha Google como **provisório**. Na manhã seguinte, a importação do **dashboard Excel** (oficial) reconcilia: grava só as diferenças (relatório com antes/depois) e acrescenta o que só o Excel tem (placa, recebido por, base de devoluções). Exige agendamento diário: Vercel (plano gratuito permite 1 tarefa agendada por dia) ou disparo manual.
+- Passo a passo da conta de serviço: [GOOGLE_SHEETS.md](GOOGLE_SHEETS.md).

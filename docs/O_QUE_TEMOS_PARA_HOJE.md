@@ -24,7 +24,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | # | Item |
 |---|---|
 | 9 | Conta na **Vercel** ligada ao GitHub (hospedagem). Necessária para a sincronização em tempo real (o sistema precisa estar no ar 24h). |
-| 10 | **Conta de serviço Google** (leitura das planilhas). Depende do item 3. |
+| 10 | **Conta de serviço Google** (leitura da planilha diária): passo a passo em [GOOGLE_SHEETS.md](GOOGLE_SHEETS.md). Ao terminar, mande "credencial Google pronta". |
 
 ## Para você conferir
 
@@ -46,6 +46,8 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 ## Próximos passos de desenvolvimento
 
 | # | Item | Depende de |
+| 57 | **Botão Ao vivo**: painel do dia em andamento lendo a aba `DD-MM-AAAA` da planilha Google na hora (só leitura, atualiza a cada 1–2 min, nada gravado). | 10, ID da planilha |
+| 58 | **Corte das 22h**: gravar o dia a partir da planilha Google como provisório; na manhã seguinte o dashboard Excel reconcilia (grava diferenças, mostra antes/depois). | 57, 9 (Vercel) |
 |---|---|---|
 | 52 | **Criação da aba Comparativo** no Dashboard. Definir com você no início: o que será comparado (períodos, rotas, equipes, próprios × externos?) e em quais indicadores. | Definição do conteúdo |
 | 53 | **Rastreio das NFs**: acompanhar cada NF devolvida até o desfecho (entregue ou cancelada), comparando a entrada de dados quando o número da NF reaparece (sem atualização manual). Já existe a base: Andamento das reentregas e o ciclo de cada NF. | 40 (fonte com NFs por rota/carga) para confirmar entregas |
