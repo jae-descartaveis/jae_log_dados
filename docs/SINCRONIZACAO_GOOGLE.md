@@ -1,6 +1,6 @@
 # Sincronização com Google Sheets — proposta
 
-Status: **retomada em 18/11/2026**, em duas etapas (abaixo). Atraso de alguns minutos é aceitável.
+Status: **etapa 1 (Ao vivo) funcionando desde 18/11/2026** com a planilha Google; etapa 2 (corte das 22h) pendente. Atraso de alguns minutos é aceitável.
 
 ## Objetivo
 Quando o monitoramento edita a planilha, o dado entra no banco e o dashboard se atualiza sozinho, passando pela mesma **porta única de importação**.

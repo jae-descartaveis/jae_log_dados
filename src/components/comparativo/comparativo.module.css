@@ -152,10 +152,13 @@
   align-items: center;
   gap: 6px;
 }
-[data-sentido='melhor'] {
+/* Regras de CSS Module precisam de uma classe local no seletor (senão a página não compila). */
+.tabela [data-sentido='melhor'],
+.tabelaQuebra [data-sentido='melhor'] {
   color: var(--verde);
 }
-[data-sentido='pior'] {
+.tabela [data-sentido='pior'],
+.tabelaQuebra [data-sentido='pior'] {
   color: var(--vermelho);
 }
 .dif {

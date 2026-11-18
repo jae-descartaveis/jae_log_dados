@@ -10,7 +10,6 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 34 | **Equivalência de rotas após "APOIO X = X"**: "APOIO JPA" virou "JPA"; é a mesma rota que "JACAREPAGUA"? "APOIO BARRA" virou "BARRA"; é "BARRA SHOPPING", "BARRA OCEANICA" ou outra? Rotas com nomes diferentes nas duas bases (ex.: devoluções "JD BOTANICO") também precisam de equivalência. | Rankings e filtro de rota |
 | 35 | **Carnaval e Corpus Christi** (ponto facultativo nacional): ficam dentro ou fora da operação? Hoje: dentro. | Calendário |
 | 20 | **Fechar o cadastro aberto no Supabase** (passo 3 do [SUPABASE.md](SUPABASE.md)): *Authentication → Sign In / Providers*, desligar "Allow new users to sign up" e "Confirm email"; *URL Configuration → Site URL* = `http://localhost:3000`. | Segurança |
-| 3 | **Solicitar ao pessoal do monitoramento acesso às planilhas Google** e levantar links, abas e o que cada uma contém. | Módulo de sincronização |
 | 47 | **Explicar a aba Vales** (já criada em branco no Dashboard, ao lado de Devoluções, ícone de ticket). | Conteúdo da aba Vales |
 | 55 | **IDs de carga digitados errado (planilha diária)**: você está buscando os IDs certos. Hoje fica só a última linha de cada um: **22/09 ID 1161143** (MISTA 1 pedido / NITEROI 6 pedidos, placa LMD4D40; ficou NITEROI) e **05/11 ID 1187094** (ILHA KVH8G22 10 pedidos / SUL LRZ3F29 7 pedidos; ficou SUL). Em 16/11, ID 1193762 (SEPETIBA) aparece duas vezes iguais na diária, mas o dia veio do dashboard Excel. Com os IDs certos, reimporto e a operação que falta entra. | 2 operações faltando no histórico |
 | 59 | **Retornos sem NF na base de devoluções** (21 operações): a planilha diária registra cancelamento/reentrega, mas a base de devoluções não tem nota daquele dia para aquela placa, então o motivo fica "não informado" no detalhe da rota. Pedir à equipe para completar a base: 24/09 JZR7579 (2 cancel.), 01/10 LNC7299 MACAE (3 cancel.), 02/10 KNR9C97 (2 reentr.), 14/10 NVW4D59 (1 cancel.), 20/10 EMW5C83 e LSV8400 (1 reentr. cada), 21/10 KOE9761, 22/10 RCS4D16, 28/10 KOE9761 (1 cancel.), LNC7299, KYP3A92 (4), LSJ2142 (11), KWW3G23, LRB4B67 (1 cancel.), 29/10 KQO09CO e LNC7299, 03/11 LNC7299, 10/11 EMW5C83 e **LTF2D54 MEIER (1 cancel.)**, 13/11 RTH7B34, 16/11 LLP4E02 (1 reentr. cada quando não indicado). | Motivo desses retornos |
@@ -25,7 +24,6 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | # | Item |
 |---|---|
 | 9 | Conta na **Vercel** ligada ao GitHub (hospedagem). Necessária para a sincronização em tempo real (o sistema precisa estar no ar 24h). |
-| 10 | **Conta de serviço Google**: chave criada e válida (18/11). Falta o administrador aprovar o compartilhamento da planilha com o robô. Conferir com `npm run checar-google` ([GOOGLE_SHEETS.md](GOOGLE_SHEETS.md)). |
 
 ## Para você conferir
 
@@ -34,6 +32,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 17 | **Entrar no sistema e navegar** (`npm run dev` → http://localhost:3000): dashboard e a tela **Importar planilha**. |
 | 60 | **Mudanças de 18/11** (entrar logado e conferir): (a) Pedidos por dia com eixo 0–1000; (b) balões "?" nos indicadores do Resumo e de Devoluções, só ao passar o mouse e fora do PDF; (c) detalhe da rota MEIER em nov/2026, operação 6: aviso "1 cancelamento sem NF na base"; (d) Ocorrências por motivo: ordenar por Cancelamentos tira as reentregas da barra e do valor; (e) clicar no motivo (Ocorrências por motivo e Retornos por motivo) lista as notas do período. |
 | 62 | **Comparativo (novo menu)**: conferir o padrão (01–17/10 × 01–17/11, por novembro estar em andamento), os atalhos, os filtros e a quebra "o que explica a diferença" (clique num indicador; nas devoluções, clique num item para ver as notas). Desenho em [COMPARATIVO.md](COMPARATIVO.md). |
+| 63 | **Ao vivo com a planilha Google** (menu Ao vivo; reinicie o `npm run dev` se ele já estava aberto): conferir % do dia, rotas em ATENÇÃO, a cópia da planilha e o quadro de totais com a aba do dia. |
 | 28 | **Validar a aba Resumo (4ª e 5ª rodadas, 17/11)**: linha de eficiência mudando de cor ao cruzar 98% e 95%, eixo até 90%; rotas com a mesma descrição unificadas (média ponderada); alertas só com o que chama atenção (3 piores rotas, reincidentes, equipes com mais ocorrências).; alertas de motivo com mais reentregas, com mais cancelamentos e clientes com mais devoluções; **ícone de notificações** (sino, canto superior direito) com as inconsistências das planilhas. |
 | 37 | **Validar aba Por dia e aba Rotas (17/11)**: data clicável em "Por dia" abre o Resumo daquele dia; KPIs de Rotas: Operações (+ títulos distintos), Maior volume em uma operação, Maior volume acumulado, Pedidos retornados (em X operações), Eficiência média do período, Rotas abaixo de 95% (sem lista), Média pedidos/rota. |
 | 38 | **Validar o detalhe da rota (17/11)**: aba Rotas → tabela "Todas as rotas" → clicar no nome. Pop-up com as operações (quadros com equipe, números, clientes com ocorrência); botões Pré-visualizar e "PDF desta rota"; no Montar relatório, seção "Detalhe de rotas". |
@@ -50,8 +49,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 
 | # | Item | Depende de |
 | 61 | **Comparativo com vários períodos** lado a lado (ex.: últimos 6 meses), além do A × B atual. Também: linha do tempo sobreposta e bloco do comparativo no PDF ([COMPARATIVO.md](COMPARATIVO.md)). | Uso do A × B |
-| 57 | **Botão Ao vivo** (construído em 18/11; falta só o acesso do Google): % do dia em destaque, rotas com STATUS ATENÇÃO destacadas, repetição da planilha com quadro de totais (observações ignoradas); painel do dia em andamento lendo a aba `DD-MM-AAAA` da planilha Google na hora (só leitura, atualiza a cada 1–2 min, nada gravado). | 10, ID da planilha |
-| 58 | **Corte das 22h**: gravar o dia a partir da planilha Google como provisório; na manhã seguinte o dashboard Excel reconcilia (grava diferenças, mostra antes/depois). | 57, 9 (Vercel) |
+| 58 | **Corte das 22h**: gravar o dia a partir da planilha Google como provisório; na manhã seguinte o dashboard Excel reconcilia (grava diferenças, mostra antes/depois). Teste de 18/11: 13/11 e 17/11 batem 100% com o dashboard Excel; em 16/11 a operação 1193762 (KYC4670, SEPETIBA, 2 pedidos) está só na planilha Google: definir se a reconciliação acrescenta operações que faltam no Excel. | 9 (Vercel) |
 |---|---|---|
 | 53 | **Rastreio das NFs**: acompanhar cada NF devolvida até o desfecho (entregue ou cancelada), comparando a entrada de dados quando o número da NF reaparece (sem atualização manual). Já existe a base: Andamento das reentregas e o ciclo de cada NF. | 40 (fonte com NFs por rota/carga) para confirmar entregas |
 | 54 | **Construção da aba Vales** (hoje em branco no Dashboard). | 47 (sua explicação do conteúdo) |
@@ -63,6 +61,8 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 19 | Carga do histórico **anterior a 22/09**, se um dia for necessário (hoje: não considerar). | — |
 
 ## Concluídos recentemente
+
+- **Acesso à planilha Google liberado** (itens 3 e 10, 18/11/2026): o robô `jae-dados-leitor` lê a planilha "ENTREGAS" (210 abas de dia). Botão **Ao vivo** (item 57) lendo a aba do dia direto do Google.
 
 - **Item 56 resolvido** (18/11/2026): nas divergências entre a planilha diária e a base de devoluções, valem o dashboard Excel e a base de devoluções, como estiverem. Sem rastreio das NFs, não há correção manual.
 
