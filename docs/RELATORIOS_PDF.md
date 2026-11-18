@@ -116,7 +116,7 @@ Na tela, cada bloco também ganha um ícone discreto ("incluir no relatório"). 
 
 # Parte B — Romaneios do Fusion DMS (NF por rota)
 
-Status: **robô executável testado em 18/11/2026** (1 dia). Gravação no banco e uso interno: **a construir** conforme este desenho. Item 64 da lista.
+Status (18/11/2026): robô executável, tabela `pedidos` e importação **prontos**; 18/11 gravado (544 pedidos). Falta: carga desde 22/09 (rodar o robô) e o uso no ciclo das NFs (B8, passo 5). Item 64 da lista.
 
 ## B1. Objetivo
 
@@ -216,8 +216,8 @@ Volume: ~550 linhas por dia, ~12 mil por mês. Insignificante para o banco.
 | Última tentativa tem devolução **REENTREGA** e a NF ainda não saiu de novo | Aguardando nova saída (em aberto) |
 | Última tentativa **sem** devolução naquele dia | **Entregue** (em D, na rota R) |
 
-- "Entregue" só vale depois que a base de devoluções do dia D estiver no banco (vem com o dashboard Excel da manhã seguinte). Antes disso, a NF fica "em rota".
-- Devolução e tentativa são casadas pela NF e pela data. Se as datas não baterem (base de devoluções com a data do registro, não da saída), aceitar a devolução do dia D ou do dia útil seguinte; a confirmar nos primeiros dias.
+- **NF que saiu e não voltou está confirmada como entregue** (decisão de 18/11/2026). Só vale depois que a base de devoluções do dia D estiver no banco (vem com o dashboard Excel da manhã seguinte); antes disso, a NF fica "em rota".
+- Devolução e tentativa são casadas pela **NF e pela mesma data**: a data da base de devoluções é o dia da saída em que a ocorrência aconteceu, registrada no mesmo dia (decisão de 18/11/2026). Sem tolerância de datas.
 - **Ligação devolução → operação**: pela NF (exata). A regra 43 (placa + dia, com aproximação) fica só para NFs que não aparecem em nenhum romaneio.
 - **Conferência**: número de pedidos do romaneio ≠ PEDIDOS da planilha vira aviso da importação (sino de notificações).
 
@@ -232,14 +232,14 @@ Volume: ~550 linhas por dia, ~12 mil por mês. Insignificante para o banco.
 
 ## B8. Ordem de construção
 
-1. Robô extrai só as colunas guardadas (B3); apagar o arquivo de teste completo.
-2. Migração 0008 (`pedidos`, origem `fusion_dms`).
-3. Importação Fusion (diff, antes/depois, avisos de conferência).
-4. Carga desde 22/09 (~1.260 romaneios, ~40 min).
+1. ~~Robô extrai só as colunas guardadas (B3); apagar o arquivo de teste completo.~~ Feito.
+2. ~~Migração 0008 (`pedidos`, origem `fusion_dms`).~~ Feita.
+3. ~~Importação Fusion (diff, antes/depois, avisos de conferência).~~ Feita; 18/11 gravado.
+4. Carga desde 22/09 (~1.230 romaneios, ~35 min): `npm run fusion -- --de 2026-09-22 --ate 2026-11-17`.
 5. Ciclo das NFs com "entregue" inferido (B6) e ligação devolução → operação pela NF.
 6. Fase 2 (automático às 22h30), depois de alguns dias estável.
 
-## B9. Pontos a confirmar
+## B9. Decisões de 18/11/2026
 
-1. A data da base de devoluções é a da saída do veículo ou a do registro do retorno? (define a tolerância de B6)
-2. NF que aparece num romaneio e **não** volta, mas também não teve baixa de entrega no Fusion: tratamos como entregue (proposta) ou existe outra fonte de confirmação?
+1. Data da base de devoluções = dia da saída em que houve a ocorrência (registrada no mesmo dia). Casamento por NF + mesma data.
+2. NF que saiu num romaneio e não voltou = **entregue confirmada**.

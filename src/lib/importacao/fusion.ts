@@ -1,0 +1,128 @@
+/**
+ * Importação dos romaneios do Fusion DMS (docs/RELATORIOS_PDF.md, Parte B).
+ * Mesma filosofia da porta única: compara com o banco, grava SÓ o que mudou (antes/depois),
+ * registra em `importacoes` (origem fusion_dms) e gera avisos de conferência.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Aviso } from '@/lib/dados/tipos';
+
+/** Um romaneio lido pelo robô (só as colunas guardadas). */
+export interface RomaneioLido {
+  id: string; // ID de carga = romaneio
+  data: string; // data da operação
+  pedidosCabecalho: number | null; // "N Pedidos" do cabeçalho do relatório
+  pedidos: { ordem: number | null; pedido: string; nf: string; valor: number | null }[];
+}
+
+type Linha = { data: string; id_carga: string; ordem: number | null; pedido: string; nf: string; valor: number | null };
+const CAMPOS = ['ordem', 'nf', 'valor'] as const;
+const chave = (l: Pick<Linha, 'data' | 'id_carga' | 'pedido'>) => `${l.data}|${l.id_carga}|${l.pedido}`;
+
+export interface ResultadoFusion {
+  lidas: number;
+  novas: number;
+  alteradas: number;
+  iguais: number;
+  avisos: Aviso[];
+  importacaoId: number | null;
+}
+
+async function emLotes<T>(itens: T[], tamanho: number, fn: (lote: T[]) => Promise<void>) {
+  for (let i = 0; i < itens.length; i += tamanho) await fn(itens.slice(i, i + tamanho));
+}
+
+export async function importarRomaneios(
+  sb: SupabaseClient,
+  romaneios: RomaneioLido[],
+  args: { usuarioId: string; arquivoNome: string; previa?: boolean },
+): Promise<ResultadoFusion> {
+  const avisos: Aviso[] = [];
+  const linhas: Linha[] = [];
+  for (const r of romaneios) {
+    const vistos = new Set<string>();
+    for (const p of r.pedidos) {
+      if (!p.pedido || !p.nf) {
+        avisos.push({ aba: `romaneio ${r.id}`, linha: p.ordem ?? 0, tipo: 'rejeitada', mensagem: `Pedido sem código ou sem NF no romaneio ${r.id} (${r.data}).` });
+        continue;
+      }
+      if (vistos.has(p.pedido)) continue;
+      vistos.add(p.pedido);
+      linhas.push({ data: r.data, id_carga: r.id, ordem: p.ordem, pedido: p.pedido, nf: p.nf, valor: p.valor });
+    }
+    if (r.pedidosCabecalho !== null && r.pedidosCabecalho !== r.pedidos.length) {
+      avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'fechamento', mensagem: `Romaneio ${r.id} (${r.data}): ${r.pedidos.length} pedido(s) na relação, ${r.pedidosCabecalho} no cabeçalho.` });
+    }
+  }
+
+  // Conferência com a planilha diária: PEDIDOS da operação × pedidos do romaneio.
+  const datas = [...new Set(romaneios.map((r) => r.data))];
+  const ops = new Map<string, number>();
+  await emLotes(datas, 30, async (lote) => {
+    const { data, error } = await sb.from('entregas').select('data,id_carga,pedidos').in('data', lote);
+    if (error) throw new Error(error.message);
+    for (const o of data ?? []) ops.set(`${o.data}|${o.id_carga}`, o.pedidos);
+  });
+  for (const r of romaneios) {
+    const pedPlanilha = ops.get(`${r.data}|${r.id}`);
+    if (pedPlanilha === undefined) {
+      avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'informativo', mensagem: `Romaneio ${r.id} (${r.data}) ainda sem operação no banco (dia antes do corte das 22h?).` });
+    } else if (pedPlanilha !== r.pedidos.length) {
+      avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'fechamento', mensagem: `Romaneio ${r.id} (${r.data}): ${r.pedidos.length} pedido(s) no Fusion, ${pedPlanilha} na planilha diária.` });
+    }
+  }
+
+  // Diferença com o banco.
+  const existentes = new Map<string, Linha>();
+  const ids = [...new Set(romaneios.map((r) => r.id))];
+  await emLotes(ids, 100, async (lote) => {
+    const { data, error } = await sb.from('pedidos').select('data,id_carga,ordem,pedido,nf,valor').in('id_carga', lote);
+    if (error) throw new Error(error.message);
+    for (const l of (data ?? []) as Linha[]) existentes.set(chave(l), { ...l, valor: l.valor === null ? null : Number(l.valor) });
+  });
+  const gravar: Linha[] = [];
+  const alteracoes: { tabela: string; chave: string; campos: { campo: string; antes: unknown; depois: unknown }[] }[] = [];
+  let novas = 0;
+  let iguais = 0;
+  for (const l of linhas) {
+    const atual = existentes.get(chave(l));
+    if (!atual) {
+      novas++;
+      gravar.push(l);
+      continue;
+    }
+    const campos = CAMPOS.filter((c) => l[c] !== null && l[c] !== atual[c]).map((c) => ({ campo: c, antes: atual[c], depois: l[c] }));
+    if (!campos.length) {
+      iguais++;
+      continue;
+    }
+    alteracoes.push({ tabela: 'pedidos', chave: `${l.data} | ${l.id_carga} | pedido ${l.pedido}`, campos });
+    gravar.push({ ...atual, ...Object.fromEntries(campos.map((c) => [c.campo, c.depois])) } as Linha);
+  }
+  const resultado = { lidas: linhas.length, novas, alteradas: alteracoes.length, iguais, avisos, importacaoId: null as number | null };
+  if (args.previa || !gravar.length) return resultado;
+
+  const { data: imp, error: errImp } = await sb
+    .from('importacoes')
+    .insert({
+      origem: 'fusion_dms',
+      arquivo_nome: args.arquivoNome,
+      usuario_id: args.usuarioId,
+      linhas_lidas: linhas.length,
+      linhas_novas: novas,
+      linhas_atualizadas: alteracoes.length,
+      linhas_rejeitadas: avisos.filter((a) => a.tipo === 'rejeitada').length,
+      avisos,
+      alteracoes,
+    })
+    .select('id')
+    .single();
+  if (errImp || !imp) throw new Error(`Erro ao registrar a importação: ${errImp?.message}`);
+  const agora = new Date().toISOString();
+  await emLotes(gravar, 500, async (lote) => {
+    const { error } = await sb
+      .from('pedidos')
+      .upsert(lote.map((l) => ({ ...l, importacao_id: imp.id, atualizado_em: agora })), { onConflict: 'data,id_carga,pedido' });
+    if (error) throw new Error(`Erro ao gravar pedidos: ${error.message}`);
+  });
+  return { ...resultado, importacaoId: imp.id };
+}

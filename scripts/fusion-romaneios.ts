@@ -1,22 +1,24 @@
 /**
- * Robô do Fusion DMS, versão executável (item 64): para cada ID de carga do banco, abre o
- * "Relatório Realizado da Carga" do Fusion e guarda a relação de pedidos e NFs.
+ * Robô do Fusion DMS, versão executável (docs/RELATORIOS_PDF.md, Parte B): para cada ID de carga,
+ * abre o "Relatório Realizado da Carga" do Fusion, extrai Ordem, Pedido, NF e Valor de cada
+ * pedido e grava na tabela `pedidos` (só o que mudou, com antes/depois).
  *
  * O ID de carga da planilha diária É o número do romaneio no Fusion, e o relatório tem
- * endereço fixo: .../gestaoromaneio/get_relatorio_romaneio.php?r=<ID>. Por isso o robô não
- * navega pelos menus nem imprime PDF: só abre esse endereço e lê a tabela da página.
+ * endereço fixo: .../gestaoromaneio/get_relatorio_romaneio.php?r=<ID>. O robô só abre esse
+ * endereço e lê a tabela da página. Nome, endereço e telefone de clientes NÃO são extraídos.
  *
  * Login: VOCÊ entra no Fusion na janela que o robô abre (nenhuma senha é guardada).
  * A sessão fica em dados-locais/fusion-perfil (fora do git) e costuma valer nas próximas vezes.
  *
- * Saída: dados-locais/fusion/romaneios.json (fora do git; tem dados de clientes).
- * Retoma de onde parou: IDs já lidos com sucesso são pulados.
+ * Arquivo intermediário: dados-locais/fusion/romaneios.json (fora do git), para retomar de onde parou.
  *
  * Uso:
  *   npm run fusion -- --de 2026-09-22 --ate 2026-11-18
  *   npm run fusion                                   (só hoje; dia fora do banco usa os IDs da planilha Google)
- *   npm run fusion -- --de 2026-09-22 --ate 2026-11-18 --listar   (só conta os IDs, sem abrir o navegador)
- *   npm run fusion -- --de 2026-11-18 --ate 2026-11-18 --refazer   (lê de novo mesmo os já lidos)
+ *   npm run fusion -- --de ... --ate ... --listar    (só conta os IDs, sem abrir o navegador)
+ *   npm run fusion -- --de ... --ate ... --refazer   (lê de novo mesmo os já lidos)
+ *   npm run fusion -- --de ... --ate ... --so-gravar (não abre o Fusion: grava o que já foi lido)
+ *   npm run fusion -- --de ... --ate ... --previa    (lê, mas só mostra o que gravaria)
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -24,6 +26,7 @@ import { createInterface } from 'node:readline/promises';
 import { createClient } from '@supabase/supabase-js';
 import puppeteer from 'puppeteer-core';
 import { planilhaDosDias } from '../src/lib/google/planilha-diaria';
+import { importarRomaneios, type RomaneioLido } from '../src/lib/importacao/fusion';
 import { lerPlanilha } from '../src/lib/importacao/parser';
 
 process.loadEnvFile('.env.local');
@@ -34,15 +37,16 @@ const ARQUIVO = resolve(PASTA, 'romaneios.json');
 const PERFIL = resolve('dados-locais/fusion-perfil');
 const PAUSA_MS = 1500; // entre um relatório e outro (não sobrecarregar o Fusion)
 
+/** Pedido como sai da página (texto), antes da conversão. */
+type PedidoTexto = { ordem: string; pedido: string; nf: string; valor: string };
 interface Leitura {
   id: string;
   data: string;
   lidoEm: string;
   ok: boolean;
   erro?: string;
-  cabecalho?: Record<string, string>;
-  colunas?: string[];
-  pedidos?: string[][];
+  pedidosCabecalho?: string;
+  pedidos?: PedidoTexto[];
 }
 
 const valor = (args: string[], nome: string) => {
@@ -51,6 +55,10 @@ const valor = (args: string[], nome: string) => {
 };
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const numero = (s: string) => {
+  const n = parseFloat(String(s ?? '').replace(/[R$\s]/g, '').replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
 
 function navegador(): string {
   const c = [
@@ -64,15 +72,12 @@ function navegador(): string {
 }
 
 /**
- * Lê a página do relatório. Vai como TEXTO (não função) para o navegador: assim o
- * transpilador do script não injeta nada que o navegador não conheça.
+ * Lê a página do relatório e devolve SÓ Ordem, Pedido, NF e Valor de cada pedido, mais a
+ * contagem de pedidos do cabeçalho. Vai como TEXTO para o navegador (o transpilador do
+ * script não injeta nada que o navegador não conheça).
  */
 const EXTRAIR = `(() => {
   const txt = document.body ? document.body.innerText || '' : '';
-  const campo = (rotulo) => {
-    const m = txt.match(new RegExp(rotulo + '\\\\s*([^\\\\n\\\\t]*)'));
-    return m ? m[1].trim() : '';
-  };
   const limpa = (el) => (el.innerText || '').replace(/\\s+/g, ' ').trim();
   let melhor = null;
   for (const t of document.querySelectorAll('table')) {
@@ -81,34 +86,58 @@ const EXTRAIR = `(() => {
     const cab = limpa(trs[0]);
     if (/\\bNF\\b/.test(cab) && /Pedido/i.test(cab) && (!melhor || trs.length > melhor.length)) melhor = trs;
   }
-  let colunas = [], pedidos = [];
+  const pedidos = [];
   if (melhor) {
-    colunas = Array.from(melhor[0].querySelectorAll('th,td')).map(limpa);
-    pedidos = melhor.slice(1).map((tr) => Array.from(tr.querySelectorAll('td')).map(limpa)).filter((l) => l.some(Boolean));
+    const cols = Array.from(melhor[0].querySelectorAll('th,td')).map(limpa);
+    const ix = (re) => cols.findIndex((c) => re.test(c));
+    const iOrdem = ix(/^Ordem$/i), iPedido = ix(/^Pedido$/i), iNf = ix(/^NF$/i), iValor = ix(/^Valor Pedido$/i);
+    for (const tr of melhor.slice(1)) {
+      const td = Array.from(tr.querySelectorAll('td')).map(limpa);
+      if (!td.some(Boolean)) continue;
+      pedidos.push({
+        ordem: iOrdem >= 0 ? td[iOrdem] || '' : '',
+        pedido: iPedido >= 0 ? td[iPedido] || '' : '',
+        nf: iNf >= 0 ? td[iNf] || '' : '',
+        valor: iValor >= 0 ? td[iValor] || '' : '',
+      });
+    }
   }
   return {
     temRelatorio: /Romaneio/i.test(txt) && /Rela[cç][aã]o dos pedidos/i.test(txt),
-    cabecalho: {
-      romaneio: campo('Romaneio:'),
-      cargaErp: (txt.match(/Carga ERP:\\s*(\\d+)/) || [])[1] || '',
-      inicio: campo('Data In[ií]cio:'),
-      termino: campo('Data T[ée]rmino:'),
-      destino: campo('Destino:'),
-      veiculo: campo('Ve[ií]culo:'),
-      entregas: (txt.match(/(\\d+)\\s*Entregas/) || [])[1] || '',
-      pedidos: (txt.match(/(\\d+)\\s*Pedidos/) || [])[1] || '',
-      valorCarga: campo('Valores da Carga:'),
-    },
-    colunas,
+    pedidosCabecalho: (txt.match(/(\\d+)\\s*Pedidos/) || [])[1] || '',
     pedidos,
   };
 })()`;
+
+/** Arquivo do primeiro teste tinha todas as colunas: converte para o formato enxuto (sem dados de clientes). */
+function enxugar(salvas: Record<string, Leitura & { colunas?: string[]; cabecalho?: Record<string, string> }>) {
+  let convertidas = 0;
+  for (const [id, x] of Object.entries(salvas)) {
+    if (!x.colunas) continue;
+    const c = x.colunas;
+    const ix = (n: string) => c.indexOf(n);
+    const linhas = (x.pedidos as unknown as string[][] | undefined) ?? [];
+    salvas[id] = {
+      id: x.id,
+      data: x.data,
+      lidoEm: x.lidoEm,
+      ok: x.ok,
+      erro: x.erro,
+      pedidosCabecalho: x.cabecalho?.pedidos ?? '',
+      pedidos: linhas.map((p) => ({ ordem: p[ix('Ordem')] ?? '', pedido: p[ix('Pedido')] ?? '', nf: p[ix('NF')] ?? '', valor: p[ix('Valor Pedido')] ?? '' })),
+    };
+    convertidas++;
+  }
+  return convertidas;
+}
 
 async function main() {
   const args = process.argv.slice(2);
   const de = valor(args, '--de') ?? hoje();
   const ate = valor(args, '--ate') ?? de;
   const refazer = args.includes('--refazer');
+  const previa = args.includes('--previa');
+  const soGravar = args.includes('--so-gravar');
   if (![de, ate].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) || de > ate) throw new Error('Datas inválidas (use AAAA-MM-DD).');
 
   // IDs de carga do período, direto do banco.
@@ -136,10 +165,42 @@ async function main() {
 
   mkdirSync(PASTA, { recursive: true });
   const salvas: Record<string, Leitura> = existsSync(ARQUIVO) ? JSON.parse(readFileSync(ARQUIVO, 'utf8')) : {};
-  const fila = ids.filter((x) => refazer || !salvas[x.id]?.ok);
-  console.log(`Período ${de} a ${ate}: ${ids.length} ID(s) de carga, ${fila.length} para ler.`);
-  if (!fila.length || args.includes('--listar')) return; // --listar: só mostra a contagem, sem abrir o navegador
+  const salvar = () => writeFileSync(ARQUIVO, JSON.stringify(salvas, null, 1));
+  const convertidas = enxugar(salvas);
+  if (convertidas) {
+    salvar();
+    console.log(`${convertidas} romaneio(s) do primeiro teste convertidos para o formato enxuto (dados de clientes apagados do arquivo).`);
+  }
 
+  const fila = soGravar ? [] : ids.filter((x) => refazer || !salvas[x.id]?.ok);
+  console.log(`Período ${de} a ${ate}: ${ids.length} ID(s) de carga, ${fila.length} para ler no Fusion.`);
+  if (args.includes('--listar')) return; // --listar: só mostra a contagem, sem abrir o navegador
+
+  if (fila.length) await lerFusion(fila, salvas, salvar);
+
+  // Gravação no banco: todos os romaneios do período já lidos (a importação grava só o que mudou).
+  const romaneios: RomaneioLido[] = ids
+    .map((x) => salvas[x.id])
+    .filter((x): x is Leitura => !!x?.ok)
+    .map((x) => ({
+      id: x.id,
+      data: x.data,
+      pedidosCabecalho: x.pedidosCabecalho ? Number(x.pedidosCabecalho) : null,
+      pedidos: (x.pedidos ?? []).map((p) => ({ ordem: p.ordem ? Number(p.ordem) : null, pedido: p.pedido.trim(), nf: p.nf.trim(), valor: numero(p.valor) })),
+    }));
+  if (!romaneios.length) return;
+  const { data: perfis } = await sb.from('perfis').select('id').eq('papel', 'admin').eq('ativo', true).limit(1);
+  if (!perfis?.[0]) throw new Error('Nenhum admin ativo para registrar a importação.');
+  const r = await importarRomaneios(sb, romaneios, { usuarioId: perfis[0].id, arquivoNome: `Fusion DMS romaneios ${de} a ${ate}`, previa });
+  console.log(
+    `${previa ? '[PRÉVIA] ' : ''}Banco: ${romaneios.length} romaneio(s), ${r.lidas} pedido(s): ${r.novas} novo(s), ${r.alteradas} alterado(s), ${r.iguais} igual(is) · avisos: ${r.avisos.length}`,
+  );
+  for (const a of r.avisos.filter((x) => x.tipo !== 'informativo').slice(0, 30)) console.log(`  aviso: ${a.mensagem}`);
+  const info = r.avisos.filter((x) => x.tipo === 'informativo').length;
+  if (info) console.log(`  ${info} romaneio(s) de dia ainda fora do banco (entram na conferência depois do corte das 22h).`);
+}
+
+async function lerFusion(fila: { id: string; data: string }[], salvas: Record<string, Leitura>, salvar: () => void) {
   const browser = await puppeteer.launch({
     executablePath: navegador(),
     headless: false,
@@ -147,16 +208,16 @@ async function main() {
     defaultViewport: null,
     args: ['--no-first-run', '--no-default-browser-check'],
   });
-  const salvar = () => writeFileSync(ARQUIVO, JSON.stringify(salvas, null, 1));
   try {
     const page = (await browser.pages())[0] ?? (await browser.newPage());
-
-    // 1. Sessão: testa o primeiro relatório; se não abrir, pede o login na janela.
+    type Extraido = { temRelatorio: boolean; pedidosCabecalho: string; pedidos: PedidoTexto[] };
     const ler = async (id: string) => {
       await page.goto(URL_RELATORIO(id), { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.waitForNetworkIdle({ idleTime: 500, timeout: 15000 }).catch(() => undefined);
-      return (await page.evaluate(EXTRAIR)) as { temRelatorio: boolean; cabecalho: Record<string, string>; colunas: string[]; pedidos: string[][] };
+      return (await page.evaluate(EXTRAIR)) as Extraido;
     };
+
+    // 1. Sessão: testa o primeiro relatório; se não abrir, pede o login na janela.
     let teste = await ler(fila[0].id);
     while (!teste.temRelatorio) {
       await page.goto('https://fusiondms.com.br/', { waitUntil: 'domcontentloaded' }).catch(() => undefined);
@@ -167,7 +228,6 @@ async function main() {
       if (!teste.temRelatorio) console.log('   O relatório ainda não abriu (login não concluído?). Tente de novo.');
     }
     console.log('Sessão do Fusion ok. Lendo os relatórios...');
-    if (teste.colunas.length) console.log(`Colunas da relação de pedidos: ${teste.colunas.join(' | ')}`);
 
     // 2. Um relatório por ID, com pausa entre eles.
     let ok = 0, vazios = 0, falhas = 0;
@@ -175,7 +235,7 @@ async function main() {
       try {
         const r = i === 0 ? teste : await ler(x.id);
         if (!r.temRelatorio) throw new Error('relatório não abriu (sessão expirou?)');
-        salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: true, cabecalho: r.cabecalho, colunas: r.colunas, pedidos: r.pedidos };
+        salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: true, pedidosCabecalho: r.pedidosCabecalho, pedidos: r.pedidos };
         if (r.pedidos.length) ok++;
         else vazios++;
       } catch (e) {
@@ -192,7 +252,6 @@ async function main() {
       }
       await esperar(PAUSA_MS);
     }
-    console.log(`\nPronto. Resultado em dados-locais/fusion/romaneios.json (fora do git).`);
   } finally {
     salvar();
     await browser.close();
