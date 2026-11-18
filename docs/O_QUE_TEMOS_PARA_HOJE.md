@@ -13,7 +13,6 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 3 | **Solicitar ao pessoal do monitoramento acesso às planilhas Google** e levantar links, abas e o que cada uma contém. | Módulo de sincronização |
 | 47 | **Explicar a aba Vales** (já criada em branco no Dashboard, ao lado de Devoluções, ícone de ticket). | Conteúdo da aba Vales |
 | 55 | **IDs de carga digitados errado (planilha diária)**: você está buscando os IDs certos. Hoje fica só a última linha de cada um: **22/09 ID 1161143** (MISTA 1 pedido / NITEROI 6 pedidos, placa LMD4D40; ficou NITEROI) e **05/11 ID 1187094** (ILHA KVH8G22 10 pedidos / SUL LRZ3F29 7 pedidos; ficou SUL). Em 16/11, ID 1193762 (SEPETIBA) aparece duas vezes iguais na diária, mas o dia veio do dashboard Excel. Com os IDs certos, reimporto e a operação que falta entra. | 2 operações faltando no histórico |
-| 56 | **Conferir com o monitoramento 10 dias em que a diária e a base de devoluções não batem** (28 de 38 batem exato; total 561 × 563). Total igual com divisão diferente: 24/09, 02/10, 14/10, 29/10, 13/11. Diária com mais: 20/10 (+2), 22/10 (+1). Base com mais: 05/10 (−1), 04/11 (−2), 17/11 (−2, esperado: diária tirada durante o dia). | Qualidade dos dados |
 | 40 | **Follow-up de reentregas: confirmar se alguma planilha Google traz as NFs por rota/carga** (necessário para confirmar a entrega das 348 reentregas que não reaparecem). Sem atualização manual: só comparação de dados (REGRAS §8, item 18). | Acompanhamento de reentregas |
 | 43 | **Próprios × externos (Equipe)**: trazer a informação de quem é colaborador próprio e quem é externo. O caminho já está pronto: cadastro `colaboradores` no banco (nome como aparece no sistema, função, vínculo). Hoje o indicador mostra "YY x ZZ". Dica: alguns ajudantes já vêm com "(PRÓPRIO)" no nome; confirmar se isso vale como fonte. | Indicador Próprios × externos |
 | 44 | **Rotas extras e atípicas (aba Rotas)**: enumerar os tipos de rota diferenciais a mapear (ex.: "EXTRA", "MISTA EXTRA", outras situações atípicas) e como identificá-las na planilha, para a aba Rotas mostrar quantas rotas foram de cada tipo. | Contagem de rotas extras/atípicas |
@@ -59,6 +58,8 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 19 | Carga do histórico **anterior a 22/09**, se um dia for necessário (hoje: não considerar). | — |
 
 ## Concluídos recentemente
+
+- **Item 56 resolvido** (18/11/2026): nas divergências entre a planilha diária e a base de devoluções, valem o dashboard Excel e a base de devoluções, como estiverem. Sem rastreio das NFs, não há correção manual.
 
 - **Otimização do carregamento** (item 51, 18/11/2026): o dashboard carrega só o período escolhido (período no endereço da página); datas e grafias de rota vêm de consultas leves; ciclo das NFs busca só as NFs do período. Medido: dia 34 KB, semana 50 KB, mês 241 KB (antes: 703 KB sempre).
 
