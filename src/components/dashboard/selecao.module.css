@@ -107,3 +107,42 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* ---------- Seletor de período (vários dias, semanas ou meses) ---------- */
+.gatilhoLargo {
+  width: 230px;
+}
+.atalhos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--borda);
+}
+.atalhos button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.atalhos button:hover {
+  background: var(--teal-50);
+  border-color: var(--teal-700);
+}
+.dica {
+  padding: 4px 10px 0;
+  font-size: 11px;
+  color: var(--texto-sec);
+}
+.rodapeAcoes {
+  display: flex;
+  gap: 6px;
+}
+.rodape .aplicar {
+  background: var(--teal-700);
+  border-color: var(--teal-700);
+  color: #fff;
+}

@@ -2,7 +2,7 @@
 
 import { Close, DocumentPdf, Launch, WarningAlt } from '@carbon/icons-react';
 import { useEffect, useState } from 'react';
-import { FMT_PERIODO } from '@/lib/dados/agregacoes';
+import { fmtPeriodo } from '@/lib/dados/agregacoes';
 import { descreverFiltros, type Filtros } from '@/lib/dados/filtros';
 import { baixarPdf, urlPrevia } from '@/lib/relatorios/baixar';
 import { LIMITE_LINHAS_PADRAO, type ConfigRelatorio } from '@/lib/relatorios/config';
@@ -21,7 +21,7 @@ interface Props {
 
 /** Painel "Montar relatório" (docs/RELATORIOS_PDF.md §2). */
 export function MontarRelatorio({ filtros, abaAtual, rotas, fechar }: Props) {
-  const periodo = filtros.periodo ? FMT_PERIODO[filtros.visao](filtros.periodo) : 'todo o histórico';
+  const periodo = filtros.periodo ? fmtPeriodo(filtros.visao, filtros.periodo) : 'todo o histórico';
   const [titulo, setTitulo] = useState(`Indicadores de Entregas · ${periodo}`);
   const [observacao, setObservacao] = useState('');
   const [orientacao, setOrientacao] = useState<'paisagem' | 'retrato'>('paisagem');

@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useMemo, useState, useTransition } from 'react';
 import { Ajuda } from '@/components/dashboard/ui';
 import { SelecaoMultipla } from '@/components/dashboard/SelecaoMultipla';
+import { SelecaoPeriodo } from '@/components/dashboard/SelecaoPeriodo';
 import d from '@/components/dashboard/dashboard.module.css';
-import { chaveDoPeriodo, fmtData, fmtDiaSemana, fmtMes, fmtMoeda, fmtNum, fmtSemana } from '@/lib/dados/agregacoes';
+import { chaveDoPeriodo, chavesPeriodo, fmtPeriodo, juntarPeriodo, fmtData, fmtDiaSemana, fmtMes, fmtMoeda, fmtNum, fmtSemana } from '@/lib/dados/agregacoes';
 import {
   comparar,
   DIMENSOES,
@@ -35,6 +36,7 @@ const unicos = (l: string[]) => [...new Set(l.filter(Boolean))].sort((a, b) => a
 const fmtIntervalo = (i: Intervalo) => (i.de === i.ate ? fmtData(i.de) : `${fmtData(i.de).slice(0, 5)} a ${fmtData(i.ate)}`);
 
 function nomePeriodo(tipo: TipoComparacao, chave: string) {
+  if (tipo !== 'livre' && chavesPeriodo(chave).length > 1) return fmtPeriodo(tipo, chave);
   if (tipo === 'mes') return fmtMes(chave);
   if (tipo === 'semana') return fmtSemana(chave);
   if (tipo === 'dia') return `${fmtDiaSemana(chave)}/${chave.slice(0, 4)}`;
@@ -140,9 +142,27 @@ export function Comparativo({ dados }: { dados: DadosComparativo }) {
           </>
         ) : (
           <>
-            <Periodo rotulo="Período A" valor={chaveA} opcoes={opcoes.periodos} tipo={tipo} mudar={(a) => ir({ a, b: chaveB })} />
+            <SelecaoPeriodo
+              rotulo="Período A"
+              tipo={tipo}
+              valor={chavesPeriodo(chaveA)}
+              opcoes={opcoes.periodos}
+              formatar={(k) => nomePeriodo(tipo, k)}
+              resumo={nomeA}
+              aplicar={(l) => ir({ a: juntarPeriodo(l), b: chaveB })}
+              desabilitado={carregando}
+            />
             <span className={s.x}>×</span>
-            <Periodo rotulo="Período B" valor={chaveB} opcoes={opcoes.periodos} tipo={tipo} mudar={(b) => ir({ a: chaveA, b })} />
+            <SelecaoPeriodo
+              rotulo="Período B"
+              tipo={tipo}
+              valor={chavesPeriodo(chaveB)}
+              opcoes={opcoes.periodos}
+              formatar={(k) => nomePeriodo(tipo, k)}
+              resumo={nomeB}
+              aplicar={(l) => ir({ a: chaveA, b: juntarPeriodo(l) })}
+              desabilitado={carregando}
+            />
           </>
         )}
 
@@ -430,21 +450,6 @@ function Notas({ a, b, nomeA, nomeB }: { a: Devolucao[]; b: Devolucao[]; nomeA: 
 }
 
 // ------------------------------------------------------------------ seletores de período
-function Periodo(props: { rotulo: string; valor: string; opcoes: string[]; tipo: TipoComparacao; mudar: (v: string) => void }) {
-  const opcoes = props.opcoes.includes(props.valor) ? props.opcoes : [props.valor, ...props.opcoes];
-  return (
-    <div className={d.campo}>
-      <span className="rotulo">{props.rotulo}</span>
-      <select value={props.valor} onChange={(e) => props.mudar(e.target.value)}>
-        {opcoes.map((o) => (
-          <option key={o} value={o}>
-            {nomePeriodo(props.tipo, o)}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
 
 function Livre(props: { rotulo: string; chave: string; min: string; max: string; mudar: (v: string) => void }) {
   const [de0, ate0] = props.chave.split('..');

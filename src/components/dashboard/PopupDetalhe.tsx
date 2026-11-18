@@ -2,7 +2,7 @@
 
 import { Close, DocumentPdf, Launch, WarningAlt } from '@carbon/icons-react';
 import { useEffect, useState } from 'react';
-import { FMT_PERIODO } from '@/lib/dados/agregacoes';
+import { fmtPeriodo } from '@/lib/dados/agregacoes';
 import type { Filtros } from '@/lib/dados/filtros';
 import type { Devolucao, Entrega } from '@/lib/dados/tipos';
 import type { SaidaNF } from '@/lib/dados/reentregas';
@@ -30,7 +30,7 @@ export function PopupDetalhe(props: { detalhe: Detalhe; filtros: Filtros; fe: En
     };
   }, [props, gerando]);
 
-  const periodo = props.filtros.periodo ? FMT_PERIODO[props.filtros.visao](props.filtros.periodo) : 'todo o histórico';
+  const periodo = props.filtros.periodo ? fmtPeriodo(props.filtros.visao, props.filtros.periodo) : 'todo o histórico';
   const cfg: ConfigRelatorio = {
     filtros: props.filtros,
     blocos: [],

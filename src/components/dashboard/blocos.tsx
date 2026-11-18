@@ -7,6 +7,8 @@
  */
 import {
   CHAVE_VISAO,
+  chavesPeriodo,
+  quandoPeriodo,
   contar,
   diasDoPeriodo,
   fmtDiaSemana,
@@ -86,7 +88,7 @@ function d(fe: Entrega[]) {
  * - Sem período (todo histórico) -> eixo = cada dia, semana ou mês com dados.
  */
 function eixoTempo(c: Contexto, comDevolucoes: boolean): { chaves: string[]; rotulos: string[]; chave: (x: { data: string; semana: string; mes: string }) => string } | null {
-  if (c.visao === 'dia' && c.periodo) return null;
+  if (c.visao === 'dia' && chavesPeriodo(c.periodo).length === 1) return null;
   // Dias fora da operação (sáb, dom, feriado) só entram se tiverem dado lançado.
   const comDados = new Set([...c.fe, ...(comDevolucoes ? c.fd : [])].map((x) => x.data));
   const dias = diasDoPeriodo(c.visao, c.periodo, comDados);
@@ -308,12 +310,12 @@ const B: Bloco[] = [
   {
     id: 'resumo.semaforoDia', aba: 'resumo', rotulo: 'Eficiência por dia (semáforo, semanal/mensal)',
     // Só nas visões semanal e mensal (na diária seria um dia só).
-    visivel: (c) => c.visao !== 'dia',
+    visivel: (c) => c.visao !== 'dia' || chavesPeriodo(c.periodo).length > 1,
     render: ({ fe, visao, periodo }) => {
       // Cada DIA conta uma vez, pela eficiência total do dia (todas as rotas somadas).
       const dias = porGrupo(fe, (e) => e.data).filter((g) => g.semaforo);
       const n = (x: Semaforo) => dias.filter((g) => g.semaforo === x).length;
-      const quando = !periodo ? 'em todo o histórico' : visao === 'semana' ? `na semana ${FMT_PERIODO.semana(periodo)}` : `no mês ${FMT_PERIODO.mes(periodo)}`;
+      const quando = quandoPeriodo(visao, periodo);
       return (
         <div>
           <div className={s.tituloFaixa}>
@@ -343,15 +345,13 @@ const B: Bloco[] = [
       // Conta ROTAS pela eficiência consolidada no período (dia, semana ou mês).
       const rotas = d(fe).rotas.filter((r) => r.semaforo);
       const n = (x: Semaforo) => rotas.filter((r) => r.semaforo === x).length;
-      const quando = !periodo
-        ? 'em todo o histórico'
-        : { dia: `no dia ${FMT_PERIODO.dia(periodo)}`, semana: `na semana ${FMT_PERIODO.semana(periodo)}`, mes: `no mês ${FMT_PERIODO.mes(periodo)}` }[visao];
+      const quando = quandoPeriodo(visao, periodo);
       return (
         <div>
           <div className={s.tituloFaixa}>
             <h2>Eficiência por rota {quando}</h2>
             <p>
-              Quantas das {rotas.length} rotas ficaram em cada faixa. Eficiência = pedidos realizados ÷ pedidos da rota{visao !== 'dia' && periodo ? ', somando todos os dias do período' : ''}.
+              Quantas das {rotas.length} rotas ficaram em cada faixa. Eficiência = pedidos realizados ÷ pedidos da rota{chavesPeriodo(periodo).length && (visao !== 'dia' || chavesPeriodo(periodo).length > 1) ? ', somando todos os dias do período' : ''}.
             </p>
           </div>
           <div className={s.semaforos}>

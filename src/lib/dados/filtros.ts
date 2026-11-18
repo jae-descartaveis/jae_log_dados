@@ -1,5 +1,5 @@
 import { rotuloPessoa } from '@/lib/regras/normalizacao';
-import { CHAVE_VISAO, FMT_PERIODO, type Visao } from './agregacoes';
+import { CHAVE_VISAO, chavesPeriodo, fmtPeriodo, type Visao } from './agregacoes';
 import type { BaseDados } from './tipos';
 
 /**
@@ -24,9 +24,11 @@ const em = (lista: string[], v: string) => !lista.length || lista.includes(v);
 
 export function aplicarFiltros(base: Pick<BaseDados, 'entregas' | 'devolucoes'>, f: Filtros) {
   const k = CHAVE_VISAO[f.visao];
+  // Período com um ou vários valores (ex.: os dias de uma quinzena).
+  const noPeriodo = new Set(chavesPeriodo(f.periodo));
   const fe = base.entregas.filter(
     (e) =>
-      (!f.periodo || e[k] === f.periodo) &&
+      (!noPeriodo.size || noPeriodo.has(e[k])) &&
       em(f.rota, e.rota) &&
       em(f.motorista, rotuloPessoa(e.motorista, e.transportadoras.motorista)) &&
       (!f.ajudante.length ||
@@ -36,7 +38,7 @@ export function aplicarFiltros(base: Pick<BaseDados, 'entregas' | 'devolucoes'>,
       em(f.semaforo, e.semaforo ?? ''),
   );
   // Devoluções: período e rota (o nome de bairro da base de devoluções É a rota, REGRAS §8 decisão 6).
-  const fdPeriodo = base.devolucoes.filter((d) => !f.periodo || d[k] === f.periodo);
+  const fdPeriodo = base.devolucoes.filter((d) => !noPeriodo.size || noPeriodo.has(d[k]));
   const fd = fdPeriodo.filter((d) => em(f.rota, d.rota));
   // fdPeriodo: só o período, usado no detalhe da rota para casar devoluções pela placa do veículo.
   return { fe, fd, fdPeriodo };
@@ -47,7 +49,7 @@ const lista = (rotulo: string, v: string[]) => (v.length <= 3 ? `${rotulo}: ${v.
 /** Texto legível dos filtros, para cabeçalho de relatório. */
 export function descreverFiltros(f: Filtros): string[] {
   const visao = { dia: 'Diária', semana: 'Semanal', mes: 'Mensal' }[f.visao];
-  const partes = [`Visão ${visao}: ${f.periodo ? FMT_PERIODO[f.visao](f.periodo) : 'todo o histórico'}`];
+  const partes = [`Visão ${visao}: ${f.periodo ? fmtPeriodo(f.visao, f.periodo) : 'todo o histórico'}`];
   if (f.rota.length) partes.push(lista('Rota', f.rota));
   if (f.motorista.length) partes.push(lista('Motorista', f.motorista));
   if (f.ajudante.length) partes.push(lista('Ajudante', f.ajudante));

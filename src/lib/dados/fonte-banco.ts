@@ -4,7 +4,7 @@ import { semanaIso } from '@/lib/importacao/parser';
 import { unificarRotas } from '@/lib/regras/rotas';
 import type { Colaborador } from '@/lib/regras/vinculo';
 import { eficiencia, retornos, semaforo } from '@/lib/regras/indicadores';
-import { chaveDoPeriodo, intervaloDoPeriodo, type Visao } from './agregacoes';
+import { chavesPeriodo, chaveDoPeriodo, intervaloDoPeriodo, normalizarPeriodo, type Visao } from './agregacoes';
 import { igualarIntervalos, somarDias, type Intervalo, type Lado, type TipoComparacao } from './comparativo';
 import { ultimaDataComDevolucoes, type SaidaNF } from './reentregas';
 import type { Aviso, BaseDados, DataDisponivel, Devolucao, Entrega, MotivoCatalogo } from './tipos';
@@ -122,7 +122,7 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
 
   // Período: o pedido, ou o último dia com operação; 'todos' = histórico inteiro.
   const ultimoDiaOp = [...datas].reverse().find((x) => x.operacoes > 0)?.data ?? datas[datas.length - 1]?.data ?? '';
-  const periodo = pedido.periodo === 'todos' ? '' : pedido.periodo || (ultimoDiaOp ? chaveDoPeriodo(visao, ultimoDiaOp) : '');
+  const periodo = pedido.periodo === 'todos' ? '' : normalizarPeriodo(visao, pedido.periodo ?? '') || (ultimoDiaOp ? chaveDoPeriodo(visao, ultimoDiaOp) : '');
   const intervalo = intervaloDoPeriodo(visao, periodo);
 
   const [le, ld] = await Promise.all([tudo<LinhaE>(sb, 'entregas', COLS_E, intervalo), tudo<LinhaD>(sb, 'devolucoes', COLS_D, intervalo)]);
@@ -192,7 +192,9 @@ export function intervaloDaChave(tipo: TipoComparacao, chave: string): Intervalo
     const m = chave.match(RE_LIVRE);
     return m ? (m[1] <= m[2] ? { de: m[1], ate: m[2] } : { de: m[2], ate: m[1] }) : null;
   }
-  const ok = { mes: /^\d{4}-\d{2}$/, semana: /^\d{4}-W\d{2}$/, dia: /^\d{4}-\d{2}-\d{2}$/ }[tipo].test(chave);
+  // Um ou vários valores (ex.: os dias de uma quinzena): do primeiro ao último.
+  const chaves = chavesPeriodo(chave);
+  const ok = chaves.length > 0 && chaves.length === chavesPeriodo(normalizarPeriodo(tipo, chave)).length;
   return ok ? intervaloDoPeriodo(tipo, chave) : null;
 }
 
@@ -222,12 +224,15 @@ export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComp
   const ultimoDia = diasOp[diasOp.length - 1] ?? datas[datas.length - 1]?.data ?? '';
 
   const [padraoA, padraoB] = chavesPadrao(tipo, ultimoDia, diasOp);
-  const chaveA = pedido.a && intervaloDaChave(tipo, pedido.a) ? pedido.a : padraoA;
-  const chaveB = pedido.b && intervaloDaChave(tipo, pedido.b) ? pedido.b : padraoB;
+  const normal = (c: string) => (tipo === 'livre' ? c : normalizarPeriodo(tipo, c));
+  const chaveA = pedido.a && intervaloDaChave(tipo, pedido.a) ? normal(pedido.a) : padraoA;
+  const chaveB = pedido.b && intervaloDaChave(tipo, pedido.b) ? normal(pedido.b) : padraoB;
   const inteiroA = intervaloDaChave(tipo, chaveA)!;
   const inteiroB = intervaloDaChave(tipo, chaveB)!;
   const igualar = pedido.igualar !== '0';
-  const efetivo = igualar ? igualarIntervalos(tipo, inteiroA, inteiroB, ultimoDia) : { a: inteiroA, b: inteiroB, igualado: false };
+  // Corte no mesmo intervalo só com um período de cada lado (vários dias/meses escolhidos = comparação como está).
+  const unicos = chavesPeriodo(chaveA).length === 1 && chavesPeriodo(chaveB).length === 1;
+  const efetivo = igualar && unicos ? igualarIntervalos(tipo, inteiroA, inteiroB, ultimoDia) : { a: inteiroA, b: inteiroB, igualado: false };
 
   const [eA, dA, eB, dB] = await Promise.all([
     tudo<LinhaE>(sb, 'entregas', COLS_E, efetivo.a),
@@ -241,8 +246,15 @@ export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComp
   const ultimaDataDevolucoes = ultimaDataComDevolucoes(datas);
 
   const vazio = () => ({ devolucoes: [] as Devolucao[], saidas: [] as SaidaNF[], ultimaDataDevolucoes });
-  const A: Lado = { intervalo: efetivo.a, fe: eA.map(paraEntrega), fd: dA.map(paraDevolucao), ciclo: vazio() };
-  const B: Lado = { intervalo: efetivo.b, fe: eB.map(paraEntrega), fd: dB.map(paraDevolucao), ciclo: vazio() };
+  // Vários valores não seguidos (ex.: só as segundas): carrega do primeiro ao último e fica só com os escolhidos.
+  const escolhidos = <T extends { data: string }>(chave: string, l: T[]) => {
+    const k = chavesPeriodo(chave);
+    if (tipo === 'livre' || k.length < 2) return l;
+    const set = new Set(k);
+    return l.filter((x) => set.has(tipo === 'dia' ? x.data : chaveDoPeriodo(tipo, x.data)));
+  };
+  const A: Lado = { intervalo: efetivo.a, fe: escolhidos(chaveA, eA).map(paraEntrega), fd: escolhidos(chaveA, dA).map(paraDevolucao), ciclo: vazio() };
+  const B: Lado = { intervalo: efetivo.b, fe: escolhidos(chaveB, eB).map(paraEntrega), fd: escolhidos(chaveB, dB).map(paraDevolucao), ciclo: vazio() };
   // Mesma unificação de nomes de rota nos dois lados (senão a mesma rota apareceria com dois nomes).
   const freq = new Map(((rpcRotas.data ?? []) as { rota: string; n: number }[]).map((x) => [x.rota, Number(x.n)]));
   unificarRotas([A.fe, A.fd, B.fe, B.fd, hist, saidas], freq);

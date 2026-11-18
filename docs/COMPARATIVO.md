@@ -4,7 +4,7 @@ Menu **Comparativo** (barra de cima). Item 52 da lista. Código: `src/lib/dados/
 
 ## Como funciona
 
-1. **Escolha dos períodos** (topo): Meses, Semanas, Dias ou Intervalo livre; Período A × Período B.
+1. **Escolha dos períodos** (topo): Meses, Semanas, Dias ou Intervalo livre; Período A × Período B. Cada lado aceita vários valores (ex.: a 1ª quinzena de outubro × a 1ª de novembro; REGRAS, regra 47).
    - Atalhos: mês × anterior, semana × anterior, último dia × mesmo dia da semana anterior.
    - O padrão é o período do último dia com operação (B) × o anterior (A).
    - Os períodos ficam no endereço (`/comparativo?tipo=mes&a=2026-10&b=2026-11`): dá para salvar ou mandar o link.

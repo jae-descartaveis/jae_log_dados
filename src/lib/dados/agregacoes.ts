@@ -93,12 +93,24 @@ function diasCorridos(visao: 'semana' | 'mes', periodo: string): string[] {
  * dias de operação (seg a sex, sem feriado nacional) + qualquer dia fora da operação
  * que tenha dado lançado. Para a visão diária ou sem período, retorna null.
  */
-/** Primeiro e último dia (corridos) de um período; null = todo o histórico. */
+// ---------- período com vários valores ----------
+/**
+ * O período pode ter VÁRIOS valores do mesmo tipo (dias, semanas ou meses), separados por vírgula:
+ * '2026-11-03,2026-11-04,...' (ex.: uma quinzena), '2026-10,2026-11'. '' = todo o histórico.
+ */
+export const chavesPeriodo = (periodo: string) => (periodo ? periodo.split(',').map((x) => x.trim()).filter(Boolean) : []);
+export const juntarPeriodo = (chaves: string[]) => [...new Set(chaves)].sort().join(',');
+const FORMATO_CHAVE: Record<Visao, RegExp> = { dia: /^\d{4}-\d{2}-\d{2}$/, semana: /^\d{4}-W\d{2}$/, mes: /^\d{4}-\d{2}$/ };
+/** Período vindo de fora (endereço, PDF): só chaves válidas para a visão, ordenadas. */
+export const normalizarPeriodo = (visao: Visao, periodo: string) => juntarPeriodo(chavesPeriodo(periodo).filter((k) => FORMATO_CHAVE[visao].test(k)));
+
+/** Primeiro e último dia (corridos) de um período (do primeiro ao último valor escolhido); null = todo o histórico. */
 export function intervaloDoPeriodo(visao: Visao, periodo: string): { de: string; ate: string } | null {
-  if (!periodo) return null;
-  if (visao === 'dia') return { de: periodo, ate: periodo };
-  const dias = diasCorridos(visao, periodo);
-  return { de: dias[0], ate: dias[dias.length - 1] };
+  const k = chavesPeriodo(periodo).sort();
+  if (!k.length) return null;
+  if (visao === 'dia') return { de: k[0], ate: k[k.length - 1] };
+  const ultimo = diasCorridos(visao, k[k.length - 1]);
+  return { de: diasCorridos(visao, k[0])[0], ate: ultimo[ultimo.length - 1] };
 }
 
 /** Chave do período de uma data na visão escolhida (dia, semana ISO ou mês). */
@@ -113,8 +125,11 @@ export function chaveDoPeriodo(visao: Visao, data: string): string {
 }
 
 export function diasDoPeriodo(visao: Visao, periodo: string, diasComDados: Set<string> = new Set()): string[] | null {
-  if (!periodo || visao === 'dia') return null;
-  return diasCorridos(visao, periodo).filter((d) => diaDeOperacao(d) || diasComDados.has(d));
+  const k = chavesPeriodo(periodo).sort();
+  if (!k.length) return null;
+  // Visão diária: um dia só não tem série; vários dias (ex.: quinzena) = os dias escolhidos.
+  if (visao === 'dia') return k.length > 1 ? k : null;
+  return k.flatMap((p) => diasCorridos(visao, p)).filter((d) => diaDeOperacao(d) || diasComDados.has(d));
 }
 
 const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -137,3 +152,36 @@ export const fmtNum = (n: number) => n.toLocaleString('pt-BR');
 export const fmtPct = (n: number | null, casas = 1) =>
   n === null ? '—' : `${(n * 100).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })}%`;
 export const fmtMoeda = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/** Há dia de operação entre duas datas (exclusive)? Usado para dizer se dias escolhidos são seguidos. */
+function haBuraco(a: string, b: string) {
+  for (let t = Date.parse(`${a}T00:00:00Z`) + 86_400_000; t < Date.parse(`${b}T00:00:00Z`); t += 86_400_000) {
+    if (diaDeOperacao(new Date(t).toISOString().slice(0, 10))) return true;
+  }
+  return false;
+}
+
+/**
+ * Nome do período, também com vários valores:
+ * '01/11 a 14/11 (10 dias)', 'Out/26 + Nov/26', '3 semanas (03Nov a 21Nov)'.
+ */
+export function fmtPeriodo(visao: Visao, periodo: string): string {
+  const k = chavesPeriodo(periodo).sort();
+  if (!k.length) return 'Todo o histórico';
+  if (k.length === 1) return FMT_PERIODO[visao](k[0]);
+  if (visao === 'mes') return k.map(fmtMes).join(' + ');
+  if (visao === 'semana') return `${k.length} semanas (${fmtSemana(k[0]).split(' - ')[0]} a ${fmtSemana(k[k.length - 1]).split(' - ')[1]})`;
+  const curta = (d: string) => fmtData(d).slice(0, 5);
+  const seguidos = k.every((d, i) => i === 0 || !haBuraco(k[i - 1], d));
+  if (seguidos) return `${curta(k[0])} a ${fmtData(k[k.length - 1])} (${k.length} dias)`;
+  if (k.length <= 4) return k.map(curta).join(', ');
+  return `${k.length} dias entre ${curta(k[0])} e ${fmtData(k[k.length - 1])}`;
+}
+
+/** "no dia X", "na semana X", "no mês X", "em 01/11 a 14/11 (10 dias)", "em todo o histórico". */
+export function quandoPeriodo(visao: Visao, periodo: string): string {
+  const k = chavesPeriodo(periodo);
+  if (!k.length) return 'em todo o histórico';
+  if (k.length > 1) return `em ${fmtPeriodo(visao, periodo)}`;
+  return { dia: `no dia ${fmtData(k[0])}`, semana: `na semana ${fmtSemana(k[0])}`, mes: `no mês ${fmtMes(k[0])}` }[visao];
+}

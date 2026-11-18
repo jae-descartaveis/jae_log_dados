@@ -4,7 +4,8 @@ import { Calendar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Rene
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { Topo } from '@/components/Topo';
-import { chaveDoPeriodo, FMT_PERIODO, fmtData, type Visao } from '@/lib/dados/agregacoes';
+import { chavesPeriodo, chaveDoPeriodo, FMT_PERIODO, fmtData, fmtPeriodo, juntarPeriodo, type Visao } from '@/lib/dados/agregacoes';
+import { SelecaoPeriodo } from './SelecaoPeriodo';
 import { aplicarFiltros, FILTROS_VAZIOS, type Filtros } from '@/lib/dados/filtros';
 import type { BaseDados, Entrega } from '@/lib/dados/tipos';
 import { rotuloPessoa } from '@/lib/regras/normalizacao';
@@ -95,7 +96,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
   const trocarVisao = (v: Visao) => irPara(v, dataPainel ? chaveDoPeriodo(v, dataPainel) : '');
 
   const fmtP = FMT_PERIODO[visao];
-  const rotuloPeriodo = periodo ? fmtP(periodo) : 'Todo o histórico';
+  const rotuloPeriodo = fmtPeriodo(visao, periodo);
   const imp = base.ultimaImportacao;
 
   if (!base.datas.length) {
@@ -144,13 +145,16 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
             ))}
           </div>
         </div>
-        <Seletor
-          rotulo={{ dia: 'Data', semana: 'Semana', mes: 'Mês' }[visao]}
-          valor={periodo}
-          mudar={(p) => irPara(visao, p)}
+        <SelecaoPeriodo
+          rotulo={{ dia: 'Dias', semana: 'Semanas', mes: 'Meses' }[visao]}
+          tipo={visao}
+          valor={chavesPeriodo(periodo)}
+          aplicar={(l) => irPara(visao, juntarPeriodo(l))}
           opcoes={opcoes.periodos}
           formatar={fmtP}
+          resumo={rotuloPeriodo}
           todos="Todo o histórico"
+          desabilitado={carregando}
         />
         <span className={s.sep} />
         <SelecaoMultipla rotulo="Rota" valor={f.rota} mudar={muda('rota')} opcoes={opcoes.rotas} />
@@ -194,21 +198,6 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
   );
 }
 
-function Seletor(props: { rotulo: string; valor: string; mudar: (v: string) => void; opcoes: string[]; formatar?: (v: string) => string; todos?: string }) {
-  return (
-    <label className={s.campo}>
-      <span className="rotulo">{props.rotulo}</span>
-      <select value={props.valor} onChange={(e) => props.mudar(e.target.value)}>
-        <option value="">{props.todos ?? 'Todos'}</option>
-        {props.opcoes.map((o) => (
-          <option key={o} value={o}>
-            {props.formatar ? props.formatar(o) : o}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 function exportarCsv(linhas: Entrega[], periodo: string) {
   const cab = ['Data', 'ID', 'Veículo', 'Motorista', 'Ajudante', 'Ajudante 2', 'Rota', 'Pedidos', 'Realizadas', 'Cancelamento', 'Reentrega', 'Pendentes', 'Eficiência', 'Semáforo', 'Recebido por', 'Status'];
