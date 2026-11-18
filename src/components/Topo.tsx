@@ -1,4 +1,4 @@
-import { Dashboard, Logout, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
+import { Compare, Dashboard, Logout, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
 import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/dados/agregacoes';
@@ -10,12 +10,13 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 
 const NOME_PAPEL = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' } as const;
 
-type Secao = 'dashboard' | 'aoVivo' | 'importar' | 'usuarios' | 'conta';
+type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'usuarios' | 'conta';
 
 /** Barra superior comum a todas as telas logadas (DESIGN.md §6). */
 export function Topo({ usuario, ativo, dataPainel }: { usuario: Usuario; ativo: Secao; dataPainel?: string }) {
   const itens: { id: Secao; href: string; rotulo: string; Icone: typeof Dashboard; visivel: boolean }[] = [
     { id: 'dashboard', href: '/dashboard', rotulo: 'Dashboard', Icone: Dashboard, visivel: true },
+    { id: 'comparativo', href: '/comparativo', rotulo: 'Comparativo', Icone: Compare, visivel: true },
     { id: 'aoVivo', href: '/ao-vivo', rotulo: 'Ao vivo', Icone: MarcaAoVivo as unknown as typeof Dashboard, visivel: true },
     { id: 'importar', href: '/importar', rotulo: 'Importar', Icone: Upload, visivel: usuario.papel !== 'leitor' },
     { id: 'usuarios', href: '/admin/usuarios', rotulo: 'Usuários', Icone: UserAdmin, visivel: usuario.papel === 'admin' },

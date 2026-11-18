@@ -5,6 +5,7 @@ import { unificarRotas } from '@/lib/regras/rotas';
 import type { Colaborador } from '@/lib/regras/vinculo';
 import { eficiencia, retornos, semaforo } from '@/lib/regras/indicadores';
 import { chaveDoPeriodo, intervaloDoPeriodo, type Visao } from './agregacoes';
+import { igualarIntervalos, somarDias, type Intervalo, type Lado, type TipoComparacao } from './comparativo';
 import type { Aviso, BaseDados, DataDisponivel, Devolucao, Entrega, MotivoCatalogo } from './tipos';
 
 /**
@@ -19,10 +20,10 @@ const COLS_E =
   'id,data,id_carga,veiculo,motorista,motorista_transportadora,ajudante,ajudante_transportadora,ajudante2,ajudante2_transportadora,rota,pedidos,realizadas,cancelamento,reentrega,pendentes,recebido_por,status';
 const COLS_D = 'id,data,nf,valor_nf,cliente,rota,ajudantes,motorista,veiculo,conferente,motivo,setor,rca,observacao,tratativa';
 
-type Intervalo = { de: string; ate: string } | null;
+type IntervaloOuTudo = Intervalo | null;
 
 /** Busca todas as linhas do intervalo, contornando o limite de 1000 por consulta da API. */
-async function tudo<T>(sb: SupabaseClient, tabela: string, colunas: string, intervalo: Intervalo): Promise<T[]> {
+async function tudo<T>(sb: SupabaseClient, tabela: string, colunas: string, intervalo: IntervaloOuTudo): Promise<T[]> {
   const saida: T[] = [];
   for (let de = 0; ; de += 1000) {
     let q = sb.from(tabela).select(colunas);
@@ -127,5 +128,102 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
     motivos: (mot.data ?? []) as MotivoCatalogo[],
     colaboradores: (col.data ?? []) as Colaborador[],
     avisos: (u?.avisos as Aviso[] | undefined) ?? [],
+  };
+}
+
+// ================================================================== COMPARATIVO (item 52)
+
+export interface PedidoComparativo {
+  tipo?: string;
+  a?: string;
+  b?: string;
+  /** '0' desliga o corte no mesmo intervalo quando um período está em andamento. */
+  igualar?: string;
+}
+
+export interface DadosComparativo {
+  tipo: TipoComparacao;
+  /** Chaves escolhidas (mês 2026-10, semana 2026-W44, dia 2026-10-01 ou "de..ate" no livre). */
+  chaveA: string;
+  chaveB: string;
+  igualar: boolean;
+  igualado: boolean;
+  /** Intervalos inteiros dos períodos escolhidos e os efetivamente comparados (após igualar). */
+  inteiroA: Intervalo;
+  inteiroB: Intervalo;
+  A: Lado;
+  B: Lado;
+  ultimoDia: string;
+  datas: DataDisponivel[];
+  motivos: MotivoCatalogo[];
+}
+
+const RE_LIVRE = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
+
+/** Intervalo de uma chave conforme o tipo; null se a chave for inválida. */
+export function intervaloDaChave(tipo: TipoComparacao, chave: string): Intervalo | null {
+  if (tipo === 'livre') {
+    const m = chave.match(RE_LIVRE);
+    return m ? (m[1] <= m[2] ? { de: m[1], ate: m[2] } : { de: m[2], ate: m[1] }) : null;
+  }
+  const ok = { mes: /^\d{4}-\d{2}$/, semana: /^\d{4}-W\d{2}$/, dia: /^\d{4}-\d{2}-\d{2}$/ }[tipo].test(chave);
+  return ok ? intervaloDoPeriodo(tipo, chave) : null;
+}
+
+/** Padrão: período do último dia com operação (B) × o anterior (A). */
+function chavesPadrao(tipo: TipoComparacao, ultimoDia: string, diasOp: string[]): [string, string] {
+  if (tipo === 'livre') return [`${somarDias(ultimoDia, -13)}..${somarDias(ultimoDia, -7)}`, `${somarDias(ultimoDia, -6)}..${ultimoDia}`];
+  if (tipo === 'dia') return [[...diasOp].reverse().find((d) => d < ultimoDia) ?? ultimoDia, ultimoDia];
+  const b = chaveDoPeriodo(tipo, ultimoDia);
+  const inicioB = intervaloDoPeriodo(tipo, b)!.de;
+  return [chaveDoPeriodo(tipo, somarDias(inicioB, -1)), b];
+}
+
+export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComparativo): Promise<DadosComparativo> {
+  const tipo: TipoComparacao = (['mes', 'semana', 'dia', 'livre'] as const).find((t) => t === pedido.tipo) ?? 'mes';
+  const [rpcDatas, rpcRotas, mot] = await Promise.all([
+    sb.rpc('datas_disponiveis'),
+    sb.rpc('rotas_frequencia'),
+    sb.from('motivos').select('codigo, descricao, setor').order('codigo'),
+  ]);
+  if (rpcDatas.error) throw new Error(`Erro ao ler as datas disponíveis: ${rpcDatas.error.message}`);
+  const datas: DataDisponivel[] = ((rpcDatas.data ?? []) as { data: string; operacoes: number; devolucoes: number }[]).map((x) => ({
+    data: x.data,
+    operacoes: Number(x.operacoes),
+    devolucoes: Number(x.devolucoes),
+  }));
+  const diasOp = datas.filter((x) => x.operacoes > 0).map((x) => x.data);
+  const ultimoDia = diasOp[diasOp.length - 1] ?? datas[datas.length - 1]?.data ?? '';
+
+  const [padraoA, padraoB] = chavesPadrao(tipo, ultimoDia, diasOp);
+  const chaveA = pedido.a && intervaloDaChave(tipo, pedido.a) ? pedido.a : padraoA;
+  const chaveB = pedido.b && intervaloDaChave(tipo, pedido.b) ? pedido.b : padraoB;
+  const inteiroA = intervaloDaChave(tipo, chaveA)!;
+  const inteiroB = intervaloDaChave(tipo, chaveB)!;
+  const igualar = pedido.igualar !== '0';
+  const efetivo = igualar ? igualarIntervalos(tipo, inteiroA, inteiroB, ultimoDia) : { a: inteiroA, b: inteiroB, igualado: false };
+
+  const [eA, dA, eB, dB] = await Promise.all([
+    tudo<LinhaE>(sb, 'entregas', COLS_E, efetivo.a),
+    tudo<LinhaD>(sb, 'devolucoes', COLS_D, efetivo.a),
+    tudo<LinhaE>(sb, 'entregas', COLS_E, efetivo.b),
+    tudo<LinhaD>(sb, 'devolucoes', COLS_D, efetivo.b),
+  ]);
+  // Histórico das NFs dos dois lados (para "reentregas em aberto").
+  const hist = (await historicoDasNFs(sb, [...new Set([...dA, ...dB].map((r) => r.nf))])).map(paraDevolucao);
+
+  const A = { intervalo: efetivo.a, fe: eA.map(paraEntrega), fd: dA.map(paraDevolucao), ciclo: [] as Devolucao[] };
+  const B = { intervalo: efetivo.b, fe: eB.map(paraEntrega), fd: dB.map(paraDevolucao), ciclo: [] as Devolucao[] };
+  // Mesma unificação de nomes de rota nos dois lados (senão a mesma rota apareceria com dois nomes).
+  const freq = new Map(((rpcRotas.data ?? []) as { rota: string; n: number }[]).map((x) => [x.rota, Number(x.n)]));
+  unificarRotas([A.fe, A.fd, B.fe, B.fd, hist], freq);
+  const nfsA = new Set(A.fd.map((d) => d.nf));
+  const nfsB = new Set(B.fd.map((d) => d.nf));
+  A.ciclo = hist.filter((d) => nfsA.has(d.nf));
+  B.ciclo = hist.filter((d) => nfsB.has(d.nf));
+
+  return {
+    tipo, chaveA, chaveB, igualar, igualado: efetivo.igualado, inteiroA, inteiroB, A, B, ultimoDia, datas,
+    motivos: (mot.data ?? []) as MotivoCatalogo[],
   };
 }

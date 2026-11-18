@@ -33,6 +33,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 |---|---|
 | 17 | **Entrar no sistema e navegar** (`npm run dev` → http://localhost:3000): dashboard e a tela **Importar planilha**. |
 | 60 | **Mudanças de 18/11** (entrar logado e conferir): (a) Pedidos por dia com eixo 0–1000; (b) balões "?" nos indicadores do Resumo e de Devoluções, só ao passar o mouse e fora do PDF; (c) detalhe da rota MEIER em nov/2026, operação 6: aviso "1 cancelamento sem NF na base"; (d) Ocorrências por motivo: ordenar por Cancelamentos tira as reentregas da barra e do valor; (e) clicar no motivo (Ocorrências por motivo e Retornos por motivo) lista as notas do período. |
+| 62 | **Comparativo (novo menu)**: conferir o padrão (01–17/10 × 01–17/11, por novembro estar em andamento), os atalhos, os filtros e a quebra "o que explica a diferença" (clique num indicador; nas devoluções, clique num item para ver as notas). Desenho em [COMPARATIVO.md](COMPARATIVO.md). |
 | 28 | **Validar a aba Resumo (4ª e 5ª rodadas, 17/11)**: linha de eficiência mudando de cor ao cruzar 98% e 95%, eixo até 90%; rotas com a mesma descrição unificadas (média ponderada); alertas só com o que chama atenção (3 piores rotas, reincidentes, equipes com mais ocorrências).; alertas de motivo com mais reentregas, com mais cancelamentos e clientes com mais devoluções; **ícone de notificações** (sino, canto superior direito) com as inconsistências das planilhas. |
 | 37 | **Validar aba Por dia e aba Rotas (17/11)**: data clicável em "Por dia" abre o Resumo daquele dia; KPIs de Rotas: Operações (+ títulos distintos), Maior volume em uma operação, Maior volume acumulado, Pedidos retornados (em X operações), Eficiência média do período, Rotas abaixo de 95% (sem lista), Média pedidos/rota. |
 | 38 | **Validar o detalhe da rota (17/11)**: aba Rotas → tabela "Todas as rotas" → clicar no nome. Pop-up com as operações (quadros com equipe, números, clientes com ocorrência); botões Pré-visualizar e "PDF desta rota"; no Montar relatório, seção "Detalhe de rotas". |
@@ -48,10 +49,10 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 ## Próximos passos de desenvolvimento
 
 | # | Item | Depende de |
+| 61 | **Comparativo com vários períodos** lado a lado (ex.: últimos 6 meses), além do A × B atual. Também: linha do tempo sobreposta e bloco do comparativo no PDF ([COMPARATIVO.md](COMPARATIVO.md)). | Uso do A × B |
 | 57 | **Botão Ao vivo** (construído em 18/11; falta só o acesso do Google): % do dia em destaque, rotas com STATUS ATENÇÃO destacadas, repetição da planilha com quadro de totais (observações ignoradas); painel do dia em andamento lendo a aba `DD-MM-AAAA` da planilha Google na hora (só leitura, atualiza a cada 1–2 min, nada gravado). | 10, ID da planilha |
 | 58 | **Corte das 22h**: gravar o dia a partir da planilha Google como provisório; na manhã seguinte o dashboard Excel reconcilia (grava diferenças, mostra antes/depois). | 57, 9 (Vercel) |
 |---|---|---|
-| 52 | **Criação da aba Comparativo** no Dashboard. Definir com você no início: o que será comparado (períodos, rotas, equipes, próprios × externos?) e em quais indicadores. | Definição do conteúdo |
 | 53 | **Rastreio das NFs**: acompanhar cada NF devolvida até o desfecho (entregue ou cancelada), comparando a entrada de dados quando o número da NF reaparece (sem atualização manual). Já existe a base: Andamento das reentregas e o ciclo de cada NF. | 40 (fonte com NFs por rota/carga) para confirmar entregas |
 | 54 | **Construção da aba Vales** (hoje em branco no Dashboard). | 47 (sua explicação do conteúdo) |
 | 23 | Tela **Histórico de importações** (quem importou o quê, avisos de cada carga). | — |

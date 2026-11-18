@@ -1,0 +1,340 @@
+.x {
+  align-self: flex-end;
+  padding-bottom: 8px;
+  font-weight: 700;
+  color: var(--texto-sec);
+}
+.atalhos {
+  display: flex;
+  gap: 6px;
+}
+.livre {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.livre input {
+  height: 34px;
+  padding: 0 6px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  font: inherit;
+}
+
+/* ---------- avisos ---------- */
+.aviso,
+.avisoNeutro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.aviso {
+  background: var(--amarelo-bg);
+  border-left: 3px solid var(--amarelo);
+}
+.avisoNeutro {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--borda-forte);
+}
+
+/* ---------- períodos A e B ---------- */
+.lados {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 800px) {
+  .lados {
+    grid-template-columns: 1fr;
+  }
+}
+.lado {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  padding: 10px 14px;
+}
+.lado div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lado div span {
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.letra {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-weight: 700;
+  color: #fff;
+  flex: none;
+}
+.lado[data-lado='A'] .letra {
+  background: var(--cinza, #8c8b88);
+}
+.lado[data-lado='B'] .letra {
+  background: var(--teal-700);
+}
+
+/* ---------- tabela geral ---------- */
+.cabTabela {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.dica {
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.rolagem {
+  overflow-x: auto;
+}
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tabela th {
+  text-align: left;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+  background: var(--superficie-alt);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--borda-forte);
+  white-space: nowrap;
+}
+.tabela td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--borda);
+  white-space: nowrap;
+}
+.tabela [data-num] {
+  text-align: right;
+}
+.grupo td {
+  background: var(--superficie-alt);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--teal-700);
+  padding-top: 10px;
+}
+.linha {
+  cursor: pointer;
+}
+.linha:hover td {
+  background: var(--teal-50);
+}
+.linha[data-aberto='true'] td {
+  background: var(--teal-50);
+  font-weight: 600;
+}
+.nomeInd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+[data-sentido='melhor'] {
+  color: var(--verde);
+}
+[data-sentido='pior'] {
+  color: var(--vermelho);
+}
+.dif {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+.seta[data-sentido='neutro'],
+.seta[data-sentido='igual'] {
+  color: var(--texto-sec);
+}
+.prop {
+  font-size: 12px;
+}
+.semProp {
+  color: var(--borda-forte);
+}
+
+/* ---------- quebra ---------- */
+.expansao > td {
+  padding: 0 0 12px 24px;
+  background: var(--superficie);
+  white-space: normal;
+}
+.quebra {
+  border-left: 3px solid var(--teal-700);
+  padding: 10px 12px;
+  background: var(--superficie);
+}
+.quebraCab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.dims {
+  display: flex;
+  border: 1px solid var(--borda-forte);
+}
+.dims button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--superficie);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--texto-sec);
+  cursor: pointer;
+}
+.dims button + button {
+  border-left: 1px solid var(--borda-forte);
+}
+.dims button[aria-pressed='true'] {
+  background: var(--teal-700);
+  color: #fff;
+}
+.tabelaQuebra {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tabelaQuebra th {
+  text-align: left;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--borda-forte);
+  white-space: nowrap;
+}
+.tabelaQuebra td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--borda);
+}
+.tabelaQuebra [data-num] {
+  text-align: right;
+  white-space: nowrap;
+}
+.nomeItem {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.linhaClicavel {
+  cursor: pointer;
+}
+.linhaClicavel:hover td {
+  background: var(--teal-50);
+}
+.colBarra {
+  width: 22%;
+  min-width: 140px;
+}
+/* Barra que cresce do centro: direita = aumentou, esquerda = diminuiu; cor = melhor/pior. */
+.eixo {
+  position: relative;
+  display: block;
+  height: 10px;
+  background: var(--superficie-alt);
+  border: 1px solid var(--borda);
+}
+.eixo::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--borda-forte);
+}
+.barraDif {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--texto-sec);
+}
+.barraDif[data-sentido='melhor'] {
+  background: var(--verde);
+}
+.barraDif[data-sentido='pior'] {
+  background: var(--vermelho);
+}
+
+/* ---------- notas de um item ---------- */
+.notasCelula {
+  background: var(--superficie-alt);
+  padding: 8px 10px !important;
+}
+.notas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 1100px) {
+  .notas {
+    grid-template-columns: 1fr;
+  }
+}
+.notas h4 {
+  margin-bottom: 4px;
+}
+.notas table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  background: var(--superficie);
+}
+.notas th {
+  text-align: left;
+  font-size: 10px;
+  color: var(--texto-sec);
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--borda-forte);
+}
+.notas td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--borda);
+  vertical-align: top;
+}
+.notas [data-num] {
+  text-align: right;
+  white-space: nowrap;
+}
+.notas td[data-trat='CANCELAR'] {
+  color: var(--vermelho);
+  font-weight: 600;
+}
+.notas td[data-trat='REENTREGA'] {
+  color: var(--amarelo);
+  font-weight: 600;
+}
+.semNotas {
+  font-size: 12px;
+  color: var(--texto-sec);
+}
