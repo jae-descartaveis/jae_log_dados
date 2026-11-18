@@ -30,7 +30,7 @@ A "conta de serviço" é um **usuário robô** do Google: a planilha é comparti
 3. Na tela "Conceder acesso a esta conta de serviço ao projeto": **não escolha nenhum papel**. Clique em **Continuar** e depois em **Concluir**.
    - Ela não precisa de permissão no Google Cloud: o único acesso dela será a planilha que você compartilhar no passo 5.
 4. Na lista, anote o **e-mail** da conta. Ele tem este formato:
-   `jae-dados-leitor@jae-dados-XXXXXX.iam.gserviceaccount.com`
+   `jae-dados-leitor@jae-dados-XXXXXX.iam.gserviceaccount.com` 
 
 ## 4. Gerar a chave (arquivo JSON)
 
@@ -61,7 +61,7 @@ https://docs.google.com/spreadsheets/d/ ESTE_TRECHO_É_O_ID /edit#gid=0
 ```
 Copie o trecho entre `/d/` e `/edit` e cole no `.env.local`, numa linha nova:
 ```
-GOOGLE_PLANILHA_DIARIA_ID=cole_o_id_aqui
+GOOGLE_PLANILHA_DIARIA_ID=1dVW2qgJFOPptNR6p_kZVrKNn5xUiy72E0yZvZY4ZOzo
 ```
 (sem espaço depois do `=`). O ID não é segredo, mas fica no mesmo arquivo por organização.
 
@@ -82,3 +82,15 @@ O Claude confere localmente (sem exibir a chave) se o robô consegue ler a plani
 | Permissão do robô na planilha | Compartilhamento do Google Sheets: **Leitor** | — |
 
 Quando o sistema for para a Vercel (corte das 22h), o conteúdo da chave vai para as variáveis de ambiente de lá; o Claude orienta nesse momento.
+
+## Como saber se o acesso já foi liberado
+
+No terminal, dentro da pasta do projeto:
+```
+npm run checar-google
+```
+Ele confere três coisas, sem exibir a chave: (1) o arquivo de chave, (2) o login do robô no Google, (3) o acesso à planilha.
+- **"AINDA SEM ACESSO"**: o compartilhamento ainda não foi aprovado. Rode de novo mais tarde.
+- **"ACESSO LIBERADO"**: mostra o nome da planilha e as últimas abas `DD-MM-AAAA`. Avise o Claude: "acesso Google liberado".
+
+Outra forma: abra a planilha → **Compartilhar** e veja se o e-mail do robô aparece na lista de pessoas com acesso.

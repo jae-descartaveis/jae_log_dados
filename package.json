@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "importar": "tsx scripts/importar-planilha.ts"
+    "importar": "tsx scripts/importar-planilha.ts",
+    "checar-google": "tsx scripts/checar-google.ts"
   },
   "dependencies": {
     "@carbon/icons-react": "^11.53.0",
