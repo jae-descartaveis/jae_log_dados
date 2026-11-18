@@ -3,9 +3,10 @@
  * Ver docs/REGRAS_DE_NEGOCIO.md §4.
  */
 
-/** Maiúsculas, sem espaços duplicados/sobrando. */
+/** Maiúsculas, sem espaços duplicados/sobrando. Célula só com traço ("-", "—") conta como vazia. */
 export function texto(v: unknown): string {
-  return String(v ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+  const t = String(v ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+  return /^[-–—]+$/.test(t) ? '' : t;
 }
 
 /** Remove acentos — usado só para COMPARAR (chaves, deduplicação), nunca para exibir. */
@@ -14,7 +15,8 @@ export function chave(v: unknown): string {
 }
 
 // Exige ponto ou espaço depois do prefixo, para não cortar nomes como "AGNALDO".
-const PREFIXOS = /^(AGR?|MOT|AJU)(\.\s*|\s+)/i;
+// "ARG." é erro de digitação de "AGR." encontrado na planilha ENTREGAS (ex.: "ARG. VAGNER ROCHA").
+const PREFIXOS = /^(AGR?|ARG|MOT|AJU)(\.\s*|\s+)/i;
 
 /**
  * Separa nome e transportadora de um campo de pessoa (REGRAS §8, decisões 4 e 5):

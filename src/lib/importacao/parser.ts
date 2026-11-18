@@ -76,7 +76,7 @@ export interface ResultadoLeitura {
   devolucoes: Devolucao[];
   motivos: Motivo[];
   avisos: Aviso[];
-  abasEncontradas: { entregas?: string; devolucoes?: string; motivos?: string };
+  abasEncontradas: { entregas?: string; devolucoes?: string; motivos?: string; porDia?: string[] };
 }
 
 export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura {
@@ -117,21 +117,30 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
     }
   }
 
-  // ---------- Entregas (BASE_DIARIA) ----------
+  // ---------- Operações ----------
+  // Formato 1: aba BASE_DIARIA (planilha "Dashboard de Entregas JAE"), data em coluna.
+  // Formato 2: uma aba por dia com nome "dd-mm-aaaa" (planilha "ENTREGAS - ..."), data no nome da aba.
   const entregas: Entrega[] = [];
-  {
-    const aba = abas.entregas ?? 'BASE_DIARIA';
-    const linhas = linhasDe(abas.entregas);
-    const cab = acharCabecalho(linhas, COLUNAS_ENTREGAS, OBRIGATORIAS.entregas);
-    if (cab) {
-      const m = cab.mapa;
-      const v = (l: Linha, k: keyof typeof COLUNAS_ENTREGAS) => (m[k] !== undefined ? l[m[k]!] : '');
-      let ultimoAno: number | undefined;
-      linhas.slice(cab.indice + 1).forEach((l, i) => {
-        const nLinha = cab.indice + 2 + i;
-        const veiculo = N.texto(v(l, 'veiculo'));
-        const pedidos = inteiro(v(l, 'pedidos'));
-        if (!veiculo || veiculo === 'VEICULO' || pedidos === 0) return; // linha vazia/sem operação
+  const lerOperacoes = (aba: string, linhas: Linha[], obrigatorias: readonly string[], dataFixa?: string) => {
+    const cab = acharCabecalho(linhas, COLUNAS_ENTREGAS, obrigatorias);
+    if (!cab) {
+      avisos.push({ aba, linha: 0, tipo: 'rejeitada', mensagem: 'Cabeçalho de operações não encontrado; aba ignorada.' });
+      return;
+    }
+    const m = cab.mapa;
+    const v = (l: Linha, k: keyof typeof COLUNAS_ENTREGAS) => (m[k] !== undefined ? l[m[k]!] : '');
+    let ultimoAno: number | undefined;
+    linhas.slice(cab.indice + 1).forEach((l, i) => {
+      const nLinha = cab.indice + 2 + i;
+      const veiculo = N.texto(v(l, 'veiculo'));
+      const idCarga = N.texto(v(l, 'id_carga'));
+      const pedidos = inteiro(v(l, 'pedidos'));
+      // Linha de operação: tem placa OU ID de carga (com número), e pedidos. Rodapé com totais
+      // ("TOTAL", "REALIZADAS", "RETORNOS" na coluna ID) e observações é ignorado.
+      if ((!veiculo && !/\d/.test(idCarga)) || veiculo === 'VEICULO' || pedidos === 0) return;
+      let iso: string;
+      if (dataFixa) iso = dataFixa;
+      else {
         const d = N.data(v(l, 'data'), ultimoAno);
         if (!d.iso) {
           avisos.push({ aba, linha: nLinha, tipo: 'rejeitada', mensagem: `Data inválida: "${v(l, 'data')}"` });
@@ -139,48 +148,61 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
         }
         if (d.corrigida) avisos.push({ aba, linha: nLinha, tipo: 'data_corrigida', mensagem: `Ano corrigido para ${d.iso}` });
         else ultimoAno = Number(d.iso.slice(0, 4));
+        iso = d.iso;
+      }
 
-        const mot = N.pessoa(v(l, 'motorista'));
-        const aj1 = N.pessoa(v(l, 'ajudante'));
-        const aj2 = N.pessoa(v(l, 'ajudante2'));
-        const op = {
-          pedidos,
-          realizadas: inteiro(v(l, 'realizadas')),
-          cancelamento: inteiro(v(l, 'cancelamento')),
-          reentrega: inteiro(v(l, 'reentrega')),
-          pendentes: inteiro(v(l, 'pendentes')),
-        };
-        const ef = eficiencia(op.realizadas, op.pedidos);
-        if (!fechamentoConfere(op)) {
-          avisos.push({
-            aba, linha: nLinha, tipo: 'fechamento',
-            mensagem: `Realizadas + cancel. + reentr. + pendentes (${op.realizadas + op.cancelamento + op.reentrega + op.pendentes}) ≠ pedidos (${op.pedidos})`,
-          });
-        }
-        const pctPlanilha = v(l, 'percentual');
-        if (typeof pctPlanilha === 'number' && ef !== null && Math.abs(pctPlanilha - ef) > TOLERANCIA_PERCENTUAL) {
-          avisos.push({ aba, linha: nLinha, tipo: 'percentual', mensagem: `"%" da planilha (${(pctPlanilha * 100).toFixed(1)}%) difere do calculado (${(ef * 100).toFixed(1)}%)` });
-        }
-
-        entregas.push({
-          data: d.iso,
-          semana: semanaIso(d.iso),
-          mes: d.iso.slice(0, 7),
-          idCarga: N.texto(v(l, 'id_carga')),
-          veiculo,
-          motorista: mot.nome,
-          ajudante: aj1.nome,
-          ajudante2: aj2.nome,
-          transportadoras: { motorista: mot.transportadora, ajudante: aj1.transportadora, ajudante2: aj2.transportadora },
-          rota: N.rota(v(l, 'rota')),
-          ...op,
-          retornos: retornos(op),
-          eficiencia: ef,
-          semaforo: semaforo(ef),
-          recebidoPor: N.texto(v(l, 'recebido_por')),
-          status: N.texto(v(l, 'status')) || 'FINALIZADO',
+      const mot = N.pessoa(v(l, 'motorista'));
+      const aj1 = N.pessoa(v(l, 'ajudante'));
+      const aj2 = N.pessoa(v(l, 'ajudante2'));
+      const op = {
+        pedidos,
+        realizadas: inteiro(v(l, 'realizadas')),
+        cancelamento: inteiro(v(l, 'cancelamento')),
+        reentrega: inteiro(v(l, 'reentrega')),
+        pendentes: inteiro(v(l, 'pendentes')),
+      };
+      const ef = eficiencia(op.realizadas, op.pedidos);
+      if (!fechamentoConfere(op)) {
+        avisos.push({
+          aba, linha: nLinha, tipo: 'fechamento',
+          mensagem: `Realizadas + cancel. + reentr. + pendentes (${op.realizadas + op.cancelamento + op.reentrega + op.pendentes}) ≠ pedidos (${op.pedidos})`,
         });
+      }
+      const pctPlanilha = v(l, 'percentual');
+      if (typeof pctPlanilha === 'number' && ef !== null && Math.abs(pctPlanilha - ef) > TOLERANCIA_PERCENTUAL) {
+        avisos.push({ aba, linha: nLinha, tipo: 'percentual', mensagem: `"%" da planilha (${(pctPlanilha * 100).toFixed(1)}%) difere do calculado (${(ef * 100).toFixed(1)}%)` });
+      }
+
+      entregas.push({
+        data: iso,
+        semana: semanaIso(iso),
+        mes: iso.slice(0, 7),
+        idCarga,
+        veiculo,
+        motorista: mot.nome,
+        ajudante: aj1.nome,
+        ajudante2: aj2.nome,
+        transportadoras: { motorista: mot.transportadora, ajudante: aj1.transportadora, ajudante2: aj2.transportadora },
+        rota: N.rota(v(l, 'rota')),
+        ...op,
+        retornos: retornos(op),
+        eficiencia: ef,
+        semaforo: semaforo(ef),
+        recebidoPor: N.texto(v(l, 'recebido_por')),
+        status: N.texto(v(l, 'status')) || 'FINALIZADO',
       });
+    });
+  };
+
+  const abasPorDia: string[] = [];
+  if (abas.entregas) {
+    lerOperacoes(abas.entregas, linhasDe(abas.entregas), OBRIGATORIAS.entregas);
+  } else {
+    for (const nome of wb.SheetNames) {
+      const dt = nome.trim().match(/^(\d{2})-(\d{2})-(\d{4})$/);
+      if (!dt) continue; // abas sem ano completo (ex.: "13-11" da escala de 2025) ficam de fora
+      abasPorDia.push(nome.trim());
+      lerOperacoes(nome.trim(), linhasDe(nome), OBRIGATORIAS.escalaPorDia, `${dt[3]}-${dt[2]}-${dt[1]}`);
     }
   }
 
@@ -232,5 +254,5 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array): ResultadoLeitura 
     }
   }
 
-  return { entregas, devolucoes, motivos, avisos, abasEncontradas: abas };
+  return { entregas, devolucoes, motivos, avisos, abasEncontradas: { ...abas, porDia: abasPorDia } };
 }

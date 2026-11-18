@@ -1,0 +1,23 @@
+1- eficiência por rota abaixo de eficiência por dia
+(na diária ocultar por dia, mostrar apenas por rota)
+2- sempre que for um dado de eficiência em um quadro de KPI, mostrar o valor com a fonte da cor do semáforo
+3- aumentar destaque dos quadrados de sejam de KPI
+4- gráficos de linha (ex: Pedidos por dia) o eixo se adequa pelo valor já, porem quero que ele tenha uma margem 
+sempre a mais de onde ele estar para nunca bater teto ou piso do eixo, pode ser em 10%
+5- rotas operadas vira o terceiro item e passa a mostrar 59 operações com subinformação de xx rotas títulos de rota e tire
+operações de subinformação dos pedidos
+
+
+
+criação da aba de comparativo
+rastreio das nfs
+construção da aba vales
+
+
+entregas -> https://docs.google.com/spreadsheets/d/1dVW2qgJFOPptNR6p_kZVrKNn5xUiy72E0yZvZY4ZOzo/edit?pli=1&gid=864103220#gid=864103220
+puxar de 22.09 para frente 
+(planilhas carga, arquivo já filtrado)
+
+dados de devolução e de entregues check (por rota)
+expandir para por NF
+

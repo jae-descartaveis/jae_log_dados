@@ -16,7 +16,7 @@ export const ABAS_IGNORADAS = ['DASHBOARD', 'DASHBOARD DEVOLUCAO', 'COMO_ATUALIZ
 export const COLUNAS_ENTREGAS = {
   veiculo: ['VEICULO', 'PLACA'],
   motorista: ['MOTORISTA'],
-  ajudante: ['AJUDANTE', 'AJUDANTE 1'],
+  ajudante: ['AJUDANTE', 'AJUDANTE 1', 'COLUNA 3'], // "Coluna 3" é o ajudante na planilha ENTREGAS (uma aba por dia)
   ajudante2: ['AJUDANTE 2'],
   rota: ['ROTA'],
   id_carga: ['ID'],
@@ -62,4 +62,6 @@ export const OBRIGATORIAS = {
   entregas: ['veiculo', 'rota', 'pedidos', 'realizadas', 'data'],
   devolucoes: ['data', 'nf', 'motivo', 'tratativa'],
   motivos: ['motivo', 'setor'],
+  // Planilha ENTREGAS (uma aba por dia): sem coluna de data e, em 2026, sem placa/motorista preenchidos.
+  escalaPorDia: ['rota', 'id_carga', 'pedidos', 'realizadas'],
 } as const;

@@ -116,12 +116,16 @@ function comparar(tabela: Tabela, linhas: Linha[], banco: Map<string, Linha>, al
       gravar.push(l);
       continue;
     }
-    const campos = Object.keys(l)
-      .filter((k) => norm(l[k]) !== norm(atual[k]))
-      .map((k) => ({ campo: k, antes: atual[k] ?? null, depois: l[k] }));
+    // Campo vazio na planilha nova NÃO apaga o que o banco já tem (ex.: a planilha ENTREGAS
+    // de 2026 não traz placa/motorista; os dias que vieram da planilha diária mantêm esses dados).
+    const mesclada: Linha = { ...l };
+    for (const k of Object.keys(mesclada)) if (norm(mesclada[k]) === '' && norm(atual[k]) !== '') mesclada[k] = atual[k];
+    const campos = Object.keys(mesclada)
+      .filter((k) => norm(mesclada[k]) !== norm(atual[k]))
+      .map((k) => ({ campo: k, antes: atual[k] ?? null, depois: mesclada[k] }));
     if (campos.length) {
       c.alteradas++;
-      gravar.push(l);
+      gravar.push(mesclada);
       alteracoes.push({ tabela, chave: rotuloChave(tabela, l), campos });
     } else c.iguais++;
   }
