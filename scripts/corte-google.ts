@@ -13,7 +13,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { gravarImportacao, planejarImportacao } from '../src/lib/importacao/gravar';
-import { hojeSaoPaulo, planilhaDosDias } from '../src/lib/google/planilha-diaria';
+import { hojeSaoPaulo, idPlanilhaDiaria, planilhaDosDias } from '../src/lib/google/planilha-diaria';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 
@@ -35,7 +35,9 @@ function conferirConfiguracao() {
   const chave = process.env.SUPABASE_SECRET_KEY ?? '';
   if (!chave) problemas.push('SUPABASE_SECRET_KEY vazio.');
   else if (!/^(sb_secret_|eyJ)/.test(chave.trim())) problemas.push('SUPABASE_SECRET_KEY não parece a chave secreta (começa com sb_secret_).');
-  if (!process.env.GOOGLE_PLANILHA_DIARIA_ID) problemas.push('GOOGLE_PLANILHA_DIARIA_ID vazio.');
+  const id = idPlanilhaDiaria();
+  if (!id) problemas.push('GOOGLE_PLANILHA_DIARIA_ID vazio.');
+  else if (!/^[A-Za-z0-9_-]{30,60}$/.test(id)) problemas.push(`GOOGLE_PLANILHA_DIARIA_ID não parece um ID de planilha (tem ${id.length} caracteres; esperado ~44 letras/números, o trecho entre /d/ e /edit da URL).`);
   if (!process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL) {
     const arq = process.env.GOOGLE_CREDENCIAIS_ARQUIVO || 'credenciais-google.json';
     if (!existsSync(arq)) problemas.push(`Arquivo ${arq} não existe (no GitHub: segredo GOOGLE_CREDENCIAIS_JSON).`);
@@ -49,7 +51,7 @@ function conferirConfiguracao() {
     }
   }
   if (problemas.length) throw new Error(`Configuração incompleta:\n  - ${problemas.join('\n  - ')}`);
-  console.log('Configuração ok (Supabase, planilha e credencial Google).');
+  console.log(`Configuração ok (Supabase, credencial Google e ID da planilha com ${id.length} caracteres).`);
 }
 
 async function main() {

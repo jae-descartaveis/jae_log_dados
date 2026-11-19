@@ -41,6 +41,16 @@ const isoDaAba = (aba: string) => {
   const m = aba.trim().match(RE_ABA);
   return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 };
+/**
+ * ID da planilha diária, tolerando o jeito de colar: tira espaços/aspas/quebras de linha e,
+ * se a URL inteira foi colada, pega só o trecho entre /d/ e a barra seguinte.
+ */
+export function idPlanilhaDiaria(): string {
+  const v = (process.env.GOOGLE_PLANILHA_DIARIA_ID ?? '').trim().replace(/^["']|["']$/g, '').trim();
+  const m = v.match(/\/d\/([A-Za-z0-9_-]+)/);
+  return m ? m[1] : v;
+}
+
 /** Hoje no fuso de São Paulo (o servidor pode estar em UTC). */
 export function hojeSaoPaulo(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -173,11 +183,18 @@ async function lerDoGoogle(data: string, id: string, cliente: JWT): Promise<Leit
  * e devolve uma planilha .xlsx com elas, no formato da "diária", para a MESMA importação do upload.
  */
 export async function planilhaDosDias(dias: string[]): Promise<{ bytes: Uint8Array; encontrados: string[]; faltando: string[] }> {
-  const id = process.env.GOOGLE_PLANILHA_DIARIA_ID;
+  const id = idPlanilhaDiaria();
   const cliente = clienteGoogle();
   if (!id || !cliente) throw new Error('Planilha Google não configurada (GOOGLE_PLANILHA_DIARIA_ID e credenciais; ver docs/GOOGLE_SHEETS.md).');
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}`;
-  const meta = await cliente.request<{ sheets?: { properties?: { title?: string } }[] }>({ url: `${base}?fields=sheets.properties.title`, timeout: 30000 });
+  const meta = await cliente
+    .request<{ sheets?: { properties?: { title?: string } }[] }>({ url: `${base}?fields=sheets.properties.title`, timeout: 30000 })
+    .catch((e) => {
+      const st = statusDe(e);
+      if (st === 404) throw new Error('Planilha não encontrada: o ID em GOOGLE_PLANILHA_DIARIA_ID está errado (confira o trecho entre /d/ e /edit da URL).');
+      if (st === 403) throw new Error('Sem permissão na planilha: compartilhe com o e-mail do robô (Leitor).');
+      throw e;
+    });
   const mapa = mapaDeAbas((meta.data.sheets ?? []).map((s) => s.properties?.title ?? ''));
   for (const c of mapa.correcoes) if (dias.includes(c.data)) console.log(`Aviso: ${avisoCorrecao(c.aba, c.data).mensagem}`);
   // A aba entra na planilha montada com o nome CORRETO do dia (é dele que a importação tira a data).
@@ -231,7 +248,7 @@ export function lerDiaAoVivo(data: string, forcar = false): Promise<LeituraAoViv
 async function lerSemCache(data: string): Promise<LeituraAoVivo> {
   const teste = process.env.AO_VIVO_ARQUIVO_TESTE;
   if (teste) return lerDoArquivo(data, teste);
-  const id = process.env.GOOGLE_PLANILHA_DIARIA_ID;
+  const id = idPlanilhaDiaria();
   const cliente = clienteGoogle();
   if (!id || !cliente) {
     return {
