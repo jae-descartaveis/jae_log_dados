@@ -10,7 +10,7 @@
  * --previa só mostra o que mudaria. Nada de dado pessoal é impresso (roda também no GitHub Actions):
  * só datas, quantidades e IDs de carga.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { gravarImportacao, planejarImportacao } from '../src/lib/importacao/gravar';
 import { hojeSaoPaulo, planilhaDosDias } from '../src/lib/google/planilha-diaria';
@@ -23,7 +23,37 @@ const valor = (args: string[], nome: string) => {
 };
 const somar = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
+/**
+ * Confere a configuração antes de começar e diz o que falta, SEM mostrar nenhum valor.
+ * Útil no GitHub Actions, onde os segredos são cadastrados à mão.
+ */
+function conferirConfiguracao() {
+  const problemas: string[] = [];
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+  if (!url) problemas.push('SUPABASE_URL vazio (no GitHub: segredo SUPABASE_URL).');
+  else if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url.trim())) problemas.push('SUPABASE_URL não parece um endereço do Supabase (esperado https://xxxx.supabase.co, sem espaços nem aspas).');
+  const chave = process.env.SUPABASE_SECRET_KEY ?? '';
+  if (!chave) problemas.push('SUPABASE_SECRET_KEY vazio.');
+  else if (!/^(sb_secret_|eyJ)/.test(chave.trim())) problemas.push('SUPABASE_SECRET_KEY não parece a chave secreta (começa com sb_secret_).');
+  if (!process.env.GOOGLE_PLANILHA_DIARIA_ID) problemas.push('GOOGLE_PLANILHA_DIARIA_ID vazio.');
+  if (!process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL) {
+    const arq = process.env.GOOGLE_CREDENCIAIS_ARQUIVO || 'credenciais-google.json';
+    if (!existsSync(arq)) problemas.push(`Arquivo ${arq} não existe (no GitHub: segredo GOOGLE_CREDENCIAIS_JSON).`);
+    else {
+      try {
+        const j = JSON.parse(readFileSync(arq, 'utf8'));
+        if (!j.client_email || !j.private_key) problemas.push('GOOGLE_CREDENCIAIS_JSON sem client_email ou private_key (cole o conteúdo INTEIRO do credenciais-google.json).');
+      } catch {
+        problemas.push('GOOGLE_CREDENCIAIS_JSON não é um JSON válido (cole o conteúdo INTEIRO do credenciais-google.json, do { ao }).');
+      }
+    }
+  }
+  if (problemas.length) throw new Error(`Configuração incompleta:\n  - ${problemas.join('\n  - ')}`);
+  console.log('Configuração ok (Supabase, planilha e credencial Google).');
+}
+
 async function main() {
+  conferirConfiguracao();
   const args = process.argv.slice(2);
   const previa = args.includes('--previa');
   const unico = valor(args, '--data');
