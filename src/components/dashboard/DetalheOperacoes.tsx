@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { consolidar, eficiencia, semaforo } from '@/lib/regras/indicadores';
 import { fmtData, fmtMoeda, fmtNum, fmtPct } from '@/lib/dados/agregacoes';
 import type { Devolucao, Entrega } from '@/lib/dados/tipos';
@@ -41,6 +42,9 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], impress
   const todasDevs = [...porOp.flatMap((x) => x.devs), ...outras];
   const reent = todasDevs.filter((d) => d.tratativa === 'REENTREGA').length;
   const canc = todasDevs.filter((d) => d.tratativa === 'CANCELAR').length;
+  const nfsRomaneio = useNfsDoRomaneio(impressao ? [] : ops.map((o) => `${o.data}|${o.idCarga}`));
+  // NFs que voltaram nesta operação: marcadas na lista do romaneio (a tratativa já aparece na tabela abaixo).
+  const tratDaNF = new Map(todasDevs.map((d) => [`${d.data}|${d.nf}`, d.tratativa]));
 
   return (
     <div className={s.detalhe} data-impressao={impressao}>
@@ -113,6 +117,16 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], impress
               </table>
             </div>
 
+            {nfsRomaneio?.[`${op.data}|${op.idCarga}`] && (
+              <p className={s.nfsRomaneio}>
+                <span className="rotulo">NFs do romaneio ({nfsRomaneio[`${op.data}|${op.idCarga}`].length})</span>{' '}
+                {nfsRomaneio[`${op.data}|${op.idCarga}`].map((nf) => (
+                  <span key={nf} className="mono" data-trat={tratDaNF.get(`${op.data}|${nf}`)}>
+                    {nf}
+                  </span>
+                ))}
+              </p>
+            )}
             <Ocorrencias
               titulo={`Clientes com ocorrência (${devs.length})`}
               devs={devs}
@@ -141,6 +155,24 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], impress
       )}
     </div>
   );
+}
+
+/** NFs do romaneio (Fusion) de cada operação, buscadas só quando o pop-up abre (item 45). */
+function useNfsDoRomaneio(chaves: string[]) {
+  const pedido = chaves.slice(0, 200).join(',');
+  const [r, setR] = useState<Record<string, string[]> | null>(null);
+  useEffect(() => {
+    if (!pedido) return;
+    let vivo = true;
+    fetch(`/api/romaneios?ops=${encodeURIComponent(pedido)}`)
+      .then((x) => (x.ok ? x.json() : null))
+      .then((j) => vivo && setR(j))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [pedido]);
+  return r;
 }
 
 function Ocorrencias({ titulo, devs, vazio, comData, aproximadas }: { titulo: string; devs: Devolucao[]; vazio?: string; comData?: boolean; aproximadas?: Set<Devolucao> }) {

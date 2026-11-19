@@ -230,3 +230,22 @@
   color: var(--amarelo);
   font-family: inherit;
 }
+
+/* NFs do romaneio (Fusion) de cada operação: só os números; as que voltaram ficam marcadas (item 45). */
+.nfsRomaneio {
+  margin: 0 12px 10px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--texto-sec);
+}
+.nfsRomaneio span + span {
+  margin-left: 8px;
+}
+.nfsRomaneio span[data-trat='REENTREGA'] {
+  color: var(--amarelo);
+  font-weight: 600;
+}
+.nfsRomaneio span[data-trat='CANCELAR'] {
+  color: var(--vermelho);
+  font-weight: 600;
+}
