@@ -10,7 +10,7 @@ O que precisa ter rodado sozinho durante a noite. Onde ver: GitHub → aba **Act
 |---|---|---|
 | 19/11 22:17 | **Corte das 22h**: grava 18/11 e 19/11 da planilha diária | Execução verde. No passo "Gravar o dia", a linha "Google Sheets ENTREGAS ...: operações N nova(s)". No Dashboard, o dia 19/11 aparece |
 | 19/11 22:17 | **Planilha de custos** (no mesmo agendamento, passo "Planilha de custos (pedágio)"): relê de 13/11 a 19/11 | Linha "Planilha de custos: N aba(s)..." e "rota achada: ..." Os 8 lançamentos de 19/11 que estavam sem rota devem ligar à rota, porque 19/11 já entrou no banco |
-| 19/11 22:43 e 20/11 06:23 | **Romaneios do Fusion** | Enquanto os segredos do Fusion (item 67) não existirem, termina verde só com o aviso "Fusion ainda não configurado". Com os segredos: "Sessão do Fusion ok" e a contagem gravada |
+| 19/11 22:43 e 20/11 06:23 | **Romaneios do Fusion** (segredos cadastrados em 19/11) | Execução verde com "Sessão do Fusion ok" e a linha "Banco: N romaneio(s)...". A das 06:23 traz os romaneios das rotas que saem às 6h |
 | A cada `git push` | **Vercel** publica o site | Site no ar, com os indicadores novos em Devoluções → Andamento das reentregas |
 
 Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segredo nenhum) e mande ao Claude.
@@ -21,7 +21,7 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 |---|---|---|
 | 79 | **Segunda passada do custo do Fusion** (extração completa em 19/11; 70 de 1.294 romaneios já têm o custo): `npm run fusion -- --de 2026-09-22 --ate 2026-11-19 --so-custo`. Relê só os romaneios sem custo e grava só o custo (tabela `custos_romaneio`), sem mexer nos pedidos. Pode ser interrompida e retomada. | Custo por rota (73) |
 | 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
-| 67 | **Robô do Fusion automático** (depois da extração): testar `npm run fusion -- --testar-login` (login automático com FUSION_USUARIO/FUSION_SENHA do `.env.local`) e cadastrar os 2 segredos do Fusion no GitHub ([CORTE_22H.md](CORTE_22H.md), seção do Fusion). Já agendado às 06:23 e 22:43. | Fim da rotina da manhã (65) |
+| 67 | **Robô do Fusion automático**: login automático ok no computador e segredos cadastrados (19/11). Falta o **teste no GitHub**: Actions → Romaneios do Fusion → Run workflow. Verde com "Sessão do Fusion ok" = automação pronta, e a rotina da manhã (65) deixa de ser necessária. Se falhar só no GitHub, o Fusion pode estar bloqueando acesso de fora do Brasil. | Fim da rotina da manhã (65) |
 | 65 | **Rotina da manhã**: `npm run fusion` (sem datas = ontem e hoje) até o robô automático (67) entrar. | NFs do dia no sistema |
 | 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
 | 77 | **O custo do Fusion é confiável?** O campo "CUSTO / FRETE" fica no cabeçalho do relatório, a mesma parte em que a contagem de pedidos não atualiza. Confirmar com quem lança se esse valor é o custo final da rota. | Uso do custo nos indicadores |
