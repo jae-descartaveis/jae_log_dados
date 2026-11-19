@@ -21,6 +21,8 @@
  *   npm run fusion -- --de ... --ate ... --previa    (lê, mas só mostra o que gravaria)
  *   npm run fusion -- --automatico                   (sem janela: login com FUSION_USUARIO/FUSION_SENHA)
  *   npm run fusion -- --de 2026-11-05 --ids 1187093,1187095   (romaneios avulsos, gravados com a data de --de)
+ *   npm run fusion -- --de 2026-09-22 --ate 2026-11-19 --so-custo   (segunda passada: lê SÓ o custo dos
+ *       romaneios lidos antes de o robô ler o custo; os pedidos já lidos ficam como estão)
  *
  * Modo automático (GitHub Actions, item 67): navegador invisível e login sozinho com FUSION_USUARIO e
  * FUSION_SENHA (no computador: .env.local; no GitHub: segredos). A senha nunca é impressa nem gravada.
@@ -54,6 +56,8 @@ interface Leitura {
   erro?: string;
   pedidosCabecalho?: string;
   pedidos?: PedidoTexto[];
+  /** "CUSTO / FRETE" do relatório (texto, ex.: "620,00"); ausente = lido antes de o robô ler o custo. */
+  custo?: string;
 }
 
 const valor = (args: string[], nome: string) => {
@@ -83,7 +87,7 @@ function navegador(): string {
 
 /**
  * Lê a página do relatório e devolve SÓ Ordem, Pedido, NF e Valor de cada pedido, mais a
- * contagem de pedidos do cabeçalho. Vai como TEXTO para o navegador (o transpilador do
+ * contagem de pedidos do cabeçalho e o "CUSTO / FRETE" do romaneio. Vai como TEXTO para o navegador (o transpilador do
  * script não injeta nada que o navegador não conheça).
  */
 const EXTRAIR = `(() => {
@@ -115,6 +119,7 @@ const EXTRAIR = `(() => {
   return {
     temRelatorio: /Romaneio/i.test(txt) && /Rela[cç][aã]o dos pedidos/i.test(txt),
     pedidosCabecalho: (txt.match(/(\\d+)\\s*Pedidos/) || [])[1] || '',
+    custo: (txt.match(/CUSTO\\s*\\/\\s*FRETE\\s*:?\\s*R\\$\\s*([\\d.,]+)/i) || [])[1] || '',
     pedidos,
   };
 })()`;
@@ -149,6 +154,7 @@ async function main() {
   const refazer = args.includes('--refazer');
   const previa = args.includes('--previa');
   const soGravar = args.includes('--so-gravar');
+  const soCusto = args.includes('--so-custo');
   const automatico = args.includes('--automatico') || args.includes('--testar-login') || !!process.env.CI;
   if (![de, ate].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) || de > ate) throw new Error('Datas inválidas (use AAAA-MM-DD).');
 
@@ -191,11 +197,18 @@ async function main() {
     console.log(`${convertidas} romaneio(s) do primeiro teste convertidos para o formato enxuto (dados de clientes apagados do arquivo).`);
   }
 
-  const fila = soGravar ? [] : ids.filter((x) => refazer || !salvas[x.id]?.ok);
+  // --so-custo: só os romaneios já lidos que ainda não têm o custo (lidos antes de o robô ler o custo).
+  const fila = soGravar
+    ? []
+    : soCusto
+      ? ids.filter((x) => salvas[x.id]?.ok && salvas[x.id].custo === undefined)
+      : ids.filter((x) => refazer || !salvas[x.id]?.ok);
   console.log(`Período ${de} a ${ate}: ${ids.length} ID(s) de carga, ${fila.length} para ler no Fusion.`);
   if (args.includes('--listar')) return; // --listar: só mostra a contagem, sem abrir o navegador
 
-  if (fila.length) await lerFusion(fila, salvas, salvar, automatico);
+  if (fila.length) await lerFusion(fila, salvas, salvar, automatico, soCusto);
+  const semCusto = ids.filter((x) => salvas[x.id]?.ok && salvas[x.id].custo === undefined).length;
+  if (semCusto) console.log(`${semCusto} romaneio(s) lidos ainda sem o custo: rode de novo com --so-custo (mesmas datas).`);
 
   // Gravação no banco: todos os romaneios do período já lidos (a importação grava só o que mudou).
   const romaneios: RomaneioLido[] = ids
@@ -205,6 +218,7 @@ async function main() {
       id: x.id,
       data: x.data,
       pedidosCabecalho: x.pedidosCabecalho ? Number(x.pedidosCabecalho) : null,
+      custo: x.custo ? numero(x.custo) : null,
       pedidos: (x.pedidos ?? []).map((p) => ({ ordem: p.ordem ? Number(p.ordem) : null, pedido: p.pedido.trim(), nf: p.nf.trim(), valor: numero(p.valor) })),
     }));
   if (!romaneios.length) return;
@@ -212,7 +226,7 @@ async function main() {
   if (!perfis?.[0]) throw new Error('Nenhum admin ativo para registrar a importação.');
   const r = await importarRomaneios(sb, romaneios, { usuarioId: perfis[0].id, arquivoNome: `Fusion DMS romaneios ${de} a ${ate}`, previa });
   console.log(
-    `${previa ? '[PRÉVIA] ' : ''}Banco: ${romaneios.length} romaneio(s), ${r.lidas} pedido(s): ${r.novas} novo(s), ${r.alteradas} alterado(s), ${r.removidas} removido(s) (saíram do romaneio), ${r.iguais} igual(is) · avisos: ${r.avisos.length}`,
+    `${previa ? '[PRÉVIA] ' : ''}Banco: ${romaneios.length} romaneio(s), ${r.lidas} pedido(s): ${r.novas} novo(s), ${r.alteradas} alterado(s), ${r.removidas} removido(s) (saíram do romaneio), ${r.iguais} igual(is) · custos: ${r.custos.novos} novo(s), ${r.custos.alterados} alterado(s) · avisos: ${r.avisos.length}`,
   );
   for (const a of r.avisos.filter((x) => x.tipo !== 'informativo').slice(0, 30)) console.log(`  aviso: ${a.mensagem}`);
   const foraDoBanco = r.avisos.filter((x) => x.tipo === 'informativo' && /sem operação no banco/.test(x.mensagem)).length;
@@ -221,7 +235,7 @@ async function main() {
   if (diferentes) console.log(`  ${diferentes} romaneio(s) com nº de linhas diferente da planilha (só registro: os números vêm da planilha).`);
 }
 
-async function lerFusion(fila: { id: string; data: string }[], salvas: Record<string, Leitura>, salvar: () => void, automatico: boolean) {
+async function lerFusion(fila: { id: string; data: string }[], salvas: Record<string, Leitura>, salvar: () => void, automatico: boolean, soCusto = false) {
   const browser = await puppeteer.launch({
     executablePath: navegador(),
     headless: automatico,
@@ -238,7 +252,7 @@ async function lerFusion(fila: { id: string; data: string }[], salvas: Record<st
   });
   try {
     const page = (await browser.pages())[0] ?? (await browser.newPage());
-    type Extraido = { temRelatorio: boolean; pedidosCabecalho: string; pedidos: PedidoTexto[] };
+    type Extraido = { temRelatorio: boolean; pedidosCabecalho: string; custo: string; pedidos: PedidoTexto[] };
     const ler = async (id: string) => {
       await page.goto(URL_RELATORIO(id), { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.waitForNetworkIdle({ idleTime: 500, timeout: 15000 }).catch(() => undefined);
@@ -271,12 +285,15 @@ async function lerFusion(fila: { id: string; data: string }[], salvas: Record<st
       try {
         const r = i === 0 ? teste : await ler(x.id);
         if (!r.temRelatorio) throw new Error('relatório não abriu (sessão expirou?)');
-        salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: true, pedidosCabecalho: r.pedidosCabecalho, pedidos: r.pedidos };
+        // Segunda passada (--so-custo): só o custo; os pedidos ficam como foram lidos.
+        if (soCusto) salvas[x.id] = { ...salvas[x.id], custo: r.custo };
+        else salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: true, pedidosCabecalho: r.pedidosCabecalho, custo: r.custo, pedidos: r.pedidos };
         if (r.pedidos.length) ok++;
         else vazios++;
       } catch (e) {
         falhas++;
-        salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: false, erro: (e as Error).message };
+        // Na segunda passada, uma falha não apaga a leitura boa dos pedidos.
+        if (!soCusto) salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: false, erro: (e as Error).message };
         if (/sess[aã]o expirou/.test((e as Error).message)) {
           salvar();
           throw new Error('A sessão do Fusion caiu. Rode o mesmo comando de novo: ele continua de onde parou.');

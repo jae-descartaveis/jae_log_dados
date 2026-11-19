@@ -147,6 +147,7 @@ Uso **interno**, não aparece como bloco novo no dashboard:
 | **Pedido** (código) | Identidade do pedido |
 | **NF** | O que liga com a base de devoluções |
 | Valor do pedido | Conferência com o valor da NF na base de devoluções |
+| **Custo / frete** do romaneio (desde 19/11) | Aba Financeiro: custo por rota, custo total e valor líquido (item 73). Campo "CUSTO / FRETE: R$ ..." logo acima da relação dos pedidos |
 
 **Não guardamos**: razão social, nome fantasia, endereço, número, CEP, telefone, peso, volume, chave NFE, códigos ERP, referência/restrição de entrega, observações. O cliente já vem da base de devoluções quando a NF volta; o resto é dado pessoal ou operacional sem uso aqui.
 
@@ -204,6 +205,8 @@ Tabela nova **`pedidos`** (migração 0008):
 - `entregas.pedidos` (número da planilha) continua como está; a tabela `pedidos` é o detalhe dele.
 
 Volume: ~550 linhas por dia, ~12 mil por mês. Insignificante para o banco.
+
+Tabela **`custos_romaneio`** (migração 0009, 19/11/2026): `data`, `id_carga` (chave das duas), `custo` ("CUSTO / FRETE" do relatório), `importacao_id`. Um valor por romaneio, gravado na mesma importação dos pedidos, só o que mudou, com antes/depois. Ainda não se sabe se o custo é confiável, já que fica no cabeçalho, onde a contagem de pedidos não atualiza (item 77). Romaneios lidos antes de 19/11 ganham o custo na segunda passada: `npm run fusion -- --de ... --ate ... --so-custo`, que relê só os que não têm o custo e não mexe nos pedidos.
 
 ## B6. Regras de uso
 

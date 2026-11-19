@@ -11,6 +11,8 @@ export interface RomaneioLido {
   id: string; // ID de carga = romaneio
   data: string; // data da operação
   pedidosCabecalho: number | null; // "N Pedidos" do cabeçalho do relatório
+  /** "CUSTO / FRETE" do relatório; null = não lido (não mexe no que está no banco). */
+  custo?: number | null;
   pedidos: { ordem: number | null; pedido: string; nf: string; valor: number | null }[];
 }
 
@@ -25,6 +27,8 @@ export interface ResultadoFusion {
   /** Pedidos que saíram do romaneio desde a última leitura (removidos da tabela). */
   removidas: number;
   iguais: number;
+  /** Custo de cada romaneio (tabela custos_romaneio). */
+  custos: { novos: number; alterados: number };
   avisos: Aviso[];
   importacaoId: number | null;
 }
@@ -115,8 +119,37 @@ export async function importarRomaneios(
   for (const x of remover) {
     alteracoes.push({ tabela: 'pedidos', chave: `${x.data} | ${x.id_carga} | pedido ${x.pedido}`, campos: [{ campo: 'removido', antes: `NF ${x.nf}`, depois: 'saiu do romaneio' }] });
   }
-  const resultado = { lidas: linhas.length, novas, alteradas: alteracoes.length - remover.length, removidas: remover.length, iguais, avisos, importacaoId: null as number | null };
-  if (args.previa || (!gravar.length && !remover.length)) return resultado;
+  // Custo de cada romaneio ("CUSTO / FRETE"): também só o que mudou, com antes/depois.
+  const custosBanco = new Map<string, number>();
+  await emLotes(ids, 100, async (lote) => {
+    const { data, error } = await sb.from('custos_romaneio').select('data,id_carga,custo').in('id_carga', lote);
+    if (error) throw new Error(error.message);
+    for (const c of data ?? []) custosBanco.set(`${c.data}|${c.id_carga}`, Number(c.custo));
+  });
+  const custosGravar: { data: string; id_carga: string; custo: number }[] = [];
+  let custosNovos = 0;
+  for (const r of romaneios) {
+    if (r.custo === null || r.custo === undefined) continue;
+    const k = `${r.data}|${r.id}`;
+    const atual = custosBanco.get(k);
+    if (atual === r.custo) continue;
+    if (atual === undefined) custosNovos++;
+    else alteracoes.push({ tabela: 'custos_romaneio', chave: `${r.data} | ${r.id}`, campos: [{ campo: 'custo', antes: atual, depois: r.custo }] });
+    custosGravar.push({ data: r.data, id_carga: r.id, custo: r.custo });
+  }
+  const custos = { novos: custosNovos, alterados: custosGravar.length - custosNovos };
+
+  const resultado = {
+    lidas: linhas.length,
+    novas,
+    alteradas: alteracoes.filter((a) => a.tabela === 'pedidos').length - remover.length,
+    removidas: remover.length,
+    iguais,
+    custos,
+    avisos,
+    importacaoId: null as number | null,
+  };
+  if (args.previa || (!gravar.length && !remover.length && !custosGravar.length)) return resultado;
 
   const { data: imp, error: errImp } = await sb
     .from('importacoes')
@@ -125,7 +158,7 @@ export async function importarRomaneios(
       arquivo_nome: args.arquivoNome,
       usuario_id: args.usuarioId,
       linhas_lidas: linhas.length,
-      linhas_novas: novas,
+      linhas_novas: novas + custosNovos,
       linhas_atualizadas: alteracoes.length,
       linhas_rejeitadas: avisos.filter((a) => a.tipo === 'rejeitada').length,
       avisos,
@@ -140,6 +173,12 @@ export async function importarRomaneios(
       .from('pedidos')
       .upsert(lote.map((l) => ({ ...l, importacao_id: imp.id, atualizado_em: agora })), { onConflict: 'data,id_carga,pedido' });
     if (error) throw new Error(`Erro ao gravar pedidos: ${error.message}`);
+  });
+  await emLotes(custosGravar, 500, async (lote) => {
+    const { error } = await sb
+      .from('custos_romaneio')
+      .upsert(lote.map((c) => ({ ...c, importacao_id: imp.id, atualizado_em: agora })), { onConflict: 'data,id_carga' });
+    if (error) throw new Error(`Erro ao gravar custos: ${error.message}`);
   });
   for (const x of remover) {
     const { error } = await sb.from('pedidos').delete().eq('data', x.data).eq('id_carga', x.id_carga).eq('pedido', x.pedido);
