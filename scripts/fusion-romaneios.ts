@@ -198,7 +198,11 @@ async function main() {
   }
 
   // --so-custo: só os romaneios já lidos que ainda não têm o custo (lidos antes de o robô ler o custo).
-  const fila = soGravar
+  // --testar-login: abre SEMPRE um romaneio (mesmo já lido), só para provar o login; não grava no banco.
+  const testarLogin = args.includes('--testar-login');
+  const fila = testarLogin
+    ? ids.slice(-1)
+    : soGravar
     ? []
     : soCusto
       ? ids.filter((x) => salvas[x.id]?.ok && salvas[x.id].custo === undefined)
@@ -206,6 +210,13 @@ async function main() {
   console.log(`Período ${de} a ${ate}: ${ids.length} ID(s) de carga, ${fila.length} para ler no Fusion.`);
   if (args.includes('--listar')) return; // --listar: só mostra a contagem, sem abrir o navegador
 
+  if (testarLogin) {
+    if (!fila.length) throw new Error('Nenhum ID de carga no período para testar (use --de com um dia que tenha operação).');
+    if (!process.env.FUSION_USUARIO || !process.env.FUSION_SENHA) throw new Error('FUSION_USUARIO e FUSION_SENHA não estão no .env.local.');
+    await lerFusion(fila, salvas, salvar, true);
+    console.log(salvas[fila[0].id]?.ok ? 'LOGIN AUTOMÁTICO OK: o relatório abriu sem a sessão salva. Pode cadastrar os segredos no GitHub.' : 'O relatório não abriu: avise o Claude.');
+    return;
+  }
   if (fila.length) await lerFusion(fila, salvas, salvar, automatico, soCusto);
   const semCusto = ids.filter((x) => salvas[x.id]?.ok && salvas[x.id].custo === undefined).length;
   if (semCusto) console.log(`${semCusto} romaneio(s) lidos ainda sem o custo: rode de novo com --so-custo (mesmas datas).`);
