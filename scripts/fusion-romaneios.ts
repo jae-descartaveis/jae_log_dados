@@ -212,7 +212,7 @@ async function main() {
   if (!perfis?.[0]) throw new Error('Nenhum admin ativo para registrar a importação.');
   const r = await importarRomaneios(sb, romaneios, { usuarioId: perfis[0].id, arquivoNome: `Fusion DMS romaneios ${de} a ${ate}`, previa });
   console.log(
-    `${previa ? '[PRÉVIA] ' : ''}Banco: ${romaneios.length} romaneio(s), ${r.lidas} pedido(s): ${r.novas} novo(s), ${r.alteradas} alterado(s), ${r.iguais} igual(is) · avisos: ${r.avisos.length}`,
+    `${previa ? '[PRÉVIA] ' : ''}Banco: ${romaneios.length} romaneio(s), ${r.lidas} pedido(s): ${r.novas} novo(s), ${r.alteradas} alterado(s), ${r.removidas} removido(s) (saíram do romaneio), ${r.iguais} igual(is) · avisos: ${r.avisos.length}`,
   );
   for (const a of r.avisos.filter((x) => x.tipo !== 'informativo').slice(0, 30)) console.log(`  aviso: ${a.mensagem}`);
   const info = r.avisos.filter((x) => x.tipo === 'informativo').length;

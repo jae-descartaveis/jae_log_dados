@@ -22,6 +22,8 @@ export interface ResultadoFusion {
   lidas: number;
   novas: number;
   alteradas: number;
+  /** Pedidos que saíram do romaneio desde a última leitura (removidos da tabela). */
+  removidas: number;
   iguais: number;
   avisos: Aviso[];
   importacaoId: number | null;
@@ -98,8 +100,23 @@ export async function importarRomaneios(
     alteracoes.push({ tabela: 'pedidos', chave: `${l.data} | ${l.id_carga} | pedido ${l.pedido}`, campos });
     gravar.push({ ...atual, ...Object.fromEntries(campos.map((c) => [c.campo, c.depois])) } as Linha);
   }
-  const resultado = { lidas: linhas.length, novas, alteradas: alteracoes.length, iguais, avisos, importacaoId: null as number | null };
-  if (args.previa || !gravar.length) return resultado;
+  // Pedidos que SAÍRAM do romaneio desde a última leitura (decisão de 19/11/2026: no Fusion, a NF que
+  // volta para reentrega sai do romaneio original e só aparece onde foi entregue). Ficar com eles daria a
+  // NF como entregue no dia errado. Proteção: romaneio lido sem nenhum pedido não remove nada.
+  const lidosPorRomaneio = new Map<string, Set<string>>();
+  for (const l of linhas) {
+    const k = `${l.data}|${l.id_carga}`;
+    lidosPorRomaneio.set(k, (lidosPorRomaneio.get(k) ?? new Set()).add(l.pedido));
+  }
+  const remover = [...existentes.values()].filter((x) => {
+    const lidos = lidosPorRomaneio.get(`${x.data}|${x.id_carga}`);
+    return lidos && lidos.size > 0 && !lidos.has(x.pedido);
+  });
+  for (const x of remover) {
+    alteracoes.push({ tabela: 'pedidos', chave: `${x.data} | ${x.id_carga} | pedido ${x.pedido}`, campos: [{ campo: 'removido', antes: `NF ${x.nf}`, depois: 'saiu do romaneio' }] });
+  }
+  const resultado = { lidas: linhas.length, novas, alteradas: alteracoes.length - remover.length, removidas: remover.length, iguais, avisos, importacaoId: null as number | null };
+  if (args.previa || (!gravar.length && !remover.length)) return resultado;
 
   const { data: imp, error: errImp } = await sb
     .from('importacoes')
@@ -124,5 +141,9 @@ export async function importarRomaneios(
       .upsert(lote.map((l) => ({ ...l, importacao_id: imp.id, atualizado_em: agora })), { onConflict: 'data,id_carga,pedido' });
     if (error) throw new Error(`Erro ao gravar pedidos: ${error.message}`);
   });
+  for (const x of remover) {
+    const { error } = await sb.from('pedidos').delete().eq('data', x.data).eq('id_carga', x.id_carga).eq('pedido', x.pedido);
+    if (error) throw new Error(`Erro ao remover pedido que saiu do romaneio: ${error.message}`);
+  }
   return { ...resultado, importacaoId: imp.id };
 }

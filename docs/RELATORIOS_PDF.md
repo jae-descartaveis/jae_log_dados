@@ -218,6 +218,7 @@ Volume: ~550 linhas por dia, ~12 mil por mês. Insignificante para o banco.
 
 - **NF que saiu e não voltou está confirmada como entregue** (decisão de 18/11/2026). Só vale depois que a base de devoluções do dia D estiver no banco (vem com o dashboard Excel da manhã seguinte); antes disso, a NF fica "em rota".
 - Devolução e tentativa são casadas pela **NF e pela mesma data**: a data da base de devoluções é o dia da saída em que a ocorrência aconteceu, registrada no mesmo dia (decisão de 18/11/2026). Sem tolerância de datas.
+- **Como o Fusion trata a reentrega** (confirmado em 19/11/2026 com os dados): a NF que volta para reentrega **sai do romaneio original** e só aparece no romaneio em que foi entregue de fato. Por isso: cancelamento casa com o romaneio do mesmo dia pela NF (71 de 76 casos); reentrega não está no romaneio do dia da ocorrência (a ligação com a operação cai na placa) e aparece no da nova saída (116 casos no dia útil seguinte). E: ao ler de novo um romaneio, **pedidos que saíram dele são removidos** da tabela `pedidos` (com registro na importação), senão a NF seria dada como entregue no dia errado.
 - **Ligação devolução → operação**: pela NF (exata). A regra 43 (placa + dia, com aproximação) fica só para NFs que não aparecem em nenhum romaneio.
 - **Conferência**: número de pedidos do romaneio ≠ PEDIDOS da planilha vira aviso da importação (sino de notificações).
 
