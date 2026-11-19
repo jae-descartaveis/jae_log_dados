@@ -151,6 +151,16 @@ function Situacao({ s: sit, curto }: { s: SituacaoNF; curto?: boolean }) {
 }
 
 /** Tentativas de entrega de uma NF, em sequência, com motivo de cada uma. */
+/** Linha "Rota · placa · motorista + ajudantes" da saída, igual à das devoluções. */
+function EquipeSaida({ x }: { x: SaidaNF }) {
+  return (
+    <div style={{ color: 'var(--texto-sec)' }}>
+      Rota {x.rota || '—'} · {x.veiculo || '—'} · {x.motorista || '—'}
+      {x.ajudantes ? ` + ${x.ajudantes}` : ''}
+    </div>
+  );
+}
+
 function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] }) {
   const codigo = new Map(motivos.map((m) => [chave(m.descricao), m.codigo]));
   return (
@@ -180,12 +190,15 @@ function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] 
         {ciclo.entrega && (
           <>
             <span className={s.etapaSeta}>→</span>
-            <div className={s.etapa} style={{ borderTopColor: 'var(--verde)' }}>
-              <strong style={{ color: 'var(--verde)' }}>Entregue · {fmtData(ciclo.entrega.data)}</strong>
+            {/* Mesmo padrão do card de reentrega: nº da tentativa, data, situação, romaneio e equipe. */}
+            <div className={s.etapa} data-trat="ENTREGUE">
+              <strong>
+                {ciclo.tentativas.length + 1}ª · {fmtData(ciclo.entrega.data)} · ENTREGUE
+              </strong>
               <div>
-                Rota {ciclo.entrega.rota || '—'} · romaneio <span className="mono">{ciclo.entrega.idCarga}</span>
+                Romaneio <span className="mono">{ciclo.entrega.idCarga}</span> · não voltou
               </div>
-              <div style={{ color: 'var(--texto-sec)' }}>Saiu de novo e não voltou (romaneio do Fusion)</div>
+              <EquipeSaida x={ciclo.entrega} />
             </div>
           </>
         )}
@@ -195,11 +208,13 @@ function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] 
             <div className={s.etapa} style={{ borderTopColor: 'var(--borda-forte)', borderStyle: 'dashed' }}>
               {ciclo.emRota ? (
                 <>
-                  <strong>Em rota · {fmtData(ciclo.emRota.data)}</strong>
+                  <strong>
+                    {ciclo.tentativas.length + 1}ª · {fmtData(ciclo.emRota.data)} · EM ROTA
+                  </strong>
                   <div>
-                    Rota {ciclo.emRota.rota || '—'} · romaneio <span className="mono">{ciclo.emRota.idCarga}</span>
+                    Romaneio <span className="mono">{ciclo.emRota.idCarga}</span> · base de devoluções do dia ainda não chegou
                   </div>
-                  <div style={{ color: 'var(--texto-sec)' }}>Saiu de novo; a base de devoluções desse dia ainda não chegou</div>
+                  <EquipeSaida x={ciclo.emRota} />
                 </>
               ) : (
                 <>

@@ -2,6 +2,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { semanaIso } from '@/lib/importacao/parser';
 import { unificarRotas } from '@/lib/regras/rotas';
+import { rotuloPessoa } from '@/lib/regras/normalizacao';
 import type { Colaborador } from '@/lib/regras/vinculo';
 import { eficiencia, retornos, semaforo } from '@/lib/regras/indicadores';
 import { chavesPeriodo, chaveDoPeriodo, intervaloDoPeriodo, normalizarPeriodo, type Visao } from './agregacoes';
@@ -58,14 +59,29 @@ async function saidasDasNFs(sb: SupabaseClient, nfs: string[]): Promise<SaidaNF[
     if (error) throw new Error(`Erro ao ler as saídas das NFs: ${error.message}`);
     linhas.push(...((data ?? []) as typeof linhas));
   }
-  const rotas = new Map<string, string>();
+  // Rota e equipe da operação de cada romaneio (para o card da saída ter o mesmo padrão das devoluções).
+  const ops = new Map<string, { rota: string; veiculo: string; motorista: string; ajudantes: string }>();
   const ids = [...new Set(linhas.map((l) => l.id_carga))];
   for (let i = 0; i < ids.length; i += 200) {
-    const { data, error } = await sb.from('entregas').select('data,id_carga,rota').in('id_carga', ids.slice(i, i + 200)).limit(10000);
+    const { data, error } = await sb
+      .from('entregas')
+      .select('data,id_carga,rota,veiculo,motorista,motorista_transportadora,ajudante,ajudante_transportadora,ajudante2,ajudante2_transportadora')
+      .in('id_carga', ids.slice(i, i + 200))
+      .limit(10000);
     if (error) throw new Error(`Erro ao ler as rotas das saídas: ${error.message}`);
-    for (const e of data ?? []) rotas.set(`${e.data}|${e.id_carga}`, e.rota);
+    for (const e of data ?? []) {
+      ops.set(`${e.data}|${e.id_carga}`, {
+        rota: e.rota,
+        veiculo: e.veiculo ?? '',
+        motorista: rotuloPessoa(e.motorista ?? '', e.motorista_transportadora),
+        ajudantes: [rotuloPessoa(e.ajudante ?? '', e.ajudante_transportadora), rotuloPessoa(e.ajudante2 ?? '', e.ajudante2_transportadora)].filter(Boolean).join(' + '),
+      });
+    }
   }
-  return linhas.map((l) => ({ nf: l.nf, data: l.data, idCarga: l.id_carga, rota: rotas.get(`${l.data}|${l.id_carga}`) ?? '' }));
+  return linhas.map((l) => {
+    const op = ops.get(`${l.data}|${l.id_carga}`);
+    return { nf: l.nf, data: l.data, idCarga: l.id_carga, rota: op?.rota ?? '', veiculo: op?.veiculo ?? '', motorista: op?.motorista ?? '', ajudantes: op?.ajudantes ?? '' };
+  });
 }
 
 type LinhaE = {

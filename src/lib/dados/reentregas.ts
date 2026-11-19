@@ -48,6 +48,10 @@ export interface SaidaNF {
   data: string;
   idCarga: string;
   rota: string;
+  /** Equipe da operação do romaneio (vazio se a operação ainda não estiver no banco). */
+  veiculo?: string;
+  motorista?: string;
+  ajudantes?: string;
 }
 
 export interface OpcoesCiclo {
