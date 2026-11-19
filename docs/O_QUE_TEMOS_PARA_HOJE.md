@@ -9,7 +9,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 33 | **Planilhas Google: respostas para desenhar a sincronização** (ideia em espera: [SINCRONIZACAO_GOOGLE.md](SINCRONIZACAO_GOOGLE.md); peça "me explique a sincronização" quando quiser retomar). | Módulo de sincronização |
 | 34 | **Equivalência de rotas após "APOIO X = X"**: "APOIO JPA" virou "JPA"; é a mesma rota que "JACAREPAGUA"? "APOIO BARRA" virou "BARRA"; é "BARRA SHOPPING", "BARRA OCEANICA" ou outra? Rotas com nomes diferentes nas duas bases (ex.: devoluções "JD BOTANICO") também precisam de equivalência. | Rankings e filtro de rota |
 | 35 | **Carnaval e Corpus Christi** (ponto facultativo nacional): ficam dentro ou fora da operação? Hoje: dentro. | Calendário |
-| 20 | **Fechar o cadastro aberto no Supabase** (passo 3 do [SUPABASE.md](SUPABASE.md)): *Authentication → Sign In / Providers*, desligar "Allow new users to sign up" e "Confirm email"; *URL Configuration → Site URL* = `http://localhost:3000`. | Segurança |
+| 20 | **URGENTE (site já está na internet): fechar o cadastro aberto no Supabase** (passo 3 do [SUPABASE.md](SUPABASE.md)): *Authentication → Sign In / Providers*, desligar "Allow new users to sign up" e "Confirm email"; *URL Configuration → Site URL* = `http://localhost:3000`. | Segurança |
 | 47 | **Explicar a aba Vales** (já criada em branco no Dashboard, ao lado de Devoluções, ícone de ticket). | Conteúdo da aba Vales |
 | 55 | **IDs de carga digitados errado (planilha diária)**: você está buscando os IDs certos. Hoje fica só a última linha de cada um: **22/09 ID 1161143** (MISTA 1 pedido / NITEROI 6 pedidos, placa LMD4D40; ficou NITEROI) e **05/11 ID 1187094** (ILHA KVH8G22 10 pedidos / SUL LRZ3F29 7 pedidos; ficou SUL). **16/11 ID 1193762** (SEPETIBA, KYC4670, 2 pedidos nas duas linhas, com ajudante e "recebido por" diferentes: parecem duas entregas; o banco tem 343 pedidos no dia e a planilha Google 345). Com os IDs certos, reimporto e a operação que falta entra. O Ao vivo mostra as duas linhas, com aviso. | 3 operações faltando no histórico |
 | 67 | **Robô do Fusion automático**: pronto (`npm run fusion -- --automatico`: sem janela, login com FUSION_USUARIO/FUSION_SENHA) e agendado no GitHub às 06:30 e 22:40 (`.github/workflows/fusion-diario.yml`). Falta: testar o login automático no computador (`npm run fusion -- --testar-login`) e cadastrar os 2 segredos do Fusion no GitHub ([CORTE_22H.md](CORTE_22H.md), seção do Fusion). | Extração completa (64) terminada |
@@ -27,7 +27,6 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 
 | # | Item |
 |---|---|
-| 9 | **Vercel (site no ar)**: código pronto (PDF com o Chromium da Vercel). Passo a passo em [VERCEL.md](VERCEL.md): conta pelo GitHub, importar `jae_dados`, 6 variáveis de ambiente, região, URLs no Supabase. Ao terminar, mande "Vercel no ar". |
 
 ## Para você conferir
 
@@ -65,6 +64,8 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 19 | Carga do histórico **anterior a 22/09**, se um dia for necessário (hoje: não considerar). | — |
 
 ## Concluídos recentemente
+
+- **Site no ar na Vercel** (item 9, 19/11/2026): região iad1 (mesma do Supabase, leste dos EUA). A cada `git push` a Vercel publica sozinha. Conferir: Ao vivo (credencial Google pelas variáveis) e um PDF pequeno (Chromium da Vercel).
 
 - **Corte das 22h no ar** (item 58, 19/11/2026): GitHub Actions todo dia às 22h17, gravando ontem e hoje da planilha Google (atraso do GitHub não perde o dia). Teste manual verde.
 
