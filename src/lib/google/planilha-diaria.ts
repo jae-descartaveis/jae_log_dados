@@ -41,13 +41,54 @@ const isoDaAba = (aba: string) => {
   const m = aba.trim().match(RE_ABA);
   return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 };
-const diasDe = (abas: string[]) =>
-  abas.map(isoDaAba).filter((d): d is string => !!d).sort().reverse();
-
 /** Hoje no fuso de São Paulo (o servidor pode estar em UTC). */
 export function hojeSaoPaulo(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
+
+/**
+ * Data de cada aba, corrigindo erro de digitação no nome (REGRAS, regra 48).
+ * Uma aba com data no FUTURO não pode estar certa (ex.: "19-12-2026" criada em 19/11/2026):
+ * ela vale para o mesmo dia no mês corrente (ou no anterior, se esse dia ainda não chegou),
+ * desde que esse dia não tenha aba própria. Sem dia possível, a aba é ignorada.
+ */
+export function mapaDeAbas(abas: string[], hoje = hojeSaoPaulo()) {
+  const porData = new Map<string, string>();
+  const correcoes: { aba: string; data: string }[] = [];
+  const futuras: { aba: string; iso: string }[] = [];
+  for (const aba of abas) {
+    const iso = isoDaAba(aba);
+    if (!iso) continue;
+    if (iso > hoje) futuras.push({ aba, iso });
+    else if (!porData.has(iso)) porData.set(iso, aba);
+  }
+  for (const f of futuras) {
+    const dia = f.iso.slice(8, 10);
+    const mesAtual = `${hoje.slice(0, 7)}-${dia}`;
+    const anterior = new Date(Date.UTC(Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7) + `-${dia}`;
+    // Aba de amanhã ou dos próximos dias pode ter sido criada antes, e está certa: só corrige o que estiver
+    // mais de 7 dias à frente. O dia corrigido: mês corrente se o dia já chegou, senão o anterior, e só se
+    // for recente (até 7 dias atrás) e ainda não tiver aba própria.
+    const DIA = 86_400_000;
+    const dias = (a: string, b: string) => (Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DIA;
+    if (dias(f.iso, hoje) <= 7) continue;
+    const candidato = mesAtual <= hoje ? mesAtual : anterior;
+    const valido = !Number.isNaN(Date.parse(`${candidato}T00:00:00Z`)) && dias(hoje, candidato) <= 7;
+    const alvo = valido && !porData.has(candidato) ? candidato : undefined;
+    if (alvo) {
+      porData.set(alvo, f.aba);
+      correcoes.push({ aba: f.aba, data: alvo });
+    }
+  }
+  return { porData, correcoes, dias: [...porData.keys()].sort().reverse() };
+}
+
+const avisoCorrecao = (aba: string, data: string) => ({
+  aba,
+  linha: 0,
+  tipo: 'data_corrigida' as const,
+  mensagem: `A aba está nomeada "${aba.trim()}" (data no futuro); tratada como ${data.slice(8, 10)}/${data.slice(5, 7)}/${data.slice(0, 4)}. Vale corrigir o nome na planilha.`,
+});
 
 /** Monta uma pasta com só a aba do dia e passa pelo parser da importação. */
 function interpretar(aba: string, linhas: Celula[][]) {
@@ -105,16 +146,19 @@ async function lerDoGoogle(data: string, id: string, cliente: JWT): Promise<Leit
       url: `${base}?fields=sheets.properties.title`,
       timeout: 20000,
     });
-    const abas = (meta.data.sheets ?? []).map((s) => s.properties?.title ?? '');
-    diasDisponiveis = diasDe(abas);
-    const nomeReal = abas.find((t) => t.trim() === aba);
+    const mapa = mapaDeAbas((meta.data.sheets ?? []).map((s) => s.properties?.title ?? ''));
+    diasDisponiveis = mapa.dias;
+    const nomeReal = mapa.porData.get(data);
     if (!nomeReal) return { ...vazio, estado: 'sem_aba', diasDisponiveis, mensagem: `A planilha ainda não tem a aba ${aba}.` };
 
     const valores = await cliente.request<{ values?: Celula[][] }>({
       url: `${base}/values/${encodeURIComponent(`'${nomeReal.replace(/'/g, "''")}'`)}?valueRenderOption=UNFORMATTED_VALUE`,
       timeout: 20000,
     });
-    return { ...vazio, estado: 'ok', diasDisponiveis, ...interpretar(aba, valores.data.values ?? []) };
+    const r = interpretar(aba, valores.data.values ?? []);
+    // Aba com o nome errado (data no futuro): avisa no painel.
+    if (nomeReal.trim() !== aba) r.avisos.unshift(avisoCorrecao(nomeReal, data));
+    return { ...vazio, aba: nomeReal.trim(), estado: 'ok', diasDisponiveis, ...r };
   } catch (e) {
     const st = statusDe(e);
     if (st === 403 || st === 404) {
@@ -134,8 +178,10 @@ export async function planilhaDosDias(dias: string[]): Promise<{ bytes: Uint8Arr
   if (!id || !cliente) throw new Error('Planilha Google não configurada (GOOGLE_PLANILHA_DIARIA_ID e credenciais; ver docs/GOOGLE_SHEETS.md).');
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}`;
   const meta = await cliente.request<{ sheets?: { properties?: { title?: string } }[] }>({ url: `${base}?fields=sheets.properties.title`, timeout: 30000 });
-  const abas = (meta.data.sheets ?? []).map((s) => s.properties?.title ?? '');
-  const pedidos = dias.map((d) => ({ d, aba: abas.find((t) => t.trim() === abaDoDia(d)) }));
+  const mapa = mapaDeAbas((meta.data.sheets ?? []).map((s) => s.properties?.title ?? ''));
+  for (const c of mapa.correcoes) if (dias.includes(c.data)) console.log(`Aviso: ${avisoCorrecao(c.aba, c.data).mensagem}`);
+  // A aba entra na planilha montada com o nome CORRETO do dia (é dele que a importação tira a data).
+  const pedidos = dias.map((d) => ({ d, aba: mapa.porData.get(d) }));
   const achados = pedidos.filter((x): x is { d: string; aba: string } => !!x.aba);
 
   const wb = XLSX.utils.book_new();
@@ -160,8 +206,9 @@ function lerDoArquivo(data: string, caminho: string): LeituraAoVivo {
   if (!existsSync(arq)) return { ...vazio, estado: 'nao_configurado', diasDisponiveis: [], mensagem: 'Arquivo de teste não encontrado.' };
   // Lê só os nomes das abas e depois só a aba do dia (o arquivo tem dezenas de abas).
   const nomes = XLSX.read(readFileSync(arq), { type: 'buffer', bookSheets: true }).SheetNames;
-  const diasDisponiveis = diasDe(nomes);
-  const nomeReal = nomes.find((t) => t.trim() === aba);
+  const mapa = mapaDeAbas(nomes);
+  const diasDisponiveis = mapa.dias;
+  const nomeReal = mapa.porData.get(data);
   if (!nomeReal) return { ...vazio, estado: 'sem_aba', diasDisponiveis, mensagem: `O arquivo de teste não tem a aba ${aba}.` };
   const wb = XLSX.read(readFileSync(arq), { type: 'buffer', sheets: [nomeReal] });
   const linhas = XLSX.utils.sheet_to_json<Celula[]>(wb.Sheets[nomeReal], { header: 1, raw: true, defval: '' });
