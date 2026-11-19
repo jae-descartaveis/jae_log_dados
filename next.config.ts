@@ -3,7 +3,13 @@ import type { NextConfig } from 'next';
 const config: NextConfig = {
   experimental: {
     // Upload de planilhas pela tela de importação (padrão do Next é 1 MB).
+    // Na Vercel o limite do corpo da requisição é 4,5 MB (a planilha do dia tem ~0,2 MB).
     serverActions: { bodySizeLimit: '16mb' },
+  },
+  // Geração de PDF: o Chromium da Vercel (@sparticuz/chromium) e o puppeteer não podem ser empacotados.
+  serverExternalPackages: ['@sparticuz/chromium', 'puppeteer-core'],
+  outputFileTracingIncludes: {
+    '/api/relatorio/pdf': ['./node_modules/@sparticuz/chromium/bin/**'],
   },
 };
 

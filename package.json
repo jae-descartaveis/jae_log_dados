@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@carbon/icons-react": "^11.53.0",
+    "@sparticuz/chromium": "^153.0.0",
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.47.10",
     "chart.js": "^4.4.7",

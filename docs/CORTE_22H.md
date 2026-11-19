@@ -44,3 +44,17 @@ npm run corte-google                         # hoje
 npm run corte-google -- --data 2026-11-18    # um dia
 npm run corte-google -- --de 2026-11-01 --ate 2026-11-18 --previa   # só mostra o que mudaria
 ```
+
+## Robô do Fusion no GitHub (item 67)
+
+Arquivo: `.github/workflows/fusion-diario.yml`. Roda às **06:30** (rotas saem às 6h) e às **22:40** (depois do corte), lê os romaneios do dia e grava as NFs de cada rota.
+
+1. **Teste antes no computador**: no `.env.local`, acrescente duas linhas (fora do git; não cole no chat):
+   ```
+   FUSION_USUARIO=seu_usuario
+   FUSION_SENHA=sua_senha
+   ```
+   e rode `npm run fusion -- --automatico` (sem janela). Se aparecer "Sessão do Fusion ok", o login automático funciona. Se não, avise o Claude: a estrutura do formulário (só nomes de campos) fica em `dados-locais/fusion/login-formulario.json` para o ajuste.
+2. No GitHub (mesma tela dos outros segredos), crie mais dois: **`FUSION_USUARIO`** e **`FUSION_SENHA`**.
+3. Teste: **Actions → Romaneios do Fusion → Run workflow** (dia vazio = hoje). Deve terminar verde com "Sessão do Fusion ok" e a contagem gravada.
+   - Se falhar só no GitHub (e funcionar no computador), o Fusion pode estar bloqueando acessos de fora do Brasil (os servidores do GitHub ficam nos EUA). Nesse caso fica a tarefa agendada no computador.

@@ -13,6 +13,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 47 | **Explicar a aba Vales** (já criada em branco no Dashboard, ao lado de Devoluções, ícone de ticket). | Conteúdo da aba Vales |
 | 55 | **IDs de carga digitados errado (planilha diária)**: você está buscando os IDs certos. Hoje fica só a última linha de cada um: **22/09 ID 1161143** (MISTA 1 pedido / NITEROI 6 pedidos, placa LMD4D40; ficou NITEROI) e **05/11 ID 1187094** (ILHA KVH8G22 10 pedidos / SUL LRZ3F29 7 pedidos; ficou SUL). **16/11 ID 1193762** (SEPETIBA, KYC4670, 2 pedidos nas duas linhas, com ajudante e "recebido por" diferentes: parecem duas entregas; o banco tem 343 pedidos no dia e a planilha Google 345). Com os IDs certos, reimporto e a operação que falta entra. O Ao vivo mostra as duas linhas, com aviso. | 3 operações faltando no histórico |
 | 58 | **Corte das 22h: cadastrar os 4 segredos no GitHub e testar** ([CORTE_22H.md](CORTE_22H.md)). O agendamento já está pronto (GitHub Actions, não depende da Vercel). Ao terminar, mande "corte configurado". | Gravação automática do dia |
+| 67 | **Robô do Fusion automático**: pronto (`npm run fusion -- --automatico`: sem janela, login com FUSION_USUARIO/FUSION_SENHA) e agendado no GitHub às 06:30 e 22:40 (`.github/workflows/fusion-diario.yml`). Falta: testar o login automático no computador e cadastrar os 2 segredos do Fusion no GitHub ([CORTE_22H.md](CORTE_22H.md), seção do Fusion). | Extração completa (64) terminada |
 | 64 | **Carga dos romaneios do Fusion desde 22/09**: rodar `npm run fusion -- --de 2026-09-22 --ate 2026-11-17` (~35 min; faça o login na janela que abrir; se cair, rode de novo que continua). Robô, tabela `pedidos` e importação prontos; 18/11 já gravado. Arquitetura: [RELATORIOS_PDF.md](RELATORIOS_PDF.md), Parte B. Depois: ciclo das NFs com "entregue" e ligação devolução → operação pela NF (itens 40, 53, 59). | Rastreio das NFs |
 | 65 | **Rotina da manhã (a partir de 19/11)**: no terminal, `npm run fusion` (sem datas = hoje). Os romaneios saem às 6h, então já estão prontos antes; rodando cedo, o sistema sabe quais NFs estão em cada rota no dia. Se pedir login, entre na janela que abrir. | NFs do dia no sistema |
 | 66 | **Base de devoluções no Google Sheets** (para não depender do dashboard Excel de manhã): definir com o setor quem registra as devoluções e em qual planilha Google, com as mesmas colunas da BASE DEV-REENT. Com o Fusion, quem registra só precisa digitar NF, motivo e tratativa: cliente, valor, rota, motorista, veículo e ID vêm do romaneio pela NF. Ver a conversa de 18/11. | Dashboard sem o Excel da manhã |
@@ -27,7 +28,7 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 
 | # | Item |
 |---|---|
-| 9 | Conta na **Vercel** ligada ao GitHub (hospedagem). Necessária para a sincronização em tempo real (o sistema precisa estar no ar 24h). |
+| 9 | **Vercel (site no ar)**: código pronto (PDF com o Chromium da Vercel). Passo a passo em [VERCEL.md](VERCEL.md): conta pelo GitHub, importar `jae_dados`, 6 variáveis de ambiente, região, URLs no Supabase. Ao terminar, mande "Vercel no ar". |
 
 ## Para você conferir
 
@@ -52,7 +53,6 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 ## Próximos passos de desenvolvimento
 
 | # | Item | Depende de |
-| 67 | **Robô do Fusion automático**: (a) já: tarefa agendada do Windows rodando `npm run fusion` às 6h30 e às 22h30 com a sessão salva (computador ligado); (b) definitivo: GitHub Actions com login automático (usuário e senha como segredos), para isso o robô anota os nomes dos campos do formulário de login na próxima vez que o login for feito (nunca o que é digitado). | 65 funcionando por alguns dias |
 | 68 | **Ao vivo com as NFs de cada rota** (romaneios da manhã): lista de NFs por rota e destaque das **re-entregas saindo hoje** (NFs devolvidas antes que voltaram a um romaneio). Qual NF exata voltou durante o dia só se o Fusion tiver baixa por NF (perguntar). | 65 |
 | 61 | **Comparativo com vários períodos** lado a lado (ex.: últimos 6 meses), além do A × B atual. Também: linha do tempo sobreposta e bloco do comparativo no PDF ([COMPARATIVO.md](COMPARATIVO.md)). | Uso do A × B |
 |---|---|---|

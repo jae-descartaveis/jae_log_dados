@@ -19,6 +19,12 @@
  *   npm run fusion -- --de ... --ate ... --refazer   (lê de novo mesmo os já lidos)
  *   npm run fusion -- --de ... --ate ... --so-gravar (não abre o Fusion: grava o que já foi lido)
  *   npm run fusion -- --de ... --ate ... --previa    (lê, mas só mostra o que gravaria)
+ *   npm run fusion -- --automatico                   (sem janela: login com FUSION_USUARIO/FUSION_SENHA)
+ *
+ * Modo automático (GitHub Actions, item 67): navegador invisível e login sozinho com FUSION_USUARIO e
+ * FUSION_SENHA (no computador: .env.local; no GitHub: segredos). A senha nunca é impressa nem gravada.
+ * A ESTRUTURA do formulário de login (nomes dos campos, nunca o que é digitado) é anotada em
+ * dados-locais/fusion/login-formulario.json para ajustar o robô se o login automático não reconhecer a tela.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -29,7 +35,7 @@ import { planilhaDosDias } from '../src/lib/google/planilha-diaria';
 import { importarRomaneios, type RomaneioLido } from '../src/lib/importacao/fusion';
 import { lerPlanilha } from '../src/lib/importacao/parser';
 
-process.loadEnvFile('.env.local');
+if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 
 const URL_RELATORIO = (id: string) => `https://fusiondms.com.br/html/track/gestaoromaneio/get_relatorio_romaneio.php?r=${encodeURIComponent(id)}`;
 const PASTA = resolve('dados-locais/fusion');
@@ -66,6 +72,9 @@ function navegador(): string {
     'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    '/usr/bin/google-chrome', // GitHub Actions (ubuntu)
+    '/usr/bin/chromium-browser',
+    '/usr/bin/chromium',
   ].find((p) => p && existsSync(p));
   if (!c) throw new Error('Edge/Chrome não encontrado. Defina NAVEGADOR_PDF no .env.local.');
   return c;
@@ -138,6 +147,7 @@ async function main() {
   const refazer = args.includes('--refazer');
   const previa = args.includes('--previa');
   const soGravar = args.includes('--so-gravar');
+  const automatico = args.includes('--automatico') || !!process.env.CI;
   if (![de, ate].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) || de > ate) throw new Error('Datas inválidas (use AAAA-MM-DD).');
 
   // IDs de carga do período, direto do banco.
@@ -176,7 +186,7 @@ async function main() {
   console.log(`Período ${de} a ${ate}: ${ids.length} ID(s) de carga, ${fila.length} para ler no Fusion.`);
   if (args.includes('--listar')) return; // --listar: só mostra a contagem, sem abrir o navegador
 
-  if (fila.length) await lerFusion(fila, salvas, salvar);
+  if (fila.length) await lerFusion(fila, salvas, salvar, automatico);
 
   // Gravação no banco: todos os romaneios do período já lidos (a importação grava só o que mudou).
   const romaneios: RomaneioLido[] = ids
@@ -200,13 +210,13 @@ async function main() {
   if (info) console.log(`  ${info} romaneio(s) de dia ainda fora do banco (entram na conferência depois do corte das 22h).`);
 }
 
-async function lerFusion(fila: { id: string; data: string }[], salvas: Record<string, Leitura>, salvar: () => void) {
+async function lerFusion(fila: { id: string; data: string }[], salvas: Record<string, Leitura>, salvar: () => void, automatico: boolean) {
   const browser = await puppeteer.launch({
     executablePath: navegador(),
-    headless: false,
+    headless: automatico,
     userDataDir: PERFIL,
-    defaultViewport: null,
-    args: ['--no-first-run', '--no-default-browser-check'],
+    defaultViewport: automatico ? { width: 1366, height: 900 } : null,
+    args: ['--no-first-run', '--no-default-browser-check', ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : [])],
   });
   // Ctrl+C: salva o progresso e fecha o navegador antes de sair (amanhã continua de onde parou).
   process.once('SIGINT', () => {
@@ -223,10 +233,18 @@ async function lerFusion(fila: { id: string; data: string }[], salvas: Record<st
       return (await page.evaluate(EXTRAIR)) as Extraido;
     };
 
-    // 1. Sessão: testa o primeiro relatório; se não abrir, pede o login na janela.
+    // 1. Sessão: testa o primeiro relatório; se não abrir, faz o login (automático ou na janela).
     let teste = await ler(fila[0].id);
+    if (!teste.temRelatorio && process.env.FUSION_USUARIO && process.env.FUSION_SENHA) {
+      console.log('Sessão do Fusion não está aberta: tentando o login automático...');
+      await loginAutomatico(page);
+      teste = await ler(fila[0].id);
+      if (!teste.temRelatorio) console.log('   O login automático não abriu o relatório. Estrutura do formulário anotada em dados-locais/fusion/login-formulario.json.');
+    }
+    if (!teste.temRelatorio && automatico) throw new Error('Não foi possível entrar no Fusion no modo automático (confira FUSION_USUARIO/FUSION_SENHA).');
     while (!teste.temRelatorio) {
       await page.goto('https://fusiondms.com.br/', { waitUntil: 'domcontentloaded' }).catch(() => undefined);
+      await anotarFormulario(page);
       const rl = createInterface({ input: process.stdin, output: process.stdout });
       await rl.question('\n>> Faça o login no Fusion na janela do navegador que abriu. Depois aperte Enter aqui. ');
       rl.close();
@@ -262,6 +280,57 @@ async function lerFusion(fila: { id: string; data: string }[], salvas: Record<st
     salvar();
     await browser.close();
   }
+}
+
+type Pagina = Awaited<ReturnType<Awaited<ReturnType<typeof puppeteer.launch>>['newPage']>>;
+
+/**
+ * Estrutura do formulário de login: tipo, nome, id, placeholder e rótulo de cada campo e o texto dos
+ * botões. NUNCA o valor digitado. Serve para ajustar o login automático sem acesso ao Fusion.
+ */
+const ESTRUTURA = `(() => Array.from(document.querySelectorAll('input, button, select')).map((el) => ({
+  tag: el.tagName.toLowerCase(),
+  tipo: el.getAttribute('type') || '',
+  nome: el.getAttribute('name') || '',
+  id: el.id || '',
+  placeholder: el.getAttribute('placeholder') || '',
+  rotulo: (el.labels && el.labels[0] ? el.labels[0].innerText : '').trim().slice(0, 60),
+  texto: el.tagName === 'BUTTON' ? (el.innerText || '').trim().slice(0, 40) : '',
+  visivel: !!(el.offsetWidth || el.offsetHeight),
+})))()`;
+
+async function anotarFormulario(page: Pagina) {
+  try {
+    await page.waitForSelector('input[type=password]', { timeout: 20000 });
+    const campos = await page.evaluate(ESTRUTURA);
+    writeFileSync(resolve(PASTA, 'login-formulario.json'), JSON.stringify({ url: page.url().split('?')[0], campos }, null, 1));
+  } catch {
+    /* sem formulário visível: nada a anotar */
+  }
+}
+
+/** Login automático: preenche o campo de usuário (o campo visível antes da senha) e a senha, e envia. */
+async function loginAutomatico(page: Pagina) {
+  await page.goto('https://fusiondms.com.br/', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => undefined);
+  await anotarFormulario(page);
+  const senha = await page.waitForSelector('input[type=password]', { timeout: 30000 }).catch(() => null);
+  if (!senha) return;
+  // Campo de usuário: o último campo de texto visível antes da senha, no mesmo formulário.
+  const marcado = await page.evaluate(`(() => {
+    const pw = document.querySelector('input[type=password]');
+    const escopo = pw.form || document;
+    const campos = Array.from(escopo.querySelectorAll('input')).filter((el) => ['text', 'email', 'tel', ''].includes(el.getAttribute('type') || '') && (el.offsetWidth || el.offsetHeight));
+    const antes = campos.filter((el) => el.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const alvo = antes[antes.length - 1] || campos[0];
+    if (!alvo) return false;
+    alvo.setAttribute('data-robo-usuario', '1');
+    return true;
+  })()`);
+  if (!marcado) return;
+  await page.type('[data-robo-usuario="1"]', process.env.FUSION_USUARIO!, { delay: 20 });
+  await senha.type(process.env.FUSION_SENHA!, { delay: 20 });
+  await Promise.all([page.waitForNavigation({ timeout: 30000 }).catch(() => undefined), senha.press('Enter')]);
+  await page.waitForNetworkIdle({ idleTime: 800, timeout: 20000 }).catch(() => undefined);
 }
 
 main().catch((e) => {

@@ -1,0 +1,56 @@
+# Romaneios do Fusion DMS (item 67): lê as NFs de cada rota do dia e grava na tabela `pedidos`.
+# 06:30 (rotas saem às 6h; romaneios já prontos) e 22:40 (depois do corte das 22h, pega rotas que entraram no dia).
+# Segredos: os mesmos do corte das 22h + FUSION_USUARIO e FUSION_SENHA (ver docs/CORTE_22H.md).
+name: Romaneios do Fusion
+
+on:
+  schedule:
+    - cron: '30 9 * * *' # 06:30 em São Paulo
+    - cron: '40 1 * * *' # 22:40 em São Paulo
+  workflow_dispatch:
+    inputs:
+      data:
+        description: 'Dia (AAAA-MM-DD). Vazio = hoje.'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fusion-diario
+  cancel-in-progress: false
+
+jobs:
+  romaneios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Credencial do robô Google (arquivo temporário)
+        env:
+          GOOGLE_CREDENCIAIS_JSON: ${{ secrets.GOOGLE_CREDENCIAIS_JSON }}
+        run: printf '%s' "$GOOGLE_CREDENCIAIS_JSON" > credenciais-google.json
+
+      - name: Ler os romaneios e gravar
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GOOGLE_PLANILHA_DIARIA_ID: ${{ secrets.GOOGLE_PLANILHA_DIARIA_ID }}
+          FUSION_USUARIO: ${{ secrets.FUSION_USUARIO }}
+          FUSION_SENHA: ${{ secrets.FUSION_SENHA }}
+          DIA: ${{ github.event.inputs.data }}
+        run: |
+          if [ -n "$DIA" ]; then npm run -s fusion -- --automatico --de "$DIA" --ate "$DIA"; else npm run -s fusion -- --automatico; fi
+
+      - name: Apagar credenciais
+        if: always()
+        run: rm -rf credenciais-google.json dados-locais

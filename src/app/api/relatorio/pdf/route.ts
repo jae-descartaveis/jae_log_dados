@@ -6,8 +6,23 @@ import { supabaseServidor, usuarioAtual } from '@/lib/supabase/servidor';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
-/** Navegador usado para "imprimir" o relatório. Em produção (Vercel) será @sparticuz/chromium. */
+/**
+ * Navegador que "imprime" o relatório.
+ * - Vercel: Chromium enxuto do pacote @sparticuz/chromium (não existe Edge/Chrome no servidor).
+ * - Local: Edge/Chrome instalado (ou NAVEGADOR_PDF).
+ */
+async function abrirNavegador() {
+  if (process.env.VERCEL) {
+    const chromium = (await import('@sparticuz/chromium')).default;
+    return puppeteer.launch({ executablePath: await chromium.executablePath(), headless: true, args: chromium.args });
+  }
+  const exe = caminhoNavegador();
+  if (!exe) return null;
+  return puppeteer.launch({ executablePath: exe, headless: true, args: ['--disable-gpu', '--no-first-run'] });
+}
+
 function caminhoNavegador(): string | null {
   const candidatos = [
     process.env.NAVEGADOR_PDF,
@@ -31,12 +46,11 @@ export async function GET(req: NextRequest) {
   const cfg = decodificarConfig(cfgTexto);
   if (!cfg || (!cfg.blocos.length && !cfg.detalhes.length)) return new Response('Relatório sem blocos ou rotas selecionados.', { status: 400 });
 
-  const exe = caminhoNavegador();
-  if (!exe) return new Response('Navegador para gerar PDF não encontrado. Defina NAVEGADOR_PDF no .env.local.', { status: 500 });
+  const browser = await abrirNavegador();
+  if (!browser) return new Response('Navegador para gerar PDF não encontrado. Defina NAVEGADOR_PDF no .env.local.', { status: 500 });
 
   const retrato = cfg.orientacao === 'retrato';
   const origem = req.nextUrl.origin;
-  const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ['--disable-gpu', '--no-first-run'] });
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: retrato ? 718 : 1047, height: 900, deviceScaleFactor: 2 });
