@@ -57,6 +57,8 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 ## Concluídos recentemente
 
+- **Malha fina em 30 dias corridos** (regra 52, 19/11/2026): antes, as 32 NFs em aberto com última tentativa até 04/11 foram consultadas de novo no Fusion e na base de devoluções, e nenhuma reapareceu (lista em `dados-locais/malha-fina-30-consulta.csv`). Efeito: 16 NFs viraram canceladas (155 para 171); as outras 16 entram quando passarem dos 30 dias.
+
 - **Custo/frete do Fusion em todos os romaneios** (item 79, 19/11/2026): 1.288 romaneios com custo, média de R$ 619 por romaneio, R$ 797.588 de 22/09 a 19/11. Seis romaneios pequenos (1 a 6 pedidos) não têm custo na página do Fusion: 23/09 1162225, 28/10 1182131, 29/10 1183214, 09/11 1189109, 12/11 1191903 e 17/11 1194801. Custos da equipe: 313 lançamentos, R$ 4.495.
 
 - **Ao vivo com os romaneios do Fusion** (item 68, 19/11/2026): indicador e bloco "Reentregas saindo hoje" (NF, tentativa, rota de hoje, cliente, última devolução e motivo) e coluna **NFs** na planilha do dia, que abre a lista de NFs da rota com as reentregas destacadas. Os romaneios chegam pelo robô às 06:23, às 10:13 e às 22:43; rota criada depois das 10:13 só ganha NFs à noite. Teste com 19/11: 33 romaneios, 654 NFs, 17 reentregas saindo.

@@ -268,7 +268,7 @@ const AJUDA = {
   diasEntreTentativas: 'Média dos dias de operação entre uma tentativa e a seguinte, com ou sem sucesso. Tentativa = cada devolução e a saída em que a NF foi entregue.',
   naPrimeira: 'Das NFs entregues, quantas foram entregues já na 1ª reentrega (voltaram uma vez só).',
   tentativasPorEntregue: 'Média de tentativas até entregar, contando a entrega original que voltou e a saída que deu certo.',
-  malhaFina: 'Malha fina das notas inexplicáveis: reentrega que não reapareceu em nenhum romaneio por mais de 60 dias corridos conta como cancelada.',
+  malhaFina: 'Malha fina das notas inexplicáveis: reentrega que não reapareceu em nenhum romaneio por mais de 30 dias corridos conta como cancelada.',
   opsEnvolvidas: 'Operações com pelo menos uma NF na base de devoluções, ligadas pelo mesmo dia e a mesma placa.',
   valorArriscado: 'Soma do valor de todas as NFs devolvidas no período (reentregas e cancelamentos).',
   motivos: 'Cada barra soma as ocorrências do motivo (reentregas em amarelo, cancelamentos em vermelho). Clique no motivo para ver as notas. Ordenar por Reentregas ou Cancelamentos mostra só aquela parte.',

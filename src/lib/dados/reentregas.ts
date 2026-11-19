@@ -27,13 +27,13 @@ export interface CicloNF {
   emRota?: SaidaNF;
   /**
    * Malha fina das notas inexplicáveis (item 74): reentrega que não reapareceu em nenhum romaneio
-   * por mais de 60 dias corridos depois da última devolução. Conta como cancelada.
+   * por mais de DIAS_MALHA_FINA dias corridos depois da última devolução. Conta como cancelada.
    */
   malhaFina?: boolean;
 }
 
-/** Malha fina: dias corridos sem reaparecer até a NF em reentrega contar como cancelada (decisão de 19/11/2026). */
-export const DIAS_MALHA_FINA = 60;
+/** Malha fina: dias corridos sem reaparecer até a NF em reentrega contar como cancelada (decisão de 19/11/2026: de 60 para 30 dias, porque reentrega parada há mais de 15 dias provavelmente já foi cancelada). */
+export const DIAS_MALHA_FINA = 30;
 const somarDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Dias de operação (seg a sex, sem feriado) entre duas datas, sem contar o dia inicial. */
@@ -96,7 +96,7 @@ export function ciclosNF(todas: Devolucao[], hoje: string, opcoes: OpcoesCiclo =
     const depois = saidas.filter((x) => x.data > ultimaDev);
     // Entregue: a primeira saída depois da última devolução, num dia cuja base de devoluções já chegou.
     const entrega = cancel ? undefined : depois.find((x) => limite && x.data <= limite);
-    // Malha fina: sem cancelamento, sem entrega e sem NENHUMA saída depois da última devolução por mais de 60 dias.
+    // Malha fina: sem cancelamento, sem entrega e sem NENHUMA saída depois da última devolução por mais de DIAS_MALHA_FINA dias corridos.
     const prazo = somarDias(ultimaDev, DIAS_MALHA_FINA);
     const malhaFina = !cancel && !entrega && !depois.length && hoje > prazo;
     const situacao: SituacaoNF = cancel || malhaFina ? 'cancelada' : entrega ? 'entregue' : 'em_andamento';
