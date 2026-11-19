@@ -27,7 +27,7 @@ import { Fragment } from 'react';
 import { ciclosNF, ROTULO_SITUACAO, type CicloNF, type SaidaNF, type SituacaoNF } from '@/lib/dados/reentregas';
 import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
 import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
-import { comparativoVinculo, type Colaborador } from '@/lib/regras/vinculo';
+import type { Colaborador } from '@/lib/regras/vinculo';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, semaforo, type Semaforo } from '@/lib/regras/indicadores';
 import type { Detalhe } from './DetalheOperacoes';
@@ -835,12 +835,14 @@ const B: Bloco[] = [
   // ============================== EQUIPE
   {
     id: 'equipe.kpis', aba: 'equipe', rotulo: 'Indicadores da equipe',
-    render: ({ fe, colaboradores }) => {
+    render: ({ fe }) => {
       const { motoristas, ajudantes } = d(fe);
       const baixaMot = motoristas.filter((a) => a.eficiencia !== null && a.eficiencia < LIMITE_ATENCAO).length;
       const baixaAj = ajudantes.filter((a) => a.eficiencia !== null && a.eficiencia < LIMITE_ATENCAO).length;
       const opsComAj = fe.filter((e) => e.ajudante || e.ajudante2).length;
-      const vinc = comparativoVinculo(fe, colaboradores);
+      // Produtividade: realizadas ÷ dias-motorista (cada motorista em cada dia conta uma vez).
+      const realizadas = fe.reduce((a, e) => a + e.realizadas, 0);
+      const diasMotorista = new Set(fe.filter((e) => e.motorista).map((e) => `${e.data}|${rotuloPessoa(e.motorista, e.transportadoras.motorista)}`)).size;
       return (
         <Kpis>
           <Kpi rotulo="Motoristas ativos" valor={motoristas.length} contexto={`${fe.length} operações`} />
@@ -852,12 +854,12 @@ const B: Bloco[] = [
             semaforo={baixaMot + baixaAj ? 'VERMELHO' : 'VERDE'}
             contexto={`Abaixo de 95%: ${baixaMot} motorista(s) · ${baixaAj} ajudante(s)`}
           />
-          {/* Preparado: aguardando o cadastro de vínculo (src/lib/regras/vinculo.ts). */}
+          {/* Substitui "Próprios × externos" (decisão de 19/11/2026: informação sem uso). */}
           <Kpi
-            rotulo="Próprios × externos"
-            valor={vinc ? `${fmtNum(vinc.proprio)} x ${fmtNum(vinc.externo)}` : 'YY x ZZ'}
-            menor
-            contexto={vinc ? `Entregas realizadas${vinc.semCadastro ? ` · ${fmtNum(vinc.semCadastro)} sem cadastro` : ''}` : 'Aguardando cadastro de vínculo'}
+            rotulo="Entregas por motorista/dia"
+            ajuda="Pedidos realizados ÷ dias trabalhados pelos motoristas (cada motorista em cada dia conta uma vez). Mede a produtividade da equipe, independente de quantos motoristas rodaram."
+            valor={diasMotorista ? (realizadas / diasMotorista).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—'}
+            contexto={`${fmtNum(realizadas)} realizadas em ${fmtNum(diasMotorista)} dia(s)-motorista`}
           />
         </Kpis>
       );

@@ -20,6 +20,7 @@
  *   npm run fusion -- --de ... --ate ... --so-gravar (não abre o Fusion: grava o que já foi lido)
  *   npm run fusion -- --de ... --ate ... --previa    (lê, mas só mostra o que gravaria)
  *   npm run fusion -- --automatico                   (sem janela: login com FUSION_USUARIO/FUSION_SENHA)
+ *   npm run fusion -- --de 2026-11-05 --ids 1187093,1187095   (romaneios avulsos, gravados com a data de --de)
  *
  * Modo automático (GitHub Actions, item 67): navegador invisível e login sozinho com FUSION_USUARIO e
  * FUSION_SENHA (no computador: .env.local; no GitHub: segredos). A senha nunca é impressa nem gravada.
@@ -164,7 +165,9 @@ async function main() {
   const noBanco = new Set(ids.map((x) => x.data));
   const faltam: string[] = [];
   for (let d = de; d <= ate; d = new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) if (!noBanco.has(d)) faltam.push(d);
-  if (faltam.length) {
+  // --ids: romaneios avulsos (ex.: conferir IDs candidatos de um ID repetido, regra 49), com a data de --de.
+  const avulsos = valor(args, '--ids');
+  if (faltam.length && !avulsos) {
     const { bytes, encontrados } = await planilhaDosDias(faltam);
     if (encontrados.length) {
       const doGoogle = lerPlanilha(bytes).entregas.filter((e) => /^\d+$/.test(e.idCarga));
@@ -172,6 +175,11 @@ async function main() {
       for (const e of doGoogle) if (!vistos.has(e.idCarga)) (vistos.add(e.idCarga), ids.push({ id: e.idCarga, data: e.data }));
       console.log(`${encontrados.length} dia(s) ainda fora do banco: IDs lidos da planilha Google.`);
     }
+  }
+
+  if (avulsos) {
+    ids.length = 0;
+    for (const id of avulsos.split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x))) ids.push({ id, data: de });
   }
 
   mkdirSync(PASTA, { recursive: true });

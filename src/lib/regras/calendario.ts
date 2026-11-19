@@ -6,7 +6,8 @@
  *
  * Feriados nacionais por lei (Lei 662/1949 e alterações, Lei 14.759/2023):
  * 01/01, Sexta-feira Santa, 21/04, 01/05, 07/09, 12/10, 02/11, 15/11, 20/11, 25/12.
- * Carnaval e Corpus Christi são ponto facultativo nacional: NÃO entram (a confirmar).
+ * Carnaval (segunda e terça) e Corpus Christi: ponto facultativo nacional, mas FORA da operação
+ * (decisão de 19/11/2026). Se houver operação nesses dias, ela aparece pelas planilhas e entra.
  */
 
 const FIXOS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
@@ -36,6 +37,15 @@ export function feriadosNacionais(ano: number): Map<string, string> {
   const sexta = pascoa(ano);
   sexta.setUTCDate(sexta.getUTCDate() - 2);
   m.set(sexta.toISOString().slice(0, 10), 'Sexta-feira Santa');
+  // Carnaval (47 e 48 dias antes da Páscoa) e Corpus Christi (60 dias depois).
+  const relPascoa = (dias: number, nome: string) => {
+    const d = pascoa(ano);
+    d.setUTCDate(d.getUTCDate() + dias);
+    m!.set(d.toISOString().slice(0, 10), nome);
+  };
+  relPascoa(-48, 'Carnaval (segunda)');
+  relPascoa(-47, 'Carnaval (terça)');
+  relPascoa(60, 'Corpus Christi');
   cache.set(ano, m);
   return m;
 }

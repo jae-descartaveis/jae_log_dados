@@ -18,7 +18,13 @@ const ABREVIACOES: [RegExp, string][] = [
   [/\bPQ\b/g, 'PARQUE'],
   [/\bPCA\b/g, 'PRACA'],
   [/\bN\s?SRA\b/g, 'NOSSA SENHORA'],
+  // Decisão de 19/11/2026: JPA é Jacarepaguá ("APOIO JPA" = "JPA" = "JACAREPAGUA").
+  [/\bJPA\b/g, 'JACAREPAGUA'],
+  [/\bJACAREPAG\b/g, 'JACAREPAGUA'],
 ];
+
+/** Rota escrita só com o começo do nome (decisão de 19/11/2026): "BARRA" sozinha é a Barra da Tijuca. */
+const NOME_INTEIRO: Record<string, string> = { BARRA: 'BARRA DA TIJUCA' };
 
 /** Chave de comparação de rota (nunca exibida). */
 export function chaveRota(rota: string): string {
@@ -26,7 +32,8 @@ export function chaveRota(rota: string): string {
     .replace(/[().,;:\-_]/g, ' ')
     .replace(/\s*([/+])\s*/g, '$1');
   for (const [re, sub] of ABREVIACOES) k = k.replace(re, sub);
-  return k.replace(/\s+/g, ' ').trim();
+  k = k.replace(/\s+/g, ' ').trim();
+  return NOME_INTEIRO[k] ?? k;
 }
 
 /**

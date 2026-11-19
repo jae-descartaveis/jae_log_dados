@@ -7,6 +7,7 @@
  * o que é novo ou diferente. Linhas iguais não são tocadas. Cada alteração fica
  * registrada com o valor antes e depois.
  */
+import { corrigirIdsRepetidos, idsCandidatos, type ContextoIds } from './ids-repetidos';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Aviso, Devolucao, Entrega } from '@/lib/dados/tipos';
 import { lerPlanilha, type Motivo } from './parser';
@@ -146,9 +147,31 @@ export async function planejarImportacao(sb: SupabaseClient, arquivo: Uint8Array
   const r = lerPlanilha(arquivo);
   const avisos = [...r.avisos];
 
-  // Entregas: ID repetido no mesmo dia -> vale a última linha.
+  // Entregas: ID repetido no mesmo dia com dados diferentes = erro de digitação; a linha a mais
+  // recebe o número que "pulou" na sequência (REGRAS, regra 49). Consulta o banco (IDs já usados,
+  // operações já corrigidas) e os romaneios do Fusion (quem é o dono do ID original).
+  const candidatos = idsCandidatos(r.entregas);
+  const ctxIds: ContextoIds = { usados: new Set(r.entregas.map((e) => e.idCarga)), pedidosNoFusion: new Map(), jaGravadas: new Map() };
+  if (candidatos.length) {
+    const [noBanco, ped] = await Promise.all([
+      sb.from('entregas').select('data,id_carga,veiculo,rota').in('id_carga', candidatos),
+      sb.from('pedidos').select('data,id_carga').in('id_carga', candidatos).limit(5000),
+    ]);
+    if (noBanco.error) throw new Error(`Erro ao consultar IDs de carga: ${noBanco.error.message}`);
+    for (const o of noBanco.data ?? []) {
+      ctxIds.usados.add(o.id_carga);
+      ctxIds.jaGravadas.set(`${o.data}|${o.id_carga}`, `${o.veiculo}|${o.rota}`);
+    }
+    for (const p of ped.data ?? []) {
+      const k = `${p.data}|${p.id_carga}`;
+      ctxIds.pedidosNoFusion.set(k, (ctxIds.pedidosNoFusion.get(k) ?? 0) + 1);
+    }
+  }
+  const corrigidas = corrigirIdsRepetidos(r.entregas, ctxIds);
+  avisos.push(...corrigidas.avisos);
+
   const mE = new Map<string, Linha>();
-  for (const e of r.entregas) {
+  for (const e of corrigidas.entregas) {
     const l = linhaEntrega(e);
     const k = chaveDe('entregas', l);
     if (mE.has(k)) avisos.push({ aba: 'BASE_DIARIA', linha: 0, tipo: 'duplicada', mensagem: `ID ${l.id_carga} repetido em ${l.data}; vale a última linha.` });
