@@ -12,7 +12,6 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 20 | **Fechar o cadastro aberto no Supabase** (passo 3 do [SUPABASE.md](SUPABASE.md)): *Authentication → Sign In / Providers*, desligar "Allow new users to sign up" e "Confirm email"; *URL Configuration → Site URL* = `http://localhost:3000`. | Segurança |
 | 47 | **Explicar a aba Vales** (já criada em branco no Dashboard, ao lado de Devoluções, ícone de ticket). | Conteúdo da aba Vales |
 | 55 | **IDs de carga digitados errado (planilha diária)**: você está buscando os IDs certos. Hoje fica só a última linha de cada um: **22/09 ID 1161143** (MISTA 1 pedido / NITEROI 6 pedidos, placa LMD4D40; ficou NITEROI) e **05/11 ID 1187094** (ILHA KVH8G22 10 pedidos / SUL LRZ3F29 7 pedidos; ficou SUL). **16/11 ID 1193762** (SEPETIBA, KYC4670, 2 pedidos nas duas linhas, com ajudante e "recebido por" diferentes: parecem duas entregas; o banco tem 343 pedidos no dia e a planilha Google 345). Com os IDs certos, reimporto e a operação que falta entra. O Ao vivo mostra as duas linhas, com aviso. | 3 operações faltando no histórico |
-| 58 | **Corte das 22h: cadastrar os 4 segredos no GitHub e testar** ([CORTE_22H.md](CORTE_22H.md)). O agendamento já está pronto (GitHub Actions, não depende da Vercel). Ao terminar, mande "corte configurado". | Gravação automática do dia |
 | 67 | **Robô do Fusion automático**: pronto (`npm run fusion -- --automatico`: sem janela, login com FUSION_USUARIO/FUSION_SENHA) e agendado no GitHub às 06:30 e 22:40 (`.github/workflows/fusion-diario.yml`). Falta: testar o login automático no computador (`npm run fusion -- --testar-login`) e cadastrar os 2 segredos do Fusion no GitHub ([CORTE_22H.md](CORTE_22H.md), seção do Fusion). | Extração completa (64) terminada |
 | 64 | **Carga dos romaneios do Fusion desde 22/09**: rodar `npm run fusion -- --de 2026-09-22 --ate 2026-11-17` (~35 min; faça o login na janela que abrir; se cair, rode de novo que continua). Robô, tabela `pedidos` e importação prontos; 18/11 já gravado. Arquitetura: [RELATORIOS_PDF.md](RELATORIOS_PDF.md), Parte B. Depois: ciclo das NFs com "entregue" e ligação devolução → operação pela NF (itens 40, 53, 59). | Rastreio das NFs |
 | 65 | **Rotina da manhã (a partir de 19/11)**: no terminal, `npm run fusion` (sem datas = hoje). Os romaneios saem às 6h, então já estão prontos antes; rodando cedo, o sistema sabe quais NFs estão em cada rota no dia. Se pedir login, entre na janela que abrir. | NFs do dia no sistema |
@@ -66,6 +65,8 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 19 | Carga do histórico **anterior a 22/09**, se um dia for necessário (hoje: não considerar). | — |
 
 ## Concluídos recentemente
+
+- **Corte das 22h no ar** (item 58, 19/11/2026): GitHub Actions todo dia às 22h17, gravando ontem e hoje da planilha Google (atraso do GitHub não perde o dia). Teste manual verde.
 
 - **Acesso à planilha Google liberado** (itens 3 e 10, 18/11/2026): o robô `jae-dados-leitor` lê a planilha "ENTREGAS" (210 abas de dia). Botão **Ao vivo** (item 57) lendo a aba do dia direto do Google.
 

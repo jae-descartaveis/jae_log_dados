@@ -1,16 +1,16 @@
 # Romaneios do Fusion DMS (item 67): lê as NFs de cada rota do dia e grava na tabela `pedidos`.
-# 06:30 (rotas saem às 6h; romaneios já prontos) e 22:40 (depois do corte das 22h, pega rotas que entraram no dia).
+# 06:23 (rotas saem às 6h; romaneios já prontos) e 22:43 (depois do corte, pega rotas que entraram no dia).
 # Segredos: os mesmos do corte das 22h + FUSION_USUARIO e FUSION_SENHA (ver docs/CORTE_22H.md).
 name: Romaneios do Fusion
 
 on:
   schedule:
-    - cron: '30 9 * * *' # 06:30 em São Paulo
-    - cron: '40 1 * * *' # 22:40 em São Paulo
+    - cron: '23 9 * * *' # 06:23 em São Paulo (fora da hora cheia: o GitHub atrasa menos)
+    - cron: '43 1 * * *' # 22:43 em São Paulo
   workflow_dispatch:
     inputs:
       data:
-        description: 'Dia (AAAA-MM-DD). Vazio = hoje.'
+        description: 'Dia (AAAA-MM-DD). Vazio = ontem e hoje.'
         required: false
 
 permissions:
@@ -49,6 +49,8 @@ jobs:
           FUSION_SENHA: ${{ secrets.FUSION_SENHA }}
           DIA: ${{ github.event.inputs.data }}
         run: |
+          # Enquanto os segredos do Fusion não forem cadastrados, só avisa (sem falhar todo dia).
+          if [ -z "$FUSION_USUARIO" ] || [ -z "$FUSION_SENHA" ]; then echo "Fusion ainda não configurado (segredos FUSION_USUARIO e FUSION_SENHA). Nada a fazer."; exit 0; fi
           if [ -n "$DIA" ]; then npm run -s fusion -- --automatico --de "$DIA" --ate "$DIA"; else npm run -s fusion -- --automatico; fi
 
       - name: Apagar credenciais

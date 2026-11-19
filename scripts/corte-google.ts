@@ -3,7 +3,7 @@
  * pela MESMA importação do upload (parser, regras, grava só o que mudou, antes/depois).
  *
  * Uso:
- *   npm run corte-google                                  (hoje, fuso de São Paulo)
+ *   npm run corte-google                                  (ontem e hoje, fuso de São Paulo)
  *   npm run corte-google -- --data 2026-11-16
  *   npm run corte-google -- --de 2026-09-22 --ate 2026-11-18 --previa   (reconciliação de vários dias)
  *
@@ -59,8 +59,11 @@ async function main() {
   const args = process.argv.slice(2);
   const previa = args.includes('--previa');
   const unico = valor(args, '--data');
-  const de = valor(args, '--de') ?? unico ?? hojeSaoPaulo();
-  const ate = valor(args, '--ate') ?? unico ?? de;
+  // Sem datas: ONTEM e HOJE. Se o GitHub atrasar o corte das 22h para depois da meia-noite, o dia
+  // certo continua sendo gravado (a importação só grava o que mudou, então repetir não estraga nada).
+  const hoje = hojeSaoPaulo();
+  const de = valor(args, '--de') ?? unico ?? somar(hoje, -1);
+  const ate = valor(args, '--ate') ?? unico ?? hoje;
   if (![de, ate].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) || de > ate) throw new Error('Datas inválidas (use AAAA-MM-DD).');
   const dias: string[] = [];
   for (let d = de; d <= ate; d = somar(d, 1)) dias.push(d);

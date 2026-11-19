@@ -1,10 +1,10 @@
 # Corte das 22h (planilha Google → banco)
 
-Todo dia às 22h (horário de Brasília) o GitHub roda `npm run corte-google`, que lê a aba do dia (`DD-MM-AAAA`) da planilha Google "ENTREGAS" e grava no banco pela **mesma importação do upload**: só o que mudou, com antes/depois no histórico de importações.
+Todo dia às 22h17 (horário de Brasília) o GitHub roda `npm run corte-google`, que lê as abas de **ontem e hoje** (`DD-MM-AAAA`) da planilha Google "ENTREGAS" e grava no banco pela **mesma importação do upload**: só o que mudou, com antes/depois no histórico de importações.
 
 - Arquivo do agendamento: `.github/workflows/corte-22h.yml`.
 - Não depende do site estar no ar (roda nos servidores do GitHub, no plano gratuito do repositório privado).
-- O GitHub pode atrasar o início em alguns minutos nos horários de pico.
+- O GitHub pode atrasar o início (já atrasou horas). Por isso o corte grava **ontem e hoje**: mesmo que rode depois da meia-noite, o dia certo é gravado, e repetir não estraga nada (só grava o que mudou).
 - Dia sem aba (fim de semana, feriado): o corte só registra "nada a gravar".
 - O log do GitHub mostra só datas, IDs de carga, rotas e números; nomes de pessoas não são impressos.
 
@@ -47,7 +47,7 @@ npm run corte-google -- --de 2026-11-01 --ate 2026-11-18 --previa   # só mostra
 
 ## Robô do Fusion no GitHub (item 67)
 
-Arquivo: `.github/workflows/fusion-diario.yml`. Roda às **06:30** (rotas saem às 6h) e às **22:40** (depois do corte), lê os romaneios do dia e grava as NFs de cada rota.
+Arquivo: `.github/workflows/fusion-diario.yml`. Roda às **06:23** (rotas saem às 6h) e às **22:43** (depois do corte), lê os romaneios de ontem e hoje e grava as NFs de cada rota. Enquanto os segredos do Fusion não existirem, só avisa e termina verde.
 
 1. **Teste antes no computador**: no `.env.local`, acrescente duas linhas (fora do git; não cole no chat):
    ```

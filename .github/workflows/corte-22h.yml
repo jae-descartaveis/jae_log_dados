@@ -5,12 +5,13 @@ name: Corte das 22h
 
 on:
   schedule:
-    # 01:00 UTC = 22:00 em São Paulo (UTC−3, sem horário de verão). O GitHub pode atrasar alguns minutos.
-    - cron: '0 1 * * *'
+    # 01:17 UTC = 22:17 em São Paulo (UTC−3). Fora da hora cheia: o GitHub atrasa menos.
+    # Mesmo com atraso, o corte grava ontem e hoje, então o dia não se perde.
+    - cron: '17 1 * * *'
   workflow_dispatch:
     inputs:
       data:
-        description: 'Dia a gravar (AAAA-MM-DD). Vazio = hoje.'
+        description: 'Dia a gravar (AAAA-MM-DD). Vazio = ontem e hoje.'
         required: false
 
 permissions:

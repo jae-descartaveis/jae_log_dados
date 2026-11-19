@@ -142,8 +142,9 @@ function enxugar(salvas: Record<string, Leitura & { colunas?: string[]; cabecalh
 
 async function main() {
   const args = process.argv.slice(2);
-  const de = valor(args, '--de') ?? hoje();
-  const ate = valor(args, '--ate') ?? de;
+  // Sem datas: ontem e hoje (pega rotas que entraram depois da última leitura; já lidas são puladas).
+  const de = valor(args, '--de') ?? new Date(Date.parse(`${hoje()}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const ate = valor(args, '--ate') ?? (valor(args, '--de') ?? hoje());
   const refazer = args.includes('--refazer');
   const previa = args.includes('--previa');
   const soGravar = args.includes('--so-gravar');
