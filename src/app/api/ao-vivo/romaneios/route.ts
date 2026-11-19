@@ -15,7 +15,7 @@ export interface ReentregaSaindo {
 }
 
 export interface RomaneiosDoDia {
-  /** Última gravação de romaneios do dia (robô do Fusion às 06:23 e 22:43). null = nenhum romaneio ainda. */
+  /** Última gravação de romaneios do dia (robô do Fusion às 06:23, 10:13 e 22:43). null = nenhum romaneio ainda. */
   lidoEm: string | null;
   /** NFs de cada romaneio (ID de carga), na ordem da rota. */
   nfs: Record<string, string[]>;
@@ -24,7 +24,7 @@ export interface RomaneiosDoDia {
 
 /**
  * Item 68: romaneios do Fusion do dia para o Ao vivo. ?data=AAAA-MM-DD (padrão: hoje).
- * Os romaneios chegam pelo robô (06:23 e 22:43); rota criada depois das 06:23 só tem NFs à noite.
+ * Os romaneios chegam pelo robô (06:23, 10:13 e 22:43); rota criada depois das 10:13 só tem NFs à noite.
  */
 export async function GET(req: Request) {
   const usuario = await usuarioAtual();

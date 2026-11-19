@@ -243,8 +243,8 @@ export function AoVivo({ hoje }: { hoje: string }) {
               titulo="Planilha do dia"
               sub={`Aba ${leitura.aba} · mesma ordem e colunas da planilha do monitoramento · ${
                 romaneios?.lidoEm
-                  ? `NFs dos romaneios do Fusion lidas às ${hora(romaneios.lidoEm)} (${comNfs} de ${entregas.length} rotas; o robô lê às 06:23 e 22:43) · clique em NFs para ver a lista`
-                  : 'romaneios do Fusion do dia ainda não lidos (o robô lê às 06:23 e 22:43)'
+                  ? `NFs dos romaneios do Fusion lidas às ${hora(romaneios.lidoEm)} (${comNfs} de ${entregas.length} rotas; o robô lê às 06:23, 10:13 e 22:43) · clique em NFs para ver a lista`
+                  : 'romaneios do Fusion do dia ainda não lidos (o robô lê às 06:23, 10:13 e 22:43)'
               }`}
             >
               <PlanilhaDoDia entregas={entregas} tot={tot} romaneios={romaneios} />

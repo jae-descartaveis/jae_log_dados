@@ -47,9 +47,9 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 ## Concluídos recentemente
 
-- **Ao vivo com os romaneios do Fusion** (item 68, 19/11/2026): indicador e bloco "Reentregas saindo hoje" (NF, tentativa, rota de hoje, cliente, última devolução e motivo) e coluna **NFs** na planilha do dia, que abre a lista de NFs da rota com as reentregas destacadas. Os romaneios chegam pelo robô às 06:23 e às 22:43; rota criada depois das 06:23 só ganha NFs à noite. Teste com 19/11: 33 romaneios, 654 NFs, 17 reentregas saindo.
+- **Ao vivo com os romaneios do Fusion** (item 68, 19/11/2026): indicador e bloco "Reentregas saindo hoje" (NF, tentativa, rota de hoje, cliente, última devolução e motivo) e coluna **NFs** na planilha do dia, que abre a lista de NFs da rota com as reentregas destacadas. Os romaneios chegam pelo robô às 06:23, às 10:13 e às 22:43; rota criada depois das 10:13 só ganha NFs à noite. Teste com 19/11: 33 romaneios, 654 NFs, 17 reentregas saindo.
 
-- **Robô do Fusion automático** (itens 67 e 65, 19/11/2026): login automático na tela login.html, segredos no GitHub, teste manual verde. Roda às 06:23 e às 22:43 e lê os romaneios de ontem e hoje (NFs e custo/frete). A rotina da manhã à mão deixou de ser necessária.
+- **Robô do Fusion automático** (itens 67 e 65, 19/11/2026): login automático na tela login.html, segredos no GitHub, teste manual verde. Roda às 06:23, às 10:13 e às 22:43 e lê os romaneios de ontem e hoje (NFs e custo/frete). A rotina da manhã à mão deixou de ser necessária.
 
 - **"NF Extraida"** (19/11/2026): 1.261 operações de 22/09 a 18/11 lidas no Fusion, sem falha (20.968 pedidos). Cruzamento (item 53): 152 de 155 cancelamentos estão no romaneio do mesmo dia; 378 de 429 reentregas reaparecem num romaneio de dia posterior. Das 549 NFs devolvidas: 342 entregues, 155 canceladas, 35 em andamento e 17 em rota. **Malha fina** (item 74) aplicada no ciclo; ainda não pegou nenhuma NF. **Indicadores de reentrega** (item 75) no painel "Andamento das reentregas": dias até a entrega, dias entre tentativas, entregue na 1ª reentrega, tentativas por NF entregue e malha fina. **NFs do romaneio nos pop-ups** (item 45): em cada operação, as que voltaram em cor.
 
