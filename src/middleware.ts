@@ -31,5 +31,6 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|marca/).*)'],
+  // Ícone da aba (src/app/icon.png e apple-icon.png) também é público: aparece na tela de login.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|marca/).*)'],
 };
