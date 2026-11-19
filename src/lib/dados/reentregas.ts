@@ -25,10 +25,19 @@ export interface CicloNF {
   entrega?: SaidaNF;
   /** Saiu de novo, mas a base de devoluções daquele dia ainda não chegou. */
   emRota?: SaidaNF;
+  /**
+   * Malha fina das notas inexplicáveis (item 74): reentrega que não reapareceu em nenhum romaneio
+   * por mais de 60 dias corridos depois da última devolução. Conta como cancelada.
+   */
+  malhaFina?: boolean;
 }
 
+/** Malha fina: dias corridos sem reaparecer até a NF em reentrega contar como cancelada (decisão de 19/11/2026). */
+export const DIAS_MALHA_FINA = 60;
+const somarDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
 /** Dias de operação (seg a sex, sem feriado) entre duas datas, sem contar o dia inicial. */
-function diasOperacao(de: string, ate: string): number {
+export function diasOperacao(de: string, ate: string): number {
   let n = 0;
   const d = new Date(`${de}T00:00:00Z`);
   const fim = new Date(`${ate}T00:00:00Z`);
@@ -87,8 +96,11 @@ export function ciclosNF(todas: Devolucao[], hoje: string, opcoes: OpcoesCiclo =
     const depois = saidas.filter((x) => x.data > ultimaDev);
     // Entregue: a primeira saída depois da última devolução, num dia cuja base de devoluções já chegou.
     const entrega = cancel ? undefined : depois.find((x) => limite && x.data <= limite);
-    const situacao: SituacaoNF = cancel ? 'cancelada' : entrega ? 'entregue' : 'em_andamento';
-    const fim = cancel ? cancel.data : entrega ? entrega.data : hoje;
+    // Malha fina: sem cancelamento, sem entrega e sem NENHUMA saída depois da última devolução por mais de 60 dias.
+    const prazo = somarDias(ultimaDev, DIAS_MALHA_FINA);
+    const malhaFina = !cancel && !entrega && !depois.length && hoje > prazo;
+    const situacao: SituacaoNF = cancel || malhaFina ? 'cancelada' : entrega ? 'entregue' : 'em_andamento';
+    const fim = cancel ? cancel.data : entrega ? entrega.data : malhaFina ? prazo : hoje;
     r.set(nf, {
       nf,
       cliente: tentativas[tentativas.length - 1].cliente,
@@ -98,9 +110,36 @@ export function ciclosNF(todas: Devolucao[], hoje: string, opcoes: OpcoesCiclo =
       saidas,
       entrega,
       emRota: !cancel && !entrega ? depois[depois.length - 1] : undefined,
+      malhaFina: malhaFina || undefined,
     });
   }
   return r;
+}
+
+/**
+ * Indicadores de reentrega (item 75), sobre as NFs que foram para reentrega:
+ *  - diasAteEntrega: média de dias de operação da 1ª ocorrência até a entrega realizada (só entregues);
+ *  - diasEntreTentativas: média de dias de operação entre uma tentativa e a seguinte, com ou sem
+ *    sucesso (tentativas = cada devolução + a saída em que foi entregue);
+ *  - naPrimeira: entregues já na 1ª reentrega (uma devolução só, depois entregue), sobre as entregues;
+ *  - tentativasPorEntregue: média de tentativas até entregar (devoluções + a entrega).
+ */
+export function indicadoresReentrega(ciclos: CicloNF[]) {
+  const entregues = ciclos.filter((c) => c.situacao === 'entregue' && c.entrega);
+  const intervalos: number[] = [];
+  for (const c of ciclos) {
+    const datas = [...c.tentativas.map((t) => t.data), ...(c.entrega ? [c.entrega.data] : [])];
+    for (let i = 1; i < datas.length; i++) intervalos.push(diasOperacao(datas[i - 1], datas[i]));
+  }
+  const media = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+  return {
+    entregues: entregues.length,
+    diasAteEntrega: media(entregues.map((c) => diasOperacao(c.tentativas[0].data, c.entrega!.data))),
+    intervalos: intervalos.length,
+    diasEntreTentativas: media(intervalos),
+    naPrimeira: entregues.length ? entregues.filter((c) => c.tentativas.length === 1).length / entregues.length : null,
+    tentativasPorEntregue: media(entregues.map((c) => c.tentativas.length + 1)),
+  };
 }
 
 /** Último dia com a base de devoluções no banco (a partir das contagens leves de `datas`). */

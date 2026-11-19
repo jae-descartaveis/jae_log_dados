@@ -24,7 +24,7 @@ import {
 } from '@/lib/dados/agregacoes';
 import { CheckmarkFilled, CloseFilled, InProgress } from '@carbon/icons-react';
 import { Fragment } from 'react';
-import { ciclosNF, ROTULO_SITUACAO, type CicloNF, type SaidaNF, type SituacaoNF } from '@/lib/dados/reentregas';
+import { ciclosNF, DIAS_MALHA_FINA, indicadoresReentrega, ROTULO_SITUACAO, type CicloNF, type SaidaNF, type SituacaoNF } from '@/lib/dados/reentregas';
 import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
 import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
 import type { Colaborador } from '@/lib/regras/vinculo';
@@ -202,6 +202,17 @@ function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] 
             </div>
           </>
         )}
+        {ciclo.malhaFina && (
+          <>
+            <span className={s.etapaSeta}>→</span>
+            <div className={s.etapa} data-trat="CANCELAR" style={{ borderStyle: 'dashed' }}>
+              <strong>MALHA FINA · CANCELADA</strong>
+              <div style={{ color: 'var(--texto-sec)' }}>
+                Não reapareceu em nenhum romaneio por mais de {DIAS_MALHA_FINA} dias depois da última devolução
+              </div>
+            </div>
+          </>
+        )}
         {ciclo.situacao === 'em_andamento' && (
           <>
             <span className={s.etapaSeta}>→</span>
@@ -253,6 +264,11 @@ const AJUDA = {
   cancelamentos: 'Linhas da base de devoluções com tratativa CANCELAR no período.',
   reentregasNfs: 'NFs distintas com reentrega no período. A barra mostra o desfecho de cada uma: em aberto (sem desfecho), cancelada depois, ou entregue (não voltou mais).',
   reentregasAbertas: 'NFs com reentrega que ainda não têm desfecho: não foram canceladas e não há confirmação de entrega.',
+  diasAteEntrega: 'Média, entre as NFs entregues, dos dias de operação (seg a sex, sem feriado) da 1ª ocorrência até o dia do romaneio em que a NF saiu e não voltou.',
+  diasEntreTentativas: 'Média dos dias de operação entre uma tentativa e a seguinte, com ou sem sucesso. Tentativa = cada devolução e a saída em que a NF foi entregue.',
+  naPrimeira: 'Das NFs entregues, quantas foram entregues já na 1ª reentrega (voltaram uma vez só).',
+  tentativasPorEntregue: 'Média de tentativas até entregar, contando a entrega original que voltou e a saída que deu certo.',
+  malhaFina: 'Malha fina das notas inexplicáveis: reentrega que não reapareceu em nenhum romaneio por mais de 60 dias corridos conta como cancelada.',
   opsEnvolvidas: 'Operações com pelo menos uma NF na base de devoluções, ligadas pelo mesmo dia e a mesma placa.',
   valorArriscado: 'Soma do valor de todas as NFs devolvidas no período (reentregas e cancelamentos).',
   motivos: 'Cada barra soma as ocorrências do motivo (reentregas em amarelo, cancelamentos em vermelho). Clique no motivo para ver as notas. Ordenar por Reentregas ou Cancelamentos mostra só aquela parte.',
@@ -1117,8 +1133,18 @@ const B: Bloco[] = [
       const linhas = nfs.map((nf) => ciclos.get(nf)).filter((x): x is CicloNF => !!x);
       const porSit = (sit: SituacaoNF) => linhas.filter((x) => x.situacao === sit).length;
       const etapas = (n: number) => linhas.filter((x) => (n >= 3 ? x.tentativas.length >= 3 : x.tentativas.length === n)).length;
+      const ind = indicadoresReentrega(linhas);
+      const dias = (v: number | null) => (v === null ? '—' : v.toFixed(1).replace('.', ','));
+      const malha = linhas.filter((x) => x.malhaFina).length;
       return (
         <Painel titulo="Andamento das reentregas" sub={`${linhas.length} NF(s) que foram para reentrega no período · tentativas contadas em todo o histórico`}>
+          <Kpis>
+            <Kpi rotulo="Dias até a entrega" ajuda={AJUDA.diasAteEntrega} valor={dias(ind.diasAteEntrega)} contexto={`média de ${fmtNum(ind.entregues)} NF(s) entregue(s) · dias de operação`} />
+            <Kpi rotulo="Dias entre tentativas" ajuda={AJUDA.diasEntreTentativas} valor={dias(ind.diasEntreTentativas)} contexto={`média de ${fmtNum(ind.intervalos)} intervalo(s) · com ou sem sucesso`} />
+            <Kpi rotulo="Entregue na 1ª reentrega" ajuda={AJUDA.naPrimeira} valor={ind.naPrimeira === null ? '—' : fmtPct(ind.naPrimeira, 0)} contexto="das NFs entregues" />
+            <Kpi rotulo="Tentativas por NF entregue" ajuda={AJUDA.tentativasPorEntregue} valor={dias(ind.tentativasPorEntregue)} contexto="média, contando a que deu certo" />
+            <Kpi rotulo="Malha fina" ajuda={AJUDA.malhaFina} valor={fmtNum(malha)} contexto={`sem reaparecer há mais de ${DIAS_MALHA_FINA} dias · contam como canceladas`} />
+          </Kpis>
           <div className={s.resumoAndamento}>
             <span>
               <Situacao s="em_andamento" /> {porSit('em_andamento')}
