@@ -30,7 +30,9 @@ Depois: **Deploy**. Em 2 a 4 minutos sai o endereço.
 
 ## 3. Região (deixa o site mais rápido)
 
-**Project → Settings → Functions → Function Region**: escolha a região mais próxima do Supabase (no Supabase: Project Settings → General → Region; se for São Paulo, escolha **São Paulo (gru1)**). Depois: **Deployments → ⋯ → Redeploy**.
+**Project → Settings → Functions → Function Region**: a mesma região do Supabase. O nosso Supabase está no **leste dos EUA**, então a Vercel fica em **Washington, D.C., USA (iad1)**, que já é o padrão: normalmente não precisa mexer. Se mudar algo: **Deployments → ⋯ → Redeploy**.
+
+O Supabase não muda de região sem criar outro projeto e migrar tudo (banco, usuários, chaves). Não vale a pena agora: site e banco no mesmo lugar é o que mais importa para a velocidade; a distância Brasil–EUA soma cerca de 0,1 s por página. Só migrar se a empresa exigir os dados no Brasil.
 
 ## 4. Supabase: avisar o endereço novo
 
