@@ -61,7 +61,7 @@ npm run custos -- --de 2026-09-22 --ate 2026-11-19 --previa
 
 ## Robô do Fusion no GitHub (item 67)
 
-Arquivo: `.github/workflows/fusion-diario.yml`. Roda às **06:23** (rotas saem às 6h) e às **22:43** (depois do corte), lê os romaneios de ontem e hoje e grava as NFs de cada rota. Enquanto os segredos do Fusion não existirem, só avisa e termina verde.
+Arquivo: `.github/workflows/fusion-diario.yml`. Roda às **06:23** (rotas saem às 6h), às **10:13** (rotas criadas durante a manhã) e às **22:43** (depois do corte), lê os romaneios de ontem e hoje e grava as NFs de cada rota. Enquanto os segredos do Fusion não existirem, só avisa e termina verde.
 
 1. **Teste antes no computador**: no `.env.local`, acrescente duas linhas (fora do git; não cole no chat):
    ```
