@@ -11,7 +11,7 @@ O que o Claude precisa de você em cada frente:
 | Frente | Precisa de você | Já pronto no banco |
 |---|---|---|
 | Vales | Explicar a aba (o que é um vale, de onde vem, o que mostrar) | — |
-| Financeiro | Definido em 19/11 (regra 51): **custo total = custo/frete do Fusion + planilha de custos diária**; valor líquido = valor das NFs entregues − custo total. Falta só: (a) o "CUSTO / FRETE" é o valor final da rota, ou ainda muda depois (item 77)? (b) a segunda passada do custo terminou? | Valor das NFs (`pedidos`), custo/frete por romaneio (`custos_romaneio`), custos da equipe (`custos_equipe`) |
+| Financeiro | Definido em 19/11 (regra 51): **custo total = custo/frete do Fusion + planilha de custos diária**; valor líquido = valor das NFs entregues − custo total. Custo do Fusion confirmado como final (não muda depois de emitido; custos adicionais vão para a planilha). Falta só a segunda passada do custo terminar. | Valor das NFs (`pedidos`), custo/frete por romaneio (`custos_romaneio`), custos da equipe (`custos_equipe`) |
 | Revisão dos gráficos | O documento com as mudanças (69 e 70), ou passar aba por aba com o Claude na hora | — |
 
 ## Conferir pela manhã (20/11)
@@ -34,7 +34,6 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | 79 | **Segunda passada do custo do Fusion** (extração completa em 19/11; 70 de 1.294 romaneios já têm o custo): `npm run fusion -- --de 2026-09-22 --ate 2026-11-19 --so-custo`. Relê só os romaneios sem custo e grava só o custo (tabela `custos_romaneio`), sem mexer nos pedidos. Pode ser interrompida e retomada. | Custo por rota (73) |
 | 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
 | 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
-| 77 | **O custo do Fusion é confiável?** O campo "CUSTO / FRETE" fica no cabeçalho do relatório, a mesma parte em que a contagem de pedidos não atualiza. Confirmar com quem lança se esse valor é o custo final da rota. | Uso do custo nos indicadores |
 | 47 | **Explicar a aba Vales** (criação hoje, 19/11). | 54 |
 | 69 | **Documento de revisão dos gráficos e indicadores do Dashboard**: você manda um documento com todas as mudanças visuais; o Claude aplica. | Revisão visual do Dashboard |
 | 70 | **Documento de revisão do Comparativo**: mudanças visuais, no mesmo formato do item 69. Inclui o antigo item 61 (vários períodos lado a lado, linha do tempo sobreposta, comparativo no PDF). | Revisão do Comparativo |
