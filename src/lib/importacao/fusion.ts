@@ -51,12 +51,12 @@ export async function importarRomaneios(
       vistos.add(p.pedido);
       linhas.push({ data: r.data, id_carga: r.id, ordem: p.ordem, pedido: p.pedido, nf: p.nf, valor: p.valor });
     }
-    if (r.pedidosCabecalho !== null && r.pedidosCabecalho !== r.pedidos.length) {
-      avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'fechamento', mensagem: `Romaneio ${r.id} (${r.data}): ${r.pedidos.length} pedido(s) na relação, ${r.pedidosCabecalho} no cabeçalho.` });
-    }
+    // O cabeçalho do relatório do Fusion não atualiza (19/11/2026): vale só a contagem das linhas de pedido.
   }
 
-  // Conferência com a planilha diária: PEDIDOS da operação × pedidos do romaneio.
+  // Comparação com a planilha diária, só para registro. Os NÚMEROS vêm sempre da planilha (ela reflete
+  // os canhotos que voltaram da entrega); o Fusion serve para rastrear quais NFs estavam em cada rota.
+  // Por isso a diferença é "informativo" (fica na importação, não vai para o sino de notificações).
   const datas = [...new Set(romaneios.map((r) => r.data))];
   const ops = new Map<string, number>();
   await emLotes(datas, 30, async (lote) => {
@@ -69,7 +69,7 @@ export async function importarRomaneios(
     if (pedPlanilha === undefined) {
       avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'informativo', mensagem: `Romaneio ${r.id} (${r.data}) ainda sem operação no banco (dia antes do corte das 22h?).` });
     } else if (pedPlanilha !== r.pedidos.length) {
-      avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'fechamento', mensagem: `Romaneio ${r.id} (${r.data}): ${r.pedidos.length} pedido(s) no Fusion, ${pedPlanilha} na planilha diária.` });
+      avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'informativo', mensagem: `Romaneio ${r.id} (${r.data}): ${r.pedidos.length} linha(s) de pedido no Fusion, ${pedPlanilha} pedido(s) na planilha diária (vale a planilha).` });
     }
   }
 

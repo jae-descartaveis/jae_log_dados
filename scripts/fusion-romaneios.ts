@@ -215,8 +215,10 @@ async function main() {
     `${previa ? '[PRÉVIA] ' : ''}Banco: ${romaneios.length} romaneio(s), ${r.lidas} pedido(s): ${r.novas} novo(s), ${r.alteradas} alterado(s), ${r.removidas} removido(s) (saíram do romaneio), ${r.iguais} igual(is) · avisos: ${r.avisos.length}`,
   );
   for (const a of r.avisos.filter((x) => x.tipo !== 'informativo').slice(0, 30)) console.log(`  aviso: ${a.mensagem}`);
-  const info = r.avisos.filter((x) => x.tipo === 'informativo').length;
-  if (info) console.log(`  ${info} romaneio(s) de dia ainda fora do banco (entram na conferência depois do corte das 22h).`);
+  const foraDoBanco = r.avisos.filter((x) => x.tipo === 'informativo' && /sem operação no banco/.test(x.mensagem)).length;
+  const diferentes = r.avisos.filter((x) => x.tipo === 'informativo' && /vale a planilha/.test(x.mensagem)).length;
+  if (foraDoBanco) console.log(`  ${foraDoBanco} romaneio(s) de dia ainda fora do banco (o dia entra no corte das 22h).`);
+  if (diferentes) console.log(`  ${diferentes} romaneio(s) com nº de linhas diferente da planilha (só registro: os números vêm da planilha).`);
 }
 
 async function lerFusion(fila: { id: string; data: string }[], salvas: Record<string, Leitura>, salvar: () => void, automatico: boolean) {

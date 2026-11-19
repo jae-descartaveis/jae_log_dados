@@ -136,6 +136,7 @@ Uso **interno**, não aparece como bloco novo no dashboard:
 - O "Relatório Realizado da Carga" tem endereço fixo: `fusiondms.com.br/html/track/gestaoromaneio/get_relatorio_romaneio.php?r=<ID de carga>`. O robô abre esse endereço; não precisa de menus, filtro de data nem impressão em PDF.
 - Teste de 18/11: **34 de 34 romaneios lidos**, **544 pedidos** (= TOTAL do dia na planilha), **544 NFs distintas**, 1 NF por pedido, nenhum pedido sem NF, contagem da tabela = cabeçalho em todos.
 - Colunas da relação de pedidos (22): Ordem, Pedido, NF, Volume, Chave NFE, Qt Volume, Prenota ERP, Código ERP, Razão Social, Nome Fantasia, Endereço, Nº Endereço, CEP, Telefone, Valor Pedido, Peso, Tipo Pgto., Bairro, Cidade, Ref de Entrega, Restrição de Entrega, Observações.
+- **Fonte dos números × fonte das NFs** (19/11/2026): os números (pedidos, realizadas, retornos) vêm **sempre da planilha diária**, que reflete os canhotos que voltaram da entrega. O Fusion serve para **rastrear quais NFs** estiveram em cada rota. O cabeçalho do relatório do Fusion ("N Pedidos", "N Entregas") **não atualiza**: vale só a contagem das linhas de pedido. Diferença entre linhas do Fusion e PEDIDOS da planilha fica só registrada na importação (não vai para o sino).
 
 ## B3. O que guardamos e o que não
 
