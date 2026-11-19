@@ -2,6 +2,18 @@
 
 Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário ou por entrega), ele **sai da lista** e vai para "Concluídos recentemente".
 
+## Plano para 20/11
+
+Combinado em 19/11: **Financeiro (73)**, **Vales (47 → 54)** e **revisão dos gráficos das abas e menus (69 e 70)**. Depois disso, a última grande peça é a **base de devoluções automática, sem importação (66)**, que depende do setor criar a planilha.
+
+O que o Claude precisa de você em cada frente:
+
+| Frente | Precisa de você | Já pronto no banco |
+|---|---|---|
+| Vales | Explicar a aba (o que é um vale, de onde vem, o que mostrar) | — |
+| Financeiro | (a) O "CUSTO / FRETE" do Fusion é o custo final da rota (item 77)? (b) Ele substitui a "planilha de frete" prevista, ou ela continua vindo? (c) A segunda passada do custo terminou? | Valor das NFs (`pedidos`), custo/frete por romaneio (`custos_romaneio`), custos da equipe (`custos_equipe`) |
+| Revisão dos gráficos | O documento com as mudanças (69 e 70), ou passar aba por aba com o Claude na hora | — |
+
 ## Conferir pela manhã (20/11)
 
 O que precisa ter rodado sozinho durante a noite. Onde ver: GitHub → aba **Actions**. Cada execução tem que estar verde.
