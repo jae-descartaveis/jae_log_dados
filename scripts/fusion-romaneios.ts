@@ -147,7 +147,7 @@ async function main() {
   const refazer = args.includes('--refazer');
   const previa = args.includes('--previa');
   const soGravar = args.includes('--so-gravar');
-  const automatico = args.includes('--automatico') || !!process.env.CI;
+  const automatico = args.includes('--automatico') || args.includes('--testar-login') || !!process.env.CI;
   if (![de, ate].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) || de > ate) throw new Error('Datas inválidas (use AAAA-MM-DD).');
 
   // IDs de carga do período, direto do banco.
@@ -214,7 +214,8 @@ async function lerFusion(fila: { id: string; data: string }[], salvas: Record<st
   const browser = await puppeteer.launch({
     executablePath: navegador(),
     headless: automatico,
-    userDataDir: PERFIL,
+    // --testar-login: perfil limpo (sem a sessão salva), para testar o login automático de verdade.
+    userDataDir: process.argv.includes('--testar-login') ? resolve(PASTA, `perfil-teste-${Date.now()}`) : PERFIL,
     defaultViewport: automatico ? { width: 1366, height: 900 } : null,
     args: ['--no-first-run', '--no-default-browser-check', ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : [])],
   });

@@ -54,7 +54,7 @@ Arquivo: `.github/workflows/fusion-diario.yml`. Roda às **06:30** (rotas saem �
    FUSION_USUARIO=seu_usuario
    FUSION_SENHA=sua_senha
    ```
-   e rode `npm run fusion -- --automatico` (sem janela). Se aparecer "Sessão do Fusion ok", o login automático funciona. Se não, avise o Claude: a estrutura do formulário (só nomes de campos) fica em `dados-locais/fusion/login-formulario.json` para o ajuste.
+   e rode `npm run fusion -- --testar-login` (sem janela e sem a sessão salva, para testar o login de verdade). Se aparecer "Sessão do Fusion ok", o login automático funciona. Se não, avise o Claude: a estrutura do formulário (só nomes de campos) fica em `dados-locais/fusion/login-formulario.json` para o ajuste.
 2. No GitHub (mesma tela dos outros segredos), crie mais dois: **`FUSION_USUARIO`** e **`FUSION_SENHA`**.
 3. Teste: **Actions → Romaneios do Fusion → Run workflow** (dia vazio = hoje). Deve terminar verde com "Sessão do Fusion ok" e a contagem gravada.
    - Se falhar só no GitHub (e funcionar no computador), o Fusion pode estar bloqueando acessos de fora do Brasil (os servidores do GitHub ficam nos EUA). Nesse caso fica a tarefa agendada no computador.
