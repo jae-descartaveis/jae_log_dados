@@ -227,3 +227,64 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Romaneios do Fusion (item 68) ---------- */
+/* Reentregas saindo no dia: verde-petróleo, distinto de atenção (laranja) e retorno (azul). */
+.bloco[data-tipo='reentrega'] {
+  --cor: var(--teal-700);
+  --fundo: var(--teal-50);
+}
+.reentregas {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: var(--superficie);
+}
+.reentregas th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--borda);
+  white-space: nowrap;
+}
+.reentregas td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--borda);
+}
+.reentregas td[data-tentativa='alta'] {
+  color: var(--vermelho);
+  font-weight: 700;
+}
+.nfsBotao {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  background: none;
+  border: 1px solid var(--borda-forte);
+  padding: 0 6px;
+  cursor: pointer;
+  color: inherit;
+}
+.nfsBotao[aria-expanded='true'] {
+  background: var(--teal-50);
+  border-color: var(--teal-700);
+}
+.nfsReent {
+  color: var(--teal-700);
+  font-weight: 700;
+}
+.planilha .nfsLinha td {
+  text-align: left;
+  white-space: normal;
+  background: var(--superficie);
+  line-height: 1.8;
+  color: var(--texto-sec);
+}
+.nfsLinha span + span {
+  margin-left: 8px;
+}
+.nfsLinha span[data-reentrega] {
+  color: var(--teal-700);
+  font-weight: 700;
+}

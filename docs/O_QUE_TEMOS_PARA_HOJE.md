@@ -40,13 +40,14 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | # | Item | Depende de |
 |---|---|---|
 | 55 | **IDs de carga repetidos (regra 49)**: regra pronta na importação. Falta ler no Fusion os IDs candidatos, que ficaram fora da extração (precisa do seu login): `npm run fusion -- --de 2026-09-22 --ids 1161144`, `npm run fusion -- --de 2026-11-05 --ids 1187093,1187095` e `npm run fusion -- --de 2026-11-16 --ids 1193761`. Depois o Claude faz a prévia e reimporta 22/09, 05/11 e 16/11. | Você rodar os 3 comandos |
-| 68 | **Ao vivo com as NFs de cada rota** (romaneios da manhã) e destaque das **re-entregas saindo hoje**. | — |
 | 54 | **Construção da aba Vales** (hoje em branco no Dashboard). | 47 |
 | 73 | **Aba Financeiro** (prioridade depois da automação total e da aba Vales): valor das NFs entregues (bruto), custo/frete por rota (Fusion, `custos_romaneio`), custos da equipe (UTILIZADO da planilha de custos: pedágio, estacionamento, abastecimento etc., `custos_equipe`), custo total e **valor líquido** = bruto − custo/frete − custos da equipe. Também frete (planilha nova a absorver) e mais indicadores de valor, possivelmente no Resumo também. | 54, 79, planilha de frete |
 | 23 | Tela **Histórico de importações** (quem importou o quê, avisos de cada carga). | — |
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 
 ## Concluídos recentemente
+
+- **Ao vivo com os romaneios do Fusion** (item 68, 19/11/2026): indicador e bloco "Reentregas saindo hoje" (NF, tentativa, rota de hoje, cliente, última devolução e motivo) e coluna **NFs** na planilha do dia, que abre a lista de NFs da rota com as reentregas destacadas. Os romaneios chegam pelo robô às 06:23 e às 22:43; rota criada depois das 06:23 só ganha NFs à noite. Teste com 19/11: 33 romaneios, 654 NFs, 17 reentregas saindo.
 
 - **Robô do Fusion automático** (itens 67 e 65, 19/11/2026): login automático na tela login.html, segredos no GitHub, teste manual verde. Roda às 06:23 e às 22:43 e lê os romaneios de ontem e hoje (NFs e custo/frete). A rotina da manhã à mão deixou de ser necessária.
 

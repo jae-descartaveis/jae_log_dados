@@ -1,7 +1,8 @@
 'use client';
 
-import { Renew, Undo, WarningAlt } from '@carbon/icons-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Renew, Repeat, Undo, WarningAlt } from '@carbon/icons-react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import type { RomaneiosDoDia } from '@/app/api/ao-vivo/romaneios/route';
 import { Kpi, Kpis, Painel } from '@/components/dashboard/ui';
 import d from '@/components/dashboard/dashboard.module.css';
 import { fmtData, fmtDiaSemana, fmtNum, fmtPct } from '@/lib/dados/agregacoes';
@@ -38,10 +39,16 @@ export function AoVivo({ hoje }: { hoje: string }) {
   const [leitura, setLeitura] = useState<LeituraAoVivo | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [falhaRede, setFalhaRede] = useState(false);
+  const [romaneios, setRomaneios] = useState<RomaneiosDoDia | null>(null);
 
   const buscar = useCallback(
     async (forcar = false) => {
       setCarregando(true);
+      // Romaneios do Fusion (item 68): em paralelo e sem travar a planilha se falharem.
+      fetch(`/api/ao-vivo/romaneios?data=${data}`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => setRomaneios(j))
+        .catch(() => undefined);
       try {
         const r = await fetch(`/api/ao-vivo?data=${data}${forcar ? '&forcar=1' : ''}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(String(r.status));
@@ -78,6 +85,10 @@ export function AoVivo({ hoje }: { hoje: string }) {
   const diaFechado = tot.pendentes === 0 && entregas.length > 0;
   const dias = useMemo(() => [...new Set([hoje, ...(leitura?.diasDisponiveis ?? [])])].sort().reverse().slice(0, 15), [hoje, leitura]);
   const inconsistencias = (leitura?.avisos ?? []).filter((a) => a.tipo !== 'informativo');
+  // Reentregas saindo no dia, com a rota de hoje (pelo ID de carga da planilha).
+  const rotaDoId = useMemo(() => new Map(entregas.map((e) => [e.idCarga, e])), [entregas]);
+  const reentregas = romaneios?.reentregas ?? [];
+  const comNfs = entregas.filter((e) => romaneios?.nfs[e.idCarga]?.length).length;
 
   return (
     <>
@@ -172,7 +183,54 @@ export function AoVivo({ hoje }: { hoje: string }) {
               />
               <Kpi rotulo="Rotas finalizadas" valor={fmtNum(nFinalizadas)} de={fmtNum(entregas.length)} />
               <Kpi rotulo="Em atenção" valor={fmtNum(atencao.length)} semaforo={atencao.length ? 'AMARELO' : null} contexto={atencao.length ? 'marcadas na planilha' : 'nenhuma rota marcada'} />
+              <Kpi
+                rotulo="Reentregas saindo"
+                valor={romaneios?.lidoEm ? fmtNum(reentregas.length) : '—'}
+                contexto={romaneios?.lidoEm ? 'NFs que já voltaram antes, no romaneio do dia' : 'romaneios do dia ainda não lidos'}
+              />
             </Kpis>
+
+            {reentregas.length > 0 && (
+              <section className={s.bloco} data-tipo="reentrega">
+                <h2>
+                  <Repeat size={16} /> {plural(reentregas.length, 'reentrega saindo', 'reentregas saindo')} {data === hoje ? 'hoje' : `em ${fmtData(data)}`}
+                </h2>
+                <div className={s.rolagem}>
+                  <table className={s.reentregas}>
+                    <thead>
+                      <tr>
+                        <th>NF</th>
+                        <th>Tentativa</th>
+                        <th>Rota de hoje</th>
+                        <th>Cliente</th>
+                        <th>Última devolução</th>
+                        <th>Último motivo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {reentregas.map((x) => {
+                        const op = rotaDoId.get(x.idCarga);
+                        return (
+                          <tr key={x.nf}>
+                            <td className="mono">{x.nf}</td>
+                            <td data-tentativa={x.tentativa >= 3 ? 'alta' : undefined}>{x.tentativa}ª</td>
+                            <td>
+                              {op ? `${op.rota} · ${op.veiculo}` : '—'} <span className="mono">({x.idCarga})</span>
+                            </td>
+                            <td>{x.cliente}</td>
+                            <td>
+                              {fmtData(x.ultimaData)}
+                              {x.rotaAnterior && ` · ${x.rotaAnterior}`}
+                            </td>
+                            <td>{x.ultimoMotivo}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
 
             {retornando.length > 0 && (
               <BlocoRotas tipo="retorno" titulo={plural(retornando.length, 'rota retornando', 'rotas retornando')} rotas={retornando} />
@@ -181,8 +239,15 @@ export function AoVivo({ hoje }: { hoje: string }) {
               <BlocoRotas tipo="atencao" titulo={`${plural(atencao.length, 'rota', 'rotas')} com marcação de atenção`} rotas={atencao} />
             )}
 
-            <Painel titulo="Planilha do dia" sub={`Aba ${leitura.aba} · mesma ordem e colunas da planilha do monitoramento`}>
-              <PlanilhaDoDia entregas={entregas} tot={tot} />
+            <Painel
+              titulo="Planilha do dia"
+              sub={`Aba ${leitura.aba} · mesma ordem e colunas da planilha do monitoramento · ${
+                romaneios?.lidoEm
+                  ? `NFs dos romaneios do Fusion lidas às ${hora(romaneios.lidoEm)} (${comNfs} de ${entregas.length} rotas; o robô lê às 06:23 e 22:43) · clique em NFs para ver a lista`
+                  : 'romaneios do Fusion do dia ainda não lidos (o robô lê às 06:23 e 22:43)'
+              }`}
+            >
+              <PlanilhaDoDia entregas={entregas} tot={tot} romaneios={romaneios} />
             </Painel>
 
             {inconsistencias.length > 0 && (
@@ -230,7 +295,9 @@ function BlocoRotas({ tipo, titulo, rotas }: { tipo: 'retorno' | 'atencao'; titu
 }
 
 /** Repetição da aba do dia: mesmas colunas e ordem; linhas em atenção destacadas; quadro de totais ao final. */
-function PlanilhaDoDia({ entregas, tot }: { entregas: Entrega[]; tot: ReturnType<typeof consolidar> }) {
+function PlanilhaDoDia({ entregas, tot, romaneios }: { entregas: Entrega[]; tot: ReturnType<typeof consolidar>; romaneios: RomaneiosDoDia | null }) {
+  const [aberta, setAberta] = useState<string | null>(null);
+  const reent = new Set((romaneios?.reentregas ?? []).map((x) => x.nf));
   return (
     <>
       <div className={s.rolagem}>
@@ -243,6 +310,7 @@ function PlanilhaDoDia({ entregas, tot }: { entregas: Entrega[]; tot: ReturnType
               <th>Ajudante 2</th>
               <th>Rota</th>
               <th>ID</th>
+              <th data-num>NFs</th>
               <th data-num>Pedidos</th>
               <th data-num>Realizadas</th>
               <th data-num>Cancelamento</th>
@@ -254,14 +322,29 @@ function PlanilhaDoDia({ entregas, tot }: { entregas: Entrega[]; tot: ReturnType
             </tr>
           </thead>
           <tbody>
-            {entregas.map((e, i) => (
-              <tr key={i} data-situacao={emAtencao(e) ? 'atencao' : emRetorno(e) ? 'retorno' : undefined}>
+            {entregas.map((e, i) => {
+              const nfs = romaneios?.nfs[e.idCarga] ?? [];
+              const nReent = nfs.filter((nf) => reent.has(nf)).length;
+              const k = `${i}-${e.idCarga}`;
+              return (
+              <Fragment key={k}>
+              <tr data-situacao={emAtencao(e) ? 'atencao' : emRetorno(e) ? 'retorno' : undefined}>
                 <td className="mono">{e.veiculo}</td>
                 <td>{rotuloPessoa(e.motorista, e.transportadoras.motorista)}</td>
                 <td>{rotuloPessoa(e.ajudante, e.transportadoras.ajudante)}</td>
                 <td>{rotuloPessoa(e.ajudante2, e.transportadoras.ajudante2)}</td>
                 <td>{e.rota}</td>
                 <td className="mono">{e.idCarga}</td>
+                <td data-num>
+                  {nfs.length ? (
+                    <button type="button" className={s.nfsBotao} aria-expanded={aberta === k} onClick={() => setAberta(aberta === k ? null : k)}>
+                      {nfs.length}
+                      {nReent > 0 && <span className={s.nfsReent}> · {nReent} reent.</span>}
+                    </button>
+                  ) : (
+                    ''
+                  )}
+                </td>
                 <td data-num>{qtd(e.pedidos)}</td>
                 <td data-num>{qtd(e.realizadas)}</td>
                 <td data-num>{qtd(e.cancelamento)}</td>
@@ -273,7 +356,21 @@ function PlanilhaDoDia({ entregas, tot }: { entregas: Entrega[]; tot: ReturnType
                   <Status e={e} />
                 </td>
               </tr>
-            ))}
+              {aberta === k && (
+                <tr className={s.nfsLinha}>
+                  <td colSpan={15}>
+                    <span className="rotulo">NFs do romaneio {e.idCarga} ({nfs.length})</span>{' '}
+                    {nfs.map((nf) => (
+                      <span key={nf} className="mono" data-reentrega={reent.has(nf) || undefined}>
+                        {nf}
+                      </span>
+                    ))}
+                  </td>
+                </tr>
+              )}
+              </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
