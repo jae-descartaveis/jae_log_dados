@@ -11,7 +11,7 @@ O que o Claude precisa de você em cada frente:
 | Frente | Precisa de você | Já pronto no banco |
 |---|---|---|
 | Vales | Explicar a aba (o que é um vale, de onde vem, o que mostrar) | — |
-| Financeiro | Definido em 19/11 (regra 51): **custo total = custo/frete do Fusion + planilha de custos diária**; valor líquido = valor das NFs entregues − custo total. Custo do Fusion confirmado como final (não muda depois de emitido; custos adicionais vão para a planilha). Falta só a segunda passada do custo terminar. | Valor das NFs (`pedidos`), custo/frete por romaneio (`custos_romaneio`), custos da equipe (`custos_equipe`) |
+| Financeiro | Definido em 19/11 (regra 51): **custo total = custo/frete do Fusion + planilha de custos diária**; valor líquido = valor das NFs entregues − custo total. Custo do Fusion confirmado como final (não muda depois de emitido; custos adicionais vão para a planilha). Segunda passada do custo concluída (19/11): todos os dados prontos. | Valor das NFs (`pedidos`), custo/frete por romaneio (`custos_romaneio`), custos da equipe (`custos_equipe`) |
 | Revisão dos gráficos | O documento com as mudanças (69 e 70), ou passar aba por aba com o Claude na hora | — |
 
 ## Conferir pela manhã (20/11)
@@ -31,7 +31,6 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 | # | Item | Bloqueia |
 |---|---|---|
-| 79 | **Segunda passada do custo do Fusion** (extração completa em 19/11; 70 de 1.294 romaneios já têm o custo): `npm run fusion -- --de 2026-09-22 --ate 2026-11-19 --so-custo`. Relê só os romaneios sem custo e grava só o custo (tabela `custos_romaneio`), sem mexer nos pedidos. Pode ser interrompida e retomada. | Custo por rota (73) |
 | 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
 | 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
 | 47 | **Explicar a aba Vales** (criação hoje, 19/11). | 54 |
@@ -57,6 +56,8 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 
 ## Concluídos recentemente
+
+- **Custo/frete do Fusion em todos os romaneios** (item 79, 19/11/2026): 1.288 romaneios com custo, média de R$ 619 por romaneio, R$ 797.588 de 22/09 a 19/11. Seis romaneios pequenos (1 a 6 pedidos) não têm custo na página do Fusion: 23/09 1162225, 28/10 1182131, 29/10 1183214, 09/11 1189109, 12/11 1191903 e 17/11 1194801. Custos da equipe: 313 lançamentos, R$ 4.495.
 
 - **Ao vivo com os romaneios do Fusion** (item 68, 19/11/2026): indicador e bloco "Reentregas saindo hoje" (NF, tentativa, rota de hoje, cliente, última devolução e motivo) e coluna **NFs** na planilha do dia, que abre a lista de NFs da rota com as reentregas destacadas. Os romaneios chegam pelo robô às 06:23, às 10:13 e às 22:43; rota criada depois das 10:13 só ganha NFs à noite. Teste com 19/11: 33 romaneios, 654 NFs, 17 reentregas saindo.
 
