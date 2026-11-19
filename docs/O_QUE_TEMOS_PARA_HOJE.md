@@ -11,7 +11,7 @@ O que o Claude precisa de você em cada frente:
 | Frente | Precisa de você | Já pronto no banco |
 |---|---|---|
 | Vales | Explicar a aba (o que é um vale, de onde vem, o que mostrar) | — |
-| Financeiro | (a) O "CUSTO / FRETE" do Fusion é o custo final da rota (item 77)? (b) Ele substitui a "planilha de frete" prevista, ou ela continua vindo? (c) A segunda passada do custo terminou? | Valor das NFs (`pedidos`), custo/frete por romaneio (`custos_romaneio`), custos da equipe (`custos_equipe`) |
+| Financeiro | Definido em 19/11 (regra 51): **custo total = custo/frete do Fusion + planilha de custos diária**; valor líquido = valor das NFs entregues − custo total. Falta só: (a) o "CUSTO / FRETE" é o valor final da rota, ou ainda muda depois (item 77)? (b) a segunda passada do custo terminou? | Valor das NFs (`pedidos`), custo/frete por romaneio (`custos_romaneio`), custos da equipe (`custos_equipe`) |
 | Revisão dos gráficos | O documento com as mudanças (69 e 70), ou passar aba por aba com o Claude na hora | — |
 
 ## Conferir pela manhã (20/11)
@@ -53,7 +53,7 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 |---|---|---|
 | 55 | **IDs de carga repetidos (regra 49)**: regra pronta na importação. Falta ler no Fusion os IDs candidatos, que ficaram fora da extração (precisa do seu login): `npm run fusion -- --de 2026-09-22 --ids 1161144`, `npm run fusion -- --de 2026-11-05 --ids 1187093,1187095` e `npm run fusion -- --de 2026-11-16 --ids 1193761`. Depois o Claude faz a prévia e reimporta 22/09, 05/11 e 16/11. | Você rodar os 3 comandos |
 | 54 | **Construção da aba Vales** (hoje em branco no Dashboard). | 47 |
-| 73 | **Aba Financeiro** (prioridade depois da automação total e da aba Vales): valor das NFs entregues (bruto), custo/frete por rota (Fusion, `custos_romaneio`), custos da equipe (UTILIZADO da planilha de custos: pedágio, estacionamento, abastecimento etc., `custos_equipe`), custo total e **valor líquido** = bruto − custo/frete − custos da equipe. Também frete (planilha nova a absorver) e mais indicadores de valor, possivelmente no Resumo também. | 54, 79, planilha de frete |
+| 73 | **Aba Financeiro** (regra 51): valor das NFs entregues (bruto), custo/frete por rota (Fusion), custos da equipe (UTILIZADO da planilha de custos diária: pedágio, estacionamento, abastecimento etc.), **custo total = custo/frete + custos da equipe**, custo por rota e **valor líquido = bruto − custo total**; mais indicadores de valor, possivelmente no Resumo. | 54, 79 |
 | 23 | Tela **Histórico de importações** (quem importou o quê, avisos de cada carga). | — |
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 
