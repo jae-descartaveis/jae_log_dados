@@ -328,16 +328,24 @@ type Pagina = Awaited<ReturnType<Awaited<ReturnType<typeof puppeteer.launch>>['n
  * Estrutura do formulário de login: tipo, nome, id, placeholder e rótulo de cada campo e o texto dos
  * botões. NUNCA o valor digitado. Serve para ajustar o login automático sem acesso ao Fusion.
  */
-const ESTRUTURA = `(() => Array.from(document.querySelectorAll('input, button, select')).map((el) => ({
+const ESTRUTURA = `(() => Array.from(document.querySelectorAll('input, button, select, a, [onclick], [role=button]')).map((el) => ({
   tag: el.tagName.toLowerCase(),
   tipo: el.getAttribute('type') || '',
   nome: el.getAttribute('name') || '',
   id: el.id || '',
+  classe: (el.getAttribute('class') || '').slice(0, 80),
   placeholder: el.getAttribute('placeholder') || '',
   rotulo: (el.labels && el.labels[0] ? el.labels[0].innerText : '').trim().slice(0, 60),
-  texto: el.tagName === 'BUTTON' ? (el.innerText || '').trim().slice(0, 40) : '',
+  texto: el.tagName === 'INPUT' ? (el.type === 'submit' || el.type === 'button' ? el.value : '') : (el.innerText || '').trim().slice(0, 40),
+  onclick: el.hasAttribute('onclick'),
   visivel: !!(el.offsetWidth || el.offsetHeight),
-})))()`;
+})).filter((x) => x.visivel || x.tag === 'input'))()`;
+
+/** Texto curto das mensagens visíveis na tela (erro de login etc.), para diagnóstico. Nunca valores de campos. */
+const MENSAGENS = `(() => Array.from(document.querySelectorAll('.alert, .error, .erro, .toast, .swal2-popup, .modal.show, .help-block, .invalid-feedback, [role=alert]'))
+  .filter((el) => el.offsetWidth || el.offsetHeight)
+  .map((el) => (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 160))
+  .filter(Boolean))()`;
 
 async function anotarFormulario(page: Pagina) {
   try {
@@ -349,12 +357,59 @@ async function anotarFormulario(page: Pagina) {
   }
 }
 
-/** Login automático: preenche o campo de usuário (o campo visível antes da senha) e a senha, e envia. */
+/**
+ * Login automático na tela https://fusiondms.com.br/login.html (estrutura anotada em 19/11/2026: campos
+ * #user_login e #exampleInputPassword1, sem <form> e com botões comuns, que funcionam por JavaScript).
+ * Preenche usuário e senha, tenta Enter e, se a tela de login continuar, clica no botão de entrar.
+ * Anota em login-diagnostico.json o que aconteceu (endereço e mensagens da tela), nunca o que foi digitado.
+ */
 async function loginAutomatico(page: Pagina) {
-  await page.goto('https://fusiondms.com.br/', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => undefined);
+  await page.goto('https://fusiondms.com.br/login.html', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => undefined);
   await anotarFormulario(page);
   const senha = await page.waitForSelector('input[type=password]', { timeout: 30000 }).catch(() => null);
-  if (!senha) return;
+  if (!senha) {
+    writeFileSync(resolve(PASTA, 'login-diagnostico.json'), JSON.stringify({ etapa: 'campo de senha não apareceu', url: page.url().split('?')[0] }, null, 1));
+    return;
+  }
+  const naTelaDeLogin = async () => !!(await page.$('input[type=password]').then((el) => el?.isVisible()).catch(() => false));
+  const diagnostico: Record<string, unknown> = {};
+  const usuarioDireto = await page.$('#user_login');
+  if (usuarioDireto) {
+    await usuarioDireto.click({ clickCount: 3 });
+    await usuarioDireto.type(process.env.FUSION_USUARIO!, { delay: 30 });
+    await senha.click({ clickCount: 3 });
+    await senha.type(process.env.FUSION_SENHA!, { delay: 30 });
+    // Confere só o TAMANHO do que ficou nos campos (máscaras ou scripts da página podem apagar o que foi digitado).
+    diagnostico.camposPreenchidos = await page.evaluate(
+      `(() => ({ usuario: (document.querySelector('#user_login') || {}).value?.length ?? 0, senha: (document.querySelector('input[type=password]') || {}).value?.length ?? 0 }))()`,
+    );
+    diagnostico.tamanhosEsperados = { usuario: process.env.FUSION_USUARIO!.length, senha: process.env.FUSION_SENHA!.length };
+    await Promise.all([page.waitForNavigation({ timeout: 8000 }).catch(() => undefined), senha.press('Enter')]);
+    await page.waitForNetworkIdle({ idleTime: 800, timeout: 10000 }).catch(() => undefined);
+    diagnostico.depoisDoEnter = { url: page.url().split('?')[0], aindaNoLogin: await naTelaDeLogin() };
+    if (await naTelaDeLogin()) {
+      // Botão de entrar: texto "Entrar"/"Acessar"/"Login" (não o "Entrar com nsApps"); senão o 1º botão visível
+      // depois do campo de senha que não seja o do nsApps.
+      const clicou = await page.evaluate(`(() => {
+        const pw = document.querySelector('input[type=password]');
+        const vis = (el) => !!(el.offsetWidth || el.offsetHeight);
+        const txt = (el) => ((el.tagName === 'INPUT' ? el.value : el.innerText) || '').replace(/\\s+/g, ' ').trim();
+        const todos = Array.from(document.querySelectorAll('button, a, input[type=submit], input[type=button], [role=button], [onclick]')).filter(vis);
+        const semNs = todos.filter((el) => !/nsapps/i.test(txt(el)));
+        let alvo = semNs.find((el) => /^(entrar|acessar|login|logar|entrar no sistema)$/i.test(txt(el)));
+        if (!alvo) alvo = semNs.find((el) => (el.tagName === 'BUTTON' || el.tagName === 'INPUT') && (pw.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+        if (!alvo) return '';
+        alvo.click();
+        return (alvo.tagName + ' ' + txt(alvo)).slice(0, 40);
+      })()`);
+      diagnostico.cliqueNoBotao = clicou || 'nenhum botão encontrado';
+      await page.waitForNavigation({ timeout: 15000 }).catch(() => undefined);
+      await page.waitForNetworkIdle({ idleTime: 800, timeout: 15000 }).catch(() => undefined);
+    }
+    diagnostico.final = { url: page.url().split('?')[0], aindaNoLogin: await naTelaDeLogin(), mensagens: await page.evaluate(MENSAGENS).catch(() => []) };
+    writeFileSync(resolve(PASTA, 'login-diagnostico.json'), JSON.stringify(diagnostico, null, 1));
+    return;
+  }
   // Campo de usuário: o último campo de texto visível antes da senha, no mesmo formulário.
   const marcado = await page.evaluate(`(() => {
     const pw = document.querySelector('input[type=password]');
