@@ -375,9 +375,11 @@ async function loginAutomatico(page: Pagina) {
   const diagnostico: Record<string, unknown> = {};
   const usuarioDireto = await page.$('#user_login');
   if (usuarioDireto) {
-    await usuarioDireto.click({ clickCount: 3 });
+    // Limpa os dois campos (navegador pode ter preenchido algo) e digita.
+    await page.evaluate(`(() => { for (const el of document.querySelectorAll('#user_login, input[type=password]')) el.value = ''; })()`);
+    await usuarioDireto.click();
     await usuarioDireto.type(process.env.FUSION_USUARIO!, { delay: 30 });
-    await senha.click({ clickCount: 3 });
+    await senha.click();
     await senha.type(process.env.FUSION_SENHA!, { delay: 30 });
     // Confere só o TAMANHO do que ficou nos campos (máscaras ou scripts da página podem apagar o que foi digitado).
     diagnostico.camposPreenchidos = await page.evaluate(
