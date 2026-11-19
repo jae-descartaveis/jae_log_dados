@@ -21,8 +21,6 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 |---|---|---|
 | 79 | **Segunda passada do custo do Fusion** (extração completa em 19/11; 70 de 1.294 romaneios já têm o custo): `npm run fusion -- --de 2026-09-22 --ate 2026-11-19 --so-custo`. Relê só os romaneios sem custo e grava só o custo (tabela `custos_romaneio`), sem mexer nos pedidos. Pode ser interrompida e retomada. | Custo por rota (73) |
 | 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
-| 67 | **Robô do Fusion automático**: login automático ok no computador e segredos cadastrados (19/11). Falta o **teste no GitHub**: Actions → Romaneios do Fusion → Run workflow. Verde com "Sessão do Fusion ok" = automação pronta, e a rotina da manhã (65) deixa de ser necessária. Se falhar só no GitHub, o Fusion pode estar bloqueando acesso de fora do Brasil. | Fim da rotina da manhã (65) |
-| 65 | **Rotina da manhã**: `npm run fusion` (sem datas = ontem e hoje) até o robô automático (67) entrar. | NFs do dia no sistema |
 | 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
 | 77 | **O custo do Fusion é confiável?** O campo "CUSTO / FRETE" fica no cabeçalho do relatório, a mesma parte em que a contagem de pedidos não atualiza. Confirmar com quem lança se esse valor é o custo final da rota. | Uso do custo nos indicadores |
 | 47 | **Explicar a aba Vales** (criação hoje, 19/11). | 54 |
@@ -42,13 +40,15 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | # | Item | Depende de |
 |---|---|---|
 | 55 | **IDs de carga repetidos (regra 49)**: regra pronta na importação. Falta ler no Fusion os IDs candidatos, que ficaram fora da extração (precisa do seu login): `npm run fusion -- --de 2026-09-22 --ids 1161144`, `npm run fusion -- --de 2026-11-05 --ids 1187093,1187095` e `npm run fusion -- --de 2026-11-16 --ids 1193761`. Depois o Claude faz a prévia e reimporta 22/09, 05/11 e 16/11. | Você rodar os 3 comandos |
-| 68 | **Ao vivo com as NFs de cada rota** (romaneios da manhã) e destaque das **re-entregas saindo hoje**. | 67 |
+| 68 | **Ao vivo com as NFs de cada rota** (romaneios da manhã) e destaque das **re-entregas saindo hoje**. | — |
 | 54 | **Construção da aba Vales** (hoje em branco no Dashboard). | 47 |
-| 73 | **Aba Financeiro** (prioridade depois da automação total e da aba Vales): valor das NFs entregues (bruto), custo/frete por rota (Fusion, `custos_romaneio`), custos da equipe (UTILIZADO da planilha de custos: pedágio, estacionamento, abastecimento etc., `custos_equipe`), custo total e **valor líquido** = bruto − custo/frete − custos da equipe. Também frete (planilha nova a absorver) e mais indicadores de valor, possivelmente no Resumo também. | 54, 67, 79, planilha de frete |
+| 73 | **Aba Financeiro** (prioridade depois da automação total e da aba Vales): valor das NFs entregues (bruto), custo/frete por rota (Fusion, `custos_romaneio`), custos da equipe (UTILIZADO da planilha de custos: pedágio, estacionamento, abastecimento etc., `custos_equipe`), custo total e **valor líquido** = bruto − custo/frete − custos da equipe. Também frete (planilha nova a absorver) e mais indicadores de valor, possivelmente no Resumo também. | 54, 79, planilha de frete |
 | 23 | Tela **Histórico de importações** (quem importou o quê, avisos de cada carga). | — |
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 
 ## Concluídos recentemente
+
+- **Robô do Fusion automático** (itens 67 e 65, 19/11/2026): login automático na tela login.html, segredos no GitHub, teste manual verde. Roda às 06:23 e às 22:43 e lê os romaneios de ontem e hoje (NFs e custo/frete). A rotina da manhã à mão deixou de ser necessária.
 
 - **"NF Extraida"** (19/11/2026): 1.261 operações de 22/09 a 18/11 lidas no Fusion, sem falha (20.968 pedidos). Cruzamento (item 53): 152 de 155 cancelamentos estão no romaneio do mesmo dia; 378 de 429 reentregas reaparecem num romaneio de dia posterior. Das 549 NFs devolvidas: 342 entregues, 155 canceladas, 35 em andamento e 17 em rota. **Malha fina** (item 74) aplicada no ciclo; ainda não pegou nenhuma NF. **Indicadores de reentrega** (item 75) no painel "Andamento das reentregas": dias até a entrega, dias entre tentativas, entregue na 1ª reentrega, tentativas por NF entregue e malha fina. **NFs do romaneio nos pop-ups** (item 45): em cada operação, as que voltaram em cor.
 
