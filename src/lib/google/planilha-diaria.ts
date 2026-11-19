@@ -126,7 +126,8 @@ function interpretar(aba: string, linhas: Celula[][]) {
 }
 
 // ---------- Credenciais Google ----------
-function clienteGoogle(): JWT | null {
+/** Cliente da conta de serviço (robô `jae-dados-leitor`), só leitura. `drive` = ler arquivos .xlsx guardados no Drive. */
+export function clienteGoogle(escopos: ('sheets' | 'drive')[] = ['sheets']): JWT | null {
   let email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
   let chave = process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, '\n');
   if (!email || !chave || chave.includes('...')) {
@@ -137,7 +138,8 @@ function clienteGoogle(): JWT | null {
     chave = j.private_key;
   }
   if (!email || !chave) return null;
-  return new JWT({ email, key: chave, scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'] });
+  const URL_ESCOPO = { sheets: 'https://www.googleapis.com/auth/spreadsheets.readonly', drive: 'https://www.googleapis.com/auth/drive.readonly' };
+  return new JWT({ email, key: chave, scopes: escopos.map((e) => URL_ESCOPO[e]) });
 }
 
 const statusDe = (e: unknown) => {

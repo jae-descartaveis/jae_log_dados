@@ -13,7 +13,8 @@
     "importar": "tsx scripts/importar-planilha.ts",
     "checar-google": "tsx scripts/checar-google.ts",
     "corte-google": "tsx scripts/corte-google.ts",
-    "fusion": "tsx scripts/fusion-romaneios.ts"
+    "fusion": "tsx scripts/fusion-romaneios.ts",
+    "custos": "tsx scripts/custos-google.ts"
   },
   "dependencies": {
     "@carbon/icons-react": "^11.53.0",

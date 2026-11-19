@@ -10,7 +10,8 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
 | 67 | **Robô do Fusion automático** (depois da extração): testar `npm run fusion -- --testar-login` (login automático com FUSION_USUARIO/FUSION_SENHA do `.env.local`) e cadastrar os 2 segredos do Fusion no GitHub ([CORTE_22H.md](CORTE_22H.md), seção do Fusion). Já agendado às 06:23 e 22:43. | Fim da rotina da manhã (65) |
 | 65 | **Rotina da manhã**: `npm run fusion` (sem datas = ontem e hoje) até o robô automático (67) entrar. | NFs do dia no sistema |
-| 76 | **Planilha de pedágio** ("PLANILHA DE CUSTOS DIARIO", ID recebido, compartilhada com o robô). O arquivo é um **.xlsx dentro do Drive**, não uma planilha Google nativa, então só a API do Drive consegue ler. Falta: (a) **ativar a "Google Drive API"** no projeto do Google Cloud do robô (o mesmo onde a conta de serviço foi criada); (b) responder qual coluna é o custo de verdade (VALOR, UTILIZADO ou VALOR − TROCO, e o que vale quando UTILIZADO está vazio) e se ESTACIONAMENTO também entra como desconto. | 78 |
+| 76 | **Segredo `GOOGLE_PLANILHA_CUSTOS_ID` no GitHub** (Settings → Secrets and variables → Actions → New repository secret), com o ID da planilha de custos. Sem ele, o agendamento das 22h pula a planilha de custos. | Custos automáticos às 22h |
+| 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
 | 77 | **O custo do Fusion é confiável?** O campo "CUSTO / FRETE" fica no cabeçalho do relatório, a mesma parte em que a contagem de pedidos não atualiza. Confirmar com quem lança se esse valor é o custo final da rota. | Uso do custo nos indicadores |
 | 47 | **Explicar a aba Vales** (criação hoje, 19/11). | 54 |
 | 69 | **Documento de revisão dos gráficos e indicadores do Dashboard**: você manda um documento com todas as mudanças visuais; o Claude aplica. | Revisão visual do Dashboard |
@@ -35,13 +36,14 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 75 | **Indicadores de reentrega** (depois da extração completa; muito importantes): média de dias da 1ª ocorrência até a entrega realizada; média de dias entre tentativas (com ou sem sucesso); e outros a propor com os dados completos. | 64 ("NF Extraida") |
 | 68 | **Ao vivo com as NFs de cada rota** (romaneios da manhã) e destaque das **re-entregas saindo hoje**. | 67 |
 | 54 | **Construção da aba Vales** (hoje em branco no Dashboard). | 47 |
-| 78 | **Importar a planilha de pedágio**: lida pelo Drive (.xlsx), uma aba por dia (DD-MM-AAAA), uma linha por pessoa (ajudante ou "MOT." motorista), com tipo (PEDAGIO / ESTACIONAMENTO). Liga à operação pelo nome da pessoa na equipe do dia na planilha diária; quem não for achado vira aviso. Entra pela porta única, com prévia, e no corte das 22h. | 76 |
 | 79 | **Segunda passada do custo** (robô pronto em 19/11): os romaneios lidos antes de hoje não têm o custo. Quando a extração terminar: `npm run fusion -- --de 2026-09-22 --ate <último dia> --so-custo`. Ela relê só esses romaneios e grava só o custo, sem mexer nos pedidos. Leituras novas já trazem o custo. Tabela `custos_romaneio`. | 64 |
-| 73 | **Aba Financeiro** (prioridade depois da automação total e da aba Vales): valor das NFs entregues (bruto), custo por rota, custo total, pedágio e **valor líquido** = bruto − custo da rota − pedágio. Também frete (planilha nova a absorver) e mais indicadores de valor, possivelmente no Resumo também. | 54, 67, 78, 79, planilha de frete |
+| 73 | **Aba Financeiro** (prioridade depois da automação total e da aba Vales): valor das NFs entregues (bruto), custo/frete por rota (Fusion, `custos_romaneio`), custos da equipe (UTILIZADO da planilha de custos: pedágio, estacionamento, abastecimento etc., `custos_equipe`), custo total e **valor líquido** = bruto − custo/frete − custos da equipe. Também frete (planilha nova a absorver) e mais indicadores de valor, possivelmente no Resumo também. | 54, 67, 79, planilha de frete |
 | 23 | Tela **Histórico de importações** (quem importou o quê, avisos de cada carga). | — |
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 
 ## Concluídos recentemente
+
+- **Planilha de custos da equipe no banco** (item 78, 19/11/2026): 313 lançamentos desde 22/09, R$ 4.494,92 de UTILIZADO. A rota foi achada em 289 lançamentos (243 pelo nome inteiro, 46 por parte do nome). Entra todo dia às 22h, relendo os últimos 7 dias. Detalhes em [CORTE_22H.md](CORTE_22H.md).
 
 - **Revisão da lista de 19/11/2026**: respondidos ou validados os itens 15, 16, 17, 18, 19, 20 (cadastro do Supabase fechado), 25, 26, 27, 28, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44, 46, 48, 49, 60, 61 (vai para a revisão do Comparativo), 62 e 63. Decisões em [REGRAS](REGRAS_DE_NEGOCIO.md), regras 49 e 50.
 

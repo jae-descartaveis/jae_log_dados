@@ -51,6 +51,16 @@ jobs:
         run: |
           if [ -n "$DIA" ]; then npm run -s corte-google -- --data "$DIA"; else npm run -s corte-google; fi
 
+      # Planilha de custos da equipe (pedágio etc., item 78): depois do corte, para a rota já estar no
+      # banco. Relê os últimos 7 dias (quem presta contas atrasado também entra). Sem o segredo, só avisa.
+      - name: Planilha de custos (pedágio)
+        if: ${{ !cancelled() }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GOOGLE_PLANILHA_CUSTOS_ID: ${{ secrets.GOOGLE_PLANILHA_CUSTOS_ID }}
+        run: npm run -s custos
+
       - name: Apagar a credencial
         if: always()
         run: rm -f credenciais-google.json

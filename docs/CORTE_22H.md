@@ -45,6 +45,20 @@ npm run corte-google -- --data 2026-11-18    # um dia
 npm run corte-google -- --de 2026-11-01 --ate 2026-11-18 --previa   # só mostra o que mudaria
 ```
 
+## Planilha de custos da equipe (pedágio, item 78)
+
+A "PLANILHA DE CUSTOS DIARIO" é lida no mesmo agendamento, logo depois do corte. Ela relê os **últimos 7 dias**, porque o UTILIZADO é preenchido ao longo do dia e às vezes depois. O arquivo é um .xlsx no Drive, baixado pela API do Drive, que já está ativada no projeto do robô.
+
+- **Segredo no GitHub**: `GOOGLE_PLANILHA_CUSTOS_ID`, com o ID do arquivo (o trecho entre `/d/` e `/edit` da URL). Sem ele, o passo só avisa e não falha.
+- **No computador**: a mesma variável no `.env.local`.
+- **Custo real** = UTILIZADO. Todos os tipos da coluna CUSTO entram: pedágio, estacionamento, abastecimento, descarga etc. UTILIZADO vazio = ainda não informado.
+- **Rota**: vem do nome da pessoa na equipe do dia na planilha diária. Quando o nome não casa com uma operação só, o lançamento fica "sem rota definida" e o total do dia continua certo. Regras em `src/lib/importacao/custos.ts`.
+
+```
+npm run custos                                          # últimos 7 dias
+npm run custos -- --de 2026-09-22 --ate 2026-11-19 --previa
+```
+
 ## Robô do Fusion no GitHub (item 67)
 
 Arquivo: `.github/workflows/fusion-diario.yml`. Roda às **06:23** (rotas saem às 6h) e às **22:43** (depois do corte), lê os romaneios de ontem e hoje e grava as NFs de cada rota. Enquanto os segredos do Fusion não existirem, só avisa e termina verde.
