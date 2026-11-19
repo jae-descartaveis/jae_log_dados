@@ -10,6 +10,8 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
 | 67 | **Robô do Fusion automático** (depois da extração): testar `npm run fusion -- --testar-login` (login automático com FUSION_USUARIO/FUSION_SENHA do `.env.local`) e cadastrar os 2 segredos do Fusion no GitHub ([CORTE_22H.md](CORTE_22H.md), seção do Fusion). Já agendado às 06:23 e 22:43. | Fim da rotina da manhã (65) |
 | 65 | **Rotina da manhã**: `npm run fusion` (sem datas = ontem e hoje) até o robô automático (67) entrar. | NFs do dia no sistema |
+| 76 | **Planilha de pedágio (Google, uma aba por dia)**: mandar o ID, compartilhar com o robô `jae-dados-leitor` (só leitura) e mostrar o layout de uma aba. Qual coluna identifica a rota: ID de carga, placa ou nome da rota? | 78 |
+| 77 | **Custo no relatório realizado do Fusion**: mandar um print só do bloco onde aparece o custo, sem dados de cliente, com o nome exato do campo. Responder também: esse valor é confiável, ou é do cabeçalho que não atualiza? | 79 |
 | 47 | **Explicar a aba Vales** (criação hoje, 19/11). | 54 |
 | 69 | **Documento de revisão dos gráficos e indicadores do Dashboard**: você manda um documento com todas as mudanças visuais; o Claude aplica. | Revisão visual do Dashboard |
 | 70 | **Documento de revisão do Comparativo**: mudanças visuais, no mesmo formato do item 69. Inclui o antigo item 61 (vários períodos lado a lado, linha do tempo sobreposta, comparativo no PDF). | Revisão do Comparativo |
@@ -33,7 +35,9 @@ Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário
 | 75 | **Indicadores de reentrega** (depois da extração completa; muito importantes): média de dias da 1ª ocorrência até a entrega realizada; média de dias entre tentativas (com ou sem sucesso); e outros a propor com os dados completos. | 64 ("NF Extraida") |
 | 68 | **Ao vivo com as NFs de cada rota** (romaneios da manhã) e destaque das **re-entregas saindo hoje**. | 67 |
 | 54 | **Construção da aba Vales** (hoje em branco no Dashboard). | 47 |
-| 73 | **Aba Financeiro** (prioridade depois da automação total e da aba Vales): valores a partir das NFs, **frete** (planilha nova a absorver) e mais indicadores de valor, possivelmente também no Resumo. | 54, 67, planilha de frete |
+| 78 | **Importar a planilha de pedágio**: mesma porta única (importação com prévia, corte das 22h junto com a planilha diária), tabela própria no banco com data, rota/ID de carga e valor. | 76 |
+| 79 | **Custo da rota no robô do Fusion**: ler o custo do relatório realizado junto com as NFs e guardar um valor por romaneio. Os romaneios já extraídos precisam de uma segunda passada, mais rápida, só para o custo. | 77, 64 |
+| 73 | **Aba Financeiro** (prioridade depois da automação total e da aba Vales): valor das NFs entregues (bruto), custo por rota, custo total, pedágio e **valor líquido** = bruto − custo da rota − pedágio. Também frete (planilha nova a absorver) e mais indicadores de valor, possivelmente no Resumo também. | 54, 67, 78, 79, planilha de frete |
 | 23 | Tela **Histórico de importações** (quem importou o quê, avisos de cada carga). | — |
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 
