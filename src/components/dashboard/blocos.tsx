@@ -404,9 +404,9 @@ const AJUDA = {
   naPrimeira: 'Das NFs entregues, quantas foram entregues já na 1ª reentrega (voltaram uma vez só).',
   tentativasPorEntregue: 'Média de tentativas até entregar, contando a entrega original que voltou e a saída que deu certo.',
   vale: 'Vale = documento com código próprio, gerado quando há problema na entrega original, para resolver com reposição, coleta ou troca de item. Sai junto com a rota, além dos pedidos. Fonte: planilha "VALES (ACOMPANHAMENTO)".',
-  valeSemOperacao: 'Vales cuja placa está vazia ou diferente da planilha diária naquele dia: não dá para saber de qual operação foram. Entram nos totais, mas a rota é a escrita na planilha de vales.',
+  valeSemOperacao: 'Vales sem operação na planilha diária naquele dia: idas só para resolver vales, ou placa vazia ou diferente. Entram nos totais, com a rota escrita na planilha de vales.',
   eficienciaComVales:
-    'Eficiência com vales = (pedidos realizados + vales realizados) ÷ (pedidos + vales). Mostra o trabalho que a rota fez além dos pedidos: rota que leva muitos vales e realiza bem sobe; a que leva muitos e não realiza cai.',
+    'PROVISÓRIA (regra em definição com a gestão). Eficiência com vales = (pedidos realizados + vales realizados) ÷ (pedidos + vales). Mostra o trabalho que a rota fez além dos pedidos: rota que leva muitos vales e realiza bem sobe; a que leva muitos e não realiza cai.',
   finEntradas:
     'Valor das NFs entregues: soma do valor dos pedidos nos romaneios do Fusion, menos as NFs que voltaram no mesmo dia (cancelamento ou reentrega). Quando o pagamento efetivo dos clientes tiver uma fonte, ele entra aqui ao lado.',
   finFrete: '"CUSTO / FRETE" do Relatório Realizado da Carga no Fusion, um valor por romaneio. É o valor final: não muda depois de emitido.',
