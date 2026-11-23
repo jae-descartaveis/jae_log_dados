@@ -59,6 +59,8 @@ export function resumoDevolucoes(devs: Devolucao[]) {
     reentregas: devs.filter((d) => d.tratativa === 'REENTREGA').length,
     cancelamentos: devs.filter((d) => d.tratativa === 'CANCELAR').length,
     nfs: new Set(devs.map((d) => d.nf)).size,
+    /** Ocorrências = NFs distintas + novas tentativas (cada linha a mais da mesma NF: nova reentrega ou cancelamento depois de reentrega). */
+    novasTentativas: devs.length - new Set(devs.map((d) => d.nf)).size,
     tentativasReentrega: devs.filter((d) => d.tratativa === 'REENTREGA').length,
     valor: devs.reduce((s, d) => s + d.valor, 0),
     rotas: new Set(devs.map((d) => d.rota).filter(Boolean)).size,

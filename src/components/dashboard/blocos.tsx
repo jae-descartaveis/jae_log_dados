@@ -260,6 +260,8 @@ const AJUDA = {
   operacoes: 'Cada linha da planilha diária: um veículo fazendo uma rota em um dia.',
   eficiencia: 'Realizadas ÷ pedidos, somando o período inteiro (não é a média das porcentagens). Verde a partir de 98%, amarelo de 95% a 98%, vermelho abaixo de 95%.',
   ocorrencias: 'Cancelamentos + reentregas + novas tentativas de reentrega da mesma NF. Cada linha da base de devoluções conta uma vez: uma NF que voltou duas vezes soma 2.',
+  ocorrenciasDev:
+    'Ocorrências = NFs distintas + novas tentativas. Nova tentativa = cada vez a mais que a mesma NF aparece na base de devoluções no período (voltou de novo, ou foi cancelada depois de uma reentrega). Uma NF que foi para reentrega e depois foi cancelada conta nas duas listas (Reentregas e Cancelamentos), mas é uma NF só.',
   reentregas: 'Linhas da base de devoluções com tratativa REENTREGA no período (cada tentativa conta).',
   cancelamentos: 'Linhas da base de devoluções com tratativa CANCELAR no período.',
   reentregasNfs: 'NFs distintas com reentrega no período. A barra mostra o desfecho de cada uma: em aberto (sem desfecho), cancelada depois, ou entregue (não voltou mais).',
@@ -987,7 +989,12 @@ const B: Bloco[] = [
       return (
         <div className={s.kpisDuasLinhas}>
           <Kpis>
-            <Kpi rotulo="Ocorrências" ajuda={AJUDA.ocorrencias} valor={r.total} contexto={`${r.nfs} NF(s) · ${r.clientes} cliente(s)`} />
+            <Kpi
+              rotulo="Ocorrências"
+              ajuda={AJUDA.ocorrenciasDev}
+              valor={r.total}
+              contexto={`${fmtNum(r.nfs)} NF(s) + ${fmtNum(r.novasTentativas)} nova(s) tentativa(s) · ${r.clientes} cliente(s)`}
+            />
             <Kpi
               rotulo="Reentregas (NFs)"
               ajuda={AJUDA.reentregasNfs}
