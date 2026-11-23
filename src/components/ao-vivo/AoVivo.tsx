@@ -535,7 +535,6 @@ function DevolucoesDoDia({ leitura, entregas, novas }: { leitura: LeituraDevoluc
   const l = leitura.devolucoes;
   const reent = l.filter((x) => x.tratativa === 'REENTREGA').length;
   const canc = l.filter((x) => x.tratativa === 'CANCELAR').length;
-  const ocorrencias = entregas.reduce((a, e) => a + e.cancelamento + e.reentrega, 0);
   // Conferência da regra 57 (a mesma do sino): planilha do dia × base de devoluções, por tratativa e por placa.
   const conf = conferirDevolucoes(
     entregas.map((e) => ({ data: leitura.data, rota: e.rota, veiculo: e.veiculo, cancelamento: e.cancelamento, reentrega: e.reentrega })),
@@ -543,7 +542,6 @@ function DevolucoesDoDia({ leitura, entregas, novas }: { leitura: LeituraDevoluc
   )[0];
   const tot = (c: { canc: number; reent: number }) => c.canc + c.reent;
   const faltando = (conf?.rotas ?? []).filter((r) => tot(r.planilha) > tot(r.base));
-  const nFaltando = faltando.reduce((a, r) => a + tot(r.planilha) - tot(r.base), 0);
   const outras = (conf?.rotas ?? []).filter((r) => tot(r.planilha) <= tot(r.base));
   const ordenadas = [...l].sort((a, b) => Number(novas.has(chaveDev(b))) - Number(novas.has(chaveDev(a))));
   const sub =
@@ -555,17 +553,12 @@ function DevolucoesDoDia({ leitura, entregas, novas }: { leitura: LeituraDevoluc
     <Painel titulo="Devoluções do dia" sub={sub}>
       {leitura.estado === 'ok' && (
         <>
+          {/* Só números da base de devoluções; o total de pedidos já vem da planilha do dia (conferido pelo Fusion). */}
           <Kpis>
-            <Kpi rotulo="NFs registradas" valor={fmtNum(l.length)} de={fmtNum(ocorrencias)} contexto="de ocorrências na planilha do dia" />
+            <Kpi rotulo="NFs devolvidas" valor={fmtNum(l.length)} />
             <Kpi rotulo="Reentregas" valor={fmtNum(reent)} />
             <Kpi rotulo="Cancelamentos" valor={fmtNum(canc)} semaforo={canc ? 'VERMELHO' : null} />
             <Kpi rotulo="Valor das NFs" valor={fmtMoeda(l.reduce((a, x) => a + x.valor, 0))} menor />
-            <Kpi
-              rotulo="Falta registrar"
-              valor={fmtNum(nFaltando)}
-              semaforo={nFaltando ? 'AMARELO' : null}
-              contexto={nFaltando ? `em ${plural(faltando.length, 'rota', 'rotas')}` : 'tudo registrado'}
-            />
           </Kpis>
           {conf && (
             <div className={s.devConferencia}>
@@ -603,15 +596,20 @@ function DevolucoesDoDia({ leitura, entregas, novas }: { leitura: LeituraDevoluc
               <table className={s.planilha}>
                 <thead>
                   <tr>
+                    {/* Mesmas colunas e ordem da BASE DEV-REENT (a data é a do dia escolhido). */}
                     <th>NF</th>
-                    <th>Rota</th>
-                    <th>Veículo</th>
+                    <th data-num>Valor NF</th>
                     <th>Cliente</th>
-                    <th>Motivo</th>
-                    <th>Setor</th>
-                    <th>Tratativa</th>
-                    <th data-num>Valor</th>
+                    <th>Rota</th>
+                    <th>Ajudantes</th>
+                    <th>Motorista</th>
+                    <th>Veículo</th>
+                    <th>Conferente</th>
+                    <th>Motivo da devolução</th>
+                    <th>Setor responsável</th>
+                    <th>RCA</th>
                     <th>Observação</th>
+                    <th>Tratativa</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -623,14 +621,18 @@ function DevolucoesDoDia({ leitura, entregas, novas }: { leitura: LeituraDevoluc
                           {x.nf}
                           {nova && <span className={s.devNova}>nova</span>}
                         </td>
-                        <td>{x.rota}</td>
-                        <td className="mono">{x.veiculo}</td>
+                        <td data-num>{fmtMoeda(x.valor)}</td>
                         <td style={{ textAlign: 'left' }}>{x.cliente}</td>
+                        <td>{x.rota}</td>
+                        <td>{x.ajudantes}</td>
+                        <td>{x.motorista}</td>
+                        <td className="mono">{x.veiculo}</td>
+                        <td>{x.conferente}</td>
                         <td style={{ textAlign: 'left' }}>{x.motivo}</td>
                         <td>{x.setor}</td>
+                        <td>{x.rca}</td>
+                        <td style={{ textAlign: 'left', whiteSpace: 'normal', minWidth: 220 }}>{x.observacao}</td>
                         <td data-trat={x.tratativa}>{x.tratativa}</td>
-                        <td data-num>{fmtMoeda(x.valor)}</td>
-                        <td style={{ textAlign: 'left', whiteSpace: 'normal' }}>{x.observacao}</td>
                       </tr>
                     );
                   })}
