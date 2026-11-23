@@ -69,7 +69,7 @@ Lida no mesmo agendamento, depois da planilha de custos, relendo os **últimos 7
 
 ```
 npm run vales                                           # últimos 7 dias
-npm run vales -- --de 2026-07-01 --ate 2026-11-23 --previa
+npm run vales -- --de 2026-09-22 --ate 2026-11-23 --previa   # nada antes de 22/09/2026
 ```
 
 ## Robô do Fusion no GitHub (item 67)

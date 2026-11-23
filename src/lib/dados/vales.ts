@@ -30,5 +30,8 @@ export interface LeituraVales {
   mensagem?: string;
 }
 
+/** Régua base do sistema: só entram vales de 22/09/2026 em diante (início do histórico de operações). */
+export const INICIO_VALES = '2026-09-22';
+
 /** Placa só com letras e números, para comparar com a planilha diária ("HRU 7C47" = "HRU7C47"). */
 export const placaChave = (p: string) => String(p ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');

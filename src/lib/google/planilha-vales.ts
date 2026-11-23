@@ -7,7 +7,7 @@
  */
 import type { Aviso } from '@/lib/dados/tipos';
 import { chave, texto } from '@/lib/regras/normalizacao';
-import { placaChave, type LeituraVales, type Vale } from '@/lib/dados/vales';
+import { INICIO_VALES, placaChave, type LeituraVales, type Vale } from '@/lib/dados/vales';
 import { clienteGoogle, hojeSaoPaulo } from './planilha-diaria';
 
 export { placaChave, type LeituraVales, type Vale };
@@ -117,7 +117,8 @@ function interpretar(data: string, aba: string, linhas: unknown[][], avisos: Avi
 /** Lê os vales dos dias pedidos (AAAA-MM-DD). Dias sem aba ficam de fora de `lidos`. */
 export async function lerVales(dias: string[], hoje = hojeSaoPaulo()) {
   const porDia = await abasPorDia(hoje);
-  const pares = dias.filter((d) => porDia.has(d)).map((d) => [d, porDia.get(d)!] as const);
+  // Régua base: nada antes de 22/09/2026.
+  const pares = dias.filter((d) => d >= INICIO_VALES && porDia.has(d)).map((d) => [d, porDia.get(d)!] as const);
   const avisos: Aviso[] = [];
   const vales: Vale[] = [];
   for (let k = 0; k < pares.length; k += 40) {

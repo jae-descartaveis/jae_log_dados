@@ -57,7 +57,7 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 ## Concluídos recentemente
 
-- **Vales** (itens 47 e 54, 23/11/2026): planilha "VALES (ACOMPANHAMENTO)" no banco (2.560 vales de 10/07 a 19/11), no corte das 22h e no Ao vivo (bloco "Vales em rota" e coluna Vales por placa). Aba **Vales** do dashboard: realizados, não realizados, sem retorno, por rota com **eficiência com vales**, motivos agrupados, por motorista e tabela completa. Regra 55.
+- **Vales** (itens 47 e 54, 23/11/2026): planilha "VALES (ACOMPANHAMENTO)" no banco (1.538 vales de 22/09 a 19/11; nada antes da régua base), no corte das 22h e no Ao vivo (bloco "Vales em rota" e coluna Vales por placa). Aba **Vales** do dashboard: realizados, não realizados, sem retorno, por rota com **eficiência com vales**, motivos agrupados, por motorista e tabela completa. Regra 55.
 
 - **Malha fina em 30 dias corridos** (regra 52, 19/11/2026): antes, as 32 NFs em aberto com última tentativa até 04/11 foram consultadas de novo no Fusion e na base de devoluções, e nenhuma reapareceu (lista em `dados-locais/malha-fina-30-consulta.csv`). Efeito: 16 NFs viraram canceladas (155 para 171); as outras 16 entram quando passarem dos 30 dias.
 

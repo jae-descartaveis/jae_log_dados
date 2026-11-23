@@ -5,7 +5,7 @@
  *
  * Uso:
  *   npm run vales
- *   npm run vales -- --de 2026-07-10 --ate 2026-11-23 --previa
+ *   npm run vales -- --de 2026-09-22 --ate 2026-11-23 --previa   (nada antes de 22/09/2026, a régua base)
  *
  * Nada de nome de pessoa ou cliente é impresso (roda no GitHub Actions): só datas e quantidades.
  */
