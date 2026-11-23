@@ -44,11 +44,13 @@ export function Kpi(props: {
   /** Barra fina dividida (ex.: em aberto × canceladas × entregues), com legenda curta. */
   partes?: { rotulo: string; valor: number; cor: string }[];
   menor?: boolean;
+  /** Cor do valor (ex.: entrada em verde, custo em vermelho). */
+  cor?: string;
   /** Texto do balão "?" ao lado do rótulo (só na tela). */
   ajuda?: string;
 }) {
   const faixa = props.semaforo ? COR_SEMAFORO[props.semaforo].cor : undefined;
-  const corValor = props.eficiencia && faixa ? faixa : undefined;
+  const corValor = props.cor ?? (props.eficiencia && faixa ? faixa : undefined);
   return (
     <div className={s.kpi} style={faixa ? { borderTopColor: faixa } : undefined}>
       <div className="rotulo">{props.rotulo}</div>

@@ -1370,3 +1370,51 @@ button.mapaCel:hover {
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
 }
+
+/* Contador de rotas por faixa, discreto, abaixo do gráfico de eficiência por rota. */
+.rotasContador {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.rotasContador span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rotasContador i {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+}
+
+/* Última linha do Resumo: valores | vales num quadro só (mesma altura), com linha fina entre os grupos. */
+.kpisDivididos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 1px repeat(3, minmax(0, 1fr));
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+}
+.kpisDivididos > .kpi + .kpi {
+  border-left: 1px solid var(--borda);
+}
+.kpiDivisor {
+  background: var(--borda-forte);
+  margin: 12px 0;
+}
+.kpiDivisor + .kpi {
+  border-left: 0 !important;
+}
+@media (max-width: 768px) {
+  .kpisDivididos {
+    grid-template-columns: 1fr 1fr;
+  }
+  .kpiDivisor {
+    grid-column: 1 / -1;
+    height: 1px;
+    margin: 0 12px;
+  }
+}

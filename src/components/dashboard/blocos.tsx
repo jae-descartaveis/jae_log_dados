@@ -647,6 +647,15 @@ function RankingRotas({ c }: { c: Contexto }) {
           {todas ? 'Recolher' : `Ver todas (${ordenadas.length})`}
         </button>
       )}
+      {/* Contador por faixa, discreto (substitui o quadro de rotas, que repetia este gráfico). */}
+      <p className={s.rotasContador}>
+        {(['VERDE', 'AMARELO', 'VERMELHO'] as Semaforo[]).map((x) => (
+          <span key={x}>
+            <i style={{ background: COR_SEMAFORO[x].cor }} />
+            {rotas.filter((r) => r.semaforo === x).length} {{ VERDE: 'com 98% ou mais', AMARELO: 'entre 95% e 97,99%', VERMELHO: 'abaixo de 95%' }[x]}
+          </span>
+        ))}
+      </p>
     </Painel>
   );
 }
@@ -930,19 +939,34 @@ const B: Bloco[] = [
     },
   },
   {
-    id: 'resumo.financeiro', aba: 'resumo', rotulo: 'Valor de entrada e custo/frete',
+    // Última linha do Resumo: valores | vales num quadro só (mesma altura), com uma linha fina dividindo os grupos.
+    id: 'resumo.financeiro', aba: 'resumo', rotulo: 'Valores (entrada e custo/frete) e vales',
     render: (c) => {
       const t = calcularFinanceiro(c).total;
+      const v = calcularVales(c);
+      const ef = v.total ? v.sim / v.total : null;
       return (
-        <Kpis>
-          <Kpi rotulo="Valor de entrada" ajuda={AJUDA.finEntradas} valor={fmtMoeda(t.entradas)} contexto="valor das NFs entregues" />
+        <div className={s.kpisDivididos}>
+          <Kpi rotulo="Valor de entrada" ajuda={AJUDA.finEntradas} valor={fmtMoeda(t.entradas)} cor="var(--verde)" contexto="valor das NFs entregues" />
           <Kpi
             rotulo="Custo / frete"
             ajuda="Frete do Fusion (CUSTO / FRETE de cada romaneio) + custos da planilha de custos diária (pedágio, estacionamento etc.). Regra 51."
             valor={fmtMoeda(t.custo)}
+            cor="var(--vermelho)"
             contexto={`Fusion ${fmtMoeda(t.frete)} + planilha ${fmtMoeda(t.equipe)}${t.entradas ? ` · ${fmtPct(t.custo / t.entradas)} da entrada` : ''}`}
           />
-        </Kpis>
+          <span className={s.kpiDivisor} aria-hidden />
+          <Kpi rotulo="Vales" ajuda={AJUDA.vale} valor={fmtNum(v.total)} contexto={v.total ? `${fmtNum(v.nao)} não realizado(s) · ${fmtNum(v.total - v.sim - v.nao)} sem retorno` : 'nenhum vale no período'} />
+          <Kpi rotulo="Vales realizados" valor={fmtNum(v.sim)} contexto="STATUS SIM na planilha de vales" />
+          <Kpi
+            rotulo="Eficiência dos vales"
+            ajuda="Vales realizados ÷ vales do período. Vale sem STATUS conta como não realizado no dia em que saiu."
+            eficiencia
+            valor={ef === null ? '—' : fmtPct(ef)}
+            semaforo={ef === null ? null : semaforo(ef)}
+            contexto={ef === null ? '—' : <Sinal semaforo={semaforo(ef)!} />}
+          />
+        </div>
       );
     },
   },
@@ -2100,8 +2124,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
     ['resumo.eficienciaDia', 'resumo.pedidosDia'], // só semanal/mensal/histórico
     ['resumo.eficienciaRota'],
     ['resumo.retornos'],
-    ['resumo.semaforo'],
-    ['resumo.financeiro', 'resumo.vales'],
+    ['resumo.financeiro'], // valores | vales no mesmo quadro
   ],
   dia: [['dia.evolucao'], ['dia.tabela']],
   rotas: [['rotas.kpis'], ['rotas.comSemVale'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia'], ['rotas.veiculos']],
