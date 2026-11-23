@@ -1,4 +1,3 @@
-| 81 | **Passada de complemento do Fusion (código do cliente)**: `npm run fusion -- --de 2026-09-22 --ate 2026-11-23 --completar`. Relê os 1.294 romaneios já lidos e guarda o código do cliente de cada pedido (só o código; decisão de 23/11, caso Sogras); os pedidos também são atualizados. Pode ser interrompida e retomada. Depois: `npm run revisar-reentregas`, que procura, para cada NF da malha fina ou em reentrega parada há mais de 5 dias, se o mesmo cliente recebeu outra entrega em até 15 dias. Resultado em `dados-locais/revisao-reentregas.csv`. | Revisão da malha fina |
 # O que temos para hoje
 
 Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário ou por entrega), ele **sai da lista** e vai para "Concluídos recentemente".
@@ -32,6 +31,7 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 | # | Item | Bloqueia |
 |---|---|---|
+| 81 | **Passada de complemento do Fusion (código do cliente)**: `npm run fusion -- --de 2026-09-22 --ate 2026-11-23 --completar`. Relê os 1.294 romaneios já lidos e guarda o código do cliente de cada pedido (só o código; decisão de 23/11, caso Sogras); os pedidos também são atualizados. Pode ser interrompida e retomada. Depois: `npm run revisar-reentregas`, que procura, para cada NF da malha fina ou em reentrega parada há mais de 5 dias, se o mesmo cliente recebeu outra entrega em até 15 dias. Resultado em `dados-locais/revisao-reentregas.csv`. | Revisão da malha fina |
 | 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
 | 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
 | 47 | **Explicar a aba Vales** (criação hoje, 19/11). | 54 |
