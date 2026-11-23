@@ -82,6 +82,11 @@ export interface SaidaNF {
  * asterisco: hipótese de acordo com o cliente e pedido realocado no novo.
  */
 export const DIAS_ENTREGA_PRESUMIDA = 7;
+/**
+ * A entrega presumida é EXCEÇÃO para reentrega demorada: só vale quando a própria NF está sem nova saída
+ * há mais de DIAS_REENTREGA_DEMORADA dias corridos. O caminho principal continua sendo a NF nos romaneios.
+ */
+export const DIAS_REENTREGA_DEMORADA = 5;
 
 export interface OpcoesCiclo {
   /** Saídas (romaneios do Fusion) das NFs. Sem elas, nenhuma NF é dada como entregue. */
@@ -123,7 +128,7 @@ export function ciclosNF(todas: Devolucao[], hoje: string, opcoes: OpcoesCiclo =
     // Entrega presumida (regra 53): a NF não saiu mais, mas o mesmo cliente recebeu outra NF que não voltou,
     // até 7 dias corridos depois da última tentativa (num dia cuja base de devoluções já chegou).
     const presumida =
-      cancel || entregaDaNF || depois.length || !limite
+      cancel || entregaDaNF || depois.length || !limite || hoje <= somarDias(ultimaDev, DIAS_REENTREGA_DEMORADA)
         ? undefined
         : (doCliente.get(nf) ?? [])
             .filter((x) => !x.voltou && x.nf !== nf && x.data > ultimaDev && x.data <= somarDias(ultimaDev, DIAS_ENTREGA_PRESUMIDA) && x.data <= limite)

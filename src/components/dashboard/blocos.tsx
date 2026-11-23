@@ -283,7 +283,7 @@ const AJUDA = {
   naPrimeira: 'Das NFs entregues, quantas foram entregues já na 1ª reentrega (voltaram uma vez só).',
   tentativasPorEntregue: 'Média de tentativas até entregar, contando a entrega original que voltou e a saída que deu certo.',
   presumida:
-    'Entrega presumida (regra 53): a NF não saiu mais, mas o MESMO cliente (código do Fusion) recebeu outra NF, que não voltou, até 7 dias corridos depois da última tentativa. Hipótese: acordo com o cliente e pedido realocado na nova NF. Conta como entregue.',
+    'Entrega presumida (regra 53), exceção para reentrega demorada: a NF está há mais de 5 dias sem sair de novo, mas o MESMO cliente (código do Fusion) recebeu outra NF, que não voltou, até 7 dias corridos depois da última tentativa. Hipótese: acordo com o cliente e pedido realocado na nova NF. Conta como entregue.',
   malhaFina: 'Malha fina das notas inexplicáveis: reentrega que não reapareceu em nenhum romaneio por mais de 30 dias corridos conta como cancelada.',
   opsEnvolvidas: 'Operações com pelo menos uma NF na base de devoluções, ligadas pelo mesmo dia e a mesma placa.',
   valorArriscado: 'Soma do valor de todas as NFs devolvidas no período (reentregas e cancelamentos).',
