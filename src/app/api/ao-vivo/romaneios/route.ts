@@ -35,8 +35,14 @@ export async function GET(req: Request) {
     : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
   const sb = await supabaseServidor();
 
-  const { data: ped, error } = await sb.from('pedidos').select('id_carga,nf,ordem,atualizado_em').eq('data', data).order('ordem').limit(5000);
-  if (error) return Response.json({ erro: error.message }, { status: 500 });
+  // Paginado: o Supabase devolve no máximo 1.000 linhas por consulta.
+  const ped: { id_carga: string; nf: string; ordem: number | null; atualizado_em: string }[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data: pag, error } = await sb.from('pedidos').select('id_carga,nf,ordem,atualizado_em').eq('data', data).order('ordem').order('id').range(de, de + 999);
+    if (error) return Response.json({ erro: error.message }, { status: 500 });
+    ped.push(...(pag ?? []));
+    if ((pag ?? []).length < 1000) break;
+  }
   const nfs: Record<string, string[]> = {};
   let lidoEm: string | null = null;
   for (const p of ped ?? []) {

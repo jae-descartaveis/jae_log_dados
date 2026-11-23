@@ -16,11 +16,17 @@ export async function GET(req: Request) {
   if (!ops.length) return Response.json({});
   const sb = await supabaseServidor();
   const ids = [...new Set(ops.map((x) => x.split('|')[1]))];
-  const { data, error } = await sb.from('pedidos').select('data,id_carga,nf,ordem').in('id_carga', ids).order('ordem').limit(20000);
-  if (error) return Response.json({ erro: error.message }, { status: 500 });
+  // Paginado: o Supabase devolve no máximo 1.000 linhas por consulta (um mês de operações passa disso).
+  const data: { data: string; id_carga: string; nf: string; ordem: number | null }[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data: pag, error } = await sb.from('pedidos').select('data,id_carga,nf,ordem').in('id_carga', ids).order('ordem').order('id').range(de, de + 999);
+    if (error) return Response.json({ erro: error.message }, { status: 500 });
+    data.push(...(pag ?? []));
+    if ((pag ?? []).length < 1000) break;
+  }
   const pedidas = new Set(ops);
   const r: Record<string, string[]> = {};
-  for (const p of data ?? []) {
+  for (const p of data) {
     const k = `${p.data}|${p.id_carga}`;
     if (!pedidas.has(k)) continue;
     (r[k] ??= []).includes(p.nf) || r[k].push(p.nf);

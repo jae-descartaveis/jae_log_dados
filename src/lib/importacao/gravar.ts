@@ -200,9 +200,14 @@ export async function planejarImportacao(sb: SupabaseClient, arquivo: Uint8Array
   }
   if (opcoes.apenasDatasNovas && linhasE.length) {
     const datas = [...new Set(linhasE.map((l) => String(l.data)))];
-    const { data, error } = await sb.from('entregas').select('data').in('data', datas);
-    if (error) throw new Error(`Erro ao consultar datas existentes: ${error.message}`);
-    const jaNoBanco = new Set((data ?? []).map((x) => x.data as string));
+    // Paginado: o Supabase devolve no máximo 1.000 linhas por consulta.
+    const jaNoBanco = new Set<string>();
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await sb.from('entregas').select('data').in('data', datas).order('id').range(de, de + 999);
+      if (error) throw new Error(`Erro ao consultar datas existentes: ${error.message}`);
+      for (const x of data ?? []) jaNoBanco.add(x.data as string);
+      if ((data ?? []).length < 1000) break;
+    }
     if (jaNoBanco.size) {
       linhasE = linhasE.filter((l) => !jaNoBanco.has(String(l.data)));
       avisos.push({

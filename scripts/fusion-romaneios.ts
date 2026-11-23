@@ -21,8 +21,9 @@
  *   npm run fusion -- --de ... --ate ... --previa    (lê, mas só mostra o que gravaria)
  *   npm run fusion -- --automatico                   (sem janela: login com FUSION_USUARIO/FUSION_SENHA)
  *   npm run fusion -- --de 2026-11-05 --ids 1187093,1187095   (romaneios avulsos, gravados com a data de --de)
- *   npm run fusion -- --de 2026-09-22 --ate 2026-11-19 --so-custo   (segunda passada: lê SÓ o custo dos
- *       romaneios lidos antes de o robô ler o custo; os pedidos já lidos ficam como estão)
+ *   npm run fusion -- --de 2026-09-22 --ate 2026-11-23 --completar   (passada de complemento: relê só os
+ *       romaneios lidos antes de o robô ler o custo ou o código do cliente, com leitura nova inteira
+ *       (pedidos atualizados também). --so-custo é o mesmo comando, nome antigo)
  *
  * Modo automático (GitHub Actions, item 67): navegador invisível e login sozinho com FUSION_USUARIO e
  * FUSION_SENHA (no computador: .env.local; no GitHub: segredos). A senha nunca é impressa nem gravada.
@@ -47,7 +48,8 @@ const PERFIL = resolve('dados-locais/fusion-perfil');
 const PAUSA_MS = 1500; // entre um relatório e outro (não sobrecarregar o Fusion)
 
 /** Pedido como sai da página (texto), antes da conversão. */
-type PedidoTexto = { ordem: string; pedido: string; nf: string; valor: string };
+/** cliente = "Código ERP" do cliente (ex.: "1-21239"); só o código, nunca nome/endereço/telefone (decisão de 23/11/2026). */
+type PedidoTexto = { ordem: string; pedido: string; nf: string; valor: string; cliente?: string };
 interface Leitura {
   id: string;
   data: string;
@@ -56,9 +58,14 @@ interface Leitura {
   erro?: string;
   pedidosCabecalho?: string;
   pedidos?: PedidoTexto[];
+  /** true = lido já com o código do cliente de cada pedido (desde 23/11/2026). */
+  clienteLido?: boolean;
   /** "CUSTO / FRETE" do relatório (texto, ex.: "620,00"); ausente = lido antes de o robô ler o custo. */
   custo?: string;
 }
+
+/** Lido antes de o robô ler custo ou código do cliente: falta completar. */
+const incompleto = (x: Leitura) => x.custo === undefined || !x.clienteLido;
 
 const valor = (args: string[], nome: string) => {
   const i = args.indexOf(nome);
@@ -104,7 +111,7 @@ const EXTRAIR = `(() => {
   if (melhor) {
     const cols = Array.from(melhor[0].querySelectorAll('th,td')).map(limpa);
     const ix = (re) => cols.findIndex((c) => re.test(c));
-    const iOrdem = ix(/^Ordem$/i), iPedido = ix(/^Pedido$/i), iNf = ix(/^NF$/i), iValor = ix(/^Valor Pedido$/i);
+    const iOrdem = ix(/^Ordem$/i), iPedido = ix(/^Pedido$/i), iNf = ix(/^NF$/i), iValor = ix(/^Valor Pedido$/i), iCliente = ix(/^C[oó]digo ERP$/i);
     for (const tr of melhor.slice(1)) {
       const td = Array.from(tr.querySelectorAll('td')).map(limpa);
       if (!td.some(Boolean)) continue;
@@ -113,6 +120,7 @@ const EXTRAIR = `(() => {
         pedido: iPedido >= 0 ? td[iPedido] || '' : '',
         nf: iNf >= 0 ? td[iNf] || '' : '',
         valor: iValor >= 0 ? td[iValor] || '' : '',
+        cliente: iCliente >= 0 ? (td[iCliente] || '').replace(/\\s+/g, '') : '',
       });
     }
   }
@@ -154,7 +162,8 @@ async function main() {
   const refazer = args.includes('--refazer');
   const previa = args.includes('--previa');
   const soGravar = args.includes('--so-gravar');
-  const soCusto = args.includes('--so-custo');
+  // --completar (nome antigo: --so-custo): relê só o que falta (custo ou código do cliente) dos romaneios já lidos.
+  const soCusto = args.includes('--completar') || args.includes('--so-custo');
   const automatico = args.includes('--automatico') || args.includes('--testar-login') || !!process.env.CI;
   if (![de, ate].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) || de > ate) throw new Error('Datas inválidas (use AAAA-MM-DD).');
 
@@ -197,15 +206,14 @@ async function main() {
     console.log(`${convertidas} romaneio(s) do primeiro teste convertidos para o formato enxuto (dados de clientes apagados do arquivo).`);
   }
 
-  // --so-custo: só os romaneios já lidos que ainda não têm o custo (lidos antes de o robô ler o custo).
-  // --testar-login: abre SEMPRE um romaneio (mesmo já lido), só para provar o login; não grava no banco.
+    // --testar-login: abre SEMPRE um romaneio (mesmo já lido), só para provar o login; não grava no banco.
   const testarLogin = args.includes('--testar-login');
   const fila = testarLogin
     ? ids.slice(-1)
     : soGravar
     ? []
     : soCusto
-      ? ids.filter((x) => salvas[x.id]?.ok && salvas[x.id].custo === undefined)
+      ? ids.filter((x) => salvas[x.id]?.ok && incompleto(salvas[x.id]))
       : ids.filter((x) => refazer || !salvas[x.id]?.ok);
   console.log(`Período ${de} a ${ate}: ${ids.length} ID(s) de carga, ${fila.length} para ler no Fusion.`);
   if (args.includes('--listar')) return; // --listar: só mostra a contagem, sem abrir o navegador
@@ -218,8 +226,8 @@ async function main() {
     return;
   }
   if (fila.length) await lerFusion(fila, salvas, salvar, automatico, soCusto);
-  const semCusto = ids.filter((x) => salvas[x.id]?.ok && salvas[x.id].custo === undefined).length;
-  if (semCusto) console.log(`${semCusto} romaneio(s) lidos ainda sem o custo: rode de novo com --so-custo (mesmas datas).`);
+  const faltando = ids.filter((x) => salvas[x.id]?.ok && incompleto(salvas[x.id])).length;
+  if (faltando) console.log(`${faltando} romaneio(s) lidos ainda sem o custo ou o código do cliente: rode de novo com --completar (mesmas datas).`);
 
   // Gravação no banco: todos os romaneios do período já lidos (a importação grava só o que mudou).
   const romaneios: RomaneioLido[] = ids
@@ -230,14 +238,14 @@ async function main() {
       data: x.data,
       pedidosCabecalho: x.pedidosCabecalho ? Number(x.pedidosCabecalho) : null,
       custo: x.custo ? numero(x.custo) : null,
-      pedidos: (x.pedidos ?? []).map((p) => ({ ordem: p.ordem ? Number(p.ordem) : null, pedido: p.pedido.trim(), nf: p.nf.trim(), valor: numero(p.valor) })),
+      pedidos: (x.pedidos ?? []).map((p) => ({ ordem: p.ordem ? Number(p.ordem) : null, pedido: p.pedido.trim(), nf: p.nf.trim(), valor: numero(p.valor), cliente: p.cliente || null })),
     }));
   if (!romaneios.length) return;
   const { data: perfis } = await sb.from('perfis').select('id').eq('papel', 'admin').eq('ativo', true).limit(1);
   if (!perfis?.[0]) throw new Error('Nenhum admin ativo para registrar a importação.');
   const r = await importarRomaneios(sb, romaneios, { usuarioId: perfis[0].id, arquivoNome: `Fusion DMS romaneios ${de} a ${ate}`, previa });
   console.log(
-    `${previa ? '[PRÉVIA] ' : ''}Banco: ${romaneios.length} romaneio(s), ${r.lidas} pedido(s): ${r.novas} novo(s), ${r.alteradas} alterado(s), ${r.removidas} removido(s) (saíram do romaneio), ${r.iguais} igual(is) · custos: ${r.custos.novos} novo(s), ${r.custos.alterados} alterado(s) · avisos: ${r.avisos.length}`,
+    `${previa ? '[PRÉVIA] ' : ''}Banco: ${romaneios.length} romaneio(s), ${r.lidas} pedido(s): ${r.novas} novo(s), ${r.alteradas} alterado(s), ${r.removidas} removido(s) (saíram do romaneio), ${r.iguais} igual(is) · custos: ${r.custos.novos} novo(s), ${r.custos.alterados} alterado(s) · código do cliente preenchido em ${r.clientesPreenchidos} pedido(s) · avisos: ${r.avisos.length}`,
   );
   for (const a of r.avisos.filter((x) => x.tipo !== 'informativo').slice(0, 30)) console.log(`  aviso: ${a.mensagem}`);
   const foraDoBanco = r.avisos.filter((x) => x.tipo === 'informativo' && /sem operação no banco/.test(x.mensagem)).length;
@@ -296,14 +304,15 @@ async function lerFusion(fila: { id: string; data: string }[], salvas: Record<st
       try {
         const r = i === 0 ? teste : await ler(x.id);
         if (!r.temRelatorio) throw new Error('relatório não abriu (sessão expirou?)');
-        // Segunda passada (--so-custo): só o custo; os pedidos ficam como foram lidos.
-        if (soCusto) salvas[x.id] = { ...salvas[x.id], custo: r.custo };
-        else salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: true, pedidosCabecalho: r.pedidosCabecalho, custo: r.custo, pedidos: r.pedidos };
+        // Leitura nova inteira, também na passada de complemento (--completar): a página já foi aberta, e a
+        // leitura antiga do arquivo local pode estar desatualizada (o robô do GitHub pode ter removido pedidos
+        // que saíram do romaneio depois). Romaneio lido sem nenhum pedido não remove nada do banco.
+        salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: true, pedidosCabecalho: r.pedidosCabecalho, custo: r.custo, clienteLido: true, pedidos: r.pedidos };
         if (r.pedidos.length) ok++;
         else vazios++;
       } catch (e) {
         falhas++;
-        // Na segunda passada, uma falha não apaga a leitura boa dos pedidos.
+        // Na passada de complemento, uma falha não apaga a leitura boa dos pedidos.
         if (!soCusto) salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: false, erro: (e as Error).message };
         if (/sess[aã]o expirou/.test((e as Error).message)) {
           salvar();

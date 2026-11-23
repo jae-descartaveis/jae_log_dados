@@ -13,11 +13,12 @@ export interface RomaneioLido {
   pedidosCabecalho: number | null; // "N Pedidos" do cabeçalho do relatório
   /** "CUSTO / FRETE" do relatório; null = não lido (não mexe no que está no banco). */
   custo?: number | null;
-  pedidos: { ordem: number | null; pedido: string; nf: string; valor: number | null }[];
+  pedidos: { ordem: number | null; pedido: string; nf: string; valor: number | null; cliente?: string | null }[];
 }
 
-type Linha = { data: string; id_carga: string; ordem: number | null; pedido: string; nf: string; valor: number | null };
-const CAMPOS = ['ordem', 'nf', 'valor'] as const;
+/** cliente_codigo = "Código ERP" do cliente no Fusion (só o código; decisão de 23/11/2026). */
+type Linha = { data: string; id_carga: string; ordem: number | null; pedido: string; nf: string; valor: number | null; cliente_codigo: string | null };
+const CAMPOS = ['ordem', 'nf', 'valor', 'cliente_codigo'] as const;
 const chave = (l: Pick<Linha, 'data' | 'id_carga' | 'pedido'>) => `${l.data}|${l.id_carga}|${l.pedido}`;
 
 export interface ResultadoFusion {
@@ -29,6 +30,8 @@ export interface ResultadoFusion {
   iguais: number;
   /** Custo de cada romaneio (tabela custos_romaneio). */
   custos: { novos: number; alterados: number };
+  /** Pedidos que ganharam o código do cliente pela 1ª vez (passada de complemento). */
+  clientesPreenchidos: number;
   avisos: Aviso[];
   importacaoId: number | null;
 }
@@ -53,7 +56,7 @@ export async function importarRomaneios(
       }
       if (vistos.has(p.pedido)) continue;
       vistos.add(p.pedido);
-      linhas.push({ data: r.data, id_carga: r.id, ordem: p.ordem, pedido: p.pedido, nf: p.nf, valor: p.valor });
+      linhas.push({ data: r.data, id_carga: r.id, ordem: p.ordem, pedido: p.pedido, nf: p.nf, valor: p.valor, cliente_codigo: p.cliente || null });
     }
     // O cabeçalho do relatório do Fusion não atualiza (19/11/2026): vale só a contagem das linhas de pedido.
   }
@@ -63,7 +66,8 @@ export async function importarRomaneios(
   // Por isso a diferença é "informativo" (fica na importação, não vai para o sino de notificações).
   const datas = [...new Set(romaneios.map((r) => r.data))];
   const ops = new Map<string, number>();
-  await emLotes(datas, 30, async (lote) => {
+  // Lotes pequenos: o Supabase devolve no máximo 1.000 linhas por consulta (~35 operações por dia).
+  await emLotes(datas, 20, async (lote) => {
     const { data, error } = await sb.from('entregas').select('data,id_carga,pedidos').in('data', lote);
     if (error) throw new Error(error.message);
     for (const o of data ?? []) ops.set(`${o.data}|${o.id_carga}`, o.pedidos);
@@ -80,8 +84,9 @@ export async function importarRomaneios(
   // Diferença com o banco.
   const existentes = new Map<string, Linha>();
   const ids = [...new Set(romaneios.map((r) => r.id))];
-  await emLotes(ids, 100, async (lote) => {
-    const { data, error } = await sb.from('pedidos').select('data,id_carga,ordem,pedido,nf,valor').in('id_carga', lote);
+  // Até ~35 pedidos por romaneio: 20 romaneios por consulta ficam abaixo do limite de 1.000 linhas.
+  await emLotes(ids, 20, async (lote) => {
+    const { data, error } = await sb.from('pedidos').select('data,id_carga,ordem,pedido,nf,valor,cliente_codigo').in('id_carga', lote);
     if (error) throw new Error(error.message);
     for (const l of (data ?? []) as Linha[]) existentes.set(chave(l), { ...l, valor: l.valor === null ? null : Number(l.valor) });
   });
@@ -89,6 +94,7 @@ export async function importarRomaneios(
   const alteracoes: { tabela: string; chave: string; campos: { campo: string; antes: unknown; depois: unknown }[] }[] = [];
   let novas = 0;
   let iguais = 0;
+  let preenchidos = 0;
   for (const l of linhas) {
     const atual = existentes.get(chave(l));
     if (!atual) {
@@ -101,7 +107,11 @@ export async function importarRomaneios(
       iguais++;
       continue;
     }
-    alteracoes.push({ tabela: 'pedidos', chave: `${l.data} | ${l.id_carga} | pedido ${l.pedido}`, campos });
+    // Código do cliente preenchido pela 1ª vez (passada de complemento): grava, mas não entra no antes/depois
+    // (seriam ~20 mil "alterações" sem informação). Mudança de um código JÁ gravado continua registrada.
+    const registrar = campos.filter((c) => !(c.campo === 'cliente_codigo' && c.antes === null));
+    if (registrar.length) alteracoes.push({ tabela: 'pedidos', chave: `${l.data} | ${l.id_carga} | pedido ${l.pedido}`, campos: registrar });
+    else preenchidos++;
     gravar.push({ ...atual, ...Object.fromEntries(campos.map((c) => [c.campo, c.depois])) } as Linha);
   }
   // Pedidos que SAÍRAM do romaneio desde a última leitura (decisão de 19/11/2026: no Fusion, a NF que
@@ -146,6 +156,7 @@ export async function importarRomaneios(
     removidas: remover.length,
     iguais,
     custos,
+    clientesPreenchidos: preenchidos,
     avisos,
     importacaoId: null as number | null,
   };

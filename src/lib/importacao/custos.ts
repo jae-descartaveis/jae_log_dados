@@ -77,7 +77,8 @@ export async function importarCustos(
 
   // Equipe de cada operação dos dias lidos.
   const opsPorDia = new Map<string, { id_carga: string; equipe: string[] }[]>();
-  await emLotes(dias, 30, async (lote) => {
+  // ~35 operações por dia: 20 dias por consulta ficam abaixo do limite de 1.000 linhas do Supabase.
+  await emLotes(dias, 20, async (lote) => {
     const { data, error } = await sb.from('entregas').select('data,id_carga,motorista,ajudante,ajudante2').in('data', lote);
     if (error) throw new Error(error.message);
     for (const o of data ?? []) {
