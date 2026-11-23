@@ -121,10 +121,15 @@ function montarVales(c: Contexto) {
     .map((x) => ({ ...x, rotaOp: (x.idCarga && ops.get(`${x.data}|${x.idCarga}`)?.rota) || x.rota || '(sem rota)' }));
   const sim = lista.filter((x) => x.status === 'SIM').length;
   const nao = lista.filter((x) => x.status === 'NÃO').length;
+  // Sem STATUS: reprogramado se o código reaparece em outro dia; senão, sem retorno (ainda).
+  const reprogramados = lista.filter((x) => !x.status && x.proxima).length;
+  const codigos = new Map<string, (typeof lista)[number]>();
+  for (const x of lista) if (x.codigo !== 'SEM CÓDIGO') codigos.set(x.codigo, x); // a última ida no filtro
+  const resolvidos = [...codigos.values()].filter((x) => x.desfecho === 'SIM').length;
   // Por rota: vales + pedidos/realizadas das operações da rota (planilha diária).
-  const porRota = new Map<string, { rota: string; vales: number; sim: number; nao: number; pedidos: number; realizadas: number }>();
+  const porRota = new Map<string, { rota: string; vales: number; sim: number; nao: number; reprog: number; pedidos: number; realizadas: number }>();
   const linha = (rota: string) => {
-    if (!porRota.has(rota)) porRota.set(rota, { rota, vales: 0, sim: 0, nao: 0, pedidos: 0, realizadas: 0 });
+    if (!porRota.has(rota)) porRota.set(rota, { rota, vales: 0, sim: 0, nao: 0, reprog: 0, pedidos: 0, realizadas: 0 });
     return porRota.get(rota)!;
   };
   for (const x of lista) {
@@ -132,6 +137,7 @@ function montarVales(c: Contexto) {
     l.vales++;
     if (x.status === 'SIM') l.sim++;
     if (x.status === 'NÃO') l.nao++;
+    if (!x.status && x.proxima) l.reprog++;
   }
   for (const e of c.fe) {
     if (!porRota.has(e.rota)) continue; // só rotas que levaram vale
@@ -139,8 +145,12 @@ function montarVales(c: Contexto) {
     l.pedidos += e.pedidos;
     l.realizadas += e.realizadas;
   }
-  return { lista, total: lista.length, sim, nao, semRetorno: lista.length - sim - nao, porRota };
+  return { lista, total: lista.length, sim, nao, reprogramados, semRetorno: lista.length - sim - nao - reprogramados, porRota, distintos: codigos.size, resolvidos };
 }
+
+/** Status de uma ida do vale: SIM, NÃO, reprogramado (sem STATUS e reapareceu) ou sem retorno (ainda). */
+const statusVale = (x: { status: 'SIM' | 'NÃO' | null; proxima?: string }) =>
+  x.status ?? (x.proxima ? `reprogramado (${fmtData(x.proxima)})` : 'sem retorno');
 
 /** Agrupa o motivo (texto livre) dos vales não realizados nos casos mais comuns. */
 function grupoMotivoVale(m: string): string {
@@ -335,6 +345,22 @@ function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] 
             </div>
           </>
         )}
+        {ciclo.refaturada && (
+          <>
+            <span className={s.etapaSeta}>→</span>
+            <div className={s.etapa} data-trat="CANCELAR" style={{ borderStyle: 'dashed' }}>
+              <strong>
+                {fmtData(ciclo.refaturada.data)} · CANCELADA · REFATURADA
+              </strong>
+              <div>
+                O mesmo cliente recebeu a NF <span className="mono">{ciclo.refaturada.nf}</span>
+                {ciclo.refaturada.valor !== undefined ? ` de mesmo valor (${fmtMoeda(ciclo.refaturada.valor)})` : ''} no romaneio{' '}
+                <span className="mono">{ciclo.refaturada.idCarga}</span>: a NF original foi substituída
+              </div>
+              <EquipeSaida x={ciclo.refaturada} />
+            </div>
+          </>
+        )}
         {ciclo.malhaFina && (
           <>
             <span className={s.etapaSeta}>→</span>
@@ -404,6 +430,8 @@ const AJUDA = {
   naPrimeira: 'Das NFs entregues, quantas foram entregues já na 1ª reentrega (voltaram uma vez só).',
   tentativasPorEntregue: 'Média de tentativas até entregar, contando a entrega original que voltou e a saída que deu certo.',
   vale: 'Vale = documento com código próprio, gerado quando há problema na entrega original, para resolver com reposição, coleta ou troca de item. Sai junto com a rota, além dos pedidos. Fonte: planilha "VALES (ACOMPANHAMENTO)".',
+  valeReprogramado: 'Vale sem STATUS (sem retorno no dia) cujo código reaparece em outra aba, em outro dia: voltou para a rota. Decisão de 23/11/2026 com a equipe da planilha.',
+  valeDistinto: 'Vales contados pelo CÓDIGO: o mesmo vale que sai em vários dias conta uma vez aqui. Ida = cada dia em que ele aparece na planilha.',
   valeSemOperacao: 'Vales sem operação na planilha diária naquele dia: idas só para resolver vales, ou placa vazia ou diferente. Entram nos totais, com a rota escrita na planilha de vales.',
   eficienciaComVales:
     'PROVISÓRIA (regra em definição com a gestão). Eficiência com vales = (pedidos realizados + vales realizados) ÷ (pedidos + vales). Mostra o trabalho que a rota fez além dos pedidos: rota que leva muitos vales e realiza bem sobe; a que leva muitos e não realiza cai.',
@@ -412,6 +440,8 @@ const AJUDA = {
   finFrete: '"CUSTO / FRETE" do Relatório Realizado da Carga no Fusion, um valor por romaneio. É o valor final: não muda depois de emitido.',
   finEquipe: 'Coluna UTILIZADO da planilha de custos diária (pedágio, estacionamento, abastecimento, descarga etc.). Lançamento sem rota definida entra no total, mas não nas rotas.',
   finLiquido: 'Valor líquido = entradas − custo total (frete do Fusion + custos da equipe). Regra 51.',
+  refaturada:
+    'NF refaturada (regra 56), exceção para reentrega demorada: a NF está há mais de 5 dias sem sair de novo e o MESMO cliente recebeu, em até 7 dias, uma NF nova com o MESMO valor. A original foi substituída: conta como cancelada.',
   presumida:
     'Entrega presumida (regra 53), exceção para reentrega demorada: a NF está há mais de 5 dias sem sair de novo, mas o MESMO cliente (código do Fusion) recebeu outra NF, que não voltou, até 7 dias corridos depois da última tentativa. Hipótese: acordo com o cliente e pedido realocado na nova NF. Conta como entregue.',
   malhaFina: 'Malha fina das notas inexplicáveis: reentrega que não reapareceu em nenhum romaneio por mais de 30 dias corridos conta como cancelada.',
@@ -1302,6 +1332,11 @@ const B: Bloco[] = [
             </span>
             <span>
               <Situacao s="cancelada" /> {porSit('cancelada')}
+              {linhas.some((x) => x.refaturada || x.malhaFina) && (
+                <span title={`${AJUDA.refaturada} ${AJUDA.malhaFina}`}>
+                  {' '}({linhas.filter((x) => x.refaturada).length} refaturada(s), {linhas.filter((x) => x.malhaFina).length} na malha fina)
+                </span>
+              )}
             </span>
             <span>
               <Situacao s="entregue" /> {porSit('entregue')}
@@ -1325,10 +1360,10 @@ const B: Bloco[] = [
             colunas={[
               { rotulo: 'NF', valor: (x) => x.nf, mono: true },
               { rotulo: 'Cliente', valor: (x) => x.cliente },
-              { rotulo: 'Situação', valor: (x) => rotuloSituacao(x.situacao, x.presumida) + (x.malhaFina ? ' (malha fina)' : ''), render: (x) => (
+              { rotulo: 'Situação', valor: (x) => rotuloSituacao(x.situacao, x.presumida) + (x.malhaFina ? ' (malha fina)' : x.refaturada ? ' (refaturada)' : ''), render: (x) => (
                   <>
                     <Situacao s={x.situacao} presumida={x.presumida} />
-                    {x.malhaFina && <span style={{ color: 'var(--texto-sec)', fontSize: 11 }}> malha fina</span>}
+                    {(x.malhaFina || x.refaturada) && <span style={{ color: 'var(--texto-sec)', fontSize: 11 }}> {x.malhaFina ? 'malha fina' : 'refaturada'}</span>}
                   </>
                 ) },
               { rotulo: 'Tentativas', valor: (x) => x.tentativas.length, num: true },
@@ -1404,13 +1439,17 @@ const B: Bloco[] = [
               partes={[
                 { rotulo: 'realizados', valor: v.sim, cor: 'var(--verde)' },
                 { rotulo: 'não realizados', valor: v.nao, cor: 'var(--vermelho)' },
+                { rotulo: 'reprogramados', valor: v.reprogramados, cor: 'var(--amarelo)' },
                 { rotulo: 'sem retorno', valor: v.semRetorno, cor: 'var(--borda-forte)' },
               ]}
             />
             <Kpi rotulo="Não realizados" valor={fmtNum(v.nao)} semaforo={v.nao ? 'VERMELHO' : null} contexto="com motivo na planilha" />
-            <Kpi rotulo="Sem retorno" valor={fmtNum(v.semRetorno)} contexto="STATUS vazio na planilha" />
+            <Kpi rotulo="Reprogramados" ajuda={AJUDA.valeReprogramado} valor={fmtNum(v.reprogramados)} contexto="sem STATUS, voltaram em outro dia" />
+            <Kpi rotulo="Sem retorno" valor={fmtNum(v.semRetorno)} contexto="sem STATUS e ainda não reapareceram" />
           </Kpis>
           <Kpis>
+            <Kpi rotulo="Vales distintos" ajuda={AJUDA.valeDistinto} valor={fmtNum(v.distintos)} menor contexto={v.distintos ? `${(v.total / v.distintos).toFixed(2).replace('.', ',')} ida(s) por vale` : ''} />
+            <Kpi rotulo="Resolvidos ao final" valor={v.distintos ? fmtPct(v.resolvidos / v.distintos, 0) : '—'} menor contexto={`${fmtNum(v.resolvidos)} vale(s) realizados nesta ida ou depois`} />
             <Kpi rotulo="Operações com vale" valor={fmtNum(comVale)} de={fmtNum(ops)} menor contexto="ligadas pela placa" />
             <Kpi rotulo="Vales por operação com vale" valor={comVale ? (v.lista.filter((x) => x.idCarga).length / comVale).toFixed(1).replace('.', ',') : '—'} menor />
             <Kpi rotulo="Vales sem operação" ajuda={AJUDA.valeSemOperacao} valor={fmtNum(v.lista.filter((x) => !x.idCarga).length)} menor contexto="placa vazia ou diferente da planilha diária" />
@@ -1435,7 +1474,8 @@ const B: Bloco[] = [
               { rotulo: 'Vales', valor: (x) => x.vales, num: true },
               { rotulo: 'Realizados', valor: (x) => x.sim, num: true },
               { rotulo: 'Não realiz.', valor: (x) => x.nao, num: true },
-              { rotulo: 'Sem retorno', valor: (x) => x.vales - x.sim - x.nao, num: true },
+              { rotulo: 'Reprog.', valor: (x) => x.reprog, num: true },
+              { rotulo: 'Sem retorno', valor: (x) => x.vales - x.sim - x.nao - x.reprog, num: true },
               { rotulo: '% vales', valor: (x) => (x.vales ? x.sim / x.vales : 0), render: (x) => (x.vales ? fmtPct(x.sim / x.vales, 0) : '—'), num: true },
               { rotulo: 'Pedidos', valor: (x) => x.pedidos, num: true },
               { rotulo: 'Eficiência (pedidos)', valor: (x) => eficiencia(x.realizadas, x.pedidos) ?? 0, render: (x) => fmtPct(eficiencia(x.realizadas, x.pedidos)), num: true },
@@ -1504,7 +1544,9 @@ const B: Bloco[] = [
               { rotulo: 'Placa', valor: (x) => x.placa, mono: true },
               { rotulo: 'Motorista', valor: (x) => x.motorista },
               { rotulo: 'Ajudante', valor: (x) => x.ajudante },
-              { rotulo: 'Status', valor: (x) => x.status ?? 'sem retorno' },
+              { rotulo: 'Ida', valor: (x) => x.ida, render: (x) => `${x.ida}ª`, num: true },
+              { rotulo: 'Status', valor: (x) => statusVale(x) },
+              { rotulo: 'Desfecho', valor: (x) => x.desfecho ?? 'em aberto', render: (x) => (x.desfecho === 'SIM' ? 'realizado' : x.desfecho === 'NÃO' && !x.proxima ? 'não realizado' : 'em aberto') },
               { rotulo: 'Motivo', valor: (x) => x.motivo },
               { rotulo: 'Tratativa', valor: (x) => x.tratativa },
             ]}

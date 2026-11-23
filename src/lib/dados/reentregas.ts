@@ -32,6 +32,8 @@ export interface CicloNF {
   malhaFina?: boolean;
   /** Entregue com asterisco (regra 53): `entrega` é a saída de OUTRA NF do mesmo cliente. */
   presumida?: boolean;
+  /** Cancelada por refaturamento (regra 56): NF nova do mesmo cliente com o mesmo valor. */
+  refaturada?: SaidaNF;
 }
 
 /** Malha fina: dias corridos sem reaparecer até a NF em reentrega contar como cancelada (decisão de 19/11/2026: de 60 para 30 dias, porque reentrega parada há mais de 15 dias provavelmente já foi cancelada). */
@@ -127,18 +129,24 @@ export function ciclosNF(todas: Devolucao[], hoje: string, opcoes: OpcoesCiclo =
     const entregaDaNF = cancel ? undefined : depois.find((x) => limite && x.data <= limite);
     // Entrega presumida (regra 53): a NF não saiu mais, mas o mesmo cliente recebeu outra NF que não voltou,
     // até 7 dias corridos depois da última tentativa (num dia cuja base de devoluções já chegou).
-    const presumida =
-      cancel || entregaDaNF || depois.length || !limite || hoje <= somarDias(ultimaDev, DIAS_REENTREGA_DEMORADA)
-        ? undefined
-        : (doCliente.get(nf) ?? [])
-            .filter((x) => !x.voltou && x.nf !== nf && x.data > ultimaDev && x.data <= somarDias(ultimaDev, DIAS_ENTREGA_PRESUMIDA) && x.data <= limite)
-            .sort((a, b) => a.data.localeCompare(b.data))[0];
+    // Exceções (regras 53 e 56): só para reentrega demorada (> 5 dias sem nova saída da própria NF).
+    const excecao = !cancel && !entregaDaNF && !depois.length && hoje > somarDias(ultimaDev, DIAS_REENTREGA_DEMORADA);
+    const janela = (doCliente.get(nf) ?? [])
+      .filter((x) => x.nf !== nf && x.data > ultimaDev && x.data <= somarDias(ultimaDev, DIAS_ENTREGA_PRESUMIDA))
+      .sort((a, b) => a.data.localeCompare(b.data));
+    // Refaturada (regra 56): NF nova do mesmo cliente com o MESMO valor (pedido no Fusion; sem saída, o da
+    // devolução) = a NF original foi substituída: conta como CANCELADA.
+    const valorNF = saidas.find((x) => x.valor !== undefined)?.valor ?? tentativas[tentativas.length - 1].valor;
+    const refaturada = excecao && valorNF ? janela.find((x) => x.valor !== undefined && Math.abs(x.valor - valorNF) < 0.01) : undefined;
+    // Entrega presumida (regra 53): outra NF do mesmo cliente, de outro valor, que não voltou e cuja base de
+    // devoluções já chegou.
+    const presumida = excecao && !refaturada && limite ? janela.find((x) => !x.voltou && x.data <= limite) : undefined;
     const entrega = entregaDaNF ?? presumida;
     // Malha fina: sem cancelamento, sem entrega e sem NENHUMA saída depois da última devolução por mais de DIAS_MALHA_FINA dias corridos.
     const prazo = somarDias(ultimaDev, DIAS_MALHA_FINA);
-    const malhaFina = !cancel && !entrega && !depois.length && hoje > prazo;
-    const situacao: SituacaoNF = cancel || malhaFina ? 'cancelada' : entrega ? 'entregue' : 'em_andamento';
-    const fim = cancel ? cancel.data : entrega ? entrega.data : malhaFina ? prazo : hoje;
+    const malhaFina = !cancel && !refaturada && !entrega && !depois.length && hoje > prazo;
+    const situacao: SituacaoNF = cancel || refaturada || malhaFina ? 'cancelada' : entrega ? 'entregue' : 'em_andamento';
+    const fim = cancel ? cancel.data : refaturada ? refaturada.data : entrega ? entrega.data : malhaFina ? prazo : hoje;
     r.set(nf, {
       nf,
       cliente: tentativas[tentativas.length - 1].cliente,
@@ -147,9 +155,10 @@ export function ciclosNF(todas: Devolucao[], hoje: string, opcoes: OpcoesCiclo =
       diasEmAberto: diasOperacao(tentativas[0].data, fim),
       saidas,
       entrega,
-      emRota: !cancel && !entrega ? depois[depois.length - 1] : undefined,
+      emRota: !cancel && !refaturada && !entrega ? depois[depois.length - 1] : undefined,
       malhaFina: malhaFina || undefined,
       presumida: presumida ? true : undefined,
+      refaturada,
     });
   }
   return r;

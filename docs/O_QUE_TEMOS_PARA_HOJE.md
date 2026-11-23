@@ -32,7 +32,6 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | # | Item | Bloqueia |
 |---|---|---|
 | 82 | **Vales: aguardando a gestão.** (a) Regra da eficiência: a eficiência com vales afeta a da rota direto, ou são duas (rota e vales), ou uma só? Até a decisão, a coluna "Eficiência com vales" da aba Vales é provisória, e a eficiência da rota continua só com os pedidos. (b) Pedir que a placa seja sempre preenchida na planilha de vales. Já definido: STATUS vazio fica como "sem retorno"; existem idas só para resolver vales, então alguns vales não têm operação na planilha diária. Segredo no GitHub e variável na Vercel cadastrados. | Regra final da eficiência |
-| 81 | **Passada de complemento do Fusion (código do cliente)**: `npm run fusion -- --de 2026-09-22 --ate 2026-11-23 --completar`. Relê os 1.294 romaneios já lidos e guarda o código do cliente e o tipo de pagamento de cada pedido (só o código; decisão de 23/11, caso Sogras); os pedidos também são atualizados. Pode ser interrompida e retomada. Depois: `npm run revisar-reentregas`, que procura, para cada NF da malha fina ou em reentrega parada há mais de 5 dias, se o mesmo cliente recebeu outra entrega em até 15 dias. Resultado em `dados-locais/revisao-reentregas.csv`.  Com os códigos, a **regra 53 (Entregue*)** passa a valer sozinha no dashboard, inclusive para as NFs da malha fina. | Entregue* e revisão da malha fina |
 | 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
 | 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
 | 69 | **Documento de revisão dos gráficos e indicadores do Dashboard**: você manda um documento com todas as mudanças visuais; o Claude aplica. | Revisão visual do Dashboard |
@@ -56,6 +55,8 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 
 ## Concluídos recentemente
+
+- **Revisão das reentregas paradas** (itens 81, 23/11/2026): complemento do Fusion concluído (código do cliente e forma de pagamento nos 20.941 pedidos). Regras 53 (Entregue*) e 56 (refaturada) no ciclo. Das 35 reentregas paradas há mais de 5 dias: **11 refaturadas** (canceladas), **6 Entregue***, **13 na malha fina** (11 delas sem código de cliente: a NF nunca aparece num romaneio) e **5 em aberto**. Lista em `dados-locais/revisao-reentregas.csv` (`npm run revisar-reentregas`).
 
 - **Vales** (itens 47 e 54, 23/11/2026): planilha "VALES (ACOMPANHAMENTO)" no banco (1.538 vales de 22/09 a 19/11; nada antes da régua base), no corte das 22h e no Ao vivo (bloco "Vales em rota" e coluna Vales por placa). Aba **Vales** do dashboard: realizados, não realizados, sem retorno, por rota com **eficiência com vales**, motivos agrupados, por motorista e tabela completa. Regra 55.
 

@@ -59,6 +59,20 @@ export interface DataDisponivel {
   devolucoes: number;
 }
 
+/**
+ * Vale do período com o ciclo pelo CÓDIGO (regra 55): o mesmo vale reaparece em outras abas quando não teve
+ * retorno ou não foi realizado. Cada aparição é uma ida.
+ */
+export type ValeDoPeriodo = Vale & {
+  idCarga: string | null;
+  /** Próximo dia em que o mesmo código aparece (vale reprogramado). */
+  proxima?: string;
+  /** Nº desta ida (1 = primeira vez que o código aparece). */
+  ida: number;
+  /** Desfecho do código: SIM se foi realizado nesta ida ou depois; senão, o status da última ida. */
+  desfecho: 'SIM' | 'NÃO' | null;
+};
+
 /** Valores de uma operação (romaneio) para a aba Financeiro (regra 51). */
 export interface FinOperacao {
   data: string;
@@ -112,7 +126,7 @@ export interface BaseDados {
   /** Último dia com a base de devoluções no banco ("entregue" só vale até esse dia). */
   ultimaDataDevolucoes: string;
   /** Vales do período (itens 47 e 54), com a operação ligada pela placa (null = sem operação). */
-  vales: (Vale & { idCarga: string | null })[];
+  vales: ValeDoPeriodo[];
   /** Aba Financeiro: valores por operação e custos da equipe do período. */
   financeiro: { operacoes: FinOperacao[]; custosEquipe: CustoEquipe[]; pagamentos: FinPagamento[] };
   /** Catálogo de motivos (aba MOTIVOS RETORNOS). */

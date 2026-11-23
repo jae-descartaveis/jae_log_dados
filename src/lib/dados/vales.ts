@@ -19,6 +19,8 @@ export interface Vale {
   status: 'SIM' | 'NÃO' | null;
   motivo: string;
   tratativa: string;
+  /** Ao vivo: em quantos dias ANTERIORES o mesmo código já saiu (0 = primeira ida). */
+  idasAnteriores?: number;
 }
 
 export interface LeituraVales {

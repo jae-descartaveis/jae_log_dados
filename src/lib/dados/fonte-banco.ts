@@ -145,7 +145,7 @@ async function entregasAoMesmoCliente(sb: SupabaseClient, devs: { nf: string; da
 
 /** Vales do intervalo (itens 47 e 54). */
 async function carregarVales(sb: SupabaseClient, intervalo: Intervalo): Promise<BaseDados['vales']> {
-  const r: BaseDados['vales'] = [];
+  const r: Omit<BaseDados['vales'][number], 'ida' | 'desfecho' | 'proxima'>[] = [];
   for (let de = 0; ; de += 1000) {
     const { data, error } = await sb
       .from('vales')
@@ -163,8 +163,30 @@ async function carregarVales(sb: SupabaseClient, intervalo: Intervalo): Promise<
         cliente: x.cliente ?? '', rota: x.rota ?? '', status: x.status as 'SIM' | 'NÃO' | null, motivo: x.motivo ?? '', tratativa: x.tratativa ?? '', idCarga: x.id_carga,
       })),
     );
-    if ((data ?? []).length < 1000) return r;
+    if ((data ?? []).length < 1000) break;
   }
+  return comCicloDosVales(sb, r);
+}
+
+/** Ciclo de cada vale pelo código (regra 55): ida nº, próxima aparição e desfecho, em todo o histórico. */
+async function comCicloDosVales(sb: SupabaseClient, lista: Omit<BaseDados['vales'][number], 'ida' | 'desfecho' | 'proxima'>[]): Promise<BaseDados['vales']> {
+  const codigos = [...new Set(lista.map((x) => x.codigo).filter((c) => c !== 'SEM CÓDIGO'))];
+  const aparicoes = new Map<string, { data: string; status: string | null }[]>();
+  for (let i = 0; i < codigos.length; i += 200) {
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await sb.from('vales').select('data,codigo,status').in('codigo', codigos.slice(i, i + 200)).order('data').order('codigo').order('n').range(de, de + 999);
+      if (error) throw new Error(`Erro ao ler o ciclo dos vales: ${error.message}`);
+      for (const x of data ?? []) aparicoes.set(x.codigo, [...(aparicoes.get(x.codigo) ?? []), { data: x.data, status: x.status }]);
+      if ((data ?? []).length < 1000) break;
+    }
+  }
+  return lista.map((v) => {
+    const l = v.codigo === 'SEM CÓDIGO' ? [{ data: v.data, status: v.status }] : aparicoes.get(v.codigo) ?? [{ data: v.data, status: v.status }];
+    const dias = [...new Set(l.map((x) => x.data))].sort();
+    const daqui = l.filter((x) => x.data >= v.data);
+    const desfecho = daqui.some((x) => x.status === 'SIM') ? 'SIM' : ((daqui.at(-1)?.status ?? null) as 'SIM' | 'NÃO' | null);
+    return { ...v, ida: dias.indexOf(v.data) + 1, proxima: dias.find((d) => d > v.data), desfecho };
+  });
 }
 
 /** Aba Financeiro: valores por operação (função financeiro_operacoes) e custos da equipe do intervalo. */

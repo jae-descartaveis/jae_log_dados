@@ -437,7 +437,8 @@ function ValesEmRota({ leitura }: { leitura: LeituraVales | null }) {
             <Kpi rotulo="Vales" valor={fmtNum(l.length)} contexto={`em ${new Set(l.map((v) => placaChave(v.placa)).filter(Boolean)).size} veículo(s)`} />
             <Kpi rotulo="Realizados" valor={fmtNum(sim)} contexto={l.length ? `${fmtPct(sim / l.length, 0)} dos vales` : ''} />
             <Kpi rotulo="Não realizados" valor={fmtNum(nao)} semaforo={nao ? 'VERMELHO' : null} contexto="com motivo na planilha" />
-            <Kpi rotulo="Sem retorno" valor={fmtNum(l.length - sim - nao)} contexto="STATUS ainda vazio" />
+            <Kpi rotulo="Sem retorno" valor={fmtNum(l.length - sim - nao)} contexto="STATUS ainda vazio: volta em outro dia" />
+            <Kpi rotulo="Reprogramados" valor={fmtNum(l.filter((v) => (v.idasAnteriores ?? 0) > 0).length)} contexto="vales que já saíram em outro dia" />
           </Kpis>
           <div className={s.rolagem} style={{ marginTop: 12 }}>
             <table className={s.planilha}>
@@ -447,6 +448,7 @@ function ValesEmRota({ leitura }: { leitura: LeituraVales | null }) {
                   <th>Motorista</th>
                   <th>Ajudante</th>
                   <th>Código</th>
+                  <th>Ida</th>
                   <th>Cliente</th>
                   <th>Rota</th>
                   <th>Status</th>
@@ -460,6 +462,7 @@ function ValesEmRota({ leitura }: { leitura: LeituraVales | null }) {
                     <td>{v.motorista}</td>
                     <td>{v.ajudante}</td>
                     <td className="mono">{v.codigo}</td>
+                    <td style={(v.idasAnteriores ?? 0) >= 2 ? { color: 'var(--vermelho)', fontWeight: 700 } : undefined}>{(v.idasAnteriores ?? 0) + 1}ª</td>
                     <td style={{ textAlign: 'left' }}>{v.cliente}</td>
                     <td>{v.rota}</td>
                     <td>{v.status ?? 'sem retorno'}</td>

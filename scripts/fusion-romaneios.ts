@@ -122,7 +122,7 @@ const EXTRAIR = `(() => {
         pedido: iPedido >= 0 ? td[iPedido] || '' : '',
         nf: iNf >= 0 ? td[iNf] || '' : '',
         valor: iValor >= 0 ? td[iValor] || '' : '',
-        cliente: iCliente >= 0 ? (td[iCliente] || '').replace(/\\s+/g, '') : '',
+        cliente: iCliente >= 0 ? (td[iCliente] || '').replace(/[\\s*]+/g, '') : '',
         pagamento: iPag >= 0 ? (td[iPag] || '').trim() : '',
       });
     }
