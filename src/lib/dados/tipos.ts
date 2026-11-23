@@ -58,6 +58,42 @@ export interface DataDisponivel {
   devolucoes: number;
 }
 
+/** Valores de uma operação (romaneio) para a aba Financeiro (regra 51). */
+export interface FinOperacao {
+  data: string;
+  idCarga: string;
+  /** Linhas de pedido no romaneio do Fusion. */
+  pedidosFusion: number;
+  /** Soma do valor das NFs no romaneio. */
+  valorRomaneio: number;
+  /** Parte do valor do romaneio cujas NFs voltaram no mesmo dia. */
+  valorDevolvido: number;
+  nfsDevolvidas: number;
+  /** "CUSTO / FRETE" do Fusion (null = romaneio sem custo na página). */
+  frete: number | null;
+}
+
+/** Entradas de uma operação por forma de pagamento ("Tipo Pgto." do Fusion; null = ainda não lido). */
+export interface FinPagamento {
+  data: string;
+  idCarga: string;
+  tipo: string | null;
+  valor: number;
+  pedidos: number;
+}
+
+/** Lançamento da planilha de custos diária (pedágio etc.); custo real = utilizado. */
+export interface CustoEquipe {
+  data: string;
+  pessoa: string;
+  tipo: string;
+  valor: number | null;
+  utilizado: number | null;
+  /** Operação do dia (null = sem rota definida). */
+  idCarga: string | null;
+  ligacao: string;
+}
+
 /** Dados de UM período (otimização, item 51). `periodo` = '' quer dizer todo o histórico. */
 export interface BaseDados {
   periodo: { visao: 'dia' | 'semana' | 'mes'; periodo: string };
@@ -74,6 +110,8 @@ export interface BaseDados {
   saidasNF: SaidaNF[];
   /** Último dia com a base de devoluções no banco ("entregue" só vale até esse dia). */
   ultimaDataDevolucoes: string;
+  /** Aba Financeiro: valores por operação e custos da equipe do período. */
+  financeiro: { operacoes: FinOperacao[]; custosEquipe: CustoEquipe[]; pagamentos: FinPagamento[] };
   /** Catálogo de motivos (aba MOTIVOS RETORNOS). */
   motivos: MotivoCatalogo[];
   /** Cadastro de vínculo (próprio × externo). Vazio até a informação chegar. */

@@ -171,3 +171,26 @@ export function GraficoLinhaDias(props: {
     </div>
   );
 }
+
+/** Financeiro por dia (regra 51): entradas, custo total e valor líquido, em reais. */
+export function GraficoFinanceiroDias({ rotulos, entradas, custos, liquido }: { rotulos: string[]; entradas: number[]; custos: number[]; liquido: number[] }) {
+  const op = opcoes(false, true) as ChartOptions<'bar'>;
+  const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+  op.plugins = { ...op.plugins, tooltip: { cornerRadius: 0, callbacks: { label: (c) => `${c.dataset.label}: ${real(Number(c.raw))}` } } };
+  op.scales = { ...op.scales, y: { ...op.scales!.y, ticks: { callback: (v) => real(Number(v)) } } } as ChartOptions<'bar'>['scales'];
+  return (
+    <div className={s.grafico}>
+      <Bar
+        options={op}
+        data={{
+          labels: rotulos,
+          datasets: [
+            { label: 'Entradas', data: entradas, backgroundColor: COR.teal700, borderRadius: 0, maxBarThickness: 28 },
+            { label: 'Custo total', data: custos, backgroundColor: COR.vermelho, borderRadius: 0, maxBarThickness: 28 },
+            { label: 'Líquido', data: liquido, backgroundColor: COR.verde, borderRadius: 0, maxBarThickness: 28 },
+          ],
+        }}
+      />
+    </div>
+  );
+}

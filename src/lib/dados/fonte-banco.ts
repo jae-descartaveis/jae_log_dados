@@ -8,7 +8,7 @@ import { eficiencia, retornos, semaforo } from '@/lib/regras/indicadores';
 import { chavesPeriodo, chaveDoPeriodo, intervaloDoPeriodo, normalizarPeriodo, type Visao } from './agregacoes';
 import { igualarIntervalos, somarDias, type Intervalo, type Lado, type TipoComparacao } from './comparativo';
 import { DIAS_ENTREGA_PRESUMIDA, ultimaDataComDevolucoes, type SaidaNF } from './reentregas';
-import type { Aviso, BaseDados, DataDisponivel, Devolucao, Entrega, MotivoCatalogo } from './tipos';
+import type { Aviso, BaseDados, CustoEquipe, DataDisponivel, Devolucao, Entrega, FinOperacao, FinPagamento, MotivoCatalogo } from './tipos';
 
 /**
  * OTIMIZAÇÃO (item 51): o dashboard carrega SÓ o período escolhido.
@@ -143,6 +143,63 @@ async function entregasAoMesmoCliente(sb: SupabaseClient, devs: { nf: string; da
   return comOp.map((s, i) => ({ ...s, paraNF: candidatas[i].paraNF, voltou: voltaram.has(`${s.nf}|${s.data}`) || undefined }));
 }
 
+/** Aba Financeiro: valores por operação (função financeiro_operacoes) e custos da equipe do intervalo. */
+async function carregarFinanceiro(sb: SupabaseClient, intervalo: Intervalo): Promise<BaseDados['financeiro']> {
+  const operacoes: FinOperacao[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.rpc('financeiro_operacoes', { de: intervalo.de, ate: intervalo.ate }).range(de, de + 999);
+    if (error) throw new Error(`Erro ao ler o financeiro: ${error.message}`);
+    const l = (data ?? []) as { data: string; id_carga: string; pedidos_fusion: number; valor_romaneio: number; valor_devolvido: number; nfs_devolvidas: number; frete: number | null }[];
+    operacoes.push(
+      ...l.map((x) => ({
+        data: x.data,
+        idCarga: x.id_carga,
+        pedidosFusion: Number(x.pedidos_fusion),
+        valorRomaneio: Number(x.valor_romaneio),
+        valorDevolvido: Number(x.valor_devolvido),
+        nfsDevolvidas: Number(x.nfs_devolvidas),
+        frete: x.frete === null ? null : Number(x.frete),
+      })),
+    );
+    if (l.length < 1000) break;
+  }
+  const custosEquipe: CustoEquipe[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb
+      .from('custos_equipe')
+      .select('data,pessoa,tipo,seq,valor,utilizado,id_carga,ligacao')
+      .gte('data', intervalo.de)
+      .lte('data', intervalo.ate)
+      .order('data')
+      .order('pessoa')
+      .order('tipo')
+      .order('seq')
+      .range(de, de + 999);
+    if (error) throw new Error(`Erro ao ler os custos da equipe: ${error.message}`);
+    custosEquipe.push(
+      ...(data ?? []).map((x) => ({
+        data: x.data,
+        pessoa: x.pessoa,
+        tipo: x.tipo,
+        valor: x.valor === null ? null : Number(x.valor),
+        utilizado: x.utilizado === null ? null : Number(x.utilizado),
+        idCarga: x.id_carga,
+        ligacao: x.ligacao,
+      })),
+    );
+    if ((data ?? []).length < 1000) break;
+  }
+  const pagamentos: FinPagamento[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.rpc('financeiro_pagamentos', { de: intervalo.de, ate: intervalo.ate }).range(de, de + 999);
+    if (error) throw new Error(`Erro ao ler as entradas por pagamento: ${error.message}`);
+    const l = (data ?? []) as { data: string; id_carga: string; tipo_pagamento: string | null; valor_entregue: number; pedidos: number }[];
+    pagamentos.push(...l.map((x) => ({ data: x.data, idCarga: x.id_carga, tipo: x.tipo_pagamento, valor: Number(x.valor_entregue), pedidos: Number(x.pedidos) })));
+    if (l.length < 1000) break;
+  }
+  return { operacoes, custosEquipe, pagamentos };
+}
+
 /** Rota e equipe da operação de cada romaneio (o card da saída segue o padrão das devoluções). */
 async function comEquipe(sb: SupabaseClient, linhas: LinhaPedido[]): Promise<SaidaNF[]> {
   const ops = new Map<string, { rota: string; veiculo: string; motorista: string; ajudantes: string }>();
@@ -247,6 +304,9 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
   const freq = new Map(((rpcRotas.data ?? []) as { rota: string; n: number }[]).map((x) => [x.rota, Number(x.n)]));
   unificarRotas([entregas, devolucoes, devolucoesExtras, saidasNF], freq);
 
+  // Financeiro (regra 51): do período, ou do histórico inteiro.
+  const financeiro = await carregarFinanceiro(sb, intervalo ?? { de: datas[0]?.data ?? '2000-01-01', ate: datas[datas.length - 1]?.data ?? '2000-01-01' });
+
   const u = imp.data;
   return {
     periodo: { visao, periodo },
@@ -257,6 +317,7 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
     devolucoesCiclo: [...devolucoes, ...devolucoesExtras],
     saidasNF,
     ultimaDataDevolucoes: ultimaDataComDevolucoes(datas),
+    financeiro,
     motivos: (mot.data ?? []) as MotivoCatalogo[],
     colaboradores: (col.data ?? []) as Colaborador[],
     avisos: (u?.avisos as Aviso[] | undefined) ?? [],

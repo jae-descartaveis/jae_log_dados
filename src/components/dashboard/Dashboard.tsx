@@ -1,6 +1,6 @@
 'use client';
 
-import { Calendar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Renew, Reset, Table, Ticket, UserMultiple } from '@carbon/icons-react';
+import { Calendar, CurrencyDollar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Renew, Reset, Table, Ticket, UserMultiple } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { Topo } from '@/components/Topo';
@@ -24,6 +24,7 @@ const ICONE: Record<Aba, typeof IcoResumo> = {
   equipe: UserMultiple,
   devolucoes: Renew,
   vales: Ticket,
+  financeiro: CurrencyDollar,
   registros: Table,
 };
 
@@ -79,6 +80,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       devolucoesTodas: base.devolucoesCiclo,
       saidasNF: base.saidasNF,
       ultimaDataDevolucoes: base.ultimaDataDevolucoes,
+      financeiro: base.financeiro,
       avisos: base.avisos,
       abrirDetalhe: (d: Detalhe) => setDetalhe(d),
       // Data clicável em "Por dia": abre o Resumo daquele dia (os demais filtros continuam).
@@ -89,7 +91,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fe, fd, visao, periodo, base.motivos, base.colaboradores, base.devolucoesCiclo, base.saidasNF, base.ultimaDataDevolucoes, base.avisos],
+    [fe, fd, visao, periodo, base.motivos, base.colaboradores, base.devolucoesCiclo, base.saidasNF, base.ultimaDataDevolucoes, base.financeiro, base.avisos],
   );
 
   // Ao trocar a visão, abre o período (dia/semana/mês) do último dia com operação.

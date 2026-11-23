@@ -49,7 +49,7 @@ const PAUSA_MS = 1500; // entre um relatório e outro (não sobrecarregar o Fusi
 
 /** Pedido como sai da página (texto), antes da conversão. */
 /** cliente = "Código ERP" do cliente (ex.: "1-21239"); só o código, nunca nome/endereço/telefone (decisão de 23/11/2026). */
-type PedidoTexto = { ordem: string; pedido: string; nf: string; valor: string; cliente?: string };
+type PedidoTexto = { ordem: string; pedido: string; nf: string; valor: string; cliente?: string; pagamento?: string };
 interface Leitura {
   id: string;
   data: string;
@@ -60,12 +60,14 @@ interface Leitura {
   pedidos?: PedidoTexto[];
   /** true = lido já com o código do cliente de cada pedido (desde 23/11/2026). */
   clienteLido?: boolean;
+  /** true = lido já com o tipo de pagamento de cada pedido (desde 23/11/2026). */
+  pagamentoLido?: boolean;
   /** "CUSTO / FRETE" do relatório (texto, ex.: "620,00"); ausente = lido antes de o robô ler o custo. */
   custo?: string;
 }
 
 /** Lido antes de o robô ler custo ou código do cliente: falta completar. */
-const incompleto = (x: Leitura) => x.custo === undefined || !x.clienteLido;
+const incompleto = (x: Leitura) => x.custo === undefined || !x.clienteLido || !x.pagamentoLido;
 
 const valor = (args: string[], nome: string) => {
   const i = args.indexOf(nome);
@@ -111,7 +113,7 @@ const EXTRAIR = `(() => {
   if (melhor) {
     const cols = Array.from(melhor[0].querySelectorAll('th,td')).map(limpa);
     const ix = (re) => cols.findIndex((c) => re.test(c));
-    const iOrdem = ix(/^Ordem$/i), iPedido = ix(/^Pedido$/i), iNf = ix(/^NF$/i), iValor = ix(/^Valor Pedido$/i), iCliente = ix(/^C[oó]digo ERP$/i);
+    const iOrdem = ix(/^Ordem$/i), iPedido = ix(/^Pedido$/i), iNf = ix(/^NF$/i), iValor = ix(/^Valor Pedido$/i), iCliente = ix(/^C[oó]digo ERP$/i), iPag = ix(/^Tipo Pgto\\.?$/i);
     for (const tr of melhor.slice(1)) {
       const td = Array.from(tr.querySelectorAll('td')).map(limpa);
       if (!td.some(Boolean)) continue;
@@ -121,6 +123,7 @@ const EXTRAIR = `(() => {
         nf: iNf >= 0 ? td[iNf] || '' : '',
         valor: iValor >= 0 ? td[iValor] || '' : '',
         cliente: iCliente >= 0 ? (td[iCliente] || '').replace(/\\s+/g, '') : '',
+        pagamento: iPag >= 0 ? (td[iPag] || '').trim() : '',
       });
     }
   }
@@ -227,7 +230,7 @@ async function main() {
   }
   if (fila.length) await lerFusion(fila, salvas, salvar, automatico, soCusto);
   const faltando = ids.filter((x) => salvas[x.id]?.ok && incompleto(salvas[x.id])).length;
-  if (faltando) console.log(`${faltando} romaneio(s) lidos ainda sem o custo ou o código do cliente: rode de novo com --completar (mesmas datas).`);
+  if (faltando) console.log(`${faltando} romaneio(s) lidos ainda sem o custo, o código do cliente ou o tipo de pagamento: rode de novo com --completar (mesmas datas).`);
 
   // Gravação no banco: todos os romaneios do período já lidos (a importação grava só o que mudou).
   const romaneios: RomaneioLido[] = ids
@@ -238,7 +241,7 @@ async function main() {
       data: x.data,
       pedidosCabecalho: x.pedidosCabecalho ? Number(x.pedidosCabecalho) : null,
       custo: x.custo ? numero(x.custo) : null,
-      pedidos: (x.pedidos ?? []).map((p) => ({ ordem: p.ordem ? Number(p.ordem) : null, pedido: p.pedido.trim(), nf: p.nf.trim(), valor: numero(p.valor), cliente: p.cliente || null })),
+      pedidos: (x.pedidos ?? []).map((p) => ({ ordem: p.ordem ? Number(p.ordem) : null, pedido: p.pedido.trim(), nf: p.nf.trim(), valor: numero(p.valor), cliente: p.cliente || null, pagamento: p.pagamento || null })),
     }));
   if (!romaneios.length) return;
   const { data: perfis } = await sb.from('perfis').select('id').eq('papel', 'admin').eq('ativo', true).limit(1);
@@ -307,7 +310,7 @@ async function lerFusion(fila: { id: string; data: string }[], salvas: Record<st
         // Leitura nova inteira, também na passada de complemento (--completar): a página já foi aberta, e a
         // leitura antiga do arquivo local pode estar desatualizada (o robô do GitHub pode ter removido pedidos
         // que saíram do romaneio depois). Romaneio lido sem nenhum pedido não remove nada do banco.
-        salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: true, pedidosCabecalho: r.pedidosCabecalho, custo: r.custo, clienteLido: true, pedidos: r.pedidos };
+        salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: true, pedidosCabecalho: r.pedidosCabecalho, custo: r.custo, clienteLido: true, pagamentoLido: true, pedidos: r.pedidos };
         if (r.pedidos.length) ok++;
         else vazios++;
       } catch (e) {

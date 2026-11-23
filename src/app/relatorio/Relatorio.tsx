@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { ABAS, idsDaAba, LAYOUT, Linhas } from '@/components/dashboard/blocos';
 import { DetalheOperacoes } from '@/components/dashboard/DetalheOperacoes';
-import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
+import type { Aviso, BaseDados, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
 import type { SaidaNF } from '@/lib/dados/reentregas';
 import type { ConfigRelatorio } from '@/lib/relatorios/config';
 import type { Colaborador } from '@/lib/regras/vinculo';
@@ -26,15 +26,16 @@ interface Props {
   devolucoesTodas: Devolucao[];
   saidasNF: SaidaNF[];
   ultimaDataDevolucoes: string;
+  financeiro: BaseDados['financeiro'];
   filtrosTexto: string[];
   geradoEm: string;
   geradoPor: string;
   limiteLinhas: number | null;
 }
 
-export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, devolucoesTodas, saidasNF, ultimaDataDevolucoes, avisos, motivos, colaboradores, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
+export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, devolucoesTodas, saidasNF, ultimaDataDevolucoes, financeiro, avisos, motivos, colaboradores, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
   const incluir = new Set(cfg.blocos);
-  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, colaboradores, devolucoesTodas, saidasNF, ultimaDataDevolucoes, avisos, impressao: true, limiteLinhas };
+  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, colaboradores, devolucoesTodas, saidasNF, ultimaDataDevolucoes, financeiro, avisos, impressao: true, limiteLinhas };
   const retrato = cfg.orientacao === 'retrato';
 
   // Sinaliza ao gerador de PDF que gráficos e fontes terminaram de desenhar.

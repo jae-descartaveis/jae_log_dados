@@ -25,13 +25,13 @@ import {
 import { CheckmarkFilled, CloseFilled, InProgress } from '@carbon/icons-react';
 import { Fragment } from 'react';
 import { ciclosNF, DIAS_MALHA_FINA, indicadoresReentrega, ROTULO_SITUACAO, type CicloNF, type SaidaNF, type SituacaoNF } from '@/lib/dados/reentregas';
-import type { Aviso, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
+import type { Aviso, BaseDados, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
 import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
 import type { Colaborador } from '@/lib/regras/vinculo';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, semaforo, type Semaforo } from '@/lib/regras/indicadores';
 import type { Detalhe } from './DetalheOperacoes';
-import { GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
+import { GraficoFinanceiroDias, GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
 import { Barras, BarrasDivididas, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
 import s from './dashboard.module.css';
@@ -49,6 +49,8 @@ export interface Contexto {
   saidasNF: SaidaNF[];
   /** Último dia com a base de devoluções no banco. */
   ultimaDataDevolucoes: string;
+  /** Aba Financeiro: valores por operação e custos da equipe do período (regra 51). */
+  financeiro?: BaseDados['financeiro'];
   /** Cadastro de vínculo próprio × externo (vazio até a informação chegar). */
   colaboradores: Colaborador[];
   avisos: Aviso[];
@@ -96,6 +98,66 @@ function eixoTempo(c: Contexto, comDevolucoes: boolean): { chaves: string[]; rot
   const k = CHAVE_VISAO[c.visao];
   const chaves = [...new Set([...c.fe, ...(comDevolucoes ? c.fd : [])].map((x) => x[k]))].sort();
   return { chaves, rotulos: chaves.map(FMT_PERIODO[c.visao]), chave: (x) => x[k] };
+}
+
+// ------------------------------------------------------------------ financeiro (regra 51)
+/** Siglas do "Tipo Pgto." do Fusion. Sigla nova aparece como está até entrar aqui. */
+const NOME_PAGAMENTO: Record<string, string> = { BLT: 'Boleto (BLT)' };
+type Valores = { entradas: number; frete: number; equipe: number; custo: number; liquido: number };
+const zerado = (): Valores => ({ entradas: 0, frete: 0, equipe: 0, custo: 0, liquido: 0 });
+const somar = (a: Valores, b: Omit<Valores, 'custo' | 'liquido'>) => {
+  a.entradas += b.entradas;
+  a.frete += b.frete;
+  a.equipe += b.equipe;
+  a.custo = a.frete + a.equipe;
+  a.liquido = a.entradas - a.custo;
+};
+
+/**
+ * Valores das operações FILTRADAS (fe), pela chave dia + ID de carga:
+ * entradas = valor das NFs no romaneio − as que voltaram no dia; frete = "CUSTO / FRETE" do Fusion;
+ * equipe = UTILIZADO da planilha de custos ligado à operação. Lançamentos sem rota definida entram no
+ * total (dos dias filtrados), mas não nas rotas.
+ */
+const cacheFin = new WeakMap<Entrega[], ReturnType<typeof montarFinanceiro>>();
+function calcularFinanceiro(c: Contexto) {
+  let r = cacheFin.get(c.fe);
+  if (!r) cacheFin.set(c.fe, (r = montarFinanceiro(c)));
+  return r;
+}
+function montarFinanceiro(c: Contexto) {
+  const ops = new Map((c.financeiro?.operacoes ?? []).map((x) => [`${x.data}|${x.idCarga}`, x]));
+  const chaves = new Set(c.fe.map((e) => `${e.data}|${e.idCarga}`));
+  const dias = new Set(c.fe.map((e) => e.data));
+  const equipePorOp = new Map<string, number>();
+  const custosEquipe = (c.financeiro?.custosEquipe ?? []).filter((x) => (x.idCarga ? chaves.has(`${x.data}|${x.idCarga}`) : dias.has(x.data)));
+  for (const x of custosEquipe) if (x.idCarga) equipePorOp.set(`${x.data}|${x.idCarga}`, (equipePorOp.get(`${x.data}|${x.idCarga}`) ?? 0) + (x.utilizado ?? 0));
+  const semRota = custosEquipe.filter((x) => !x.idCarga);
+  const total = zerado();
+  const porDia = new Map<string, Valores>();
+  const porRota = new Map<string, Valores & { rota: string; operacoes: number }>();
+  let opsComRomaneio = 0, opsSemFrete = 0, pedidosFusion = 0;
+  for (const e of c.fe) {
+    const k = `${e.data}|${e.idCarga}`;
+    const o = ops.get(k);
+    if (o?.pedidosFusion) opsComRomaneio++;
+    if (!o || o.frete === null) opsSemFrete++;
+    pedidosFusion += o?.pedidosFusion ?? 0;
+    const v = { entradas: o ? o.valorRomaneio - o.valorDevolvido : 0, frete: o?.frete ?? 0, equipe: equipePorOp.get(k) ?? 0 };
+    somar(total, v);
+    if (!porDia.has(e.data)) porDia.set(e.data, zerado());
+    somar(porDia.get(e.data)!, v);
+    if (!porRota.has(e.rota)) porRota.set(e.rota, { ...zerado(), rota: e.rota, operacoes: 0 });
+    const pr = porRota.get(e.rota)!;
+    pr.operacoes++;
+    somar(pr, v);
+  }
+  for (const x of semRota) {
+    somar(total, { entradas: 0, frete: 0, equipe: x.utilizado ?? 0 });
+    if (!porDia.has(x.data)) porDia.set(x.data, zerado());
+    somar(porDia.get(x.data)!, { entradas: 0, frete: 0, equipe: x.utilizado ?? 0 });
+  }
+  return { total, porDia, porRota, custosEquipe, semRota, lancamentos: custosEquipe.length, opsComRomaneio, opsSemFrete, pedidosFusion };
 }
 
 const corEf = (v: number) => COR_SEMAFORO[semaforo(v / 100) ?? 'VERMELHO'].cor;
@@ -254,7 +316,7 @@ function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] 
 }
 
 // ------------------------------------------------------------------ catálogo
-export type Aba = 'resumo' | 'dia' | 'rotas' | 'equipe' | 'devolucoes' | 'vales' | 'registros';
+export type Aba = 'resumo' | 'dia' | 'rotas' | 'equipe' | 'devolucoes' | 'vales' | 'financeiro' | 'registros';
 
 export interface Bloco {
   id: string;
@@ -282,6 +344,11 @@ const AJUDA = {
   diasEntreTentativas: 'Média dos dias de operação entre uma tentativa e a seguinte, com ou sem sucesso. Tentativa = cada devolução e a saída em que a NF foi entregue.',
   naPrimeira: 'Das NFs entregues, quantas foram entregues já na 1ª reentrega (voltaram uma vez só).',
   tentativasPorEntregue: 'Média de tentativas até entregar, contando a entrega original que voltou e a saída que deu certo.',
+  finEntradas:
+    'Valor das NFs entregues: soma do valor dos pedidos nos romaneios do Fusion, menos as NFs que voltaram no mesmo dia (cancelamento ou reentrega). Quando o pagamento efetivo dos clientes tiver uma fonte, ele entra aqui ao lado.',
+  finFrete: '"CUSTO / FRETE" do Relatório Realizado da Carga no Fusion, um valor por romaneio. É o valor final: não muda depois de emitido.',
+  finEquipe: 'Coluna UTILIZADO da planilha de custos diária (pedágio, estacionamento, abastecimento, descarga etc.). Lançamento sem rota definida entra no total, mas não nas rotas.',
+  finLiquido: 'Valor líquido = entradas − custo total (frete do Fusion + custos da equipe). Regra 51.',
   presumida:
     'Entrega presumida (regra 53), exceção para reentrega demorada: a NF está há mais de 5 dias sem sair de novo, mas o MESMO cliente (código do Fusion) recebeu outra NF, que não voltou, até 7 dias corridos depois da última tentativa. Hipótese: acordo com o cliente e pedido realocado na nova NF. Conta como entregue.',
   malhaFina: 'Malha fina das notas inexplicáveis: reentrega que não reapareceu em nenhum romaneio por mais de 30 dias corridos conta como cancelada.',
@@ -1264,6 +1331,130 @@ const B: Bloco[] = [
     ),
   },
 
+  // ============================== FINANCEIRO (item 73, regra 51) — esboço inicial
+  {
+    id: 'fin.kpis', aba: 'financeiro', rotulo: 'Indicadores financeiros',
+    render: (c) => {
+      const f = calcularFinanceiro(c);
+      const t = f.total;
+      const realizadas = c.fe.reduce((a, e) => a + e.realizadas, 0);
+      return (
+        <div className={s.kpisDuasLinhas}>
+          <Kpis>
+            <Kpi rotulo="Entradas" ajuda={AJUDA.finEntradas} valor={fmtMoeda(t.entradas)} menor contexto={`valor das NFs entregues · ${fmtNum(f.opsComRomaneio)} de ${fmtNum(c.fe.length)} operações com romaneio`} />
+            <Kpi rotulo="Frete (Fusion)" ajuda={AJUDA.finFrete} valor={fmtMoeda(t.frete)} menor contexto={f.opsSemFrete ? `${f.opsSemFrete} operação(ões) sem frete no Fusion` : 'todas as operações com frete'} />
+            <Kpi rotulo="Custos da equipe" ajuda={AJUDA.finEquipe} valor={fmtMoeda(t.equipe)} menor contexto={`pedágio, estacionamento etc. · ${fmtNum(f.lancamentos)} lançamento(s)`} />
+            <Kpi rotulo="Custo total" valor={fmtMoeda(t.custo)} menor contexto={t.entradas ? `${fmtPct(t.custo / t.entradas)} das entradas` : ''} />
+            <Kpi rotulo="Valor líquido" ajuda={AJUDA.finLiquido} valor={fmtMoeda(t.liquido)} menor contexto="entradas − custo total" />
+          </Kpis>
+          <Kpis>
+            <Kpi rotulo="Custo por pedido entregue" valor={realizadas ? fmtMoeda(t.custo / realizadas) : '—'} menor contexto={`${fmtNum(realizadas)} pedidos realizados (planilha)`} />
+            <Kpi rotulo="Custo médio por operação" valor={c.fe.length ? fmtMoeda(t.custo / c.fe.length) : '—'} menor />
+            <Kpi rotulo="Ticket médio por pedido" valor={f.pedidosFusion ? fmtMoeda(t.entradas / f.pedidosFusion) : '—'} menor contexto="entradas ÷ pedidos nos romaneios" />
+            <Kpi rotulo="Custos sem rota definida" valor={fmtMoeda(f.semRota.reduce((a, x) => a + (x.utilizado ?? 0), 0))} menor contexto={`${f.semRota.length} lançamento(s): no custo total, fora do custo por rota`} />
+          </Kpis>
+        </div>
+      );
+    },
+  },
+  {
+    id: 'fin.dia', aba: 'financeiro', rotulo: 'Financeiro por dia',
+    visivel: (c) => new Set(c.fe.map((e) => e.data)).size > 1,
+    render: (c) => {
+      const f = calcularFinanceiro(c);
+      const dias = [...f.porDia.entries()].sort(([a], [b]) => a.localeCompare(b));
+      return (
+        <Painel titulo="Entradas × custos por dia" sub="Entradas = valor das NFs entregues · custo total = frete + custos da equipe">
+          <GraficoFinanceiroDias
+            rotulos={dias.map(([d]) => fmtData(d))}
+            entradas={dias.map(([, x]) => x.entradas)}
+            custos={dias.map(([, x]) => x.custo)}
+            liquido={dias.map(([, x]) => x.liquido)}
+          />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'fin.rotas', aba: 'financeiro', rotulo: 'Financeiro por rota',
+    render: (c) => {
+      const f = calcularFinanceiro(c);
+      const linhas = [...f.porRota.values()];
+      const m = (n: number) => fmtMoeda(n);
+      return (
+        <Painel titulo="Por rota" sub={`${linhas.length} rota(s) · custos da equipe sem rota definida ficam fora desta tabela`}>
+          <T
+            c={c}
+            linhas={linhas}
+            ordemInicial={{ coluna: 2, desc: true }}
+            colunas={[
+              { rotulo: 'Rota', valor: (x) => x.rota },
+              { rotulo: 'Operações', valor: (x) => x.operacoes, num: true },
+              { rotulo: 'Entradas', valor: (x) => x.entradas, render: (x) => m(x.entradas), num: true },
+              { rotulo: 'Frete', valor: (x) => x.frete, render: (x) => m(x.frete), num: true },
+              { rotulo: 'Equipe', valor: (x) => x.equipe, render: (x) => m(x.equipe), num: true },
+              { rotulo: 'Custo total', valor: (x) => x.custo, render: (x) => m(x.custo), num: true },
+              { rotulo: 'Líquido', valor: (x) => x.liquido, render: (x) => m(x.liquido), num: true },
+              { rotulo: '% custo', valor: (x) => (x.entradas ? x.custo / x.entradas : 0), render: (x) => (x.entradas ? fmtPct(x.custo / x.entradas) : '—'), num: true },
+            ]}
+          />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'fin.pagamentos', aba: 'financeiro', rotulo: 'Entradas por forma de pagamento',
+    render: (c) => {
+      const chaves = new Set(c.fe.map((e) => `${e.data}|${e.idCarga}`));
+      const porTipo = new Map<string, number>();
+      for (const x of c.financeiro?.pagamentos ?? []) {
+        if (!chaves.has(`${x.data}|${x.idCarga}`)) continue;
+        const t = x.tipo ? (NOME_PAGAMENTO[x.tipo] ?? x.tipo) : 'Ainda não lido do Fusion';
+        porTipo.set(t, (porTipo.get(t) ?? 0) + x.valor);
+      }
+      return (
+        <Painel titulo="Entradas por forma de pagamento" sub={'"Tipo Pgto." de cada pedido no Fusion · NFs que voltaram no dia ficam fora'}>
+          <Barras dados={[...porTipo.entries()].sort((a, b) => b[1] - a[1])} formatar={fmtMoeda} rotuloLargo />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'fin.tipos', aba: 'financeiro', rotulo: 'Custos da equipe por tipo',
+    render: (c) => {
+      const f = calcularFinanceiro(c);
+      const porTipo = new Map<string, number>();
+      for (const x of f.custosEquipe) porTipo.set(x.tipo, (porTipo.get(x.tipo) ?? 0) + (x.utilizado ?? 0));
+      return (
+        <Painel titulo="Custos da equipe por tipo" sub="Planilha de custos diária · valor UTILIZADO">
+          <Barras dados={[...porTipo.entries()].sort((a, b) => b[1] - a[1])} formatar={fmtMoeda} rotuloLargo />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'fin.semRota', aba: 'financeiro', rotulo: 'Custos sem rota definida',
+    render: (c) => {
+      const f = calcularFinanceiro(c);
+      return (
+        <Painel titulo="Custos sem rota definida" sub="O nome na planilha de custos não casou com uma operação só do dia">
+          <T
+            c={c}
+            linhas={f.semRota}
+            ordemInicial={{ coluna: 0, desc: true }}
+            colunas={[
+              { rotulo: 'Data', valor: (x) => x.data, render: (x) => fmtData(x.data) },
+              { rotulo: 'Pessoa', valor: (x) => x.pessoa },
+              { rotulo: 'Tipo', valor: (x) => x.tipo },
+              { rotulo: 'Utilizado', valor: (x) => x.utilizado ?? 0, render: (x) => (x.utilizado === null ? 'não informado' : fmtMoeda(x.utilizado)), num: true },
+              { rotulo: 'Motivo', valor: (x) => (x.ligacao === 'ambiguo' ? 'nome em mais de uma rota' : 'fora da equipe do dia') },
+            ]}
+          />
+        </Painel>
+      );
+    },
+  },
+
   // ============================== REGISTROS
   {
     id: 'reg.tabela', aba: 'registros', rotulo: 'Tabela de operações',
@@ -1312,6 +1503,7 @@ export const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'equipe', rotulo: 'Equipe' },
   { id: 'devolucoes', rotulo: 'Devoluções' },
   { id: 'vales', rotulo: 'Vales' },
+  { id: 'financeiro', rotulo: 'Financeiro' },
   { id: 'registros', rotulo: 'Registros' },
 ];
 
@@ -1348,6 +1540,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
   ],
   devolucoes: [['dev.kpis'], ['dev.motivos', 'dev.setor'], ['dev.andamento'], ['dev.tabela']],
   vales: [['vales.vazio']],
+  financeiro: [['fin.kpis'], ['fin.dia'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
   registros: [['reg.tabela'], ['reg.avisos']],
 };
 
