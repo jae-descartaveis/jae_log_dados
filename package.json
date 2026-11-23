@@ -16,7 +16,8 @@
     "fusion": "tsx scripts/fusion-romaneios.ts",
     "custos": "tsx scripts/custos-google.ts",
     "revisar-reentregas": "tsx scripts/revisar-reentregas.ts",
-    "vales": "tsx scripts/vales-google.ts"
+    "vales": "tsx scripts/vales-google.ts",
+    "devolucoes": "tsx scripts/devolucoes-google.ts"
   },
   "dependencies": {
     "@carbon/icons-react": "^11.53.0",

@@ -71,6 +71,16 @@ jobs:
           GOOGLE_PLANILHA_VALES_ID: ${{ secrets.GOOGLE_PLANILHA_VALES_ID }}
         run: npm run -s vales
 
+      # Planilha de devoluções (item 66): BASE DEV-REENT da cópia online do dashboard. Lida também às
+      # 06:23, 10:13 e 22:43 junto com o Fusion. Sem o segredo, só avisa.
+      - name: Planilha de devoluções
+        if: ${{ !cancelled() }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GOOGLE_PLANILHA_DEVOLUCOES_ID: ${{ secrets.GOOGLE_PLANILHA_DEVOLUCOES_ID }}
+        run: npm run -s devolucoes
+
       - name: Apagar a credencial
         if: always()
         run: rm -f credenciais-google.json

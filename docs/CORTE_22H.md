@@ -72,6 +72,20 @@ npm run vales                                           # últimos 7 dias
 npm run vales -- --de 2026-09-22 --ate 2026-11-23 --previa   # nada antes de 22/09/2026
 ```
 
+## Planilha de devoluções (item 66)
+
+Cópia online do "Dashboard de Entregas JAE" (planilha Google nativa, compartilhada com o robô). São lidas só as abas **BASE DEV-REENT** e **MOTIVOS RETORNOS**, pela mesma importação do upload: grava só o que é novo ou mudou, com antes/depois, e sem mudança não registra nada. A BASE_DIARIA dessa cópia fica de fora: as operações vêm do corte das 22h. As abas DASHBOARD são só fórmulas.
+
+Roda 4 vezes por dia: 06:23, 10:13 e 22:43 (antes do robô do Fusion) e no corte das 22h. A importação nunca apaga: uma NF que está no banco e sumiu da planilha aparece no log como "no banco e não mais na planilha (mantidas)", para conferir.
+
+- **Segredo no GitHub**: `GOOGLE_PLANILHA_DEVOLUCOES_ID` (sem ele, o passo só avisa).
+- **No computador**: a mesma variável no `.env.local` (já configurada).
+
+```
+npm run devolucoes                                      # grava o que mudou
+npm run devolucoes -- --previa                          # só mostra
+```
+
 ## Robô do Fusion no GitHub (item 67)
 
 Arquivo: `.github/workflows/fusion-diario.yml`. Roda às **06:23** (rotas saem às 6h), às **10:13** (rotas criadas durante a manhã) e às **22:43** (depois do corte), lê os romaneios de ontem e hoje e grava as NFs de cada rota. Enquanto os segredos do Fusion não existirem, só avisa e termina verde.

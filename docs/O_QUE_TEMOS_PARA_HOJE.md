@@ -37,7 +37,7 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
 | 69 | **Documento de revisão dos gráficos e indicadores do Dashboard**: você manda um documento com todas as mudanças visuais; o Claude aplica. | Revisão visual do Dashboard |
 | 70 | **Documento de revisão do Comparativo**: mudanças visuais, no mesmo formato do item 69. Inclui o antigo item 61 (vários períodos lado a lado, linha do tempo sobreposta, comparativo no PDF). | Revisão do Comparativo |
-| 66 | **Base de devoluções no Google Sheets**: aguardando o setor aprovar. Com o Fusion, quem registra digita só NF, motivo e tratativa; o resto vem do romaneio. Quando a planilha existir: compartilhar com o robô e mandar o ID; volta a tarefa de sincronização (antigo item 16). | Dashboard sem o Excel da manhã |
+| 66 | **Cadastrar o segredo `GOOGLE_PLANILHA_DEVOLUCOES_ID` no GitHub** (Settings → Secrets and variables → Actions), com o ID da planilha online de devoluções. Sem ele, os agendamentos só avisam e as devoluções não entram sozinhas. | Devoluções automáticas |
 | 59 | **Retornos sem NF (21 operações): apontar qual NF voltou.** As NFs de cada romaneio estão no arquivo `dados-locais/item59-retornos-sem-nf.csv` (fora do git; abre no Excel). **Cancelamento**: a NF continua no romaneio, então a equipe aponta qual da lista voltou. **Reentrega**: o Fusion tira a NF do romaneio original e ela não aparece na lista; a equipe precisa apontar pelo canhoto. Tentei achar candidatas pelo código do pedido, mas deu 65 por operação: não ajuda. | Motivo desses retornos |
 
 ## Para você conferir
@@ -56,6 +56,8 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 
 ## Concluídos recentemente
+
+- **Devoluções automáticas, sem importação** (item 66, 23/11/2026): a planilha online (cópia do dashboard) é lida 4 vezes por dia (06:23, 10:13, 22:43 e no corte das 22h), só as abas BASE DEV-REENT e MOTIVOS RETORNOS, pela mesma importação do upload. Conferência inicial: as 599 devoluções da planilha (22/09 a 19/11) são idênticas às do banco. `npm run devolucoes`. Falta só o segredo no GitHub (item 66 em "Aguardando você").
 
 - **Revisão das reentregas paradas** (itens 81, 23/11/2026): complemento do Fusion concluído (código do cliente e forma de pagamento nos 20.941 pedidos). Regras 53 (Entregue*) e 56 (refaturada) no ciclo. Das 35 reentregas paradas há mais de 5 dias: **11 refaturadas** (canceladas), **6 Entregue***, **13 na malha fina** (11 delas sem código de cliente: a NF nunca aparece num romaneio) e **5 em aberto**. Lista em `dados-locais/revisao-reentregas.csv` (`npm run revisar-reentregas`).
 

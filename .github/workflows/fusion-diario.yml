@@ -1,6 +1,7 @@
 # Romaneios do Fusion DMS (item 67): lê as NFs de cada rota do dia e grava na tabela `pedidos`.
 # 06:23 (rotas saem às 6h; romaneios já prontos), 10:13 (rotas criadas durante a manhã, para o Ao vivo)
 # e 22:43 (depois do corte, pega rotas que entraram no dia).
+# Antes do robô, lê a planilha de devoluções (item 66).
 # Segredos: os mesmos do corte das 22h + FUSION_USUARIO e FUSION_SENHA (ver docs/CORTE_22H.md).
 name: Romaneios do Fusion
 
@@ -42,7 +43,16 @@ jobs:
           GOOGLE_CREDENCIAIS_JSON: ${{ secrets.GOOGLE_CREDENCIAIS_JSON }}
         run: printf '%s' "$GOOGLE_CREDENCIAIS_JSON" > credenciais-google.json
 
+      # Planilha de devoluções (item 66): rápida, roda antes do robô. Falhar aqui não impede o Fusion.
+      - name: Planilha de devoluções
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GOOGLE_PLANILHA_DEVOLUCOES_ID: ${{ secrets.GOOGLE_PLANILHA_DEVOLUCOES_ID }}
+        run: npm run -s devolucoes
+
       - name: Ler os romaneios e gravar
+        if: ${{ !cancelled() }}
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
