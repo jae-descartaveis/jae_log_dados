@@ -14,7 +14,8 @@
     "checar-google": "tsx scripts/checar-google.ts",
     "corte-google": "tsx scripts/corte-google.ts",
     "fusion": "tsx scripts/fusion-romaneios.ts",
-    "custos": "tsx scripts/custos-google.ts"
+    "custos": "tsx scripts/custos-google.ts",
+    "revisar-reentregas": "tsx scripts/revisar-reentregas.ts"
   },
   "dependencies": {
     "@carbon/icons-react": "^11.53.0",

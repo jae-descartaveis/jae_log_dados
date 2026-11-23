@@ -1,3 +1,4 @@
+| 81 | **Passada de complemento do Fusion (código do cliente)**: `npm run fusion -- --de 2026-09-22 --ate 2026-11-23 --completar`. Relê os 1.294 romaneios já lidos e guarda o código do cliente de cada pedido (só o código; decisão de 23/11, caso Sogras); os pedidos também são atualizados. Pode ser interrompida e retomada. Depois: `npm run revisar-reentregas`, que procura, para cada NF da malha fina ou em reentrega parada há mais de 5 dias, se o mesmo cliente recebeu outra entrega em até 15 dias. Resultado em `dados-locais/revisao-reentregas.csv`. | Revisão da malha fina |
 # O que temos para hoje
 
 Checklist viva do projeto. Quando um item é resolvido (por resposta do usuário ou por entrega), ele **sai da lista** e vai para "Concluídos recentemente".
