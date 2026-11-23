@@ -169,6 +169,55 @@ function impactoVales(c: Contexto) {
   };
 }
 
+/**
+ * Eficiência total das operações COM vale × SEM vale, só no período selecionado (pedido de 23/11/2026).
+ * Com vale = a operação levou ao menos um vale (pela placa); a eficiência é a oficial, que já inclui os vales.
+ * Se um dos grupos estiver vazio no período, sinaliza.
+ */
+function ComSemVale({ c }: { c: Contexto }) {
+  const com = c.fe.filter((e) => (e.vales ?? 0) > 0);
+  const sem = c.fe.filter((e) => !(e.vales ?? 0));
+  const tc = consolidar(com);
+  const ts = consolidar(sem);
+  const soPedidosCom = eficiencia(tc.realizadas, tc.pedidos);
+  const dif = tc.eficiencia !== null && ts.eficiencia !== null ? (tc.eficiencia - ts.eficiencia) * 100 : null;
+  return (
+    <Painel titulo="Eficiência: operações com vale × sem vale" sub={`Só o período selecionado · ${fmtNum(c.fe.length)} operação(ões)`} ajuda={AJUDA.comSemVale}>
+      <Kpis>
+        <Kpi
+          rotulo="Com vale"
+          eficiencia
+          valor={com.length ? fmtPct(tc.eficiencia) : '—'}
+          semaforo={com.length ? tc.semaforo : null}
+          contexto={
+            com.length
+              ? `${fmtNum(com.length)} op. · ${fmtNum(tc.pedidos)} pedidos + ${fmtNum(tc.vales ?? 0)} vales (${fmtNum(tc.valesRealizados ?? 0)} realiz.) · só pedidos: ${fmtPct(soPedidosCom)}`
+              : 'Nenhuma operação com vale no período'
+          }
+        />
+        <Kpi
+          rotulo="Sem vale"
+          eficiencia
+          valor={sem.length ? fmtPct(ts.eficiencia) : '—'}
+          semaforo={sem.length ? ts.semaforo : null}
+          contexto={sem.length ? `${fmtNum(sem.length)} op. · ${fmtNum(ts.pedidos)} pedidos` : 'Nenhuma operação sem vale no período'}
+        />
+        <Kpi
+          rotulo="Diferença"
+          valor={dif === null ? '—' : `${dif >= 0 ? '+' : '−'}${Math.abs(dif).toFixed(2).replace('.', ',')} p.p.`}
+          semaforo={dif === null ? null : dif < 0 ? 'VERMELHO' : 'VERDE'}
+          contexto={dif === null ? 'Falta um dos grupos para comparar' : 'com vale − sem vale'}
+        />
+      </Kpis>
+      {(!com.length || !sem.length) && (
+        <div style={{ marginTop: 8 }}>
+          <Alerta tipo="info">{!com.length ? 'Não há operações com vale' : 'Não há operações sem vale'} no período selecionado: a comparação fica incompleta.</Alerta>
+        </div>
+      )}
+    </Painel>
+  );
+}
+
 /** Status de uma ida do vale: SIM, NÃO, reprogramado (sem STATUS e reapareceu) ou sem retorno (ainda). */
 const statusVale = (x: { status: 'SIM' | 'NÃO' | null; proxima?: string }) =>
   x.status ?? (x.proxima ? `reprogramado (${fmtData(x.proxima)})` : 'sem retorno');
@@ -449,6 +498,8 @@ const AJUDA = {
   naPrimeira: 'Das NFs entregues, quantas foram entregues já na 1ª reentrega (voltaram uma vez só).',
   tentativasPorEntregue: 'Média de tentativas até entregar, contando a entrega original que voltou e a saída que deu certo.',
   vale: 'Vale = documento com código próprio, gerado quando há problema na entrega original, para resolver com reposição, coleta ou troca de item. Sai junto com a rota, além dos pedidos. Fonte: planilha "VALES (ACOMPANHAMENTO)".',
+  comSemVale:
+    'Operações do período que levaram ao menos um vale (mesma placa no dia) × as que não levaram. Eficiência oficial: (realizadas + vales realizados) ÷ (pedidos + vales). "Só pedidos" mostra o grupo com vale sem contar os vales.',
   impactoVales:
     'Diferença entre a eficiência só com pedidos e a eficiência oficial, que inclui os vales que saíram com a rota. Vale sem STATUS conta como não realizado no dia em que saiu (ele volta em outro dia como nova ida).',
   valeReprogramado: 'Vale sem STATUS (sem retorno no dia) cujo código reaparece em outra aba, em outro dia: voltou para a rota. Decisão de 23/11/2026 com a equipe da planilha.',
@@ -902,6 +953,7 @@ const B: Bloco[] = [
       );
     },
   },
+  { id: 'rotas.comSemVale', aba: 'rotas', rotulo: 'Eficiência: com vale × sem vale', render: (c) => <ComSemVale c={c} /> },
   {
     id: 'rotas.volume', aba: 'rotas', rotulo: 'Rotas por volume',
     render: (c) => {
@@ -1479,6 +1531,7 @@ const B: Bloco[] = [
       );
     },
   },
+  { id: 'vales.comSem', aba: 'vales', rotulo: 'Eficiência: com vale × sem vale', render: (c) => <ComSemVale c={c} /> },
   {
     id: 'vales.alertas', aba: 'vales', rotulo: 'Alertas operacionais dos vales',
     /**
@@ -1856,7 +1909,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
     ['resumo.retornos', 'resumo.alertas'],
   ],
   dia: [['dia.evolucao'], ['dia.tabela']],
-  rotas: [['rotas.kpis'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia'], ['rotas.veiculos']],
+  rotas: [['rotas.kpis'], ['rotas.comSemVale'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia'], ['rotas.veiculos']],
   equipe: [
     ['equipe.kpis'],
     {
@@ -1868,7 +1921,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
     ['equipe.ajuTabela'],
   ],
   devolucoes: [['dev.kpis'], ['dev.motivos', 'dev.setor'], ['dev.andamento'], ['dev.tabela']],
-  vales: [['vales.kpis'], ['vales.alertas'], ['vales.impacto'], ['vales.rotas'], ['vales.motivos', 'vales.motoristas'], ['vales.tabela']],
+  vales: [['vales.kpis'], ['vales.comSem'], ['vales.alertas'], ['vales.impacto'], ['vales.rotas'], ['vales.motivos', 'vales.motoristas'], ['vales.tabela']],
   financeiro: [['fin.kpis'], ['fin.dia'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
   registros: [['reg.tabela'], ['reg.avisos']],
 };
