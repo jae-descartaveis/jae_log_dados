@@ -166,7 +166,7 @@ export function Barras(props: { dados: [string, number][]; formatar?: (n: number
   const max = (props.max ?? Math.max(...props.dados.map((d) => d[1]), 1)) - min;
   const f = props.formatar ?? fmtNum;
   return (
-    <div style={larguraValores(props.dados.map(([, v]) => f(v)), '', props.extra ? props.dados.map(([r]) => props.extra!(r)) : undefined)}>
+    <div data-quebra style={larguraValores(props.dados.map(([, v]) => f(v)), '', props.extra ? props.dados.map(([r]) => props.extra!(r)) : undefined)}>
       {props.dados.map(([rotulo, v]) => (
         <div className={`${s.barra} ${props.rotuloLargo ? s.barraLarga : ''} ${props.extra ? s.barraComExtra : ''}`} key={rotulo}>
           <span className={s.barraRotulo} title={rotulo}>{rotulo}</span>
@@ -347,7 +347,7 @@ export function RankingEmpilhado(props: {
           ))}
         </div>
       )}
-      <div style={larguraValores(dados.map((x) => fmtNum(total(x))), props.cabecalho[1], props.extra ? [...dados.map(props.extra), props.cabecalhoExtra ?? ''] : undefined)}>
+      <div data-quebra style={larguraValores(dados.map((x) => fmtNum(total(x))), props.cabecalho[1], props.extra ? [...dados.map(props.extra), props.cabecalhoExtra ?? ''] : undefined)}>
       <div className={s.legenda}>
         {props.series.map((x, i) => (
           <span key={x.nome} style={sel >= 0 && sel !== i ? { opacity: 0.35 } : undefined}>

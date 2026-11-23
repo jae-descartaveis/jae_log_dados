@@ -598,7 +598,7 @@ function RankingRotas({ c }: { c: Contexto }) {
       sub={`${rotas.length} rota(s) · ${fmtNum(t.pedidos)} NFs · cor = semáforo${c.impressao ? '' : ' · clique no título da coluna para ordenar e na rota para ver o detalhe'}`}
       ajuda={AJUDA.eficiencia}
     >
-      <div className={s.rotasTabela}>
+      <div className={s.rotasTabela} data-quebra>
         <div className={s.rotasCab}>
           <span>Rota</span>
           {COLUNAS_ROTA.map((x) =>

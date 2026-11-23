@@ -80,3 +80,15 @@
 .blocos > div:has(table) {
   break-inside: auto;
 }
+/* Listas longas (rotas, motivos) também podem quebrar entre páginas: sem isso, um gráfico mais alto que o espaço
+   livre ia inteiro para a página seguinte e deixava a 1ª página em branco. Cada linha continua inteira, e o
+   título do quadro fica junto das primeiras linhas. */
+.blocos > div:has([data-quebra]) {
+  break-inside: auto;
+}
+.blocos [data-quebra] > div {
+  break-inside: avoid;
+}
+.blocos section > div:first-child {
+  break-after: avoid;
+}
