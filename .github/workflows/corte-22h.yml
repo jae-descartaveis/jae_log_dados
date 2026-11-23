@@ -61,6 +61,16 @@ jobs:
           GOOGLE_PLANILHA_CUSTOS_ID: ${{ secrets.GOOGLE_PLANILHA_CUSTOS_ID }}
         run: npm run -s custos
 
+      # Planilha de vales (itens 47 e 54): depois do corte, para a placa já ligar à operação do dia.
+      # Relê os últimos 7 dias (o STATUS é preenchido ao longo do dia). Sem o segredo, só avisa.
+      - name: Planilha de vales
+        if: ${{ !cancelled() }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GOOGLE_PLANILHA_VALES_ID: ${{ secrets.GOOGLE_PLANILHA_VALES_ID }}
+        run: npm run -s vales
+
       - name: Apagar a credencial
         if: always()
         run: rm -f credenciais-google.json

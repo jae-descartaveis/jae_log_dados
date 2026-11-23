@@ -81,6 +81,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       saidasNF: base.saidasNF,
       ultimaDataDevolucoes: base.ultimaDataDevolucoes,
       financeiro: base.financeiro,
+      vales: base.vales,
       avisos: base.avisos,
       abrirDetalhe: (d: Detalhe) => setDetalhe(d),
       // Data clicável em "Por dia": abre o Resumo daquele dia (os demais filtros continuam).
@@ -91,7 +92,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fe, fd, visao, periodo, base.motivos, base.colaboradores, base.devolucoesCiclo, base.saidasNF, base.ultimaDataDevolucoes, base.financeiro, base.avisos],
+    [fe, fd, visao, periodo, base.motivos, base.colaboradores, base.devolucoesCiclo, base.saidasNF, base.ultimaDataDevolucoes, base.financeiro, base.vales, base.avisos],
   );
 
   // Ao trocar a visão, abre o período (dia/semana/mês) do último dia com operação.

@@ -143,6 +143,30 @@ async function entregasAoMesmoCliente(sb: SupabaseClient, devs: { nf: string; da
   return comOp.map((s, i) => ({ ...s, paraNF: candidatas[i].paraNF, voltou: voltaram.has(`${s.nf}|${s.data}`) || undefined }));
 }
 
+/** Vales do intervalo (itens 47 e 54). */
+async function carregarVales(sb: SupabaseClient, intervalo: Intervalo): Promise<BaseDados['vales']> {
+  const r: BaseDados['vales'] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb
+      .from('vales')
+      .select('data,codigo,n,seq,motorista,placa,ajudante,cliente,rota,status,motivo,tratativa,id_carga')
+      .gte('data', intervalo.de)
+      .lte('data', intervalo.ate)
+      .order('data')
+      .order('codigo')
+      .order('n')
+      .range(de, de + 999);
+    if (error) throw new Error(`Erro ao ler os vales: ${error.message}`);
+    r.push(
+      ...(data ?? []).map((x) => ({
+        data: x.data, codigo: x.codigo, n: x.n, seq: x.seq, motorista: x.motorista ?? '', placa: x.placa ?? '', ajudante: x.ajudante ?? '',
+        cliente: x.cliente ?? '', rota: x.rota ?? '', status: x.status as 'SIM' | 'NÃO' | null, motivo: x.motivo ?? '', tratativa: x.tratativa ?? '', idCarga: x.id_carga,
+      })),
+    );
+    if ((data ?? []).length < 1000) return r;
+  }
+}
+
 /** Aba Financeiro: valores por operação (função financeiro_operacoes) e custos da equipe do intervalo. */
 async function carregarFinanceiro(sb: SupabaseClient, intervalo: Intervalo): Promise<BaseDados['financeiro']> {
   const operacoes: FinOperacao[] = [];
@@ -305,7 +329,8 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
   unificarRotas([entregas, devolucoes, devolucoesExtras, saidasNF], freq);
 
   // Financeiro (regra 51): do período, ou do histórico inteiro.
-  const financeiro = await carregarFinanceiro(sb, intervalo ?? { de: datas[0]?.data ?? '2000-01-01', ate: datas[datas.length - 1]?.data ?? '2000-01-01' });
+  const todoIntervalo = intervalo ?? { de: '2000-01-01', ate: '2999-12-31' };
+  const [financeiro, vales] = await Promise.all([carregarFinanceiro(sb, todoIntervalo), carregarVales(sb, todoIntervalo)]);
 
   const u = imp.data;
   return {
@@ -318,6 +343,7 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
     saidasNF,
     ultimaDataDevolucoes: ultimaDataComDevolucoes(datas),
     financeiro,
+    vales,
     motivos: (mot.data ?? []) as MotivoCatalogo[],
     colaboradores: (col.data ?? []) as Colaborador[],
     avisos: (u?.avisos as Aviso[] | undefined) ?? [],

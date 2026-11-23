@@ -1,0 +1,34 @@
+/**
+ * Tipos e regras dos vales que valem tanto no servidor quanto no navegador (sem credenciais do Google).
+ * Vale = documento com código próprio, gerado quando há problema na entrega original, para resolver com
+ * reposição, coleta ou troca de item (itens 47 e 54).
+ */
+
+export interface Vale {
+  data: string;
+  codigo: string;
+  /** 1, 2... quando o mesmo código aparece mais de uma vez no dia. */
+  n: number;
+  seq: number | null;
+  motorista: string;
+  placa: string;
+  ajudante: string;
+  cliente: string;
+  rota: string;
+  /** SIM = realizado; NÃO = não realizado (com motivo); null = sem retorno ainda. */
+  status: 'SIM' | 'NÃO' | null;
+  motivo: string;
+  tratativa: string;
+}
+
+export interface LeituraVales {
+  estado: 'ok' | 'sem_aba' | 'nao_configurado' | 'erro';
+  data: string;
+  aba: string;
+  vales: Vale[];
+  lidoEm: string;
+  mensagem?: string;
+}
+
+/** Placa só com letras e números, para comparar com a planilha diária ("HRU 7C47" = "HRU7C47"). */
+export const placaChave = (p: string) => String(p ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');

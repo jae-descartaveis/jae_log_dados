@@ -1,3 +1,4 @@
+import type { Vale } from './vales';
 import type { SaidaNF } from './reentregas';
 import type { Colaborador } from '@/lib/regras/vinculo';
 import type { Semaforo } from '@/lib/regras/indicadores';
@@ -110,6 +111,8 @@ export interface BaseDados {
   saidasNF: SaidaNF[];
   /** Último dia com a base de devoluções no banco ("entregue" só vale até esse dia). */
   ultimaDataDevolucoes: string;
+  /** Vales do período (itens 47 e 54), com a operação ligada pela placa (null = sem operação). */
+  vales: (Vale & { idCarga: string | null })[];
   /** Aba Financeiro: valores por operação e custos da equipe do período. */
   financeiro: { operacoes: FinOperacao[]; custosEquipe: CustoEquipe[]; pagamentos: FinPagamento[] };
   /** Catálogo de motivos (aba MOTIVOS RETORNOS). */

@@ -59,6 +59,19 @@ npm run custos                                          # últimos 7 dias
 npm run custos -- --de 2026-09-22 --ate 2026-11-19 --previa
 ```
 
+## Planilha de vales (itens 47 e 54)
+
+Lida no mesmo agendamento, depois da planilha de custos, relendo os **últimos 7 dias** (o STATUS é preenchido ao longo do dia). Planilha Google nativa "VALES (ACOMPANHAMENTO)", já compartilhada com o robô.
+
+- **Segredo no GitHub**: `GOOGLE_PLANILHA_VALES_ID` (sem ele, o passo só avisa).
+- **Na Vercel** (para o Ao vivo): variável `GOOGLE_PLANILHA_VALES_ID` com o mesmo ID.
+- **No computador**: a mesma variável no `.env.local`.
+
+```
+npm run vales                                           # últimos 7 dias
+npm run vales -- --de 2026-07-01 --ate 2026-11-23 --previa
+```
+
 ## Robô do Fusion no GitHub (item 67)
 
 Arquivo: `.github/workflows/fusion-diario.yml`. Roda às **06:23** (rotas saem às 6h), às **10:13** (rotas criadas durante a manhã) e às **22:43** (depois do corte), lê os romaneios de ontem e hoje e grava as NFs de cada rota. Enquanto os segredos do Fusion não existirem, só avisa e termina verde.

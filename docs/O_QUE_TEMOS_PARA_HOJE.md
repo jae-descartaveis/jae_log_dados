@@ -31,10 +31,10 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 | # | Item | Bloqueia |
 |---|---|---|
+| 82 | **Vales: 2 cadastros e 2 perguntas.** (a) Segredo `GOOGLE_PLANILHA_VALES_ID` no **GitHub** (corte das 22h) e variável com o mesmo nome na **Vercel** (Ao vivo), valor `1vDtfUphKRWmK97oXV0KLjXomC4ZENKwCt6tOxESfRss`. (b) STATUS vazio = sem retorno mesmo, ou foi realizado e não marcaram? Em novembro são 187 de 572. (c) 182 vales de novembro estão sem placa e não ligam a nenhuma operação: dá para pedir a placa sempre? Depois, revisão da aba Vales com você. | Vales no Ao vivo do site e no corte |
 | 81 | **Passada de complemento do Fusion (código do cliente)**: `npm run fusion -- --de 2026-09-22 --ate 2026-11-23 --completar`. Relê os 1.294 romaneios já lidos e guarda o código do cliente e o tipo de pagamento de cada pedido (só o código; decisão de 23/11, caso Sogras); os pedidos também são atualizados. Pode ser interrompida e retomada. Depois: `npm run revisar-reentregas`, que procura, para cada NF da malha fina ou em reentrega parada há mais de 5 dias, se o mesmo cliente recebeu outra entrega em até 15 dias. Resultado em `dados-locais/revisao-reentregas.csv`.  Com os códigos, a **regra 53 (Entregue*)** passa a valer sozinha no dashboard, inclusive para as NFs da malha fina. | Entregue* e revisão da malha fina |
 | 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
 | 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
-| 47 | **Explicar a aba Vales** (criação hoje, 19/11). | 54 |
 | 69 | **Documento de revisão dos gráficos e indicadores do Dashboard**: você manda um documento com todas as mudanças visuais; o Claude aplica. | Revisão visual do Dashboard |
 | 70 | **Documento de revisão do Comparativo**: mudanças visuais, no mesmo formato do item 69. Inclui o antigo item 61 (vários períodos lado a lado, linha do tempo sobreposta, comparativo no PDF). | Revisão do Comparativo |
 | 66 | **Base de devoluções no Google Sheets**: aguardando o setor aprovar. Com o Fusion, quem registra digita só NF, motivo e tratativa; o resto vem do romaneio. Quando a planilha existir: compartilhar com o robô e mandar o ID; volta a tarefa de sincronização (antigo item 16). | Dashboard sem o Excel da manhã |
@@ -51,12 +51,13 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | # | Item | Depende de |
 |---|---|---|
 | 55 | **IDs de carga repetidos (regra 49)**: regra pronta na importação. Falta ler no Fusion os IDs candidatos, que ficaram fora da extração (precisa do seu login): `npm run fusion -- --de 2026-09-22 --ids 1161144`, `npm run fusion -- --de 2026-11-05 --ids 1187093,1187095` e `npm run fusion -- --de 2026-11-16 --ids 1193761`. Depois o Claude faz a prévia e reimporta 22/09, 05/11 e 16/11. | Você rodar os 3 comandos |
-| 54 | **Construção da aba Vales** (hoje em branco no Dashboard). | 47 |
 | 73 | **Aba Financeiro: esboço no ar (23/11)**, para você trabalhar em cima. Ícone de cifrão. Indicadores: entradas (valor das NFs entregues), frete do Fusion, custos da equipe, custo total, valor líquido, custo por pedido entregue, custo médio por operação, ticket médio e custos sem rota. Blocos: entradas × custos por dia, entradas por forma de pagamento ("Tipo Pgto." do Fusion), custos da equipe por tipo, tabela por rota e custos sem rota definida. Novembro: entradas R$ 7,23 mi, custo total R$ 274 mil (3,8%), líquido R$ 6,96 mi. Falta: a revisão visual com você e o pagamento efetivo dos clientes, se houver fonte. | Sua revisão |
 | 23 | Tela **Histórico de importações** (quem importou o quê, avisos de cada carga). | — |
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 
 ## Concluídos recentemente
+
+- **Vales** (itens 47 e 54, 23/11/2026): planilha "VALES (ACOMPANHAMENTO)" no banco (2.560 vales de 10/07 a 19/11), no corte das 22h e no Ao vivo (bloco "Vales em rota" e coluna Vales por placa). Aba **Vales** do dashboard: realizados, não realizados, sem retorno, por rota com **eficiência com vales**, motivos agrupados, por motorista e tabela completa. Regra 55.
 
 - **Malha fina em 30 dias corridos** (regra 52, 19/11/2026): antes, as 32 NFs em aberto com última tentativa até 04/11 foram consultadas de novo no Fusion e na base de devoluções, e nenhuma reapareceu (lista em `dados-locais/malha-fina-30-consulta.csv`). Efeito: 16 NFs viraram canceladas (155 para 171); as outras 16 entram quando passarem dos 30 dias.
 

@@ -29,7 +29,7 @@ import type { Aviso, BaseDados, Devolucao, Entrega, MotivoCatalogo } from '@/lib
 import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
 import type { Colaborador } from '@/lib/regras/vinculo';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
-import { consolidar, semaforo, type Semaforo } from '@/lib/regras/indicadores';
+import { consolidar, eficiencia, semaforo, type Semaforo } from '@/lib/regras/indicadores';
 import type { Detalhe } from './DetalheOperacoes';
 import { GraficoFinanceiroDias, GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
@@ -51,6 +51,8 @@ export interface Contexto {
   ultimaDataDevolucoes: string;
   /** Aba Financeiro: valores por operação e custos da equipe do período (regra 51). */
   financeiro?: BaseDados['financeiro'];
+  /** Vales do período (itens 47 e 54). */
+  vales?: BaseDados['vales'];
   /** Cadastro de vínculo próprio × externo (vazio até a informação chegar). */
   colaboradores: Colaborador[];
   avisos: Aviso[];
@@ -98,6 +100,63 @@ function eixoTempo(c: Contexto, comDevolucoes: boolean): { chaves: string[]; rot
   const k = CHAVE_VISAO[c.visao];
   const chaves = [...new Set([...c.fe, ...(comDevolucoes ? c.fd : [])].map((x) => x[k]))].sort();
   return { chaves, rotulos: chaves.map(FMT_PERIODO[c.visao]), chave: (x) => x[k] };
+}
+
+// ------------------------------------------------------------------ vales (itens 47 e 54)
+/**
+ * Vales das operações FILTRADAS: os ligados a uma operação do filtro (pela placa) e, dos sem operação,
+ * os dos dias do filtro. Rota do vale = a da operação ligada; sem operação, a escrita na planilha de vales.
+ */
+const cacheVales = new WeakMap<Entrega[], ReturnType<typeof montarVales>>();
+function calcularVales(c: Contexto) {
+  let r = cacheVales.get(c.fe);
+  if (!r) cacheVales.set(c.fe, (r = montarVales(c)));
+  return r;
+}
+function montarVales(c: Contexto) {
+  const ops = new Map(c.fe.map((e) => [`${e.data}|${e.idCarga}`, e]));
+  const dias = new Set(c.fe.map((e) => e.data));
+  const lista = (c.vales ?? [])
+    .filter((x) => (x.idCarga ? ops.has(`${x.data}|${x.idCarga}`) : dias.has(x.data)))
+    .map((x) => ({ ...x, rotaOp: (x.idCarga && ops.get(`${x.data}|${x.idCarga}`)?.rota) || x.rota || '(sem rota)' }));
+  const sim = lista.filter((x) => x.status === 'SIM').length;
+  const nao = lista.filter((x) => x.status === 'NÃO').length;
+  // Por rota: vales + pedidos/realizadas das operações da rota (planilha diária).
+  const porRota = new Map<string, { rota: string; vales: number; sim: number; nao: number; pedidos: number; realizadas: number }>();
+  const linha = (rota: string) => {
+    if (!porRota.has(rota)) porRota.set(rota, { rota, vales: 0, sim: 0, nao: 0, pedidos: 0, realizadas: 0 });
+    return porRota.get(rota)!;
+  };
+  for (const x of lista) {
+    const l = linha(x.rotaOp);
+    l.vales++;
+    if (x.status === 'SIM') l.sim++;
+    if (x.status === 'NÃO') l.nao++;
+  }
+  for (const e of c.fe) {
+    if (!porRota.has(e.rota)) continue; // só rotas que levaram vale
+    const l = porRota.get(e.rota)!;
+    l.pedidos += e.pedidos;
+    l.realizadas += e.realizadas;
+  }
+  return { lista, total: lista.length, sim, nao, semRetorno: lista.length - sim - nao, porRota };
+}
+
+/** Agrupa o motivo (texto livre) dos vales não realizados nos casos mais comuns. */
+function grupoMotivoVale(m: string): string {
+  const t = chave(m);
+  if (!t) return 'Sem motivo informado';
+  if (/^FTH$|FALTA DE TEMPO|HORARIO|ALMOCO|FORA DE HORARIO|SO RECEBE|SO ABRE|ABRE SOMENTE|A PARTIR DE/.test(t)) return 'Falta de tempo hábil / horário do cliente';
+  if (/FECHADO/.test(t)) return 'Cliente fechado';
+  if (/AUSENTE|NAO ESTAVA NO LOCAL|NAO SE ENCONTRA|NINGUEM|NGM|NAO ATENDEU|NAO ESTAVA PRESENTE|NAO ESTAVA NA EMPRESA|SEM LIBERACAO/.test(t)) return 'Cliente ou responsável ausente';
+  if (/CARREGAD|NAO ESTAVA NO (CARRO|VEICULO)|NAO LOCALIZ.* (NO )?VEICULO|NAO ENCONTRARAM|NAO ACHARAM|ESQUECEU NO CARRO|VALE NAO ESTAVA/.test(t)) return 'Material ou vale não carregado';
+  if (/AVARIAD|DEFEITO/.test(t)) return 'Material avariado';
+  if (/FORA DE ROTA|ROTA DA|VEICULO DA/.test(t)) return 'Fora de rota';
+  if (/ENDERECO|END ERRADO/.test(t)) return 'Endereço errado';
+  if (/JA FOI|JA RECEB|JA RECOLH|JA RETIR|JA REALIZ|JA DEVOLV|JA ENTREG|TROCA JA|JA TROUXE/.test(t)) return 'Já resolvido antes';
+  if (/NAO QUER|DESISTIU|FICOU COM|RETEVE|UTILIZOU|USOU|NAO PRECISA|NAO RECONHEC|DESCONHECE|RECUSOU|NAO HOUVE FALTA|OUTRO FORNECEDOR/.test(t)) return 'Cliente recusou ou desistiu';
+  if (/ERRAD|INCORRET|DIVERGENT|DESACORDO|QUER |QUERIA/.test(t)) return 'Material ou vale incorreto';
+  return 'Outros';
 }
 
 // ------------------------------------------------------------------ financeiro (regra 51)
@@ -344,6 +403,10 @@ const AJUDA = {
   diasEntreTentativas: 'Média dos dias de operação entre uma tentativa e a seguinte, com ou sem sucesso. Tentativa = cada devolução e a saída em que a NF foi entregue.',
   naPrimeira: 'Das NFs entregues, quantas foram entregues já na 1ª reentrega (voltaram uma vez só).',
   tentativasPorEntregue: 'Média de tentativas até entregar, contando a entrega original que voltou e a saída que deu certo.',
+  vale: 'Vale = documento com código próprio, gerado quando há problema na entrega original, para resolver com reposição, coleta ou troca de item. Sai junto com a rota, além dos pedidos. Fonte: planilha "VALES (ACOMPANHAMENTO)".',
+  valeSemOperacao: 'Vales cuja placa está vazia ou diferente da planilha diária naquele dia: não dá para saber de qual operação foram. Entram nos totais, mas a rota é a escrita na planilha de vales.',
+  eficienciaComVales:
+    'Eficiência com vales = (pedidos realizados + vales realizados) ÷ (pedidos + vales). Mostra o trabalho que a rota fez além dos pedidos: rota que leva muitos vales e realiza bem sobe; a que leva muitos e não realiza cai.',
   finEntradas:
     'Valor das NFs entregues: soma do valor dos pedidos nos romaneios do Fusion, menos as NFs que voltaram no mesmo dia (cancelamento ou reentrega). Quando o pagamento efetivo dos clientes tiver uma fonte, ele entra aqui ao lado.',
   finFrete: '"CUSTO / FRETE" do Relatório Realizado da Carga no Fusion, um valor por romaneio. É o valor final: não muda depois de emitido.',
@@ -1323,12 +1386,132 @@ const B: Bloco[] = [
 
   // ============================== VALES (conteúdo a definir pelo usuário)
   {
-    id: 'vales.vazio', aba: 'vales', rotulo: 'Vales (em construção)',
-    render: () => (
-      <Painel titulo="Vales" sub="Em construção">
-        <p style={{ fontSize: 13, color: 'var(--texto-sec)' }}>Esta aba será definida em breve.</p>
-      </Painel>
-    ),
+    id: 'vales.kpis', aba: 'vales', rotulo: 'Indicadores de vales',
+    render: (c) => {
+      const v = calcularVales(c);
+      const ops = c.fe.length;
+      const comVale = new Set(v.lista.filter((x) => x.idCarga).map((x) => `${x.data}|${x.idCarga}`)).size;
+      return (
+        <div className={s.kpisDuasLinhas}>
+          <Kpis>
+            <Kpi rotulo="Vales" ajuda={AJUDA.vale} valor={fmtNum(v.total)} contexto={`${fmtNum(new Set(v.lista.map((x) => x.data)).size)} dia(s)`} />
+            <Kpi
+              rotulo="Realizados"
+              valor={v.total ? fmtPct(v.sim / v.total, 1) : '—'}
+              eficiencia
+              semaforo={v.total ? semaforo(v.sim / (v.sim + v.nao || 1)) : null}
+              contexto={`${fmtNum(v.sim)} de ${fmtNum(v.total)} vales`}
+              partes={[
+                { rotulo: 'realizados', valor: v.sim, cor: 'var(--verde)' },
+                { rotulo: 'não realizados', valor: v.nao, cor: 'var(--vermelho)' },
+                { rotulo: 'sem retorno', valor: v.semRetorno, cor: 'var(--borda-forte)' },
+              ]}
+            />
+            <Kpi rotulo="Não realizados" valor={fmtNum(v.nao)} semaforo={v.nao ? 'VERMELHO' : null} contexto="com motivo na planilha" />
+            <Kpi rotulo="Sem retorno" valor={fmtNum(v.semRetorno)} contexto="STATUS vazio na planilha" />
+          </Kpis>
+          <Kpis>
+            <Kpi rotulo="Operações com vale" valor={fmtNum(comVale)} de={fmtNum(ops)} menor contexto="ligadas pela placa" />
+            <Kpi rotulo="Vales por operação com vale" valor={comVale ? (v.lista.filter((x) => x.idCarga).length / comVale).toFixed(1).replace('.', ',') : '—'} menor />
+            <Kpi rotulo="Vales sem operação" ajuda={AJUDA.valeSemOperacao} valor={fmtNum(v.lista.filter((x) => !x.idCarga).length)} menor contexto="placa vazia ou diferente da planilha diária" />
+          </Kpis>
+        </div>
+      );
+    },
+  },
+  {
+    id: 'vales.rotas', aba: 'vales', rotulo: 'Vales por rota',
+    render: (c) => {
+      const v = calcularVales(c);
+      const linhas = [...v.porRota.values()];
+      return (
+        <Painel titulo="Vales por rota" sub="Pedidos e eficiência da planilha diária, lado a lado com os vales que a rota levou" ajuda={AJUDA.eficienciaComVales}>
+          <T
+            c={c}
+            linhas={linhas}
+            ordemInicial={{ coluna: 1, desc: true }}
+            colunas={[
+              { rotulo: 'Rota', valor: (x) => x.rota },
+              { rotulo: 'Vales', valor: (x) => x.vales, num: true },
+              { rotulo: 'Realizados', valor: (x) => x.sim, num: true },
+              { rotulo: 'Não realiz.', valor: (x) => x.nao, num: true },
+              { rotulo: 'Sem retorno', valor: (x) => x.vales - x.sim - x.nao, num: true },
+              { rotulo: '% vales', valor: (x) => (x.vales ? x.sim / x.vales : 0), render: (x) => (x.vales ? fmtPct(x.sim / x.vales, 0) : '—'), num: true },
+              { rotulo: 'Pedidos', valor: (x) => x.pedidos, num: true },
+              { rotulo: 'Eficiência (pedidos)', valor: (x) => eficiencia(x.realizadas, x.pedidos) ?? 0, render: (x) => fmtPct(eficiencia(x.realizadas, x.pedidos)), num: true },
+              {
+                rotulo: 'Eficiência com vales',
+                valor: (x) => eficiencia(x.realizadas + x.sim, x.pedidos + x.vales) ?? 0,
+                render: (x) => fmtPct(eficiencia(x.realizadas + x.sim, x.pedidos + x.vales)),
+                num: true,
+              },
+            ]}
+          />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'vales.motivos', aba: 'vales', rotulo: 'Motivos dos vales não realizados',
+    render: (c) => {
+      const v = calcularVales(c);
+      const porMotivo = new Map<string, number>();
+      for (const x of v.lista) if (x.status === 'NÃO') porMotivo.set(grupoMotivoVale(x.motivo), (porMotivo.get(grupoMotivoVale(x.motivo)) ?? 0) + 1);
+      return (
+        <Painel titulo="Por que o vale não foi realizado" sub="Motivos da planilha agrupados (o texto original fica na tabela abaixo)">
+          <Barras dados={[...porMotivo.entries()].sort((a, b) => b[1] - a[1])} rotuloLargo />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'vales.motoristas', aba: 'vales', rotulo: 'Vales por motorista',
+    render: (c) => {
+      const v = calcularVales(c);
+      const m = new Map<string, { n: number; sim: number }>();
+      for (const x of v.lista) {
+        const k = x.motorista || '(sem motorista)';
+        const a = m.get(k) ?? { n: 0, sim: 0 };
+        a.n++;
+        if (x.status === 'SIM') a.sim++;
+        m.set(k, a);
+      }
+      const dados = [...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 15);
+      return (
+        <Painel titulo="Vales por motorista" sub="Os 15 que mais levaram vales · ao lado, quantos foram realizados">
+          <Barras dados={dados.map(([k, x]) => [k, x.n])} rotuloLargo extra={(k) => `${m.get(k)!.sim} realiz. (${fmtPct(m.get(k)!.sim / m.get(k)!.n, 0)})`} />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'vales.tabela', aba: 'vales', rotulo: 'Registros de vales',
+    render: (c) => {
+      const v = calcularVales(c);
+      return (
+        <Painel titulo="Todos os vales" sub={`${v.total} vale(s) no filtro`}>
+          <T
+            c={c}
+            linhas={v.lista}
+            buscavel
+            placeholderBusca="Buscar código, cliente, motorista, placa, rota ou motivo..."
+            ordemInicial={{ coluna: 0, desc: true }}
+            colunas={[
+              { rotulo: 'Data', valor: (x) => x.data, render: (x) => fmtData(x.data) },
+              { rotulo: 'Código', valor: (x) => x.codigo, mono: true },
+              { rotulo: 'Cliente', valor: (x) => x.cliente },
+              { rotulo: 'Rota', valor: (x) => x.rotaOp },
+              { rotulo: 'Placa', valor: (x) => x.placa, mono: true },
+              { rotulo: 'Motorista', valor: (x) => x.motorista },
+              { rotulo: 'Ajudante', valor: (x) => x.ajudante },
+              { rotulo: 'Status', valor: (x) => x.status ?? 'sem retorno' },
+              { rotulo: 'Motivo', valor: (x) => x.motivo },
+              { rotulo: 'Tratativa', valor: (x) => x.tratativa },
+            ]}
+          />
+        </Painel>
+      );
+    },
   },
 
   // ============================== FINANCEIRO (item 73, regra 51) — esboço inicial
@@ -1539,7 +1722,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
     ['equipe.ajuTabela'],
   ],
   devolucoes: [['dev.kpis'], ['dev.motivos', 'dev.setor'], ['dev.andamento'], ['dev.tabela']],
-  vales: [['vales.vazio']],
+  vales: [['vales.kpis'], ['vales.rotas'], ['vales.motivos', 'vales.motoristas'], ['vales.tabela']],
   financeiro: [['fin.kpis'], ['fin.dia'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
   registros: [['reg.tabela'], ['reg.avisos']],
 };

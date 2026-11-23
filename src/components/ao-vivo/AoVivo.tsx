@@ -3,6 +3,7 @@
 import { Renew, Repeat, Undo, WarningAlt } from '@carbon/icons-react';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { RomaneiosDoDia } from '@/app/api/ao-vivo/romaneios/route';
+import { placaChave, type LeituraVales, type Vale } from '@/lib/dados/vales';
 import { Kpi, Kpis, Painel } from '@/components/dashboard/ui';
 import d from '@/components/dashboard/dashboard.module.css';
 import { fmtData, fmtDiaSemana, fmtNum, fmtPct } from '@/lib/dados/agregacoes';
@@ -40,6 +41,7 @@ export function AoVivo({ hoje }: { hoje: string }) {
   const [carregando, setCarregando] = useState(false);
   const [falhaRede, setFalhaRede] = useState(false);
   const [romaneios, setRomaneios] = useState<RomaneiosDoDia | null>(null);
+  const [vales, setVales] = useState<LeituraVales | null>(null);
 
   const buscar = useCallback(
     async (forcar = false) => {
@@ -48,6 +50,11 @@ export function AoVivo({ hoje }: { hoje: string }) {
       fetch(`/api/ao-vivo/romaneios?data=${data}`, { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => setRomaneios(j))
+        .catch(() => undefined);
+      // Vales do dia (itens 47 e 54): planilha própria, lida agora do Google.
+      fetch(`/api/ao-vivo/vales?data=${data}${forcar ? '&forcar=1' : ''}`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => setVales(j))
         .catch(() => undefined);
       try {
         const r = await fetch(`/api/ao-vivo?data=${data}${forcar ? '&forcar=1' : ''}`, { cache: 'no-store' });
@@ -89,6 +96,12 @@ export function AoVivo({ hoje }: { hoje: string }) {
   const rotaDoId = useMemo(() => new Map(entregas.map((e) => [e.idCarga, e])), [entregas]);
   const reentregas = romaneios?.reentregas ?? [];
   const comNfs = entregas.filter((e) => romaneios?.nfs[e.idCarga]?.length).length;
+  const listaVales = useMemo(() => vales?.vales ?? [], [vales]);
+  const valesPorPlaca = useMemo(() => {
+    const m = new Map<string, Vale[]>();
+    for (const v of listaVales) m.set(placaChave(v.placa), [...(m.get(placaChave(v.placa)) ?? []), v]);
+    return m;
+  }, [listaVales]);
 
   return (
     <>
@@ -247,8 +260,10 @@ export function AoVivo({ hoje }: { hoje: string }) {
                   : 'romaneios do Fusion do dia ainda não lidos (o robô lê às 06:23, 10:13 e 22:43)'
               }`}
             >
-              <PlanilhaDoDia entregas={entregas} tot={tot} romaneios={romaneios} />
+              <PlanilhaDoDia entregas={entregas} tot={tot} romaneios={romaneios} valesPorPlaca={valesPorPlaca} />
             </Painel>
+
+            <ValesEmRota leitura={vales} />
 
             {inconsistencias.length > 0 && (
               <Painel titulo="Pontos de atenção na leitura" sub={`${inconsistencias.length} aviso(s)`}>
@@ -295,7 +310,7 @@ function BlocoRotas({ tipo, titulo, rotas }: { tipo: 'retorno' | 'atencao'; titu
 }
 
 /** Repetição da aba do dia: mesmas colunas e ordem; linhas em atenção destacadas; quadro de totais ao final. */
-function PlanilhaDoDia({ entregas, tot, romaneios }: { entregas: Entrega[]; tot: ReturnType<typeof consolidar>; romaneios: RomaneiosDoDia | null }) {
+function PlanilhaDoDia({ entregas, tot, romaneios, valesPorPlaca }: { entregas: Entrega[]; tot: ReturnType<typeof consolidar>; romaneios: RomaneiosDoDia | null; valesPorPlaca: Map<string, Vale[]> }) {
   const [aberta, setAberta] = useState<string | null>(null);
   const reent = new Set((romaneios?.reentregas ?? []).map((x) => x.nf));
   return (
@@ -311,6 +326,7 @@ function PlanilhaDoDia({ entregas, tot, romaneios }: { entregas: Entrega[]; tot:
               <th>Rota</th>
               <th>ID</th>
               <th data-num>NFs</th>
+              <th data-num>Vales</th>
               <th data-num>Pedidos</th>
               <th data-num>Realizadas</th>
               <th data-num>Cancelamento</th>
@@ -345,6 +361,7 @@ function PlanilhaDoDia({ entregas, tot, romaneios }: { entregas: Entrega[]; tot:
                     ''
                   )}
                 </td>
+                <td data-num>{resumoVales(valesPorPlaca.get(placaChave(e.veiculo)) ?? [])}</td>
                 <td data-num>{qtd(e.pedidos)}</td>
                 <td data-num>{qtd(e.realizadas)}</td>
                 <td data-num>{qtd(e.cancelamento)}</td>
@@ -358,7 +375,7 @@ function PlanilhaDoDia({ entregas, tot, romaneios }: { entregas: Entrega[]; tot:
               </tr>
               {aberta === k && (
                 <tr className={s.nfsLinha}>
-                  <td colSpan={15}>
+                  <td colSpan={16}>
                     <span className="rotulo">NFs do romaneio {e.idCarga} ({nfs.length})</span>{' '}
                     {nfs.map((nf) => (
                       <span key={nf} className="mono" data-reentrega={reent.has(nf) || undefined}>
@@ -389,5 +406,71 @@ function PlanilhaDoDia({ entregas, tot, romaneios }: { entregas: Entrega[]; tot:
         <div className={s.totalPct}>{fmtPct(tot.eficiencia, 2)}</div>
       </div>
     </>
+  );
+}
+
+/** "3 · 2 ok" = 3 vales na placa, 2 realizados (STATUS SIM). Vazio quando a placa não leva vale. */
+function resumoVales(l: Vale[]) {
+  if (!l.length) return '';
+  const ok = l.filter((v) => v.status === 'SIM').length;
+  return ok ? `${l.length} · ${ok} ok` : String(l.length);
+}
+
+/**
+ * Vales em rota (itens 47 e 54): o que sai além dos pedidos da rota padrão. Vale = documento com código
+ * próprio para resolver um problema da entrega original (reposição, coleta ou troca). Lido agora da planilha
+ * "VALES (ACOMPANHAMENTO)", que começa a ser preenchida ao longo do dia.
+ */
+function ValesEmRota({ leitura }: { leitura: LeituraVales | null }) {
+  if (!leitura) return null;
+  const l = leitura.vales;
+  const sim = l.filter((v) => v.status === 'SIM').length;
+  const nao = l.filter((v) => v.status === 'NÃO').length;
+  return (
+    <Painel
+      titulo="Vales em rota"
+      sub={leitura.estado === 'ok' ? `Aba ${leitura.aba} da planilha de vales · lida às ${hora(leitura.lidoEm)}` : leitura.mensagem ?? ''}
+    >
+      {leitura.estado === 'ok' && (
+        <>
+          <Kpis>
+            <Kpi rotulo="Vales" valor={fmtNum(l.length)} contexto={`em ${new Set(l.map((v) => placaChave(v.placa)).filter(Boolean)).size} veículo(s)`} />
+            <Kpi rotulo="Realizados" valor={fmtNum(sim)} contexto={l.length ? `${fmtPct(sim / l.length, 0)} dos vales` : ''} />
+            <Kpi rotulo="Não realizados" valor={fmtNum(nao)} semaforo={nao ? 'VERMELHO' : null} contexto="com motivo na planilha" />
+            <Kpi rotulo="Sem retorno" valor={fmtNum(l.length - sim - nao)} contexto="STATUS ainda vazio" />
+          </Kpis>
+          <div className={s.rolagem} style={{ marginTop: 12 }}>
+            <table className={s.planilha}>
+              <thead>
+                <tr>
+                  <th>Placa</th>
+                  <th>Motorista</th>
+                  <th>Ajudante</th>
+                  <th>Código</th>
+                  <th>Cliente</th>
+                  <th>Rota</th>
+                  <th>Status</th>
+                  <th>Motivo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {l.map((v) => (
+                  <tr key={`${v.codigo}-${v.n}`} data-vale={v.status === 'SIM' ? 'sim' : v.status === 'NÃO' ? 'nao' : undefined}>
+                    <td className="mono">{v.placa}</td>
+                    <td>{v.motorista}</td>
+                    <td>{v.ajudante}</td>
+                    <td className="mono">{v.codigo}</td>
+                    <td style={{ textAlign: 'left' }}>{v.cliente}</td>
+                    <td>{v.rota}</td>
+                    <td>{v.status ?? 'sem retorno'}</td>
+                    <td style={{ textAlign: 'left', whiteSpace: 'normal' }}>{v.motivo}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </Painel>
   );
 }

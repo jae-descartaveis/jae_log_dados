@@ -288,3 +288,15 @@
   color: var(--teal-700);
   font-weight: 700;
 }
+
+/* ---------- Vales em rota (itens 47 e 54): verde = realizado, vermelho = não realizado, como na planilha ---------- */
+.planilha tr[data-vale='sim'] td {
+  background: var(--verde-bg);
+}
+.planilha tr[data-vale='nao'] td {
+  background: var(--vermelho-bg);
+  font-weight: 600;
+}
+.planilha tr[data-vale='nao'] td:first-child {
+  box-shadow: inset 4px 0 0 var(--vermelho);
+}
