@@ -38,11 +38,15 @@ type Ped = { data: string; id_carga: string; nf: string; valor: number | null; c
 type Ent = { data: string; id_carga: string; rota: string };
 
 async function main() {
-  const [dev, ped, ent] = await Promise.all([
+  const [dev, pedAtuais, removidos, ent] = await Promise.all([
     todas<Dev>('devolucoes', 'data,nf,tratativa,cliente,rota,veiculo,motivo,valor_nf'),
     todas<Ped>('pedidos', 'data,id_carga,nf,valor,cliente_codigo'),
+    todas<Ped>('pedidos_removidos', 'data,id_carga,nf,valor,cliente_codigo'),
     todas<Ent>('entregas', 'data,id_carga,rota'),
   ]);
+  // Saídas que o Fusion apagou depois (pedidos_removidos) contam como a saída original da NF.
+  const atuais = new Set(pedAtuais.map((p) => `${p.data}|${p.id_carga}|${p.nf}`));
+  const ped = [...pedAtuais, ...removidos.filter((p) => !atuais.has(`${p.data}|${p.id_carga}|${p.nf}`))];
   const rota = new Map(ent.map((e) => [`${e.data}|${e.id_carga}`, e.rota]));
   const saida = (p: Ped): SaidaNF => ({ nf: p.nf, data: p.data, idCarga: p.id_carga, rota: rota.get(`${p.data}|${p.id_carga}`) ?? '', cliente: p.cliente_codigo ?? undefined, valor: p.valor === null ? undefined : Number(p.valor) });
   const pedPorNF = new Map<string, Ped[]>();

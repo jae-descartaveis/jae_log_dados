@@ -170,8 +170,6 @@ function grupoMotivoVale(m: string): string {
 }
 
 // ------------------------------------------------------------------ financeiro (regra 51)
-/** Siglas do "Tipo Pgto." do Fusion. Sigla nova aparece como está até entrar aqui. */
-const NOME_PAGAMENTO: Record<string, string> = { BLT: 'Boleto (BLT)' };
 type Valores = { entradas: number; frete: number; equipe: number; custo: number; liquido: number };
 const zerado = (): Valores => ({ entradas: 0, frete: 0, equipe: 0, custo: 0, liquido: 0 });
 const somar = (a: Valores, b: Omit<Valores, 'custo' | 'liquido'>) => {
@@ -434,7 +432,7 @@ const AJUDA = {
   valeDistinto: 'Vales contados pelo CÓDIGO: o mesmo vale que sai em vários dias conta uma vez aqui. Ida = cada dia em que ele aparece na planilha.',
   valeSemOperacao: 'Vales sem operação na planilha diária naquele dia: idas só para resolver vales, ou placa vazia ou diferente. Entram nos totais, com a rota escrita na planilha de vales.',
   eficienciaComVales:
-    'PROVISÓRIA (regra em definição com a gestão). Eficiência com vales = (pedidos realizados + vales realizados) ÷ (pedidos + vales). Mostra o trabalho que a rota fez além dos pedidos: rota que leva muitos vales e realiza bem sobe; a que leva muitos e não realiza cai.',
+    'Eficiência da rota, UNIFICADA (decisão da gestão, 23/11/2026): (pedidos realizados + vales realizados) ÷ (pedidos + vales). É a eficiência usada em todo o dashboard; "Só pedidos" fica aqui para comparação. Mostra o trabalho que a rota fez além dos pedidos: rota que leva muitos vales e realiza bem sobe; a que leva muitos e não realiza cai.',
   finEntradas:
     'Valor das NFs entregues: soma do valor dos pedidos nos romaneios do Fusion, menos as NFs que voltaram no mesmo dia (cancelamento ou reentrega). Quando o pagamento efetivo dos clientes tiver uma fonte, ele entra aqui ao lado.',
   finFrete: '"CUSTO / FRETE" do Relatório Realizado da Carga no Fusion, um valor por romaneio. É o valor final: não muda depois de emitido.',
@@ -1478,9 +1476,9 @@ const B: Bloco[] = [
               { rotulo: 'Sem retorno', valor: (x) => x.vales - x.sim - x.nao - x.reprog, num: true },
               { rotulo: '% vales', valor: (x) => (x.vales ? x.sim / x.vales : 0), render: (x) => (x.vales ? fmtPct(x.sim / x.vales, 0) : '—'), num: true },
               { rotulo: 'Pedidos', valor: (x) => x.pedidos, num: true },
-              { rotulo: 'Eficiência (pedidos)', valor: (x) => eficiencia(x.realizadas, x.pedidos) ?? 0, render: (x) => fmtPct(eficiencia(x.realizadas, x.pedidos)), num: true },
+              { rotulo: 'Só pedidos', valor: (x) => eficiencia(x.realizadas, x.pedidos) ?? 0, render: (x) => fmtPct(eficiencia(x.realizadas, x.pedidos)), num: true },
               {
-                rotulo: 'Eficiência com vales',
+                rotulo: 'Eficiência (com vales)',
                 valor: (x) => eficiencia(x.realizadas + x.sim, x.pedidos + x.vales) ?? 0,
                 render: (x) => fmtPct(eficiencia(x.realizadas + x.sim, x.pedidos + x.vales)),
                 num: true,
@@ -1634,7 +1632,8 @@ const B: Bloco[] = [
       const porTipo = new Map<string, number>();
       for (const x of c.financeiro?.pagamentos ?? []) {
         if (!chaves.has(`${x.data}|${x.idCarga}`)) continue;
-        const t = x.tipo ? (NOME_PAGAMENTO[x.tipo] ?? x.tipo) : 'Ainda não lido do Fusion';
+        // Pela sigla do Fusion (BLT, DEP, FAT, CAC, BON...), decisão de 23/11/2026.
+        const t = x.tipo ?? 'Ainda não lido do Fusion';
         porTipo.set(t, (porTipo.get(t) ?? 0) + x.valor);
       }
       return (
@@ -1830,6 +1829,9 @@ export function Linhas({ linhas, c, incluir, colunas = true }: { linhas: ItemLay
 function TabelaPessoas({ c, tipo, linhas }: { c: Contexto; tipo: 'motorista' | 'ajudante'; linhas: LinhaGrupo[] }) {
   const colunas = colGrupo(tipo === 'motorista' ? 'Motorista' : 'Ajudante', [
     { rotulo: 'Méd. ped./op.', valor: (l) => +(l.pedidos / l.operacoes).toFixed(1), num: true },
+    // Vales que saíram nas operações da pessoa (regra 55): já entram na eficiência ao lado.
+    { rotulo: 'Vales', valor: (l) => l.vales ?? 0, num: true },
+    { rotulo: 'Vales realiz.', valor: (l) => l.valesRealizados ?? 0, num: true },
   ]);
   if (c.abrirDetalhe) {
     const abrir = c.abrirDetalhe;

@@ -196,7 +196,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       {montando && (
         <MontarRelatorio filtros={f} abaAtual={aba} dataPainel={dataPainel} rotas={[...new Set(fe.map((e) => e.rota))].sort()} fechar={() => setMontando(false)} />
       )}
-      {detalhe && <PopupDetalhe detalhe={detalhe} filtros={f} fe={fe} devolucoes={fdPeriodo} saidas={base.saidasNF} fechar={() => setDetalhe(null)} />}
+      {detalhe && <PopupDetalhe detalhe={detalhe} filtros={f} fe={fe} devolucoes={fdPeriodo} saidas={base.saidasNF} vales={base.vales} fechar={() => setDetalhe(null)} />}
     </>
   );
 }

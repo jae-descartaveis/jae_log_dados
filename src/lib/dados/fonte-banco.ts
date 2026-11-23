@@ -4,7 +4,7 @@ import { semanaIso } from '@/lib/importacao/parser';
 import { unificarRotas } from '@/lib/regras/rotas';
 import { rotuloPessoa } from '@/lib/regras/normalizacao';
 import type { Colaborador } from '@/lib/regras/vinculo';
-import { eficiencia, retornos, semaforo } from '@/lib/regras/indicadores';
+import { eficiencia, eficienciaOp, retornos, semaforo } from '@/lib/regras/indicadores';
 import { chavesPeriodo, chaveDoPeriodo, intervaloDoPeriodo, normalizarPeriodo, type Visao } from './agregacoes';
 import { igualarIntervalos, somarDias, type Intervalo, type Lado, type TipoComparacao } from './comparativo';
 import { DIAS_ENTREGA_PRESUMIDA, ultimaDataComDevolucoes, type SaidaNF } from './reentregas';
@@ -60,6 +60,17 @@ async function saidasDasNFs(sb: SupabaseClient, nfs: string[]): Promise<SaidaNF[
     const { data, error } = await sb.from('pedidos').select('nf,data,id_carga,cliente_codigo,valor').in('nf', nfs.slice(i, i + 200)).limit(1000);
     if (error) throw new Error(`Erro ao ler as saídas das NFs: ${error.message}`);
     linhas.push(...((data ?? []) as LinhaPedido[]));
+  }
+  // Saídas que o Fusion apagou depois (NF tirada do romaneio ao voltar para reentrega): continuam sendo a
+  // saída original da NF, com código do cliente e valor (tabela pedidos_removidos, desde 23/11/2026).
+  const vistas = new Set(linhas.map((l) => `${l.data}|${l.id_carga}|${l.nf}`));
+  for (let i = 0; i < nfs.length; i += 200) {
+    const { data, error } = await sb.from('pedidos_removidos').select('nf,data,id_carga,cliente_codigo,valor').in('nf', nfs.slice(i, i + 200)).limit(1000);
+    if (error) throw new Error(`Erro ao ler as saídas removidas: ${error.message}`);
+    for (const l of (data ?? []) as LinhaPedido[]) {
+      const k = `${l.data}|${l.id_carga}|${l.nf}`;
+      if (!vistas.has(k)) (vistas.add(k), linhas.push(l));
+    }
   }
   return comEquipe(sb, linhas);
 }
@@ -141,6 +152,41 @@ async function entregasAoMesmoCliente(sb: SupabaseClient, devs: { nf: string; da
   }
   const comOp = await comEquipe(sb, candidatas);
   return comOp.map((s, i) => ({ ...s, paraNF: candidatas[i].paraNF, voltou: voltaram.has(`${s.nf}|${s.data}`) || undefined }));
+}
+
+/**
+ * Eficiência unificada (regra 55): soma em cada operação os vales que saíram junto com ela (ligados pela
+ * placa no dia) e recalcula eficiência e semáforo. Os números de pedidos continuam os da planilha.
+ */
+function aplicarVales(entregas: Entrega[], vales: { data: string; idCarga: string | null; status: string | null }[]) {
+  const porOp = new Map<string, { n: number; sim: number }>();
+  for (const v of vales) {
+    if (!v.idCarga) continue;
+    const k = `${v.data}|${v.idCarga}`;
+    const a = porOp.get(k) ?? { n: 0, sim: 0 };
+    a.n++;
+    if (v.status === 'SIM') a.sim++;
+    porOp.set(k, a);
+  }
+  for (const e of entregas) {
+    const a = porOp.get(`${e.data}|${e.idCarga}`);
+    if (!a) continue;
+    e.vales = a.n;
+    e.valesRealizados = a.sim;
+    e.eficiencia = eficienciaOp(e);
+    e.semaforo = semaforo(e.eficiencia);
+  }
+}
+
+/** Vales ligados a operações num intervalo (só o necessário para a eficiência; comparativo). */
+async function valesLigados(sb: SupabaseClient, intervalo: Intervalo) {
+  const r: { data: string; idCarga: string | null; status: string | null }[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.from('vales').select('data,id_carga,status').gte('data', intervalo.de).lte('data', intervalo.ate).not('id_carga', 'is', null).order('data').order('codigo').order('n').range(de, de + 999);
+    if (error) throw new Error(`Erro ao ler os vales: ${error.message}`);
+    r.push(...(data ?? []).map((x) => ({ data: x.data, idCarga: x.id_carga, status: x.status })));
+    if ((data ?? []).length < 1000) return r;
+  }
 }
 
 /** Vales do intervalo (itens 47 e 54). */
@@ -353,6 +399,7 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
   // Financeiro (regra 51): do período, ou do histórico inteiro.
   const todoIntervalo = intervalo ?? { de: '2000-01-01', ate: '2999-12-31' };
   const [financeiro, vales] = await Promise.all([carregarFinanceiro(sb, todoIntervalo), carregarVales(sb, todoIntervalo)]);
+  aplicarVales(entregas, vales);
 
   const u = imp.data;
   return {
@@ -471,6 +518,10 @@ export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComp
   };
   const A: Lado = { intervalo: efetivo.a, fe: escolhidos(chaveA, eA).map(paraEntrega), fd: escolhidos(chaveA, dA).map(paraDevolucao), ciclo: vazio() };
   const B: Lado = { intervalo: efetivo.b, fe: escolhidos(chaveB, eB).map(paraEntrega), fd: escolhidos(chaveB, dB).map(paraDevolucao), ciclo: vazio() };
+  // Eficiência unificada com os vales (regra 55), nos dois lados.
+  const [vA, vB] = await Promise.all([valesLigados(sb, efetivo.a), valesLigados(sb, efetivo.b)]);
+  aplicarVales(A.fe, vA);
+  aplicarVales(B.fe, vB);
   // Mesma unificação de nomes de rota nos dois lados (senão a mesma rota apareceria com dois nomes).
   const freq = new Map(((rpcRotas.data ?? []) as { rota: string; n: number }[]).map((x) => [x.rota, Number(x.n)]));
   unificarRotas([A.fe, A.fd, B.fe, B.fd, hist, saidas], freq);

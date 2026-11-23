@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { consolidar, eficiencia, semaforo } from '@/lib/regras/indicadores';
+import { consolidar, eficienciaOp, semaforo } from '@/lib/regras/indicadores';
 import { fmtData, fmtMoeda, fmtNum, fmtPct } from '@/lib/dados/agregacoes';
-import type { Devolucao, Entrega } from '@/lib/dados/tipos';
+import type { Devolucao, Entrega, ValeDoPeriodo } from '@/lib/dados/tipos';
 import { rotuloPessoa } from '@/lib/regras/normalizacao';
 import { chaveRota } from '@/lib/regras/rotas';
 import { ligarDevolucoes } from '@/lib/dados/ligacao';
@@ -31,7 +31,7 @@ export function operacoesDe(d: Detalhe, fe: Entrega[]): Entrega[] {
   return fe.filter((e) => rotuloPessoa(e.ajudante, e.transportadoras.ajudante) === d.nome || rotuloPessoa(e.ajudante2, e.transportadoras.ajudante2) === d.nome);
 }
 
-export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], impressao }: { detalhe: Detalhe; fe: Entrega[]; devolucoes: Devolucao[]; saidas?: SaidaNF[]; impressao?: boolean }) {
+export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], vales = [], impressao }: { detalhe: Detalhe; fe: Entrega[]; devolucoes: Devolucao[]; saidas?: SaidaNF[]; vales?: ValeDoPeriodo[]; impressao?: boolean }) {
   const ops = operacoesDe(detalhe, fe).sort((a, b) => a.data.localeCompare(b.data) || a.idCarga.localeCompare(b.idCarga));
   const { usadas, aproximadas, porOp } = ligarDevolucoes(ops, fe, devolucoes, saidas);
   const k = detalhe.tipo === 'rota' ? chaveRota(detalhe.nome) : null;
@@ -59,7 +59,7 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], impress
       {!ops.length && <p className={s.vazio}>Nenhuma operação no período filtrado.</p>}
 
       {porOp.map(({ op, devs, semNfCancel, semNfReent }, i) => {
-        const ef = eficiencia(op.realizadas, op.pedidos);
+        const ef = eficienciaOp(op);
         const sem = semaforo(ef);
         return (
           <article key={`${op.data}-${op.idCarga}`} className={s.operacao}>
@@ -103,6 +103,7 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], impress
                     <th>Cancel.</th>
                     <th>Reent.</th>
                     <th>Pendentes</th>
+                    {(op.vales ?? 0) > 0 && <th>Vales</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -112,11 +113,30 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], impress
                     <td>{op.cancelamento}</td>
                     <td>{op.reentrega}</td>
                     <td>{op.pendentes}</td>
+                    {(op.vales ?? 0) > 0 && (
+                      <td title="Vales que saíram com esta operação; entram na eficiência (regra 55)">
+                        {op.vales} ({op.valesRealizados ?? 0} realiz.)
+                      </td>
+                    )}
                   </tr>
                 </tbody>
               </table>
             </div>
 
+            {(op.vales ?? 0) > 0 && (
+              <p className={s.nfsRomaneio}>
+                <span className="rotulo">
+                  Vales nesta operação ({op.vales}, {op.valesRealizados ?? 0} realizados) · a eficiência inclui os vales
+                </span>{' '}
+                {vales
+                  .filter((v) => v.data === op.data && v.idCarga === op.idCarga)
+                  .map((v) => (
+                    <span key={`${v.codigo}-${v.n}`} data-trat={v.status === 'SIM' ? undefined : 'CANCELAR'}>
+                      <span className="mono">{v.codigo}</span> {v.cliente} · {v.status ?? 'sem retorno'}
+                    </span>
+                  ))}
+              </p>
+            )}
             {nfsRomaneio?.[`${op.data}|${op.idCarga}`] && (
               <p className={s.nfsRomaneio}>
                 <span className="rotulo">NFs do romaneio ({nfsRomaneio[`${op.data}|${op.idCarga}`].length})</span>{' '}

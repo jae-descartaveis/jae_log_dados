@@ -191,6 +191,13 @@ export async function importarRomaneios(
       .upsert(lote.map((c) => ({ ...c, importacao_id: imp.id, atualizado_em: agora })), { onConflict: 'data,id_carga' });
     if (error) throw new Error(`Erro ao gravar custos: ${error.message}`);
   });
+  // Antes de remover, guarda a linha (código do cliente e valor da NF que saiu; regras 53 e 56).
+  if (remover.length) {
+    const { error } = await sb.from('pedidos_removidos').insert(
+      remover.map((x) => ({ data: x.data, id_carga: x.id_carga, ordem: x.ordem, pedido: x.pedido, nf: x.nf, valor: x.valor, cliente_codigo: x.cliente_codigo, tipo_pagamento: x.tipo_pagamento, importacao_id: imp.id })),
+    );
+    if (error) throw new Error(`Erro ao guardar pedido que saiu do romaneio: ${error.message}`);
+  }
   for (const x of remover) {
     const { error } = await sb.from('pedidos').delete().eq('data', x.data).eq('id_carga', x.id_carga).eq('pedido', x.pedido);
     if (error) throw new Error(`Erro ao remover pedido que saiu do romaneio: ${error.message}`);

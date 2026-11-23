@@ -96,7 +96,7 @@ export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, devolucoesTodas, sai
           <h2 className={s.secaoTitulo}>
             Detalhe {{ rota: 'da rota', motorista: 'do motorista', ajudante: 'do ajudante' }[dt.tipo]}: {dt.nome}
           </h2>
-          <DetalheOperacoes detalhe={dt} fe={fe} devolucoes={devolucoesPeriodo} saidas={saidasNF} impressao />
+          <DetalheOperacoes detalhe={dt} fe={fe} devolucoes={devolucoesPeriodo} saidas={saidasNF} vales={vales} impressao />
         </section>
       ))}
     </div>

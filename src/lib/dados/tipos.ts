@@ -20,7 +20,11 @@ export interface Entrega {
   cancelamento: number;
   reentrega: number;
   pendentes: number;
+  /** Vales que saíram junto (mesma placa no dia) e realizados: entram na eficiência (regra 55). */
+  vales?: number;
+  valesRealizados?: number;
   retornos: number;
+  /** Eficiência UNIFICADA: (realizadas + vales realizados) / (pedidos + vales). */
   eficiencia: number | null;
   semaforo: Semaforo | null;
   recebidoPor: string;
