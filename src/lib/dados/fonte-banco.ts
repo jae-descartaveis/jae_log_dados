@@ -7,7 +7,7 @@ import type { Colaborador } from '@/lib/regras/vinculo';
 import { eficiencia, retornos, semaforo } from '@/lib/regras/indicadores';
 import { chavesPeriodo, chaveDoPeriodo, intervaloDoPeriodo, normalizarPeriodo, type Visao } from './agregacoes';
 import { igualarIntervalos, somarDias, type Intervalo, type Lado, type TipoComparacao } from './comparativo';
-import { ultimaDataComDevolucoes, type SaidaNF } from './reentregas';
+import { DIAS_ENTREGA_PRESUMIDA, ultimaDataComDevolucoes, type SaidaNF } from './reentregas';
 import type { Aviso, BaseDados, DataDisponivel, Devolucao, Entrega, MotivoCatalogo } from './tipos';
 
 /**
@@ -52,14 +52,99 @@ async function historicoDasNFs(sb: SupabaseClient, nfs: string[]): Promise<Linha
  * Saídas das NFs para entrega: em quais romaneios (operações) cada NF apareceu, com a rota
  * (tabela `pedidos`, vinda do Fusion DMS; docs/RELATORIOS_PDF.md, Parte B).
  */
+type LinhaPedido = { nf: string; data: string; id_carga: string; cliente_codigo: string | null; valor: number | null };
+
 async function saidasDasNFs(sb: SupabaseClient, nfs: string[]): Promise<SaidaNF[]> {
-  const linhas: { nf: string; data: string; id_carga: string }[] = [];
+  const linhas: LinhaPedido[] = [];
   for (let i = 0; i < nfs.length; i += 200) {
-    const { data, error } = await sb.from('pedidos').select('nf,data,id_carga').in('nf', nfs.slice(i, i + 200)).limit(10000);
+    const { data, error } = await sb.from('pedidos').select('nf,data,id_carga,cliente_codigo,valor').in('nf', nfs.slice(i, i + 200)).limit(1000);
     if (error) throw new Error(`Erro ao ler as saídas das NFs: ${error.message}`);
-    linhas.push(...((data ?? []) as typeof linhas));
+    linhas.push(...((data ?? []) as LinhaPedido[]));
   }
-  // Rota e equipe da operação de cada romaneio (para o card da saída ter o mesmo padrão das devoluções).
+  return comEquipe(sb, linhas);
+}
+
+/**
+ * Entregas ao MESMO cliente depois de uma reentrega parada (regra 53, entrega presumida): para cada NF
+ * devolvida, as saídas de OUTRAS NFs com o mesmo código de cliente até DIAS_ENTREGA_PRESUMIDA dias corridos
+ * depois da última devolução dela. Código da NF: o da própria NF num romaneio; senão, pelo nome do cliente
+ * na base de devoluções (outras NFs do mesmo nome que estão no Fusion, só se levar a um código só).
+ */
+async function entregasAoMesmoCliente(sb: SupabaseClient, devs: { nf: string; data: string; cliente: string | null }[], proprias: SaidaNF[]): Promise<SaidaNF[]> {
+  const ultima = new Map<string, { data: string; cliente: string }>();
+  for (const d of devs) if (!ultima.has(d.nf) || d.data > ultima.get(d.nf)!.data) ultima.set(d.nf, { data: d.data, cliente: d.cliente ?? '' });
+  if (!ultima.size) return [];
+  // 1. Código pela própria NF.
+  const codigo = new Map<string, string>();
+  for (const s of proprias) if (s.cliente) codigo.set(s.nf, s.cliente);
+  // 2. Pelo nome do cliente: outras NFs do mesmo nome (base de devoluções) que estão no Fusion.
+  const nomes = [...new Set([...ultima].filter(([nf, u]) => !codigo.has(nf) && u.cliente).map(([, u]) => u.cliente))];
+  if (nomes.length) {
+    const nfsDoNome = new Map<string, string>();
+    for (let i = 0; i < nomes.length; i += 100) {
+      const { data, error } = await sb.from('devolucoes').select('nf,cliente').in('cliente', nomes.slice(i, i + 100)).limit(1000);
+      if (error) throw new Error(`Erro ao ler clientes: ${error.message}`);
+      for (const x of data ?? []) nfsDoNome.set(x.nf, x.cliente);
+    }
+    const codigosDoNome = new Map<string, Set<string>>();
+    const lista = [...nfsDoNome.keys()];
+    for (let i = 0; i < lista.length; i += 200) {
+      const { data, error } = await sb.from('pedidos').select('nf,cliente_codigo').in('nf', lista.slice(i, i + 200)).not('cliente_codigo', 'is', null).limit(1000);
+      if (error) throw new Error(`Erro ao ler códigos de cliente: ${error.message}`);
+      for (const x of data ?? []) {
+        const nome = nfsDoNome.get(x.nf)!;
+        codigosDoNome.set(nome, (codigosDoNome.get(nome) ?? new Set()).add(x.cliente_codigo));
+      }
+    }
+    for (const [nf, u] of ultima) {
+      const c = codigosDoNome.get(u.cliente);
+      if (!codigo.has(nf) && c?.size === 1) codigo.set(nf, [...c][0]);
+    }
+  }
+  if (!codigo.size) return [];
+  // 3. Saídas desses clientes na janela de cada NF.
+  const datas = [...ultima.values()].map((u) => u.data).sort();
+  const ate = new Date(Date.parse(`${datas[datas.length - 1]}T00:00:00Z`) + DIAS_ENTREGA_PRESUMIDA * 86_400_000).toISOString().slice(0, 10);
+  const codigos = [...new Set(codigo.values())];
+  const linhas: LinhaPedido[] = [];
+  for (let i = 0; i < codigos.length; i += 100) {
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await sb
+        .from('pedidos')
+        .select('nf,data,id_carga,cliente_codigo,valor')
+        .in('cliente_codigo', codigos.slice(i, i + 100))
+        .gt('data', datas[0])
+        .lte('data', ate)
+        .order('id')
+        .range(de, de + 999);
+      if (error) throw new Error(`Erro ao ler entregas do mesmo cliente: ${error.message}`);
+      linhas.push(...((data ?? []) as LinhaPedido[]));
+      if ((data ?? []).length < 1000) break;
+    }
+  }
+  const porCodigo = new Map<string, LinhaPedido[]>();
+  for (const l of linhas) porCodigo.set(l.cliente_codigo!, [...(porCodigo.get(l.cliente_codigo!) ?? []), l]);
+  const candidatas: (LinhaPedido & { paraNF: string })[] = [];
+  for (const [nf, c] of codigo) {
+    const u = ultima.get(nf)!;
+    const fim = new Date(Date.parse(`${u.data}T00:00:00Z`) + DIAS_ENTREGA_PRESUMIDA * 86_400_000).toISOString().slice(0, 10);
+    for (const l of porCodigo.get(c) ?? []) if (l.nf !== nf && l.data > u.data && l.data <= fim) candidatas.push({ ...l, paraNF: nf });
+  }
+  if (!candidatas.length) return [];
+  // A outra NF voltou naquele dia? Então não serve como entrega.
+  const voltaram = new Set<string>();
+  const outras = [...new Set(candidatas.map((x) => x.nf))];
+  for (let i = 0; i < outras.length; i += 200) {
+    const { data, error } = await sb.from('devolucoes').select('nf,data').in('nf', outras.slice(i, i + 200)).limit(1000);
+    if (error) throw new Error(`Erro ao conferir devoluções: ${error.message}`);
+    for (const x of data ?? []) voltaram.add(`${x.nf}|${x.data}`);
+  }
+  const comOp = await comEquipe(sb, candidatas);
+  return comOp.map((s, i) => ({ ...s, paraNF: candidatas[i].paraNF, voltou: voltaram.has(`${s.nf}|${s.data}`) || undefined }));
+}
+
+/** Rota e equipe da operação de cada romaneio (o card da saída segue o padrão das devoluções). */
+async function comEquipe(sb: SupabaseClient, linhas: LinhaPedido[]): Promise<SaidaNF[]> {
   const ops = new Map<string, { rota: string; veiculo: string; motorista: string; ajudantes: string }>();
   const ids = [...new Set(linhas.map((l) => l.id_carga))];
   for (let i = 0; i < ids.length; i += 200) {
@@ -67,7 +152,7 @@ async function saidasDasNFs(sb: SupabaseClient, nfs: string[]): Promise<SaidaNF[
       .from('entregas')
       .select('data,id_carga,rota,veiculo,motorista,motorista_transportadora,ajudante,ajudante_transportadora,ajudante2,ajudante2_transportadora')
       .in('id_carga', ids.slice(i, i + 200))
-      .limit(10000);
+      .limit(1000);
     if (error) throw new Error(`Erro ao ler as rotas das saídas: ${error.message}`);
     for (const e of data ?? []) {
       ops.set(`${e.data}|${e.id_carga}`, {
@@ -80,7 +165,10 @@ async function saidasDasNFs(sb: SupabaseClient, nfs: string[]): Promise<SaidaNF[
   }
   return linhas.map((l) => {
     const op = ops.get(`${l.data}|${l.id_carga}`);
-    return { nf: l.nf, data: l.data, idCarga: l.id_carga, rota: op?.rota ?? '', veiculo: op?.veiculo ?? '', motorista: op?.motorista ?? '', ajudantes: op?.ajudantes ?? '' };
+    return {
+      nf: l.nf, data: l.data, idCarga: l.id_carga, rota: op?.rota ?? '', veiculo: op?.veiculo ?? '', motorista: op?.motorista ?? '', ajudantes: op?.ajudantes ?? '',
+      cliente: l.cliente_codigo ?? undefined, valor: l.valor === null ? undefined : Number(l.valor),
+    };
   });
 }
 
@@ -151,7 +239,9 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
   const devolucoes = ld.map(paraDevolucao);
   const devolucoesExtras = extras.map(paraDevolucao);
   // Saídas (romaneios do Fusion) das NFs devolvidas: re-entrega confirmada e ligação pela NF.
-  const saidasNF = await saidasDasNFs(sb, [...new Set(ld.map((r) => r.nf))]);
+  const proprias = await saidasDasNFs(sb, [...new Set(ld.map((r) => r.nf))]);
+  // Entrega presumida (regra 53): entregas ao mesmo cliente depois de cada reentrega parada.
+  const saidasNF = [...proprias, ...(await entregasAoMesmoCliente(sb, [...ld, ...extras], proprias))];
 
   // Mesma rota escrita de formas diferentes vira uma só, com o nome mais usado NO HISTÓRICO.
   const freq = new Map(((rpcRotas.data ?? []) as { rota: string; n: number }[]).map((x) => [x.rota, Number(x.n)]));
@@ -258,7 +348,8 @@ export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComp
   ]);
   // Histórico das NFs dos dois lados (para "reentregas em aberto").
   const nfs = [...new Set([...dA, ...dB].map((r) => r.nf))];
-  const [hist, saidas] = await Promise.all([historicoDasNFs(sb, nfs).then((l) => l.map(paraDevolucao)), saidasDasNFs(sb, nfs)]);
+  const [hist, proprias] = await Promise.all([historicoDasNFs(sb, nfs).then((l) => l.map(paraDevolucao)), saidasDasNFs(sb, nfs)]);
+  const saidas = [...proprias, ...(await entregasAoMesmoCliente(sb, hist, proprias))];
   const ultimaDataDevolucoes = ultimaDataComDevolucoes(datas);
 
   const vazio = () => ({ devolucoes: [] as Devolucao[], saidas: [] as SaidaNF[], ultimaDataDevolucoes });

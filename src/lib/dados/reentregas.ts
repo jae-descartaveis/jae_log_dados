@@ -30,6 +30,8 @@ export interface CicloNF {
    * por mais de DIAS_MALHA_FINA dias corridos depois da última devolução. Conta como cancelada.
    */
   malhaFina?: boolean;
+  /** Entregue com asterisco (regra 53): `entrega` é a saída de OUTRA NF do mesmo cliente. */
+  presumida?: boolean;
 }
 
 /** Malha fina: dias corridos sem reaparecer até a NF em reentrega contar como cancelada (decisão de 19/11/2026: de 60 para 30 dias, porque reentrega parada há mais de 15 dias provavelmente já foi cancelada). */
@@ -61,7 +63,25 @@ export interface SaidaNF {
   veiculo?: string;
   motorista?: string;
   ajudantes?: string;
+  /** Código do cliente no Fusion ("Código ERP"). */
+  cliente?: string;
+  /** Valor do pedido no romaneio. */
+  valor?: number;
+  /**
+   * Preenchido quando esta saída é de OUTRA NF do mesmo cliente, candidata a ter levado a reentrega
+   * parada de `paraNF` (entrega presumida, regra 53).
+   */
+  paraNF?: string;
+  /** A outra NF voltou naquele dia (está na base de devoluções): não serve como entrega presumida. */
+  voltou?: boolean;
 }
+
+/**
+ * Entrega presumida (regra 53, decisão de 23/11/2026): reentrega parada cujo MESMO cliente (código do
+ * Fusion) recebeu outra entrega até 7 dias corridos depois da última tentativa conta como entregue, com
+ * asterisco: hipótese de acordo com o cliente e pedido realocado no novo.
+ */
+export const DIAS_ENTREGA_PRESUMIDA = 7;
 
 export interface OpcoesCiclo {
   /** Saídas (romaneios do Fusion) das NFs. Sem elas, nenhuma NF é dada como entregue. */
@@ -84,7 +104,11 @@ export function ciclosNF(todas: Devolucao[], hoje: string, opcoes: OpcoesCiclo =
   const porNF = new Map<string, Devolucao[]>();
   for (const d of todas) porNF.set(d.nf, [...(porNF.get(d.nf) ?? []), d]);
   const saidasPorNF = new Map<string, SaidaNF[]>();
-  for (const x of opcoes.saidas ?? []) saidasPorNF.set(x.nf, [...(saidasPorNF.get(x.nf) ?? []), x]);
+  const doCliente = new Map<string, SaidaNF[]>();
+  for (const x of opcoes.saidas ?? []) {
+    if (x.paraNF) doCliente.set(x.paraNF, [...(doCliente.get(x.paraNF) ?? []), x]);
+    else saidasPorNF.set(x.nf, [...(saidasPorNF.get(x.nf) ?? []), x]);
+  }
   const limite = opcoes.ultimaDataDevolucoes ?? '';
 
   const r = new Map<string, CicloNF>();
@@ -95,7 +119,16 @@ export function ciclosNF(todas: Devolucao[], hoje: string, opcoes: OpcoesCiclo =
     const saidas = [...(saidasPorNF.get(nf) ?? [])].sort((a, b) => a.data.localeCompare(b.data));
     const depois = saidas.filter((x) => x.data > ultimaDev);
     // Entregue: a primeira saída depois da última devolução, num dia cuja base de devoluções já chegou.
-    const entrega = cancel ? undefined : depois.find((x) => limite && x.data <= limite);
+    const entregaDaNF = cancel ? undefined : depois.find((x) => limite && x.data <= limite);
+    // Entrega presumida (regra 53): a NF não saiu mais, mas o mesmo cliente recebeu outra NF que não voltou,
+    // até 7 dias corridos depois da última tentativa (num dia cuja base de devoluções já chegou).
+    const presumida =
+      cancel || entregaDaNF || depois.length || !limite
+        ? undefined
+        : (doCliente.get(nf) ?? [])
+            .filter((x) => !x.voltou && x.nf !== nf && x.data > ultimaDev && x.data <= somarDias(ultimaDev, DIAS_ENTREGA_PRESUMIDA) && x.data <= limite)
+            .sort((a, b) => a.data.localeCompare(b.data))[0];
+    const entrega = entregaDaNF ?? presumida;
     // Malha fina: sem cancelamento, sem entrega e sem NENHUMA saída depois da última devolução por mais de DIAS_MALHA_FINA dias corridos.
     const prazo = somarDias(ultimaDev, DIAS_MALHA_FINA);
     const malhaFina = !cancel && !entrega && !depois.length && hoje > prazo;
@@ -111,6 +144,7 @@ export function ciclosNF(todas: Devolucao[], hoje: string, opcoes: OpcoesCiclo =
       entrega,
       emRota: !cancel && !entrega ? depois[depois.length - 1] : undefined,
       malhaFina: malhaFina || undefined,
+      presumida: presumida ? true : undefined,
     });
   }
   return r;

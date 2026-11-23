@@ -26,7 +26,8 @@ export function ligarDevolucoes(ops: Entrega[], todasOps: Entrega[], devolucoes:
   const aproximadas = new Set<Devolucao>();
   // 0. Pela NF (exata): a NF devolvida estava no romaneio de qual operação naquele dia (Fusion DMS).
   //    A placa só vale para NFs que não aparecem em nenhum romaneio do dia.
-  const romaneio = new Map(saidas.map((x) => [`${x.data}|${x.nf}`, x.idCarga]));
+  //    Saídas de OUTRAS NFs do mesmo cliente (paraNF, entrega presumida) não entram na ligação.
+  const romaneio = new Map(saidas.filter((x) => !x.paraNF).map((x) => [`${x.data}|${x.nf}`, x.idCarga]));
   const porOp = ops.map((op) => {
     const devs = devolucoes.filter((d) => {
       if (d.data !== op.data) return false;

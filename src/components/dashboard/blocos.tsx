@@ -140,15 +140,19 @@ const SITUACAO_VISUAL: Record<SituacaoNF, { Icone: typeof CheckmarkFilled; cor: 
 };
 
 /** Selo da situação: ✓ entregue, X cancelada, "em andamento" com ícone de progresso. */
-function Situacao({ s: sit, curto }: { s: SituacaoNF; curto?: boolean }) {
+function Situacao({ s: sit, curto, presumida }: { s: SituacaoNF; curto?: boolean; presumida?: boolean }) {
   const v = SITUACAO_VISUAL[sit];
+  const rotulo = rotuloSituacao(sit, presumida);
   return (
-    <span className={s.situacao} style={{ color: v.cor }} title={ROTULO_SITUACAO[sit]}>
+    <span className={s.situacao} style={{ color: v.cor }} title={presumida ? `${rotulo}: ${AJUDA.presumida}` : rotulo}>
       <v.Icone size={16} />
-      {!curto && ROTULO_SITUACAO[sit]}
+      {!curto && rotulo}
     </span>
   );
 }
+
+/** "Entregue*" = entrega presumida (regra 53): o mesmo cliente recebeu outra NF logo depois. */
+const rotuloSituacao = (sit: SituacaoNF, presumida?: boolean) => ROTULO_SITUACAO[sit] + (presumida ? '*' : '');
 
 /** Tentativas de entrega de uma NF, em sequência, com motivo de cada uma. */
 /** Linha "Rota · placa · motorista + ajudantes" da saída, igual à das devoluções. */
@@ -191,13 +195,21 @@ function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] 
           <>
             <span className={s.etapaSeta}>→</span>
             {/* Mesmo padrão do card de reentrega: nº da tentativa, data, situação, romaneio e equipe. */}
-            <div className={s.etapa} data-trat="ENTREGUE">
+            <div className={s.etapa} data-trat="ENTREGUE" style={ciclo.presumida ? { borderStyle: 'dashed' } : undefined}>
               <strong>
-                {ciclo.tentativas.length + 1}ª · {fmtData(ciclo.entrega.data)} · ENTREGUE
+                {ciclo.tentativas.length + 1}ª · {fmtData(ciclo.entrega.data)} · ENTREGUE{ciclo.presumida ? '*' : ''}
               </strong>
-              <div>
-                Romaneio <span className="mono">{ciclo.entrega.idCarga}</span> · não voltou
-              </div>
+              {ciclo.presumida ? (
+                <div>
+                  * Presumida: o mesmo cliente recebeu a NF <span className="mono">{ciclo.entrega.nf}</span>
+                  {ciclo.entrega.valor !== undefined ? ` (${fmtMoeda(ciclo.entrega.valor)})` : ''} no romaneio{' '}
+                  <span className="mono">{ciclo.entrega.idCarga}</span>; o pedido pode ter sido realocado nela
+                </div>
+              ) : (
+                <div>
+                  Romaneio <span className="mono">{ciclo.entrega.idCarga}</span> · não voltou
+                </div>
+              )}
               <EquipeSaida x={ciclo.entrega} />
             </div>
           </>
@@ -270,6 +282,8 @@ const AJUDA = {
   diasEntreTentativas: 'Média dos dias de operação entre uma tentativa e a seguinte, com ou sem sucesso. Tentativa = cada devolução e a saída em que a NF foi entregue.',
   naPrimeira: 'Das NFs entregues, quantas foram entregues já na 1ª reentrega (voltaram uma vez só).',
   tentativasPorEntregue: 'Média de tentativas até entregar, contando a entrega original que voltou e a saída que deu certo.',
+  presumida:
+    'Entrega presumida (regra 53): a NF não saiu mais, mas o MESMO cliente (código do Fusion) recebeu outra NF, que não voltou, até 7 dias corridos depois da última tentativa. Hipótese: acordo com o cliente e pedido realocado na nova NF. Conta como entregue.',
   malhaFina: 'Malha fina das notas inexplicáveis: reentrega que não reapareceu em nenhum romaneio por mais de 30 dias corridos conta como cancelada.',
   opsEnvolvidas: 'Operações com pelo menos uma NF na base de devoluções, ligadas pelo mesmo dia e a mesma placa.',
   valorArriscado: 'Soma do valor de todas as NFs devolvidas no período (reentregas e cancelamentos).',
@@ -1161,6 +1175,7 @@ const B: Bloco[] = [
             </span>
             <span>
               <Situacao s="entregue" /> {porSit('entregue')}
+              {linhas.some((x) => x.presumida) && <span title={AJUDA.presumida}> ({linhas.filter((x) => x.presumida).length} com *)</span>}
             </span>
             <span className={s.sepAndamento} />
             <span>
@@ -1180,7 +1195,12 @@ const B: Bloco[] = [
             colunas={[
               { rotulo: 'NF', valor: (x) => x.nf, mono: true },
               { rotulo: 'Cliente', valor: (x) => x.cliente },
-              { rotulo: 'Situação', valor: (x) => ROTULO_SITUACAO[x.situacao], render: (x) => <Situacao s={x.situacao} /> },
+              { rotulo: 'Situação', valor: (x) => rotuloSituacao(x.situacao, x.presumida) + (x.malhaFina ? ' (malha fina)' : ''), render: (x) => (
+                  <>
+                    <Situacao s={x.situacao} presumida={x.presumida} />
+                    {x.malhaFina && <span style={{ color: 'var(--texto-sec)', fontSize: 11 }}> malha fina</span>}
+                  </>
+                ) },
               { rotulo: 'Tentativas', valor: (x) => x.tentativas.length, num: true },
               { rotulo: 'Dias em aberto', valor: (x) => x.diasEmAberto, num: true },
               { rotulo: '1ª devolução', valor: (x) => x.tentativas[0].data, render: (x) => fmtData(x.tentativas[0].data) },
@@ -1190,7 +1210,7 @@ const B: Bloco[] = [
                 rotulo: 'Entrega',
                 valor: (x) => x.entrega?.data ?? x.emRota?.data ?? '',
                 render: (x) =>
-                  x.entrega ? `${fmtData(x.entrega.data)} · ${x.entrega.rota || x.entrega.idCarga}` : x.emRota ? `em rota ${fmtData(x.emRota.data)} · ${x.emRota.rota || x.emRota.idCarga}` : '—',
+                  x.entrega ? `${fmtData(x.entrega.data)}${x.presumida ? '*' : ''} · ${x.entrega.rota || x.entrega.idCarga}` : x.emRota ? `em rota ${fmtData(x.emRota.data)} · ${x.emRota.rota || x.emRota.idCarga}` : '—',
               },
             ]}
             expandir={(x) => <Etapas ciclo={x} motivos={c.motivos} />}
