@@ -152,7 +152,6 @@ export function AoVivo({ hoje, podeEnviar }: { hoje: string; podeEnviar: boolean
   const nFinalizadas = entregas.filter(finalizada).length;
   const diaFechado = tot.pendentes === 0 && entregas.length > 0;
   const dias = useMemo(() => [...new Set([hoje, ...(leitura?.diasDisponiveis ?? [])])].sort().reverse().slice(0, 15), [hoje, leitura]);
-  const inconsistencias = (leitura?.avisos ?? []).filter((a) => a.tipo !== 'informativo');
   // Reentregas saindo no dia, com a rota de hoje (pelo ID de carga da planilha).
   const rotaDoId = useMemo(() => new Map(entregas.map((e) => [e.idCarga, e])), [entregas]);
   const reentregas = romaneios?.reentregas ?? [];
@@ -341,18 +340,6 @@ export function AoVivo({ hoje, podeEnviar }: { hoje: string; podeEnviar: boolean
             <DevolucoesDoDia leitura={devs} entregas={entregas} novas={novas} />
 
             <ValesEmRota leitura={vales} />
-
-            {inconsistencias.length > 0 && (
-              <Painel titulo="Pontos de atenção na leitura" sub={`${inconsistencias.length} aviso(s)`}>
-                <ul className={s.avisos}>
-                  {inconsistencias.slice(0, 30).map((a, i) => (
-                    <li key={i}>
-                      {a.linha ? `Linha ${a.linha}: ` : ""}{a.mensagem}
-                    </li>
-                  ))}
-                </ul>
-              </Painel>
-            )}
           </>
         )}
       </main>
