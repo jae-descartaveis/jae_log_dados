@@ -270,6 +270,9 @@ export function RankingEmpilhado(props: {
   filtroSeries?: string[];
   /** Rótulos curtos das séries para ordenar por elas ("Ordenar por: Total / X / Y"). Sem isso, ordena só pelo total. */
   ordenarPorSerie?: string[];
+  /** 4ª coluna de texto (ex.: setor responsável do motivo), com o título em `cabecalhoExtra`. */
+  extra?: (item: { rotulo: string; partes: number[]; chave?: string }) => string;
+  cabecalhoExtra?: string;
 }) {
   const [ordem, setOrdem] = useState<'asc' | 'desc'>('desc');
   const [aberto, setAberto] = useState(false);
@@ -342,7 +345,7 @@ export function RankingEmpilhado(props: {
           ))}
         </div>
       )}
-      <div style={larguraValores(dados.map((x) => fmtNum(total(x))), props.cabecalho[1])}>
+      <div style={larguraValores(dados.map((x) => fmtNum(total(x))), props.cabecalho[1], props.extra ? [...dados.map(props.extra), props.cabecalhoExtra ?? ''] : undefined)}>
       <div className={s.legenda}>
         {props.series.map((x, i) => (
           <span key={x.nome} style={sel >= 0 && sel !== i ? { opacity: 0.35 } : undefined}>
@@ -350,10 +353,11 @@ export function RankingEmpilhado(props: {
           </span>
         ))}
       </div>
-      <div className={`${s.barra} ${s.barraLarga} ${s.barraCab}`}>
+      <div className={`${s.barra} ${s.barraLarga} ${props.extra ? s.barraComExtra : ''} ${s.barraCab}`}>
         <span>{props.cabecalho[0]}</span>
         <span />
         <span className={s.barraValor}>{props.cabecalho[1]}</span>
+        {props.extra && <span className={s.barraExtra}>{props.cabecalhoExtra}</span>}
       </div>
       {visiveis.length === 0 && <div className={s.vazio}>Sem ocorrências no filtro atual.</div>}
       {visiveis.map((x) => {
@@ -362,7 +366,7 @@ export function RankingEmpilhado(props: {
         const aberto = podeAbrir && abertos.has(k);
         return (
         <Fragment key={x.rotulo}>
-        <div className={`${s.barra} ${s.barraLarga}`}>
+        <div className={`${s.barra} ${s.barraLarga} ${props.extra ? s.barraComExtra : ''}`}>
           {podeAbrir ? (
             <button type="button" className={s.barraRotuloBotao} onClick={() => alternar(k)} aria-expanded={aberto} title={`${x.rotulo} · clique para ver as notas`}>
               {aberto ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -377,6 +381,7 @@ export function RankingEmpilhado(props: {
             {x.partes.map((p, i) => (p > 0 ? <span key={i} style={{ width: `${(p / max) * 100}%`, background: props.series[i].cor, height: '100%' }} /> : null))}
           </span>
           <span className={s.barraValor}>{fmtNum(total(x))}</span>
+          {props.extra && <span className={s.barraExtra}>{props.extra(x)}</span>}
         </div>
         {aberto && <div className={s.barraExpandida}>{props.expandir!(x, sel)}</div>}
         </Fragment>

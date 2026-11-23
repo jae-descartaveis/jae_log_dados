@@ -23,7 +23,7 @@ import {
   type Visao,
 } from '@/lib/dados/agregacoes';
 import { CheckmarkFilled, CloseFilled, InProgress } from '@carbon/icons-react';
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { ciclosNF, DIAS_MALHA_FINA, indicadoresReentrega, ROTULO_SITUACAO, type CicloNF, type SaidaNF, type SituacaoNF } from '@/lib/dados/reentregas';
 import type { Aviso, BaseDados, Devolucao, Entrega, MotivoCatalogo } from '@/lib/dados/tipos';
 import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
@@ -563,6 +563,145 @@ function NotasDoMotivo({ fd, chaveMotivo, serie }: { fd: Devolucao[]; chaveMotiv
   );
 }
 
+// ------------------------------------------------------------------ Resumo: rotas (remodelado em 23/11/2026)
+type ColunaRota = 'eficiencia' | 'pedidos' | 'realizadas' | 'retornos';
+const COLUNAS_ROTA: { id: ColunaRota; rotulo: string }[] = [
+  { id: 'eficiencia', rotulo: 'Eficiência' },
+  { id: 'pedidos', rotulo: 'NFs' },
+  { id: 'realizadas', rotulo: 'Entregues' },
+  { id: 'retornos', rotulo: 'Ocorrências' },
+];
+
+/**
+ * B · Eficiência por rota com NFs, entregues e ocorrências na mesma linha (substitui o segundo gráfico, "Pedidos por
+ * rota"). Ordenável por qualquer coluna (clique no título; clicar de novo inverte). Clique na rota abre o detalhe.
+ */
+function RankingRotas({ c }: { c: Contexto }) {
+  const [col, setCol] = useState<ColunaRota>('eficiencia');
+  const [asc, setAsc] = useState(true);
+  const [todas, setTodas] = useState(false);
+  const rotas = d(c.fe).rotas.filter((r) => r.eficiencia !== null);
+  const valor = (r: LinhaGrupo, k: ColunaRota) => (k === 'eficiencia' ? (r.eficiencia ?? 0) : r[k]);
+  const ordenadas = [...rotas].sort((a, b) => (asc ? valor(a, col) - valor(b, col) : valor(b, col) - valor(a, col)) || a.chave.localeCompare(b.chave, 'pt-BR'));
+  const INICIAL = 15;
+  const visiveis = c.impressao || todas ? ordenadas : ordenadas.slice(0, INICIAL);
+  const ordenar = (k: ColunaRota) => {
+    if (k === col) setAsc(!asc);
+    else {
+      setCol(k);
+      setAsc(k === 'eficiencia'); // eficiência: piores primeiro; números: maiores primeiro
+    }
+  };
+  const t = d(c.fe).total;
+  return (
+    <Painel
+      titulo="Eficiência por rota"
+      sub={`${rotas.length} rota(s) · ${fmtNum(t.pedidos)} NFs · cor = semáforo${c.impressao ? '' : ' · clique no título da coluna para ordenar e na rota para ver o detalhe'}`}
+      ajuda={AJUDA.eficiencia}
+    >
+      <div className={s.rotasTabela}>
+        <div className={s.rotasCab}>
+          <span>Rota</span>
+          {COLUNAS_ROTA.map((x) =>
+            c.impressao ? (
+              <span key={x.id} data-col={x.id}>
+                {x.rotulo}
+              </span>
+            ) : (
+              <button key={x.id} type="button" data-col={x.id} data-ativo={col === x.id || undefined} onClick={() => ordenar(x.id)} title={`Ordenar por ${x.rotulo.toLowerCase()}`}>
+                {x.rotulo} {col === x.id ? (asc ? '↑' : '↓') : ''}
+              </button>
+            ),
+          )}
+        </div>
+        {visiveis.map((r) => {
+          const cor = corEf((r.eficiencia ?? 0) * 100);
+          return (
+            <div key={r.chave} className={s.rotasLinha}>
+              {c.abrirDetalhe ? (
+                <button type="button" className={s.rotasNome} onClick={() => c.abrirDetalhe!({ tipo: 'rota', nome: r.chave })} title={`${r.chave} · ver as operações`}>
+                  {r.chave}
+                </button>
+              ) : (
+                <span className={s.rotasNome} title={r.chave}>
+                  {r.chave}
+                </span>
+              )}
+              <span className={s.rotasEf}>
+                <span className={s.barraTrilho}>
+                  <span className={s.barraPreench} style={{ display: 'block', width: `${Math.max(0, Math.min(100, (r.eficiencia ?? 0) * 100))}%`, background: cor }} />
+                </span>
+                <strong style={{ color: cor }}>{fmtPct(r.eficiencia)}</strong>
+              </span>
+              <span data-num>{fmtNum(r.pedidos)}</span>
+              <span data-num>{fmtNum(r.realizadas)}</span>
+              <span data-num data-zero={!r.retornos || undefined}>
+                {fmtNum(r.retornos)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {!c.impressao && ordenadas.length > INICIAL && (
+        <button className={s.expandir} onClick={() => setTodas(!todas)}>
+          {todas ? 'Recolher' : `Ver todas (${ordenadas.length})`}
+        </button>
+      )}
+    </Painel>
+  );
+}
+
+/**
+ * D · Eficiência por rota em quadro compacto: uma célula por rota (nome + %), na cor do semáforo, piores primeiro.
+ * Ocupa poucas linhas mesmo com 30+ rotas; no topo, quantas rotas em cada faixa.
+ */
+function MapaRotas({ c }: { c: Contexto }) {
+  const rotas = d(c.fe)
+    .rotas.filter((r) => r.eficiencia !== null)
+    .sort((a, b) => a.eficiencia! - b.eficiencia! || a.chave.localeCompare(b.chave, 'pt-BR'));
+  const n = (x: Semaforo) => rotas.filter((r) => r.semaforo === x).length;
+  const FAIXA: Record<Semaforo, string> = { VERDE: '≥ 98%', AMARELO: '95% a 97,99%', VERMELHO: '< 95%' };
+  return (
+    <Painel
+      titulo="Eficiência por rota (quadro)"
+      sub={
+        <span className={s.mapaFaixas}>
+          {(['VERDE', 'AMARELO', 'VERMELHO'] as Semaforo[]).map((x) => (
+            <span key={x} style={{ color: COR_SEMAFORO[x].cor }}>
+              <strong>{n(x)}</strong> {FAIXA[x]}
+            </span>
+          ))}
+          <span>· piores primeiro</span>
+        </span>
+      }
+    >
+      {!rotas.length && <div className={s.vazio}>Sem rotas no filtro atual.</div>}
+      <div className={s.mapaRotas}>
+        {rotas.map((r) => {
+          const cor = COR_SEMAFORO[r.semaforo ?? 'VERMELHO'];
+          const conteudo = (
+            <>
+              <span className={s.mapaNome}>{r.chave}</span>
+              <strong style={{ color: cor.cor }}>{fmtPct(r.eficiencia)}</strong>
+            </>
+          );
+          const estilo = { borderLeftColor: cor.cor, background: cor.bg };
+          const dica = `${r.chave}: ${fmtNum(r.realizadas)} de ${fmtNum(r.pedidos)} · ${fmtNum(r.retornos)} ocorrência(s)`;
+          return c.abrirDetalhe ? (
+            <button key={r.chave} type="button" className={s.mapaCel} style={estilo} onClick={() => c.abrirDetalhe!({ tipo: 'rota', nome: r.chave })} title={dica}>
+              {conteudo}
+            </button>
+          ) : (
+            <div key={r.chave} className={s.mapaCel} style={estilo} title={dica}>
+              {conteudo}
+            </div>
+          );
+        })}
+      </div>
+    </Painel>
+  );
+}
+
 const B: Bloco[] = [
   // ============================== RESUMO
   {
@@ -571,17 +710,19 @@ const B: Bloco[] = [
       const t = d(fe).total;
       const dev = resumoDevolucoes(fd);
       const ocorrencias = dev.total; // cada tentativa é uma ocorrência
-      const pctPed = (n: number) => (t.pedidos ? `${fmtPct(n / t.pedidos)} dos pedidos` : '—');
+      const pctNF = (n: number) => (t.pedidos ? `${fmtPct(n / t.pedidos)} do total de NF` : '—');
+      const nDias = new Set(fe.map((e) => e.data)).size;
+      // Ordem e nomes definidos em 23/11/2026 (Resumo compartilhado diariamente): NF no lugar de pedido, Rotas no lugar de operações.
       return (
         <Kpis>
-          <Kpi rotulo="Pedidos" ajuda={AJUDA.pedidos} valor={fmtNum(t.pedidos)} contexto={`${new Set(fe.map((e) => e.data)).size} dia(s)`} />
-          <Kpi rotulo="Realizadas" ajuda={AJUDA.realizadas} valor={fmtNum(t.realizadas)} contexto={`${fmtPct(t.eficiencia)} do total`} />
-          <Kpi rotulo="Operações" ajuda={AJUDA.operacoes} valor={fmtNum(t.operacoes)} contexto={`${new Set(fe.map((e) => e.rota)).size} títulos de rota`} />
+          <Kpi rotulo="Total de NF" ajuda={AJUDA.pedidos} valor={fmtNum(t.pedidos)} contexto={nDias > 1 ? `${nDias} dias` : 'NFs que saíram para entrega'} />
+          <Kpi rotulo="NFs entregues" ajuda={AJUDA.realizadas} valor={fmtNum(t.realizadas)} contexto={pctNF(t.realizadas)} />
           <Kpi rotulo="Eficiência" ajuda={AJUDA.eficiencia} eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
           {/* Excel: reentregas/cancelamentos do painel = NFs da base de devoluções por tratativa (REGRAS §3.1) */}
-          <Kpi rotulo="Ocorrências" ajuda={AJUDA.ocorrencias} valor={fmtNum(ocorrencias)} contexto={`Retornos + cancelamentos · ${pctPed(ocorrencias)}`} />
-          <Kpi rotulo="Retornos (reentregas)" ajuda={AJUDA.reentregas} valor={fmtNum(dev.reentregas)} contexto={pctPed(dev.reentregas)} />
-          <Kpi rotulo="Cancelamentos" ajuda={AJUDA.cancelamentos} valor={fmtNum(dev.cancelamentos)} contexto={pctPed(dev.cancelamentos)} />
+          <Kpi rotulo="Ocorrências" ajuda={AJUDA.ocorrencias} valor={fmtNum(ocorrencias)} contexto={pctNF(ocorrencias)} />
+          <Kpi rotulo="Reentregas" ajuda={AJUDA.reentregas} valor={fmtNum(dev.reentregas)} contexto={pctNF(dev.reentregas)} />
+          <Kpi rotulo="Cancelamentos" ajuda={AJUDA.cancelamentos} valor={fmtNum(dev.cancelamentos)} contexto={pctNF(dev.cancelamentos)} />
+          <Kpi rotulo="Rotas" ajuda={AJUDA.operacoes} valor={fmtNum(t.operacoes)} contexto={nDias > 1 ? `${new Set(fe.map((e) => e.rota)).size} rotas distintas` : 'veículos em rota no dia'} />
         </Kpis>
       );
     },
@@ -619,7 +760,11 @@ const B: Bloco[] = [
     },
   },
   {
-    id: 'resumo.semaforo', aba: 'resumo', rotulo: 'Eficiência por rota (semáforo)',
+    id: 'resumo.semaforo', aba: 'resumo', rotulo: 'Eficiência por rota (quadro compacto)',
+    render: (c) => <MapaRotas c={c} />,
+  },
+  {
+    id: 'resumo.semaforoFaixas', aba: 'resumo', rotulo: 'Eficiência por rota (contagem por faixa)',
     render: ({ fe, visao, periodo }) => {
       // Conta ROTAS pela eficiência consolidada no período (dia, semana ou mês).
       const rotas = d(fe).rotas.filter((r) => r.semaforo);
@@ -694,7 +839,11 @@ const B: Bloco[] = [
     },
   },
   {
-    id: 'resumo.eficienciaRota', aba: 'resumo', rotulo: 'Eficiência por rota',
+    id: 'resumo.eficienciaRota', aba: 'resumo', rotulo: 'Eficiência por rota (com NFs, entregues e ocorrências)',
+    render: (c) => <RankingRotas c={c} />,
+  },
+  {
+    id: 'resumo.eficienciaRotaSimples', aba: 'resumo', rotulo: 'Eficiência por rota (barras)',
     render: (c) => {
       const rotas = d(c.fe).rotas.filter((r) => r.eficiencia !== null);
       return (
@@ -757,11 +906,16 @@ const B: Bloco[] = [
         }
       }
       const comOcorrencia = dados.filter((x) => x.partes[0] + x.partes[1] > 0).length;
+      // Setor responsável: o do catálogo de motivos; para motivo fora do catálogo, o da própria nota.
+      const setor = new Map(c.motivos.map((m) => [chave(m.descricao), m.setor]));
+      for (const x of c.fd) if (!setor.get(chave(x.motivo)) && x.setor) setor.set(chave(x.motivo), x.setor);
       return (
         <RankingEmpilhado
           titulo="Retornos por motivo"
           sub={`${dev.total} ocorrência(s) em ${comOcorrencia} motivo(s)${c.impressao ? '' : ' · "Ver todos" inclui motivos sem ocorrência'}`}
           cabecalho={['ID - Motivo', 'Ocorrências']}
+          cabecalhoExtra="Setor responsável"
+          extra={(x) => setor.get(x.chave ?? '') || '—'}
           series={[
             { nome: `Reentregas (${dev.reentregas})`, cor: 'var(--amarelo)' },
             { nome: `Cancelamentos (${dev.cancelamentos})`, cor: 'var(--vermelho)' },
@@ -772,6 +926,44 @@ const B: Bloco[] = [
           textoZerados={(n) => `Demais ${n} IDs sem ocorrência no período.`}
           expandir={(x, serie) => <NotasDoMotivo fd={c.fd} chaveMotivo={x.chave ?? ''} serie={serie} />}
         />
+      );
+    },
+  },
+  {
+    id: 'resumo.financeiro', aba: 'resumo', rotulo: 'Valor de entrada e custo/frete',
+    render: (c) => {
+      const t = calcularFinanceiro(c).total;
+      return (
+        <Kpis>
+          <Kpi rotulo="Valor de entrada" ajuda={AJUDA.finEntradas} valor={fmtMoeda(t.entradas)} contexto="valor das NFs entregues" />
+          <Kpi
+            rotulo="Custo / frete"
+            ajuda="Frete do Fusion (CUSTO / FRETE de cada romaneio) + custos da planilha de custos diária (pedágio, estacionamento etc.). Regra 51."
+            valor={fmtMoeda(t.custo)}
+            contexto={`Fusion ${fmtMoeda(t.frete)} + planilha ${fmtMoeda(t.equipe)}${t.entradas ? ` · ${fmtPct(t.custo / t.entradas)} da entrada` : ''}`}
+          />
+        </Kpis>
+      );
+    },
+  },
+  {
+    id: 'resumo.vales', aba: 'resumo', rotulo: 'Vales (total, realizados e eficiência)',
+    render: (c) => {
+      const v = calcularVales(c);
+      const ef = v.total ? v.sim / v.total : null;
+      return (
+        <Kpis>
+          <Kpi rotulo="Vales" ajuda={AJUDA.vale} valor={fmtNum(v.total)} contexto={v.total ? `${fmtNum(v.nao)} não realizado(s) · ${fmtNum(v.total - v.sim - v.nao)} sem retorno` : 'nenhum vale no período'} />
+          <Kpi rotulo="Vales realizados" valor={fmtNum(v.sim)} contexto="STATUS SIM na planilha de vales" />
+          <Kpi
+            rotulo="Eficiência dos vales"
+            ajuda="Vales realizados ÷ vales do período. Vale sem STATUS conta como não realizado no dia em que saiu."
+            eficiencia
+            valor={ef === null ? '—' : fmtPct(ef)}
+            semaforo={ef === null ? null : semaforo(ef)}
+            contexto={ef === null ? '—' : <Sinal semaforo={semaforo(ef)!} />}
+          />
+        </Kpis>
       );
     },
   },
@@ -1901,12 +2093,15 @@ const ehColunas = (x: ItemLayout): x is Colunas => !Array.isArray(x);
 
 export const LAYOUT: Record<Aba, ItemLayout[]> = {
   resumo: [
+    // Remodelado em 23/11/2026 (Resumo compartilhado diariamente): A indicadores, B rotas com NFs/entregues/ocorrências,
+    // C motivos com setor, D eficiência por rota compacta, E entrada × custo/frete, F vales. Alertas viram aba própria.
     ['resumo.kpis'],
     ['resumo.semaforoDia'], // só semanal/mensal
-    ['resumo.semaforo'],
     ['resumo.eficienciaDia', 'resumo.pedidosDia'], // só semanal/mensal/histórico
-    ['resumo.eficienciaRota', 'resumo.pedidosRota'],
-    ['resumo.retornos', 'resumo.alertas'],
+    ['resumo.eficienciaRota'],
+    ['resumo.retornos'],
+    ['resumo.semaforo'],
+    ['resumo.financeiro', 'resumo.vales'],
   ],
   dia: [['dia.evolucao'], ['dia.tabela']],
   rotas: [['rotas.kpis'], ['rotas.comSemVale'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia'], ['rotas.veiculos']],

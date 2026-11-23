@@ -1224,3 +1224,149 @@
     flex-wrap: wrap;
   }
 }
+
+/* ---------- Resumo · Eficiência por rota com NFs, entregues e ocorrências (23/11/2026) ---------- */
+.rotasTabela {
+  font-size: 13px;
+}
+.rotasCab,
+.rotasLinha {
+  display: grid;
+  grid-template-columns: minmax(120px, 240px) minmax(140px, 1fr) 70px 80px 96px;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+}
+.rotasCab {
+  border-bottom: 1px solid var(--borda);
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+}
+.rotasCab > span,
+.rotasCab > button {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+  white-space: nowrap;
+}
+.rotasCab > button {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.rotasCab > [data-col]:not([data-col='eficiencia']) {
+  text-align: right;
+}
+.rotasCab > button:hover,
+.rotasCab > button[data-ativo] {
+  color: var(--teal-700);
+}
+.rotasLinha {
+  border-bottom: 1px solid var(--superficie-alt);
+}
+.rotasLinha [data-num] {
+  text-align: right;
+  font-family: var(--fonte-mono);
+  font-size: 12px;
+}
+.rotasLinha [data-zero] {
+  color: var(--texto-desab);
+}
+.rotasNome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+button.rotasNome {
+  cursor: pointer;
+  color: var(--teal-700);
+}
+button.rotasNome:hover {
+  text-decoration: underline;
+}
+.rotasEf {
+  display: grid;
+  grid-template-columns: minmax(40px, 1fr) 58px;
+  align-items: center;
+  gap: 8px;
+}
+.rotasEf strong {
+  text-align: right;
+  font-family: var(--fonte-mono);
+  font-size: 12px;
+}
+
+/* ---------- Resumo · Eficiência por rota em quadro compacto ---------- */
+.mapaFaixas {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.mapaRotas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 4px;
+}
+.mapaCel {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-left: 4px solid;
+  font: inherit;
+  font-size: 12px;
+  color: var(--texto);
+  text-align: left;
+}
+button.mapaCel {
+  cursor: pointer;
+}
+button.mapaCel:hover {
+  outline: 1px solid var(--borda-forte);
+}
+.mapaNome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mapaCel strong {
+  font-family: var(--fonte-mono);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .rotasCab,
+  .rotasLinha {
+    grid-template-columns: minmax(80px, 1fr) minmax(70px, 1fr) 44px 52px 44px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .rotasEf {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .rotasCab > button,
+  .rotasCab > span {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .mapaRotas {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+}

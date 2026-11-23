@@ -57,6 +57,8 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 ## Concluídos recentemente
 
+- **Aba Resumo remodelada** (item 85, 23/11/2026; compartilhada diariamente): (A) indicadores Total de NF, NFs entregues, Eficiência, Ocorrências, Reentregas, Cancelamentos, Rotas; (B) eficiência por rota com NFs, entregues e ocorrências, ordenável por qualquer coluna (substitui "Pedidos por rota"); (C) retornos por motivo com o setor responsável; (D) eficiência por rota em quadro compacto; (E) valor de entrada e custo/frete (Fusion + planilha); (F) vales, vales realizados e eficiência dos vales. Alertas operacionais saíram do Resumo e vão virar uma aba própria.
+
 - **Ao vivo: devoluções em tempo real e botão Enviar para o dashboard** (item 84, 23/11/2026). Bloco **Devoluções do dia** acima de Vales, relido a cada 1 min: NFs registradas × ocorrências da planilha do dia, reentregas, cancelamentos, valor, **falta registrar por rota** e as NFs que chegam com o painel aberto marcadas como "nova". Botão **Enviar para o dashboard** (admin/operador): grava o dia como está (operações, devoluções, vales, custos) e abre o dia no dashboard para gerar o PDF; o corte das 22h corrige depois.
 
 - **Devoluções automáticas, sem importação** (item 66, 23/11/2026): a planilha online (cópia do dashboard) é lida 4 vezes por dia (06:23, 10:13, 22:43 e no corte das 22h), só as abas BASE DEV-REENT e MOTIVOS RETORNOS, pela mesma importação do upload. Conferência inicial: as 599 devoluções da planilha (22/09 a 19/11) são idênticas às do banco. `npm run devolucoes`. Falta só o segredo no GitHub (item 66 em "Aguardando você").
