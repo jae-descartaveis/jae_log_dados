@@ -406,3 +406,15 @@
     margin-left: 0;
   }
 }
+
+/* Conferência planilha do dia × base de devoluções (regra 57). */
+.devConferencia {
+  margin-top: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  border-left: 3px solid var(--vermelho);
+  background: var(--vermelho-bg);
+}
+.devFaltaItem[data-tipo='mais'] {
+  border-left-color: var(--vermelho);
+}

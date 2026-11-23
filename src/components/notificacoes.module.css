@@ -160,3 +160,25 @@
     max-width: none;
   }
 }
+
+/* Conferência planilha do dia × base de devoluções (regra 57): fica até ser corrigida. */
+.grupo[data-tipo='divergencia'] {
+  border-left: 3px solid var(--vermelho);
+}
+.grupo[data-tipo='divergencia'] li svg {
+  color: var(--vermelho);
+}
+.grupo li[data-nova] {
+  font-weight: 600;
+}
+.linkDia {
+  color: var(--teal-700);
+  font-weight: 700;
+  text-decoration: none;
+}
+.detalheDiv {
+  display: block;
+  font-weight: 400;
+  color: var(--texto-sec);
+  margin-top: 2px;
+}

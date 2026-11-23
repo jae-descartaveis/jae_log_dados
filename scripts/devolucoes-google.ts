@@ -14,6 +14,7 @@ import { createClient } from '@supabase/supabase-js';
 import { gravarImportacao, planejarImportacao } from '../src/lib/importacao/gravar';
 import { idPlanilhaDevolucoes, lerPlanilhaDevolucoes } from '../src/lib/google/planilha-devolucoes';
 import { lerPlanilha } from '../src/lib/importacao/parser';
+import { conferirDevolucoes, textoDivergencia } from '../src/lib/dados/conferencia-devolucoes';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 
@@ -68,6 +69,16 @@ async function main() {
     if ((data ?? []).length < 1000) break;
   }
   if (soNoBanco.length) console.log(`  no banco e não mais na planilha (mantidas): ${soNoBanco.length} · ${soNoBanco.slice(0, 20).join(', ')}`);
+  // Regra 57: planilha do dia × base de devoluções nos últimos 7 dias (o mesmo cálculo do sino de notificações).
+  const desde = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+  const [ops, devsBanco] = await Promise.all([
+    sb.from('entregas').select('data,rota,veiculo,cancelamento,reentrega').gte('data', desde).limit(1000),
+    sb.from('devolucoes').select('data,tratativa,veiculo').gte('data', desde).limit(1000),
+  ]);
+  if (ops.error || devsBanco.error) throw new Error((ops.error ?? devsBanco.error)!.message);
+  const div = conferirDevolucoes(ops.data ?? [], devsBanco.data ?? []);
+  if (!div.length) console.log('  conferência com a planilha do dia (últimos 7 dias): tudo bate.');
+  for (const x of div) console.log(`  NÃO BATE ${x.data}: ${textoDivergencia(x)}`);
   if (!previa && 'importacaoId' in r) console.log(r.importacaoId ? `Importação registrada: #${r.importacaoId}.` : 'Nada mudou: nada registrado.');
 }
 

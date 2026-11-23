@@ -6,6 +6,7 @@ import type { RomaneiosDoDia } from '@/app/api/ao-vivo/romaneios/route';
 import type { RespostaEnvio } from '@/app/api/ao-vivo/enviar/route';
 import type { LeituraDevolucoesDia } from '@/lib/google/planilha-devolucoes';
 import { placaChave, type LeituraVales, type Vale } from '@/lib/dados/vales';
+import { conferirDevolucoes, textoDivergencia } from '@/lib/dados/conferencia-devolucoes';
 import { Kpi, Kpis, Painel } from '@/components/dashboard/ui';
 import d from '@/components/dashboard/dashboard.module.css';
 import { fmtData, fmtDiaSemana, fmtMoeda, fmtNum, fmtPct } from '@/lib/dados/agregacoes';
@@ -535,13 +536,15 @@ function DevolucoesDoDia({ leitura, entregas, novas }: { leitura: LeituraDevoluc
   const reent = l.filter((x) => x.tratativa === 'REENTREGA').length;
   const canc = l.filter((x) => x.tratativa === 'CANCELAR').length;
   const ocorrencias = entregas.reduce((a, e) => a + e.cancelamento + e.reentrega, 0);
-  // Por veículo: ocorrências na planilha diária × NFs registradas na planilha de devoluções.
-  const porPlaca = new Map<string, number>();
-  for (const x of l) porPlaca.set(placaChave(x.veiculo), (porPlaca.get(placaChave(x.veiculo)) ?? 0) + 1);
-  const faltando = entregas
-    .map((e) => ({ e, oc: e.cancelamento + e.reentrega, reg: porPlaca.get(placaChave(e.veiculo)) ?? 0 }))
-    .filter((x) => x.oc > x.reg);
-  const nFaltando = faltando.reduce((a, x) => a + x.oc - x.reg, 0);
+  // Conferência da regra 57 (a mesma do sino): planilha do dia × base de devoluções, por tratativa e por placa.
+  const conf = conferirDevolucoes(
+    entregas.map((e) => ({ data: leitura.data, rota: e.rota, veiculo: e.veiculo, cancelamento: e.cancelamento, reentrega: e.reentrega })),
+    l,
+  )[0];
+  const tot = (c: { canc: number; reent: number }) => c.canc + c.reent;
+  const faltando = (conf?.rotas ?? []).filter((r) => tot(r.planilha) > tot(r.base));
+  const nFaltando = faltando.reduce((a, r) => a + tot(r.planilha) - tot(r.base), 0);
+  const outras = (conf?.rotas ?? []).filter((r) => tot(r.planilha) <= tot(r.base));
   const ordenadas = [...l].sort((a, b) => Number(novas.has(chaveDev(b))) - Number(novas.has(chaveDev(a))));
   const sub =
     leitura.estado === 'ok'
@@ -564,14 +567,35 @@ function DevolucoesDoDia({ leitura, entregas, novas }: { leitura: LeituraDevoluc
               contexto={nFaltando ? `em ${plural(faltando.length, 'rota', 'rotas')}` : 'tudo registrado'}
             />
           </Kpis>
+          {conf && (
+            <div className={s.devConferencia}>
+              <strong>Planilha do dia e base de devoluções não batem</strong> ({conf.tipo === 'quantidade' ? 'quantidade diferente' : 'mesmo total, tratativa diferente'}):{' '}
+              {textoDivergencia(conf)}. Fica no sino de notificações até ser corrigido.
+            </div>
+          )}
           {faltando.length > 0 && (
             <p className={s.devFaltando}>
               <span className="rotulo">Ocorrências ainda sem NF registrada</span>
-              {faltando.map(({ e, oc, reg }) => (
-                <span key={`${e.idCarga}-${e.veiculo}`} className={s.devFaltaItem}>
-                  {e.rota || '(sem rota)'} <span className="mono">{e.veiculo}</span> · {oc - reg} de {oc}
+              {faltando.map((r) => (
+                <span key={r.veiculo} className={s.devFaltaItem}>
+                  {r.rota || '(sem rota)'} <span className="mono">{r.veiculo}</span> · {tot(r.planilha) - tot(r.base)} de {tot(r.planilha)}
                 </span>
               ))}
+            </p>
+          )}
+          {(outras.length > 0 || (conf?.semPlaca ?? 0) > 0) && (
+            <p className={s.devFaltando}>
+              <span className="rotulo">Base diferente da planilha</span>
+              {outras.map((r) => (
+                <span key={r.veiculo} className={s.devFaltaItem} data-tipo="mais">
+                  {r.rota || '(sem rota)'} <span className="mono">{r.veiculo}</span> · planilha {r.planilha.canc} cancel. + {r.planilha.reent} reent. × base {r.base.canc} + {r.base.reent}
+                </span>
+              ))}
+              {(conf?.semPlaca ?? 0) > 0 && (
+                <span className={s.devFaltaItem} data-tipo="mais">
+                  {conf!.semPlaca} NF(s) com placa que não está na planilha do dia
+                </span>
+              )}
             </p>
           )}
           {l.length > 0 ? (

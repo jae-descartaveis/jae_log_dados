@@ -4,6 +4,8 @@ import { Close, Notification, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Notificacao } from '@/app/api/notificacoes/route';
+import { textoDivergencia, type DivergenciaDia } from '@/lib/dados/conferencia-devolucoes';
+import { fmtData } from '@/lib/dados/agregacoes';
 import s from './notificacoes.module.css';
 
 const TIPO: Record<string, string> = {
@@ -24,13 +26,21 @@ export function Notificacoes({ usuarioId }: { usuarioId: string }) {
   const [lista, setLista] = useState<Notificacao[] | null>(null);
   const [aberto, setAberto] = useState(false);
   const [vistoAte, setVistoAte] = useState(0);
+  const [divs, setDivs] = useState<DivergenciaDia[]>([]);
+  // Divergências já vistas (pela assinatura: se os números mudarem, volta a contar como nova).
+  const [divsVistas, setDivsVistas] = useState<Set<string>>(new Set());
+  const chaveDivs = `jae.notificacoes.divergencias.${usuarioId}`;
   const raiz = useRef<HTMLDivElement>(null);
   const chaveVisto = `jae.notificacoes.vistoAte.${usuarioId}`;
 
   const carregar = useCallback(async () => {
     try {
       const r = await fetch('/api/notificacoes', { cache: 'no-store' });
-      if (r.ok) setLista(((await r.json()) as { notificacoes: Notificacao[] }).notificacoes);
+      if (r.ok) {
+        const j = (await r.json()) as { notificacoes: Notificacao[]; divergencias?: DivergenciaDia[] };
+        setLista(j.notificacoes);
+        setDivs(j.divergencias ?? []);
+      }
     } catch {
       /* sem rede: mantém o que já tinha */
     }
@@ -39,13 +49,14 @@ export function Notificacoes({ usuarioId }: { usuarioId: string }) {
   useEffect(() => {
     try {
       setVistoAte(Number(localStorage.getItem(chaveVisto)) || 0);
+      setDivsVistas(new Set(JSON.parse(localStorage.getItem(chaveDivs) ?? '[]') as string[]));
     } catch {
       /* armazenamento indisponível: tudo aparece como novo */
     }
     carregar();
     const t = setInterval(carregar, 5 * 60_000); // revisa a cada 5 min
     return () => clearInterval(t);
-  }, [carregar, chaveVisto]);
+  }, [carregar, chaveVisto, chaveDivs]);
 
   useEffect(() => {
     if (!aberto) return;
@@ -60,13 +71,17 @@ export function Notificacoes({ usuarioId }: { usuarioId: string }) {
   }, [aberto]);
 
   const novas = (lista ?? []).filter((n) => n.importacaoId > vistoAte);
-  const qtdNovas = novas.reduce((a, n) => a + n.avisos.length, 0);
+  const divsNovas = divs.filter((d) => !divsVistas.has(d.assinatura));
+  const qtdNovas = novas.reduce((a, n) => a + n.avisos.length, 0) + divsNovas.length;
 
   const marcarVisto = () => {
     const ultimo = Math.max(0, ...(lista ?? []).map((n) => n.importacaoId));
     setVistoAte(ultimo);
+    const assinaturas = divs.map((d) => d.assinatura);
+    setDivsVistas(new Set(assinaturas));
     try {
       localStorage.setItem(chaveVisto, String(ultimo));
+      localStorage.setItem(chaveDivs, JSON.stringify(assinaturas));
     } catch {
       /* ignora */
     }
@@ -100,7 +115,35 @@ export function Notificacoes({ usuarioId }: { usuarioId: string }) {
 
           <div className={s.corpo}>
             {lista === null && <p className={s.vazio}>Carregando...</p>}
-            {lista?.length === 0 && <p className={s.vazio}>Nenhuma inconsistência nas últimas importações.</p>}
+            {divs.length > 0 && (
+              <section className={s.grupo} data-nova={divsNovas.length > 0} data-tipo="divergencia">
+                <h3>
+                  {divsNovas.length > 0 && <span className={s.selo}>NOVO</span>}
+                  Planilha do dia × base de devoluções <small>· {divs.length} dia(s) sem bater · some quando corrigido</small>
+                </h3>
+                <ul>
+                  {divs.map((d) => (
+                    <li key={d.assinatura} data-nova={!divsVistas.has(d.assinatura) || undefined}>
+                      <WarningAlt size={16} />
+                      <span>
+                        <Link href={`/dashboard?visao=dia&periodo=${d.data}`} onClick={() => setAberto(false)} className={s.linkDia}>
+                          {fmtData(d.data)}
+                        </Link>{' '}
+                        <strong>{d.tipo === 'quantidade' ? 'Quantidade diferente' : 'Tratativa diferente'}</strong>: {textoDivergencia(d)}.
+                        {d.rotas.length > 0 && (
+                          <span className={s.detalheDiv}>
+                            {d.rotas.slice(0, 6).map((r) => `${r.rota || '(sem rota)'} ${r.veiculo}: ${r.planilha.canc}+${r.planilha.reent} × ${r.base.canc}+${r.base.reent}`).join(' · ')}
+                            {d.rotas.length > 6 ? ` · e mais ${d.rotas.length - 6}` : ''}
+                            {d.semPlaca > 0 ? ` · ${d.semPlaca} NF(s) da base sem operação com a mesma placa` : ''}
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {lista?.length === 0 && !divs.length && <p className={s.vazio}>Nenhuma inconsistência nas últimas importações.</p>}
             {lista?.map((n) => (
               <section key={n.importacaoId} className={s.grupo} data-nova={n.importacaoId > vistoAte}>
                 <h3>
