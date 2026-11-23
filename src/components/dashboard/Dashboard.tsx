@@ -1,6 +1,6 @@
 'use client';
 
-import { Calendar, CurrencyDollar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Renew, Reset, Table, Ticket, UserMultiple } from '@carbon/icons-react';
+import { Calendar, CurrencyDollar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Filter, Renew, Reset, Table, Ticket, UserMultiple } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { Topo } from '@/components/Topo';
@@ -47,6 +47,9 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
   const [lista, setLista] = useState<Filtros>(FILTROS_VAZIOS);
   const [montando, setMontando] = useState(false);
   const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
+  // Celular: os filtros de pessoa/rota ficam recolhidos atrás do botão "Filtros".
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const nFiltros = [lista.rota, lista.motorista, lista.ajudante, lista.recebido, lista.semaforo].filter((x) => x.length).length;
   const f: Filtros = useMemo(() => ({ ...lista, visao, periodo }), [lista, visao, periodo]);
   const muda = <K extends keyof Filtros>(campo: K) => (v: Filtros[K]) => setLista((x) => ({ ...x, [campo]: v }));
 
@@ -160,11 +163,16 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
           desabilitado={carregando}
         />
         <span className={s.sep} />
-        <SelecaoMultipla rotulo="Rota" valor={f.rota} mudar={muda('rota')} opcoes={opcoes.rotas} />
-        <SelecaoMultipla rotulo="Motorista" valor={f.motorista} mudar={muda('motorista')} opcoes={opcoes.motoristas} />
-        <SelecaoMultipla rotulo="Ajudante" valor={f.ajudante} mudar={muda('ajudante')} opcoes={opcoes.ajudantes} />
-        <SelecaoMultipla rotulo="Recebido por" valor={f.recebido} mudar={muda('recebido')} opcoes={opcoes.recebidos} />
-        <SelecaoMultipla rotulo="Semáforo" valor={f.semaforo} mudar={muda('semaforo')} opcoes={['VERDE', 'AMARELO', 'VERMELHO']} />
+        <button type="button" className={`${s.botao} ${s.botaoFiltros}`} aria-expanded={filtrosAbertos} onClick={() => setFiltrosAbertos(!filtrosAbertos)}>
+          <Filter size={16} /> Filtros{nFiltros ? ` (${nFiltros})` : ''}
+        </button>
+        <div className={s.filtrosExtras} data-aberto={filtrosAbertos}>
+          <SelecaoMultipla rotulo="Rota" valor={f.rota} mudar={muda('rota')} opcoes={opcoes.rotas} />
+          <SelecaoMultipla rotulo="Motorista" valor={f.motorista} mudar={muda('motorista')} opcoes={opcoes.motoristas} />
+          <SelecaoMultipla rotulo="Ajudante" valor={f.ajudante} mudar={muda('ajudante')} opcoes={opcoes.ajudantes} />
+          <SelecaoMultipla rotulo="Recebido por" valor={f.recebido} mudar={muda('recebido')} opcoes={opcoes.recebidos} />
+          <SelecaoMultipla rotulo="Semáforo" valor={f.semaforo} mudar={muda('semaforo')} opcoes={['VERDE', 'AMARELO', 'VERMELHO']} />
+        </div>
         <div className={s.acoes}>
           <button className={s.botao} onClick={() => setLista(FILTROS_VAZIOS)}>
             <Reset size={16} /> Limpar

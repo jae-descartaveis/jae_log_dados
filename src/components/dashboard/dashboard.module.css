@@ -1044,3 +1044,145 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+
+/* Botão "Filtros": só no celular. No computador os filtros extras ficam soltos na barra, como antes. */
+.botaoFiltros {
+  display: none;
+}
+.filtrosExtras {
+  display: contents;
+}
+
+/* ---------- Celular (até 768px) ---------- */
+@media (max-width: 768px) {
+  /* Barra de filtros: deixa de grudar no topo (ocupava meia tela) e vira grade de 2 colunas. */
+  .filtros {
+    position: relative;
+    top: auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    align-items: end;
+    padding: 10px 16px;
+  }
+  .filtros > .campo:first-child {
+    grid-column: 1 / -1;
+  }
+  .campo {
+    min-width: 0;
+  }
+  .campo select {
+    min-width: 0;
+    width: 100%;
+  }
+  .segmentado button {
+    flex: 1;
+    height: auto;
+    min-height: 32px;
+    padding: 4px 6px;
+    line-height: 1.1;
+  }
+  .sep {
+    display: none;
+  }
+  .botaoFiltros {
+    display: inline-flex;
+    justify-content: center;
+  }
+  .botaoFiltros[aria-expanded='true'] {
+    background: var(--teal-50);
+    border-color: var(--teal-700);
+  }
+  .filtrosExtras {
+    display: none;
+  }
+  .filtrosExtras[data-aberto='true'] {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .acoes {
+    grid-column: 1 / -1;
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+  .acoes > * {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .faixaInfo {
+    padding: 6px 16px;
+    font-size: 11px;
+  }
+  .aba {
+    padding: 10px 10px 8px;
+    font-size: 13px;
+  }
+  .conteudo {
+    padding: 12px 16px 32px;
+    gap: 12px;
+  }
+
+  /* Indicadores: 2 por linha, número menor, divisórias nas duas direções. */
+  .kpi {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--borda);
+  }
+  .kpi:nth-child(even) {
+    border-left: 1px solid var(--borda);
+  }
+  .kpiValor {
+    font-size: 22px;
+  }
+  .kpiValorMenor {
+    font-size: 16px;
+    margin: 6px 0 4px;
+  }
+
+  .painel {
+    padding: 12px;
+  }
+  .painelCab {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .grafico {
+    height: 220px;
+  }
+  .barra {
+    grid-template-columns: minmax(80px, 130px) 1fr 52px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .barraLarga {
+    grid-template-columns: minmax(100px, 150px) 1fr 44px;
+  }
+  .tabelaCaixa {
+    max-height: 440px;
+  }
+  .tabela td {
+    max-width: 200px;
+  }
+  .rodapeTabela {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ajudaTexto {
+    width: min(260px, 70vw);
+  }
+  .etapa {
+    min-width: 0;
+    max-width: none;
+    flex: 1 1 100%;
+  }
+  .etapaSeta {
+    display: none;
+  }
+  .idsSetor div {
+    grid-template-columns: 90px 1fr;
+  }
+  .tituloFaixa {
+    flex-wrap: wrap;
+  }
+}

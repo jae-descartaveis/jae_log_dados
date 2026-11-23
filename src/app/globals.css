@@ -73,3 +73,12 @@ select {
   letter-spacing: 0.05em;
   color: var(--texto-sec);
 }
+
+/* Celular: rede de segurança contra rolagem lateral da página (tabelas largas rolam dentro da própria caixa).
+   "clip" não quebra o position: sticky, ao contrário de "hidden". */
+@media (max-width: 768px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+}

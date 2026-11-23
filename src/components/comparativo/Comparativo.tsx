@@ -166,7 +166,7 @@ export function Comparativo({ dados }: { dados: DadosComparativo }) {
           </>
         )}
 
-        <div className={d.campo}>
+        <div className={`${d.campo} ${s.campoLargo}`}>
           <span className="rotulo">Atalhos</span>
           <div className={s.atalhos}>
             <button className={d.botao} onClick={() => ir({ tipo: 'mes' })}>Mês × anterior</button>

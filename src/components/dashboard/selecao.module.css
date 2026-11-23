@@ -146,3 +146,21 @@
   border-color: var(--teal-700);
   color: #fff;
 }
+
+/* ---------- Celular: campo ocupa a coluna; a lista abre na largura da barra de filtros ---------- */
+@media (max-width: 768px) {
+  .campo {
+    position: static;
+    min-width: 0;
+  }
+  .gatilho,
+  .gatilhoLargo {
+    width: 100%;
+  }
+  .lista {
+    top: auto;
+    left: 16px;
+    right: 16px;
+    width: auto;
+  }
+}

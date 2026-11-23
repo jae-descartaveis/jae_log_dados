@@ -341,3 +341,37 @@
   font-size: 12px;
   color: var(--texto-sec);
 }
+
+/* ---------- Celular ---------- */
+.campoLargo {
+  min-width: 0;
+}
+@media (max-width: 768px) {
+  .campoLargo {
+    grid-column: 1 / -1;
+  }
+  .atalhos > * {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .livre input {
+    min-width: 0;
+    width: 100%;
+  }
+  .x {
+    display: none;
+  }
+  .atalhos,
+  .livre {
+    flex-wrap: wrap;
+  }
+  .cabTabela {
+    flex-wrap: wrap;
+  }
+  .nomeItem {
+    max-width: 180px;
+  }
+  .colBarra {
+    min-width: 90px;
+  }
+}

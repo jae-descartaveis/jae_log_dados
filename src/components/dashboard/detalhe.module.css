@@ -249,3 +249,27 @@
   color: var(--vermelho);
   font-weight: 600;
 }
+
+/* ---------- Celular: pop-up em tela cheia; tabelas rolam dentro do quadro ---------- */
+@media (max-width: 800px) {
+  .fundo {
+    padding: 0;
+  }
+  .janela {
+    min-height: 100%;
+    border-left: 0;
+    border-right: 0;
+  }
+  .janelaCab {
+    padding: 10px 12px;
+  }
+  .janelaCab h2 {
+    font-size: 15px;
+  }
+  .janelaCorpo {
+    padding: 12px;
+  }
+  .ocorrencias {
+    overflow-x: auto;
+  }
+}

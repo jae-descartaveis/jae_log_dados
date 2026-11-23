@@ -123,3 +123,47 @@
     animation: none;
   }
 }
+
+/* ---------- Celular (até 900px): logo + ações na 1ª linha, menu rolando na 2ª ---------- */
+@media (max-width: 900px) {
+  .topo {
+    position: static;
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding: 8px 16px 0;
+  }
+  .marca {
+    display: contents;
+  }
+  .marca img {
+    height: 30px;
+  }
+  .dir {
+    margin-left: auto;
+    gap: 8px;
+  }
+  .nav {
+    order: 3;
+    flex: 1 0 100%;
+    margin: 6px -16px 0;
+    padding: 0 8px;
+    height: 42px;
+    overflow-x: auto;
+    border-top: 1px solid var(--borda);
+    scrollbar-width: none;
+  }
+  .link {
+    white-space: nowrap;
+    padding: 0 10px;
+  }
+}
+@media (max-width: 600px) {
+  .usuarioNome,
+  .sairTexto {
+    display: none;
+  }
+  .sair {
+    padding: 0 10px;
+  }
+}

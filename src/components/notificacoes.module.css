@@ -148,3 +148,15 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* Celular: o sino não fica na borda direita (avatar e Sair vêm depois); o painel abre na largura da tela. */
+@media (max-width: 600px) {
+  .painel {
+    position: fixed;
+    top: 56px;
+    left: 16px;
+    right: 16px;
+    width: auto;
+    max-width: none;
+  }
+}

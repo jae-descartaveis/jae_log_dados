@@ -46,14 +46,14 @@ export function Topo({ usuario, ativo, dataPainel }: { usuario: Usuario; ativo: 
         <Notificacoes usuarioId={usuario.id} />
         <Link href="/conta" className={s.usuario} aria-current={ativo === 'conta' ? 'page' : undefined} title="Minha conta">
           <UserAvatar size={20} />
-          <span>
+          <span className={s.usuarioNome}>
             {usuario.nome}
             <span className={s.sub}>{NOME_PAPEL[usuario.papel]}</span>
           </span>
         </Link>
         <form action={sair}>
           <button type="submit" className={s.sair}>
-            <Logout size={16} /> Sair
+            <Logout size={16} /> <span className={s.sairTexto}>Sair</span>
           </button>
         </form>
       </div>

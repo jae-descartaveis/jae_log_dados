@@ -378,3 +378,31 @@
   text-decoration: underline;
   font-size: 12px;
 }
+
+/* ---------- Celular ---------- */
+@media (max-width: 768px) {
+  .estado {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    order: 3;
+  }
+  .blocoLista {
+    grid-template-columns: 1fr;
+  }
+  .bloco {
+    padding: 10px 12px;
+  }
+  .totais {
+    justify-content: stretch;
+    flex-wrap: wrap;
+  }
+  .totais dl {
+    flex: 1;
+  }
+  .totalPct {
+    padding: 8px 16px;
+  }
+  .envioFechar {
+    margin-left: 0;
+  }
+}
