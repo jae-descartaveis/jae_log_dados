@@ -68,27 +68,9 @@
   margin-bottom: 10px;
   break-after: avoid;
 }
-.blocos {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.blocos > div {
-  break-inside: avoid;
-}
-/* tabelas podem quebrar entre páginas (o cabeçalho se repete) */
-.blocos > div:has(table) {
-  break-inside: auto;
-}
-/* Listas longas (rotas, motivos) também podem quebrar entre páginas: sem isso, um gráfico mais alto que o espaço
-   livre ia inteiro para a página seguinte e deixava a 1ª página em branco. Cada linha continua inteira, e o
-   título do quadro fica junto das primeiras linhas. */
-.blocos > div:has([data-quebra]) {
-  break-inside: auto;
-}
-.blocos [data-quebra] > div {
-  break-inside: avoid;
-}
-.blocos section > div:first-child {
-  break-after: avoid;
+/* Lista de blocos em layout de BLOCO (não flex): o Chrome que gera o PDF quebra página dentro de blocos comuns de
+   forma confiável; dentro de flex em coluna, não. Os blocos podem quebrar entre páginas; o que não pode ser
+   cortado (indicadores, gráficos, cabeçalho do quadro, cada linha de lista) está marcado em dashboard.module.css. */
+.blocos > * + * {
+  margin-top: 12px;
 }

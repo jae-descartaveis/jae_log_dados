@@ -1462,3 +1462,24 @@ button.mapaCel:hover {
 :global([data-relatorio][data-orientacao='retrato']) .kpiCtx {
   font-size: 10px;
 }
+
+/* ---------- Relatório PDF: o que não pode ser cortado entre páginas ----------
+   O resto (listas de rotas, motivos, tabelas) quebra entre páginas, linha a linha, para não deixar espaço em branco. */
+:global([data-relatorio]) .kpis,
+:global([data-relatorio]) .kpisDivididos,
+:global([data-relatorio]) .grafico,
+:global([data-relatorio]) .semaforos,
+:global([data-relatorio]) .blocoAlerta,
+:global([data-relatorio]) .legenda,
+:global([data-relatorio]) .barra,
+:global([data-relatorio]) .rotasLinha,
+:global([data-relatorio]) .rotasCab {
+  break-inside: avoid;
+}
+/* O título do quadro e o cabeçalho das colunas ficam junto das primeiras linhas. */
+:global([data-relatorio]) .painelCab,
+:global([data-relatorio]) .rotasCab,
+:global([data-relatorio]) .barraCab,
+:global([data-relatorio]) .legenda {
+  break-after: avoid;
+}
