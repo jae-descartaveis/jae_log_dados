@@ -19,10 +19,21 @@ export function eficiencia(realizadas: number, pedidos: number): number | null {
 }
 
 /**
- * Eficiência UNIFICADA da operação (decisão de 23/11/2026, regra 55): vales que saíram junto com a rota
- * contam como trabalho da rota: (realizadas + vales realizados) / (pedidos + vales).
+ * Eficiência da operação = SÓ PEDIDOS: realizadas / pedidos. Decisão de 23/11/2026 (noite), revendo a regra 55:
+ * os vales NÃO entram mais na eficiência geral; ficam à parte como eficiência dos vales, e a ponderada de ambos
+ * aparece só no detalhe da rota e na aba Rotas, para dar ideia do desempenho.
  */
-export function eficienciaOp(op: Pick<Operacao, 'realizadas' | 'pedidos' | 'vales' | 'valesRealizados'>): number | null {
+export function eficienciaOp(op: Pick<Operacao, 'realizadas' | 'pedidos'>): number | null {
+  return eficiencia(op.realizadas, op.pedidos);
+}
+
+/** Eficiência dos vales: vales realizados / vales (null sem vale). */
+export function eficienciaVales(op: Pick<Operacao, 'vales' | 'valesRealizados'>): number | null {
+  return eficiencia(op.valesRealizados ?? 0, op.vales ?? 0);
+}
+
+/** Ponderada de pedidos e vales: (realizadas + vales realizados) / (pedidos + vales). Só para leitura de desempenho. */
+export function eficienciaPonderada(op: Pick<Operacao, 'realizadas' | 'pedidos' | 'vales' | 'valesRealizados'>): number | null {
   return eficiencia(op.realizadas + (op.valesRealizados ?? 0), op.pedidos + (op.vales ?? 0));
 }
 
@@ -41,7 +52,7 @@ export function semaforo(ef: number | null): Semaforo | null {
 }
 
 /**
- * Consolida várias operações. A eficiência do grupo é Σ(realizadas + vales realizados) / Σ(pedidos + vales)
+ * Consolida várias operações. A eficiência do grupo é Σ(realizadas) / Σ(pedidos)
  * (média ponderada), NUNCA a média simples das porcentagens das linhas.
  */
 export function consolidar(ops: Operacao[]) {
@@ -57,9 +68,9 @@ export function consolidar(ops: Operacao[]) {
     }),
     { pedidos: 0, realizadas: 0, cancelamento: 0, reentrega: 0, pendentes: 0, vales: 0, valesRealizados: 0 },
   );
-  // Eficiência unificada: vales que saíram com as operações entram junto (regra 55).
+  // Eficiência geral = só pedidos; vales à parte (decisão de 23/11/2026, noite).
   const ef = eficienciaOp(t);
-  return { ...t, operacoes: ops.length, retornos: retornos(t), eficiencia: ef, semaforo: semaforo(ef) };
+  return { ...t, operacoes: ops.length, retornos: retornos(t), eficiencia: ef, semaforo: semaforo(ef), eficienciaVales: eficienciaVales(t), eficienciaPonderada: eficienciaPonderada(t) };
 }
 
 /** Confere a identidade realizadas + cancel. + reentr. + pendentes = pedidos. */

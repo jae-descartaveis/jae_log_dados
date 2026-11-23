@@ -155,8 +155,8 @@ async function entregasAoMesmoCliente(sb: SupabaseClient, devs: { nf: string; da
 }
 
 /**
- * Eficiência unificada (regra 55): soma em cada operação os vales que saíram junto com ela (ligados pela
- * placa no dia) e recalcula eficiência e semáforo. Os números de pedidos continuam os da planilha.
+ * Vales de cada operação (ligados pela placa no dia). NÃO mudam a eficiência da operação: ficam à parte
+ * (eficiência dos vales e ponderada só no detalhe da rota e na aba Rotas).
  */
 function aplicarVales(entregas: Entrega[], vales: { data: string; idCarga: string | null; status: string | null }[]) {
   const porOp = new Map<string, { n: number; sim: number }>();
@@ -173,8 +173,7 @@ function aplicarVales(entregas: Entrega[], vales: { data: string; idCarga: strin
     if (!a) continue;
     e.vales = a.n;
     e.valesRealizados = a.sim;
-    e.eficiencia = eficienciaOp(e);
-    e.semaforo = semaforo(e.eficiencia);
+    // A eficiência da operação continua SÓ pedidos (vales à parte, decisão de 23/11/2026 à noite).
   }
 }
 
@@ -518,7 +517,7 @@ export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComp
   };
   const A: Lado = { intervalo: efetivo.a, fe: escolhidos(chaveA, eA).map(paraEntrega), fd: escolhidos(chaveA, dA).map(paraDevolucao), ciclo: vazio() };
   const B: Lado = { intervalo: efetivo.b, fe: escolhidos(chaveB, eB).map(paraEntrega), fd: escolhidos(chaveB, dB).map(paraDevolucao), ciclo: vazio() };
-  // Eficiência unificada com os vales (regra 55), nos dois lados.
+  // Vales de cada operação nos dois lados (não mudam a eficiência; ficam à parte).
   const [vA, vB] = await Promise.all([valesLigados(sb, efetivo.a), valesLigados(sb, efetivo.b)]);
   aplicarVales(A.fe, vA);
   aplicarVales(B.fe, vB);

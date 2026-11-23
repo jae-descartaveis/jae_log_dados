@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { consolidar, eficienciaOp, semaforo } from '@/lib/regras/indicadores';
+import { consolidar, eficienciaOp, eficienciaPonderada, eficienciaVales, semaforo } from '@/lib/regras/indicadores';
 import { fmtData, fmtMoeda, fmtNum, fmtPct } from '@/lib/dados/agregacoes';
 import type { Devolucao, Entrega, ValeDoPeriodo } from '@/lib/dados/tipos';
 import { rotuloPessoa } from '@/lib/regras/normalizacao';
@@ -51,7 +51,13 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], vales =
       <Kpis>
         <Kpi rotulo="Operações" valor={ops.length} contexto={`${dias.size} dia(s)`} />
         <Kpi rotulo="Pedidos" valor={fmtNum(t.pedidos)} contexto={`${fmtNum(t.realizadas)} realizados`} />
-        <Kpi rotulo="Eficiência" eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
+        <Kpi rotulo="Eficiência (pedidos)" eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
+        {(t.vales ?? 0) > 0 && (
+          <>
+            <Kpi rotulo="Eficiência dos vales" eficiencia valor={fmtPct(t.eficienciaVales)} semaforo={semaforo(t.eficienciaVales)} contexto={`${fmtNum(t.valesRealizados ?? 0)} de ${fmtNum(t.vales ?? 0)} vales realizados`} />
+            <Kpi rotulo="Ponderada (pedidos + vales)" valor={fmtPct(t.eficienciaPonderada)} contexto="só para leitura do desempenho" />
+          </>
+        )}
         <Kpi rotulo="Ocorrências" valor={todasDevs.length} contexto={`${reent} reentrega(s) · ${canc} cancelamento(s)`} />
         <Kpi rotulo="Valor das NFs" valor={fmtMoeda(todasDevs.reduce((a, d) => a + d.valor, 0))} menor />
       </Kpis>
@@ -114,8 +120,8 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], vales =
                     <td>{op.reentrega}</td>
                     <td>{op.pendentes}</td>
                     {(op.vales ?? 0) > 0 && (
-                      <td title="Vales que saíram com esta operação; entram na eficiência (regra 55)">
-                        {op.vales} ({op.valesRealizados ?? 0} realiz.)
+                      <td title="Vales que saíram com esta operação (não entram na eficiência; ficam à parte)">
+                        {op.vales} ({op.valesRealizados ?? 0} realiz.) · vales {fmtPct(eficienciaVales(op))} · ponderada {fmtPct(eficienciaPonderada(op))}
                       </td>
                     )}
                   </tr>
@@ -126,7 +132,7 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], vales =
             {(op.vales ?? 0) > 0 && (
               <p className={s.nfsRomaneio}>
                 <span className="rotulo">
-                  Vales nesta operação ({op.vales}, {op.valesRealizados ?? 0} realizados) · a eficiência inclui os vales
+                  Vales nesta operação ({op.vales}, {op.valesRealizados ?? 0} realizados) · fora da eficiência da operação
                 </span>{' '}
                 {vales
                   .filter((v) => v.data === op.data && v.idCarga === op.idCarga)

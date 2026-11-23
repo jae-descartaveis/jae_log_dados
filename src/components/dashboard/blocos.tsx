@@ -149,7 +149,7 @@ function montarVales(c: Contexto) {
 }
 
 /**
- * Quanto os vales mudaram a eficiência (regra 55): por rota e no período, "só pedidos" × unificada.
+ * Quanto os vales pesariam na eficiência: por rota e no período, só pedidos (oficial) × ponderada com os vales.
  * Só operações com vale ligado pela placa.
  */
 function impactoVales(c: Contexto) {
@@ -159,11 +159,11 @@ function impactoVales(c: Contexto) {
     .filter((g) => (g.vales ?? 0) > 0)
     .map((g) => {
       const antes = eficiencia(g.realizadas, g.pedidos);
-      return { rota: g.chave, antes, depois: g.eficiencia, queda: (antes ?? 0) - (g.eficiencia ?? 0), vales: g.vales ?? 0, valesRealizados: g.valesRealizados ?? 0 };
+      return { rota: g.chave, antes, depois: g.eficienciaPonderada, queda: (antes ?? 0) - (g.eficienciaPonderada ?? 0), vales: g.vales ?? 0, valesRealizados: g.valesRealizados ?? 0 };
     })
     .sort((a, b) => b.queda - a.queda);
   return {
-    geral: { antes: so, depois: t.eficiencia, queda: (so ?? 0) - (t.eficiencia ?? 0), vales: t.vales ?? 0, valesRealizados: t.valesRealizados ?? 0 },
+    geral: { antes: so, depois: t.eficienciaPonderada, queda: (so ?? 0) - (t.eficienciaPonderada ?? 0), vales: t.vales ?? 0, valesRealizados: t.valesRealizados ?? 0 },
     rotas,
     mudaramFaixa: rotas.filter((r) => semaforo(r.antes) !== semaforo(r.depois)),
   };
@@ -171,7 +171,7 @@ function impactoVales(c: Contexto) {
 
 /**
  * Eficiência total das operações COM vale × SEM vale, só no período selecionado (pedido de 23/11/2026).
- * Com vale = a operação levou ao menos um vale (pela placa); a eficiência é a oficial, que já inclui os vales.
+ * Com vale = a operação levou ao menos um vale (pela placa). Eficiência oficial = só pedidos; vales à parte.
  * Se um dos grupos estiver vazio no período, sinaliza.
  */
 function ComSemVale({ c }: { c: Contexto }) {
@@ -179,7 +179,6 @@ function ComSemVale({ c }: { c: Contexto }) {
   const sem = c.fe.filter((e) => !(e.vales ?? 0));
   const tc = consolidar(com);
   const ts = consolidar(sem);
-  const soPedidosCom = eficiencia(tc.realizadas, tc.pedidos);
   const dif = tc.eficiencia !== null && ts.eficiencia !== null ? (tc.eficiencia - ts.eficiencia) * 100 : null;
   return (
     <Painel titulo="Eficiência: operações com vale × sem vale" sub={`Só o período selecionado · ${fmtNum(c.fe.length)} operação(ões)`} ajuda={AJUDA.comSemVale}>
@@ -191,7 +190,7 @@ function ComSemVale({ c }: { c: Contexto }) {
           semaforo={com.length ? tc.semaforo : null}
           contexto={
             com.length
-              ? `${fmtNum(com.length)} op. · ${fmtNum(tc.pedidos)} pedidos + ${fmtNum(tc.vales ?? 0)} vales (${fmtNum(tc.valesRealizados ?? 0)} realiz.) · só pedidos: ${fmtPct(soPedidosCom)}`
+              ? `${fmtNum(com.length)} op. · ${fmtNum(tc.pedidos)} pedidos · ${fmtNum(tc.vales ?? 0)} vales (eficiência dos vales ${fmtPct(tc.eficienciaVales)}, ponderada ${fmtPct(tc.eficienciaPonderada)})`
               : 'Nenhuma operação com vale no período'
           }
         />
@@ -499,14 +498,14 @@ const AJUDA = {
   tentativasPorEntregue: 'Média de tentativas até entregar, contando a entrega original que voltou e a saída que deu certo.',
   vale: 'Vale = documento com código próprio, gerado quando há problema na entrega original, para resolver com reposição, coleta ou troca de item. Sai junto com a rota, além dos pedidos. Fonte: planilha "VALES (ACOMPANHAMENTO)".',
   comSemVale:
-    'Operações do período que levaram ao menos um vale (mesma placa no dia) × as que não levaram. Eficiência oficial: (realizadas + vales realizados) ÷ (pedidos + vales). "Só pedidos" mostra o grupo com vale sem contar os vales.',
+    'Operações do período que levaram ao menos um vale (mesma placa no dia) × as que não levaram. Eficiência = só pedidos (realizadas ÷ pedidos); os vales não entram nela (decisão de 23/11/2026). Ao lado, a eficiência dos vales e a ponderada de ambos.',
   impactoVales:
-    'Diferença entre a eficiência só com pedidos e a eficiência oficial, que inclui os vales que saíram com a rota. Vale sem STATUS conta como não realizado no dia em que saiu (ele volta em outro dia como nova ida).',
+    'Diferença entre a eficiência oficial (só pedidos) e a ponderada com os vales que saíram com a rota: quanto os vales pesariam. Vale sem STATUS conta como não realizado no dia em que saiu (ele volta em outro dia como nova ida).',
   valeReprogramado: 'Vale sem STATUS (sem retorno no dia) cujo código reaparece em outra aba, em outro dia: voltou para a rota. Decisão de 23/11/2026 com a equipe da planilha.',
   valeDistinto: 'Vales contados pelo CÓDIGO: o mesmo vale que sai em vários dias conta uma vez aqui. Ida = cada dia em que ele aparece na planilha.',
   valeSemOperacao: 'Vales sem operação na planilha diária naquele dia: idas só para resolver vales, ou placa vazia ou diferente. Entram nos totais, com a rota escrita na planilha de vales.',
   eficienciaComVales:
-    'Eficiência da rota, UNIFICADA (decisão da gestão, 23/11/2026): (pedidos realizados + vales realizados) ÷ (pedidos + vales). É a eficiência usada em todo o dashboard; "Só pedidos" fica aqui para comparação. Mostra o trabalho que a rota fez além dos pedidos: rota que leva muitos vales e realiza bem sobe; a que leva muitos e não realiza cai.',
+    'Eficiência oficial da rota = só pedidos (realizadas ÷ pedidos); os vales NÃO entram nela (decisão de 23/11/2026, noite). Ponderada = (pedidos realizados + vales realizados) ÷ (pedidos + vales), só para ter ideia do desempenho com os vales: rota que leva muitos vales e realiza bem sobe; a que leva muitos e não realiza cai.',
   finEntradas:
     'Valor das NFs entregues: soma do valor dos pedidos nos romaneios do Fusion, menos as NFs que voltaram no mesmo dia (cancelamento ou reentrega). Quando o pagamento efetivo dos clientes tiver uma fonte, ele entra aqui ao lado.',
   finFrete: '"CUSTO / FRETE" do Relatório Realizado da Carga no Fusion, um valor por romaneio. É o valor final: não muda depois de emitido.',
@@ -1213,6 +1212,16 @@ const B: Bloco[] = [
     id: 'rotas.tabela', aba: 'rotas', rotulo: 'Tabela de rotas',
     render: (c) => {
       const colunas = colGrupo('Rota');
+      // Eficiência oficial = só pedidos; ao lado, vales e ponderada de ambos (decisão de 23/11/2026, noite).
+      const iEf = colunas.findIndex((x) => x.rotulo === 'Eficiência');
+      colunas.splice(
+        iEf,
+        1,
+        { rotulo: 'Ef. pedidos', valor: (l) => l.eficiencia, render: (l) => fmtPct(l.eficiencia), num: true },
+        { rotulo: 'Vales', valor: (l) => l.vales ?? 0, render: (l) => (l.vales ? `${fmtNum(l.valesRealizados ?? 0)}/${fmtNum(l.vales)}` : '—'), num: true },
+        { rotulo: 'Ef. vales', valor: (l) => l.eficienciaVales ?? -1, render: (l) => (l.vales ? fmtPct(l.eficienciaVales) : '—'), num: true },
+        { rotulo: 'Ponderada', valor: (l) => l.eficienciaPonderada ?? -1, render: (l) => fmtPct(l.eficienciaPonderada), num: true },
+      );
       // Na tela, o nome da rota abre o pop-up com todas as operações dela.
       if (c.abrirDetalhe) {
         const abrir = c.abrirDetalhe;
@@ -1768,21 +1777,21 @@ const B: Bloco[] = [
       const mudouGeral = im.geral.antes !== null && semaforo(im.geral.antes) !== semaforo(im.geral.depois);
       const nada = !mudouGeral && !im.mudaramFaixa.length && !naoFeitos.length && !reincidentes.length && !semPlaca;
       return (
-        <Painel titulo="Alertas operacionais dos vales" sub="O que os vales mudaram na eficiência e o que precisa de ação">
+        <Painel titulo="Alertas operacionais dos vales" sub="Peso dos vales (ponderada; a eficiência oficial é só pedidos) e o que precisa de ação">
           {nada && <Alerta tipo="ok">Nenhum alerta de vales no filtro atual.</Alerta>}
           {mudouGeral && (
-            <BlocoAlerta tipo="erro" titulo="Os vales mudaram a faixa da eficiência do período" destaque={`${fmtPct(im.geral.antes)} → ${fmtPct(im.geral.depois)}`}>
+            <BlocoAlerta tipo="erro" titulo="Na ponderada, os vales mudam a faixa da eficiência do período" destaque={`${fmtPct(im.geral.antes)} → ${fmtPct(im.geral.depois)}`}>
               <LinhasAlerta
                 linhas={[
                   ['Só pedidos', faixa(im.geral.antes)],
-                  ['Com os vales (oficial)', faixa(im.geral.depois)],
+                  ['Ponderada com os vales', faixa(im.geral.depois)],
                   ['Vales nas rotas', `${fmtNum(im.geral.vales)}, ${fmtNum(im.geral.valesRealizados)} realizados`],
                 ]}
               />
             </BlocoAlerta>
           )}
           {im.mudaramFaixa.length > 0 && (
-            <BlocoAlerta tipo="aviso" titulo="Rotas que mudaram de faixa por causa dos vales" destaque={im.mudaramFaixa.length}>
+            <BlocoAlerta tipo="aviso" titulo="Rotas que mudam de faixa na ponderada com os vales" destaque={im.mudaramFaixa.length}>
               <LinhasAlerta linhas={im.mudaramFaixa.slice(0, 10).map((r) => [r.rota, `${fmtPct(r.antes)} → ${fmtPct(r.depois)} · ${r.vales} vale(s), ${r.valesRealizados} realizado(s)`])} />
             </BlocoAlerta>
           )}
@@ -1813,7 +1822,7 @@ const B: Bloco[] = [
       return (
         <Painel
           titulo="Impacto dos vales na eficiência"
-          sub={`Período: ${fmtPct(im.geral.antes)} só com pedidos → ${fmtPct(im.geral.depois)} com os vales (${(im.geral.queda * 100).toFixed(2).replace('.', ',')} p.p.) · rotas que mais caem`}
+          sub={`Período: ${fmtPct(im.geral.antes)} só pedidos (oficial) → ${fmtPct(im.geral.depois)} ponderada com os vales (${(im.geral.queda * 100).toFixed(2).replace('.', ',')} p.p.) · rotas que mais caem`}
           ajuda={AJUDA.impactoVales}
         >
           <Barras
@@ -1850,9 +1859,9 @@ const B: Bloco[] = [
               { rotulo: 'Sem retorno', valor: (x) => x.vales - x.sim - x.nao - x.reprog, num: true },
               { rotulo: '% vales', valor: (x) => (x.vales ? x.sim / x.vales : 0), render: (x) => (x.vales ? fmtPct(x.sim / x.vales, 0) : '—'), num: true },
               { rotulo: 'Pedidos', valor: (x) => x.pedidos, num: true },
-              { rotulo: 'Só pedidos', valor: (x) => eficiencia(x.realizadas, x.pedidos) ?? 0, render: (x) => fmtPct(eficiencia(x.realizadas, x.pedidos)), num: true },
+              { rotulo: 'Ef. pedidos', valor: (x) => eficiencia(x.realizadas, x.pedidos) ?? 0, render: (x) => fmtPct(eficiencia(x.realizadas, x.pedidos)), num: true },
               {
-                rotulo: 'Eficiência (com vales)',
+                rotulo: 'Ponderada',
                 valor: (x) => eficiencia(x.realizadas + x.sim, x.pedidos + x.vales) ?? 0,
                 render: (x) => fmtPct(eficiencia(x.realizadas + x.sim, x.pedidos + x.vales)),
                 num: true,
