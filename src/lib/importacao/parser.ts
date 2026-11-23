@@ -161,12 +161,18 @@ export function lerPlanilha(buffer: ArrayBuffer | Uint8Array, opcoes: OpcoesLeit
       const mot = N.pessoa(v(l, 'motorista'));
       const aj1 = N.pessoa(v(l, 'ajudante'));
       const aj2 = N.pessoa(v(l, 'ajudante2'));
+      // PENDENTES é CALCULADO, não lido (decisão de 23/11/2026: a equipe não atualiza a coluna ao longo do
+      // dia, e o Ao vivo ficava com zero): pendentes = pedidos − (realizadas + cancelamentos + reentregas).
+      // Se a soma passar dos pedidos, fica 0 e o aviso de fechamento abaixo aponta a linha.
+      const realizadas = inteiro(v(l, 'realizadas'));
+      const cancelamento = inteiro(v(l, 'cancelamento'));
+      const reentrega = inteiro(v(l, 'reentrega'));
       const op = {
         pedidos,
-        realizadas: inteiro(v(l, 'realizadas')),
-        cancelamento: inteiro(v(l, 'cancelamento')),
-        reentrega: inteiro(v(l, 'reentrega')),
-        pendentes: inteiro(v(l, 'pendentes')),
+        realizadas,
+        cancelamento,
+        reentrega,
+        pendentes: Math.max(0, pedidos - (realizadas + cancelamento + reentrega)),
       };
       const ef = eficiencia(op.realizadas, op.pedidos);
       if (!fechamentoConfere(op)) {
