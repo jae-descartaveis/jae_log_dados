@@ -148,7 +148,7 @@
 }
 
 /* ---------- Celular: campo ocupa a coluna; a lista abre na largura da barra de filtros ---------- */
-@media (max-width: 768px) {
+@media (max-width: 768px) and (pointer: coarse) {
   .campo {
     position: static;
     min-width: 0;

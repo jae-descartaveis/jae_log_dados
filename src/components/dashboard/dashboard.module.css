@@ -504,7 +504,7 @@
     grid-template-columns: 1fr;
   }
 }
-@media (max-width: 768px) {
+@media (max-width: 768px) and (pointer: coarse) {
   .kpis {
     grid-template-columns: 1fr 1fr;
   }
@@ -1077,7 +1077,7 @@
 }
 
 /* ---------- Celular (até 768px) ---------- */
-@media (max-width: 768px) {
+@media (max-width: 768px) and (pointer: coarse) {
   /* Barra de filtros: deixa de grudar no topo (ocupava meia tela) e vira grade de 2 colunas. */
   .filtros {
     position: relative;
@@ -1350,7 +1350,7 @@ button.mapaCel:hover {
   flex-shrink: 0;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px) and (pointer: coarse) {
   .rotasCab,
   .rotasLinha {
     grid-template-columns: minmax(80px, 1fr) minmax(70px, 1fr) 44px 52px 44px;
@@ -1408,7 +1408,7 @@ button.mapaCel:hover {
 .kpiDivisor + .kpi {
   border-left: 0 !important;
 }
-@media (max-width: 768px) {
+@media (max-width: 768px) and (pointer: coarse) {
   .kpisDivididos {
     grid-template-columns: 1fr 1fr;
   }
@@ -1417,4 +1417,48 @@ button.mapaCel:hover {
     height: 1px;
     margin: 0 12px;
   }
+}
+
+/* ---------- Relatório PDF: cada linha de indicadores numa linha só (ex.: os 7 do Resumo) ----------
+   As regras de celular acima exigem tela de toque (pointer: coarse): a folha do PDF em retrato tem 718px e
+   antes caía nelas. */
+:global([data-relatorio]) .kpis {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+:global([data-relatorio]) .kpi {
+  padding: 10px 10px 8px;
+}
+:global([data-relatorio]) .kpiValor {
+  font-size: 22px;
+}
+:global([data-relatorio]) .kpiValor[data-longo='medio'] {
+  font-size: 18px;
+}
+:global([data-relatorio]) .kpiValor[data-longo='grande'] {
+  font-size: 15px;
+}
+:global([data-relatorio]) .kpiCtx {
+  font-size: 11px;
+}
+/* Retrato (718px): 7 quadros de ~100px. */
+:global([data-relatorio][data-orientacao='retrato']) .kpi {
+  padding: 8px 7px 6px;
+}
+:global([data-relatorio][data-orientacao='retrato']) .kpi :global(.rotulo) {
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+}
+:global([data-relatorio][data-orientacao='retrato']) .kpiValor {
+  font-size: 18px;
+}
+:global([data-relatorio][data-orientacao='retrato']) .kpiValor[data-longo='medio'] {
+  font-size: 15px;
+}
+:global([data-relatorio][data-orientacao='retrato']) .kpiValor[data-longo='grande'] {
+  font-size: 12.5px;
+}
+:global([data-relatorio][data-orientacao='retrato']) .kpiCtx {
+  font-size: 10px;
 }
