@@ -53,7 +53,12 @@ export function Kpi(props: {
     <div className={s.kpi} style={faixa ? { borderTopColor: faixa } : undefined}>
       <div className="rotulo">{props.rotulo}</div>
       {props.ajuda && <Ajuda texto={props.ajuda} canto />}
-      <div className={`${s.kpiValor} ${props.menor ? s.kpiValorMenor : ''}`} title={typeof props.valor === 'string' ? props.valor : undefined} style={corValor ? { color: corValor } : undefined}>
+      <div
+        className={`${s.kpiValor} ${props.menor ? s.kpiValorMenor : ''}`}
+        data-longo={tamanhoKpi(props.valor, props.de)}
+        title={typeof props.valor === 'string' ? props.valor : undefined}
+        style={corValor ? { color: corValor } : undefined}
+      >
         {props.valor}
         {props.de !== undefined && <span className={s.kpiDe}> de {props.de}</span>}
       </div>
@@ -61,6 +66,12 @@ export function Kpi(props: {
       {props.contexto && <div className={s.kpiCtx}>{props.contexto}</div>}
     </div>
   );
+}
+
+/** Valores longos (ex.: "R$ 7.230.512,90" ou "1.234 de 1.300") ganham fonte menor para caber no quadro. */
+function tamanhoKpi(valor: React.ReactNode, de?: React.ReactNode): 'medio' | 'grande' | undefined {
+  const t = (typeof valor === 'string' || typeof valor === 'number' ? String(valor) : '') + (de !== undefined ? ` de ${String(de)}` : '');
+  return t.length > 14 ? 'grande' : t.length > 9 ? 'medio' : undefined;
 }
 
 export function Painel(props: { titulo: string; sub?: React.ReactNode; acao?: React.ReactNode; ajuda?: string; children: React.ReactNode }) {
@@ -153,7 +164,7 @@ export function Barras(props: { dados: [string, number][]; formatar?: (n: number
   const max = (props.max ?? Math.max(...props.dados.map((d) => d[1]), 1)) - min;
   const f = props.formatar ?? fmtNum;
   return (
-    <div>
+    <div style={larguraValores(props.dados.map(([, v]) => f(v)), '', props.extra ? props.dados.map(([r]) => props.extra!(r)) : undefined)}>
       {props.dados.map(([rotulo, v]) => (
         <div className={`${s.barra} ${props.rotuloLargo ? s.barraLarga : ''} ${props.extra ? s.barraComExtra : ''}`} key={rotulo}>
           <span className={s.barraRotulo} title={rotulo}>{rotulo}</span>
@@ -166,6 +177,17 @@ export function Barras(props: { dados: [string, number][]; formatar?: (n: number
       ))}
     </div>
   );
+}
+
+/**
+ * Largura da coluna de valor das barras, pelo texto mais longo (valores e cabeçalho). Todas as linhas do gráfico usam
+ * a mesma largura, então as barras continuam alinhadas, e nenhum valor (ex.: "R$ 12.345,67") passa da caixa.
+ */
+export function larguraValores(valores: string[], cabecalho = '', extra?: string[]): React.CSSProperties {
+  // ch = largura do "0" na fonte da linha; o valor usa fonte mono (mais larga) e o cabeçalho, maiúsculas espaçadas.
+  const ch = Math.ceil(Math.max(3, ...valores.map((v) => v.length * 1.25), cabecalho.length * 1.35)) + 1;
+  const e = extra?.length ? Math.max(...extra.map((v) => v.length)) + 1 : 0;
+  return { ['--valor' as string]: `${ch}ch`, ...(e ? { ['--extra' as string]: `${e}ch` } : {}) };
 }
 
 export type TipoAlerta = 'erro' | 'aviso' | 'ok' | 'info';
@@ -320,6 +342,7 @@ export function RankingEmpilhado(props: {
           ))}
         </div>
       )}
+      <div style={larguraValores(dados.map((x) => fmtNum(total(x))), props.cabecalho[1])}>
       <div className={s.legenda}>
         {props.series.map((x, i) => (
           <span key={x.nome} style={sel >= 0 && sel !== i ? { opacity: 0.35 } : undefined}>
@@ -362,6 +385,7 @@ export function RankingEmpilhado(props: {
       {props.impressao && zerados > 0 && (
         <div className={s.linhaZerados}>{props.textoZerados ? props.textoZerados(zerados) : `Demais ${zerados} itens sem ocorrência no período.`}</div>
       )}
+      </div>
       {!props.impressao && ordenados.length > inicial && (
         <button className={s.expandir} onClick={() => setAberto(!aberto)}>
           {aberto ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -399,7 +423,7 @@ export function BarrasDivididas(props: { dados: { rotulo: string; partes: number
   const max = Math.max(1, ...linhas.map(total));
   if (!linhas.length) return <div className={s.vazio}>Sem dados no filtro atual.</div>;
   return (
-    <div className={props.grande ? s.barrasGrandes : undefined}>
+    <div className={props.grande ? s.barrasGrandes : undefined} style={larguraValores(linhas.map((x) => fmtNum(total(x))))}>
       <div className={s.legenda}>
         {props.series.map((x) => (
           <span key={x.nome}>

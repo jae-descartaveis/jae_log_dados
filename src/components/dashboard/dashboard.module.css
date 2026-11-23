@@ -210,6 +210,16 @@
   font-size: 18px;
   margin: 10px 0 6px;
 }
+/* Valor longo (dinheiro, "X de Y"): fonte menor para caber no quadro sem cortar. */
+.kpiValor[data-longo='medio'] {
+  font-size: 24px;
+}
+.kpiValor[data-longo='grande'] {
+  font-size: 19px;
+}
+.kpiValorMenor[data-longo] {
+  font-size: 16px;
+}
 .kpiCtx {
   font-size: 12px;
   color: var(--texto-sec);
@@ -229,9 +239,10 @@
 }
 .painelCab {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 12px;
 }
 .painelSub {
@@ -246,14 +257,15 @@
 /* ---------- barras horizontais ---------- */
 .barra {
   display: grid;
-  grid-template-columns: minmax(120px, 200px) 1fr 64px;
+  /* --valor: largura do texto mais longo do gráfico (larguraValores em ui.tsx). */
+  grid-template-columns: minmax(120px, 200px) minmax(40px, 1fr) var(--valor, 64px);
   align-items: center;
   gap: 10px;
   padding: 3px 0;
   font-size: 13px;
 }
 .barraLarga {
-  grid-template-columns: minmax(180px, 340px) 1fr 48px;
+  grid-template-columns: minmax(180px, 340px) minmax(40px, 1fr) var(--valor, 48px);
 }
 .ordem {
   display: flex;
@@ -313,6 +325,7 @@
 }
 .barraValor {
   text-align: right;
+  white-space: nowrap;
   font-family: var(--fonte-mono);
   font-size: 12px;
 }
@@ -519,7 +532,8 @@
 /* ---------- ranking empilhado ---------- */
 .legenda {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   font-size: 12px;
   color: var(--texto-sec);
   margin-bottom: 8px;
@@ -578,6 +592,7 @@
   font-size: 13px;
   font-weight: 700;
   flex: 1;
+  min-width: 0;
 }
 .blocoAlertaDestaque {
   font-size: 18px;
@@ -599,6 +614,7 @@
   border-bottom: 0;
 }
 .linhasAlerta dt {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -607,6 +623,10 @@
   font-family: var(--fonte-mono);
   font-size: 12px;
   white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 65%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1036,7 +1056,10 @@
 }
 /* Ranking com contexto depois do valor (eficiência por rota: ocorrências e pedidos). */
 .barraComExtra {
-  grid-template-columns: minmax(120px, 200px) 1fr 52px 120px;
+  grid-template-columns: minmax(120px, 200px) minmax(40px, 1fr) var(--valor, 52px) var(--extra, 120px);
+}
+.barraLarga.barraComExtra {
+  grid-template-columns: minmax(160px, 300px) minmax(40px, 1fr) var(--valor, 52px) var(--extra, 120px);
 }
 .barraExtra {
   font-size: 11px;
@@ -1151,12 +1174,27 @@
     height: 220px;
   }
   .barra {
-    grid-template-columns: minmax(80px, 130px) 1fr 52px;
+    grid-template-columns: minmax(80px, 130px) minmax(30px, 1fr) var(--valor, 52px);
     gap: 6px;
     font-size: 12px;
   }
   .barraLarga {
-    grid-template-columns: minmax(100px, 150px) 1fr 44px;
+    grid-template-columns: minmax(100px, 150px) minmax(30px, 1fr) var(--valor, 44px);
+  }
+  /* Celular: o texto extra (ex.: "12 realiz. (85%)") desce para baixo da barra. */
+  .barraComExtra,
+  .barraLarga.barraComExtra {
+    grid-template-columns: minmax(80px, 130px) minmax(30px, 1fr) var(--valor, 52px);
+  }
+  .barraExtra {
+    grid-column: 2 / -1;
+    margin-top: -2px;
+  }
+  .kpiValor[data-longo='medio'] {
+    font-size: 19px;
+  }
+  .kpiValor[data-longo='grande'] {
+    font-size: 16px;
   }
   .tabelaCaixa {
     max-height: 440px;
