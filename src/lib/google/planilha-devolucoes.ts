@@ -11,7 +11,9 @@
  * arquivo Excel, então o parser trata igual.
  */
 import * as XLSX from 'xlsx';
+import type { Devolucao } from '@/lib/dados/tipos';
 import { ABAS } from '@/lib/importacao/layout-planilha';
+import { lerPlanilha } from '@/lib/importacao/parser';
 import { chave } from '@/lib/regras/normalizacao';
 import { clienteGoogle } from './planilha-diaria';
 
@@ -64,4 +66,42 @@ export async function lerPlanilhaDevolucoes(): Promise<LeituraDevolucoes> {
   faixas.forEach((t, i) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(r.valueRanges[i]?.values ?? []), t.slice(0, 31)));
   const bytes = new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
   return { bytes, abas: { devolucoes: dev, motivos: mot }, linhas: r.valueRanges[0]?.values?.length ?? 0 };
+}
+
+// ---------- Ao vivo (item 84) ----------
+export interface LeituraDevolucoesDia {
+  estado: 'ok' | 'nao_configurado' | 'erro';
+  data: string;
+  devolucoes: Devolucao[];
+  /** Última data com devolução na planilha (para saber se o setor já começou o dia). */
+  ultimaData: string | null;
+  lidoEm: string;
+  mensagem?: string;
+}
+
+const CACHE_MS = 45_000;
+let cache: { em: number; r: Promise<{ devolucoes: Devolucao[]; lidoEm: string }> } | null = null;
+
+/** Planilha inteira, interpretada pelo MESMO parser da importação. Cache curto (várias telas abertas). */
+function lerTodas(forcar: boolean) {
+  if (!forcar && cache && Date.now() - cache.em < CACHE_MS) return cache.r;
+  const r = (async () => {
+    const lido = await lerPlanilhaDevolucoes();
+    return { devolucoes: lerPlanilha(lido.bytes).devolucoes, lidoEm: new Date().toISOString() };
+  })();
+  cache = { em: Date.now(), r };
+  r.catch(() => (cache = null));
+  return r;
+}
+
+/** Devoluções de UM dia lidas agora da planilha online (nada é gravado). */
+export async function lerDevolucoesDoDia(data: string, forcar = false): Promise<LeituraDevolucoesDia> {
+  if (!idPlanilhaDevolucoes()) return { estado: 'nao_configurado', data, devolucoes: [], ultimaData: null, lidoEm: new Date().toISOString(), mensagem: 'Planilha de devoluções não configurada (GOOGLE_PLANILHA_DEVOLUCOES_ID).' };
+  try {
+    const { devolucoes, lidoEm } = await lerTodas(forcar);
+    const ultimaData = devolucoes.reduce<string | null>((m, d) => (!m || d.data > m ? d.data : m), null);
+    return { estado: 'ok', data, devolucoes: devolucoes.filter((d) => d.data === data), ultimaData, lidoEm };
+  } catch (e) {
+    return { estado: 'erro', data, devolucoes: [], ultimaData: null, lidoEm: new Date().toISOString(), mensagem: (e as Error).message };
+  }
 }

@@ -300,3 +300,81 @@
 .planilha tr[data-vale='nao'] td:first-child {
   box-shadow: inset 4px 0 0 var(--vermelho);
 }
+
+/* ---------- Devoluções do dia (item 84) ---------- */
+.planilha tr[data-nova] td {
+  background: var(--teal-50);
+}
+.planilha tr[data-nova] td:first-child {
+  box-shadow: inset 4px 0 0 var(--teal-700);
+}
+.planilha td[data-trat='CANCELAR'] {
+  color: var(--vermelho);
+  font-weight: 600;
+}
+.planilha td[data-trat='REENTREGA'] {
+  color: var(--amarelo);
+  font-weight: 600;
+}
+.devNova {
+  margin-left: 6px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--teal-700);
+}
+.devFaltando {
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  font-size: 12px;
+}
+.devFaltaItem {
+  border-left: 3px solid var(--amarelo);
+  padding-left: 6px;
+}
+
+/* ---------- Enviar para o dashboard (item 84) ---------- */
+.envio {
+  border: 1px solid var(--verde);
+  border-left-width: 4px;
+  background: var(--verde-bg);
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.envio[data-estado='parcial'] {
+  border-color: var(--amarelo);
+  background: var(--amarelo-bg);
+}
+.envio[data-estado='erro'] {
+  border-color: var(--vermelho);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.envioCab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.envioPassos {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+.envioPassos li[data-ok='false'] {
+  color: var(--vermelho);
+}
+.envioFechar {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--texto-sec);
+  cursor: pointer;
+  text-decoration: underline;
+  font-size: 12px;
+}

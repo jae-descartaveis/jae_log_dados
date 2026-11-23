@@ -1,13 +1,15 @@
 'use client';
 
-import { Renew, Repeat, Undo, WarningAlt } from '@carbon/icons-react';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { DocumentExport, Renew, Repeat, Undo, WarningAlt } from '@carbon/icons-react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RomaneiosDoDia } from '@/app/api/ao-vivo/romaneios/route';
+import type { RespostaEnvio } from '@/app/api/ao-vivo/enviar/route';
+import type { LeituraDevolucoesDia } from '@/lib/google/planilha-devolucoes';
 import { placaChave, type LeituraVales, type Vale } from '@/lib/dados/vales';
 import { Kpi, Kpis, Painel } from '@/components/dashboard/ui';
 import d from '@/components/dashboard/dashboard.module.css';
-import { fmtData, fmtDiaSemana, fmtNum, fmtPct } from '@/lib/dados/agregacoes';
-import type { Entrega } from '@/lib/dados/tipos';
+import { fmtData, fmtDiaSemana, fmtMoeda, fmtNum, fmtPct } from '@/lib/dados/agregacoes';
+import type { Devolucao, Entrega } from '@/lib/dados/tipos';
 import type { LeituraAoVivo } from '@/lib/google/planilha-diaria';
 import { consolidar } from '@/lib/regras/indicadores';
 import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
@@ -15,6 +17,9 @@ import s from './ao-vivo.module.css';
 
 /** Intervalo de atualização automática do painel. */
 const INTERVALO_MS = 5 * 60_000;
+/** Devoluções: acompanhamento contínuo (item 84); o servidor guarda a leitura por 45 s. */
+const INTERVALO_DEV_MS = 60_000;
+const chaveDev = (x: Devolucao) => `${x.data}|${x.nf}`;
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const emAtencao = (e: Entrega) => chave(e.status).startsWith('ATEN');
@@ -35,17 +40,72 @@ function Status({ e }: { e: Entrega }) {
   );
 }
 
-export function AoVivo({ hoje }: { hoje: string }) {
+export function AoVivo({ hoje, podeEnviar }: { hoje: string; podeEnviar: boolean }) {
   const [data, setData] = useState(hoje);
   const [leitura, setLeitura] = useState<LeituraAoVivo | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [falhaRede, setFalhaRede] = useState(false);
   const [romaneios, setRomaneios] = useState<RomaneiosDoDia | null>(null);
   const [vales, setVales] = useState<LeituraVales | null>(null);
+  const [devs, setDevs] = useState<LeituraDevolucoesDia | null>(null);
+  // NFs que apareceram na planilha depois que o painel abriu (destacadas como "nova").
+  const vistas = useRef<Set<string> | null>(null);
+  const [novas, setNovas] = useState<Set<string>>(new Set());
+  const [envio, setEnvio] = useState<{ estado: 'enviando' } | { estado: 'ok'; r: RespostaEnvio } | { estado: 'erro'; msg: string } | null>(null);
+
+  const buscarDevs = useCallback(
+    (forcar = false) =>
+      fetch(`/api/ao-vivo/devolucoes?data=${data}${forcar ? '&forcar=1' : ''}`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: LeituraDevolucoesDia | null) => {
+          if (!j || j.data !== data) return;
+          setDevs(j);
+          if (j.estado !== 'ok') return;
+          const atuais = j.devolucoes.map(chaveDev);
+          if (vistas.current) {
+            const chegaram = atuais.filter((k) => !vistas.current!.has(k));
+            if (chegaram.length) setNovas((n) => new Set([...n, ...chegaram]));
+          }
+          vistas.current = new Set(atuais);
+        })
+        .catch(() => undefined),
+    [data],
+  );
+
+  // Troca de dia: zera as marcações de "nova" e o resultado do envio.
+  useEffect(() => {
+    vistas.current = null;
+    setNovas(new Set());
+    setEnvio(null);
+  }, [data]);
+
+  // Devoluções a cada 1 min, só com a aba do navegador visível.
+  useEffect(() => {
+    buscarDevs();
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') buscarDevs();
+    }, INTERVALO_DEV_MS);
+    return () => clearInterval(t);
+  }, [buscarDevs]);
+
+  async function enviar() {
+    const msg = `Enviar ${fmtData(data)} para o dashboard como está agora?\n\nOperações, devoluções, vales e custos do dia são gravados (só o que mudou). O corte das 22h corrige depois o que ainda estiver incompleto.`;
+    if (!window.confirm(msg)) return;
+    setEnvio({ estado: 'enviando' });
+    try {
+      const r = await fetch('/api/ao-vivo/enviar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erro ?? String(r.status));
+      setEnvio({ estado: 'ok', r: j });
+    } catch (e) {
+      setEnvio({ estado: 'erro', msg: (e as Error).message });
+    }
+  }
 
   const buscar = useCallback(
     async (forcar = false) => {
       setCarregando(true);
+      if (forcar) buscarDevs(true);
       // Romaneios do Fusion (item 68): em paralelo e sem travar a planilha se falharem.
       fetch(`/api/ao-vivo/romaneios?data=${data}`, { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
@@ -67,7 +127,7 @@ export function AoVivo({ hoje }: { hoje: string }) {
         setCarregando(false);
       }
     },
-    [data],
+    [data, buscarDevs],
   );
 
   // Busca ao abrir/trocar o dia e a cada 5 min, só com a aba do navegador visível.
@@ -132,13 +192,27 @@ export function AoVivo({ hoje }: { hoje: string }) {
           <button type="button" className={d.botao} onClick={() => buscar(true)} disabled={carregando}>
             <Renew size={16} /> {carregando ? 'Atualizando...' : 'Atualizar agora'}
           </button>
+          {podeEnviar && (
+            <button
+              type="button"
+              className={d.botaoPrim}
+              onClick={enviar}
+              disabled={envio?.estado === 'enviando' || leitura?.estado !== 'ok'}
+              title="Grava o dia como está agora; o corte das 22h corrige depois"
+            >
+              <DocumentExport size={16} /> {envio?.estado === 'enviando' ? 'Enviando...' : 'Enviar para o dashboard'}
+            </button>
+          )}
         </div>
       </div>
 
       <main className={d.conteudo} aria-busy={carregando}>
         <div className={s.aviso}>
-          <strong>Provisório.</strong> Dados lidos agora da planilha do monitoramento. Eles entram no dashboard às 22h.
+          <strong>Provisório.</strong> Dados lidos agora das planilhas. Eles entram no dashboard às 22h, ou antes pelo botão{' '}
+          <strong>Enviar para o dashboard</strong> (o corte das 22h corrige depois o que estiver incompleto).
         </div>
+
+        {envio && envio.estado !== 'enviando' && <ResultadoEnvio envio={envio} onFechar={() => setEnvio(null)} />}
 
         {leitura && leitura.estado !== 'ok' && (
           <div className={d.painel}>
@@ -262,6 +336,8 @@ export function AoVivo({ hoje }: { hoje: string }) {
             >
               <PlanilhaDoDia entregas={entregas} tot={tot} romaneios={romaneios} valesPorPlaca={valesPorPlaca} />
             </Painel>
+
+            <DevolucoesDoDia leitura={devs} entregas={entregas} novas={novas} />
 
             <ValesEmRota leitura={vales} />
 
@@ -406,6 +482,143 @@ function PlanilhaDoDia({ entregas, tot, romaneios, valesPorPlaca }: { entregas: 
         <div className={s.totalPct}>{fmtPct(tot.eficiencia, 2)}</div>
       </div>
     </>
+  );
+}
+
+/** Resultado do "Enviar para o dashboard": um passo por fonte, com link para o dia no dashboard. */
+function ResultadoEnvio({ envio, onFechar }: { envio: { estado: 'ok'; r: RespostaEnvio } | { estado: 'erro'; msg: string }; onFechar: () => void }) {
+  if (envio.estado === 'erro')
+    return (
+      <div className={s.envio} data-estado="erro">
+        <strong>Não foi possível enviar:</strong> {envio.msg}
+        <button type="button" className={s.envioFechar} onClick={onFechar}>
+          Fechar
+        </button>
+      </div>
+    );
+  const { r } = envio;
+  const falhou = r.passos.some((p) => !p.ok);
+  return (
+    <div className={s.envio} data-estado={falhou ? 'parcial' : 'ok'}>
+      <div className={s.envioCab}>
+        <strong>
+          {fmtData(r.data)} enviado ao dashboard às {hora(r.enviadoEm)}
+          {falhou ? ' (com falhas)' : ''}
+        </strong>
+        <a className={d.botaoPrim} href={`/dashboard?visao=dia&periodo=${r.data}`}>
+          Abrir o dia no dashboard
+        </a>
+        <button type="button" className={s.envioFechar} onClick={onFechar}>
+          Fechar
+        </button>
+      </div>
+      <ul className={s.envioPassos}>
+        {r.passos.map((p) => (
+          <li key={p.nome} data-ok={p.ok}>
+            <strong>{p.nome}:</strong> {p.resumo}
+          </li>
+        ))}
+      </ul>
+      <p className={s.dica}>No dashboard, gere o PDF do dia. O corte das 22h relê tudo e corrige o que ainda estava incompleto.</p>
+    </div>
+  );
+}
+
+/**
+ * Devoluções do dia (item 84): lidas da planilha online a cada 1 min. Compara com as ocorrências da planilha
+ * diária (cancelamentos + reentregas): o que ainda falta registrar aparece por rota. NFs que chegaram depois
+ * que o painel abriu ficam marcadas como "nova" e sobem para o topo.
+ */
+function DevolucoesDoDia({ leitura, entregas, novas }: { leitura: LeituraDevolucoesDia | null; entregas: Entrega[]; novas: Set<string> }) {
+  if (!leitura) return null;
+  const l = leitura.devolucoes;
+  const reent = l.filter((x) => x.tratativa === 'REENTREGA').length;
+  const canc = l.filter((x) => x.tratativa === 'CANCELAR').length;
+  const ocorrencias = entregas.reduce((a, e) => a + e.cancelamento + e.reentrega, 0);
+  // Por veículo: ocorrências na planilha diária × NFs registradas na planilha de devoluções.
+  const porPlaca = new Map<string, number>();
+  for (const x of l) porPlaca.set(placaChave(x.veiculo), (porPlaca.get(placaChave(x.veiculo)) ?? 0) + 1);
+  const faltando = entregas
+    .map((e) => ({ e, oc: e.cancelamento + e.reentrega, reg: porPlaca.get(placaChave(e.veiculo)) ?? 0 }))
+    .filter((x) => x.oc > x.reg);
+  const nFaltando = faltando.reduce((a, x) => a + x.oc - x.reg, 0);
+  const ordenadas = [...l].sort((a, b) => Number(novas.has(chaveDev(b))) - Number(novas.has(chaveDev(a))));
+  const sub =
+    leitura.estado === 'ok'
+      ? `Planilha online de devoluções (BASE DEV-REENT) · lida às ${hora(leitura.lidoEm)} · atualiza a cada 1 min` +
+        (!l.length && leitura.ultimaData ? ` · último dia registrado: ${fmtData(leitura.ultimaData)}` : '')
+      : (leitura.mensagem ?? '');
+  return (
+    <Painel titulo="Devoluções do dia" sub={sub}>
+      {leitura.estado === 'ok' && (
+        <>
+          <Kpis>
+            <Kpi rotulo="NFs registradas" valor={fmtNum(l.length)} de={fmtNum(ocorrencias)} contexto="de ocorrências na planilha do dia" />
+            <Kpi rotulo="Reentregas" valor={fmtNum(reent)} />
+            <Kpi rotulo="Cancelamentos" valor={fmtNum(canc)} semaforo={canc ? 'VERMELHO' : null} />
+            <Kpi rotulo="Valor das NFs" valor={fmtMoeda(l.reduce((a, x) => a + x.valor, 0))} menor />
+            <Kpi
+              rotulo="Falta registrar"
+              valor={fmtNum(nFaltando)}
+              semaforo={nFaltando ? 'AMARELO' : null}
+              contexto={nFaltando ? `em ${plural(faltando.length, 'rota', 'rotas')}` : 'tudo registrado'}
+            />
+          </Kpis>
+          {faltando.length > 0 && (
+            <p className={s.devFaltando}>
+              <span className="rotulo">Ocorrências ainda sem NF registrada</span>
+              {faltando.map(({ e, oc, reg }) => (
+                <span key={`${e.idCarga}-${e.veiculo}`} className={s.devFaltaItem}>
+                  {e.rota || '(sem rota)'} <span className="mono">{e.veiculo}</span> · {oc - reg} de {oc}
+                </span>
+              ))}
+            </p>
+          )}
+          {l.length > 0 ? (
+            <div className={s.rolagem} style={{ marginTop: 12 }}>
+              <table className={s.planilha}>
+                <thead>
+                  <tr>
+                    <th>NF</th>
+                    <th>Rota</th>
+                    <th>Veículo</th>
+                    <th>Cliente</th>
+                    <th>Motivo</th>
+                    <th>Setor</th>
+                    <th>Tratativa</th>
+                    <th data-num>Valor</th>
+                    <th>Observação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ordenadas.map((x) => {
+                    const nova = novas.has(chaveDev(x));
+                    return (
+                      <tr key={chaveDev(x)} data-nova={nova || undefined}>
+                        <td className="mono">
+                          {x.nf}
+                          {nova && <span className={s.devNova}>nova</span>}
+                        </td>
+                        <td>{x.rota}</td>
+                        <td className="mono">{x.veiculo}</td>
+                        <td style={{ textAlign: 'left' }}>{x.cliente}</td>
+                        <td style={{ textAlign: 'left' }}>{x.motivo}</td>
+                        <td>{x.setor}</td>
+                        <td data-trat={x.tratativa}>{x.tratativa}</td>
+                        <td data-num>{fmtMoeda(x.valor)}</td>
+                        <td style={{ textAlign: 'left', whiteSpace: 'normal' }}>{x.observacao}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className={s.dica}>Nenhuma devolução registrada para este dia ainda. Assim que o setor lançar, elas aparecem aqui.</p>
+          )}
+        </>
+      )}
+    </Painel>
   );
 }
 

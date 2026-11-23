@@ -13,7 +13,7 @@ export default async function PaginaAoVivo() {
   return (
     <>
       <Topo usuario={usuario} ativo="aoVivo" />
-      <AoVivo hoje={hojeSaoPaulo()} />
+      <AoVivo hoje={hojeSaoPaulo()} podeEnviar={usuario.papel !== 'leitor'} />
     </>
   );
 }

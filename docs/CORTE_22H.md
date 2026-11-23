@@ -79,7 +79,12 @@ Cópia online do "Dashboard de Entregas JAE" (planilha Google nativa, compartilh
 Roda 4 vezes por dia: 06:23, 10:13 e 22:43 (antes do robô do Fusion) e no corte das 22h. A importação nunca apaga: uma NF que está no banco e sumiu da planilha aparece no log como "no banco e não mais na planilha (mantidas)", para conferir.
 
 - **Segredo no GitHub**: `GOOGLE_PLANILHA_DEVOLUCOES_ID` (sem ele, o passo só avisa).
+- **Na Vercel** (para o Ao vivo e o botão Enviar para o dashboard): variável `GOOGLE_PLANILHA_DEVOLUCOES_ID` com o mesmo ID.
 - **No computador**: a mesma variável no `.env.local` (já configurada).
+
+## Enviar para o dashboard (item 84)
+
+No Ao vivo, o botão **Enviar para o dashboard** (admin e operador) grava o dia como está agora: operações (planilha diária), devoluções, vales e custos da equipe, pela mesma importação do corte, com autoria de quem clicou. Serve para gerar o PDF do dia no fim do expediente, sem horário fixo. O corte das 22h roda depois e corrige o que ainda estiver incompleto (só grava o que mudou). Cada fonte é um passo independente: se uma falhar, as outras seguem e o resultado mostra qual falhou. Os custos só entram se `GOOGLE_PLANILHA_CUSTOS_ID` também estiver na Vercel; sem ela, o passo é pulado e os custos chegam no corte.
 
 ```
 npm run devolucoes                                      # grava o que mudou

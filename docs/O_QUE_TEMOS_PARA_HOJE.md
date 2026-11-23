@@ -37,7 +37,7 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
 | 69 | **Documento de revisão dos gráficos e indicadores do Dashboard**: você manda um documento com todas as mudanças visuais; o Claude aplica. | Revisão visual do Dashboard |
 | 70 | **Documento de revisão do Comparativo**: mudanças visuais, no mesmo formato do item 69. Inclui o antigo item 61 (vários períodos lado a lado, linha do tempo sobreposta, comparativo no PDF). | Revisão do Comparativo |
-| 66 | **Cadastrar o segredo `GOOGLE_PLANILHA_DEVOLUCOES_ID` no GitHub** (Settings → Secrets and variables → Actions), com o ID da planilha online de devoluções. Sem ele, os agendamentos só avisam e as devoluções não entram sozinhas. | Devoluções automáticas |
+| 66 | **Cadastrar `GOOGLE_PLANILHA_DEVOLUCOES_ID` no GitHub** (Settings → Secrets and variables → Actions) **e na Vercel** (Settings → Environment Variables, depois Redeploy), com o ID da planilha online de devoluções. Sem o GitHub, os agendamentos só avisam; sem a Vercel, o Ao vivo mostra "não configurada" nas devoluções. Opcional: `GOOGLE_PLANILHA_CUSTOS_ID` na Vercel, para o botão Enviar levar também os custos do dia. | Devoluções automáticas e Ao vivo |
 | 59 | **Retornos sem NF (21 operações): apontar qual NF voltou.** As NFs de cada romaneio estão no arquivo `dados-locais/item59-retornos-sem-nf.csv` (fora do git; abre no Excel). **Cancelamento**: a NF continua no romaneio, então a equipe aponta qual da lista voltou. **Reentrega**: o Fusion tira a NF do romaneio original e ela não aparece na lista; a equipe precisa apontar pelo canhoto. Tentei achar candidatas pelo código do pedido, mas deu 65 por operação: não ajuda. | Motivo desses retornos |
 
 ## Para você conferir
@@ -56,6 +56,8 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 
 ## Concluídos recentemente
+
+- **Ao vivo: devoluções em tempo real e botão Enviar para o dashboard** (item 84, 23/11/2026). Bloco **Devoluções do dia** acima de Vales, relido a cada 1 min: NFs registradas × ocorrências da planilha do dia, reentregas, cancelamentos, valor, **falta registrar por rota** e as NFs que chegam com o painel aberto marcadas como "nova". Botão **Enviar para o dashboard** (admin/operador): grava o dia como está (operações, devoluções, vales, custos) e abre o dia no dashboard para gerar o PDF; o corte das 22h corrige depois.
 
 - **Devoluções automáticas, sem importação** (item 66, 23/11/2026): a planilha online (cópia do dashboard) é lida 4 vezes por dia (06:23, 10:13, 22:43 e no corte das 22h), só as abas BASE DEV-REENT e MOTIVOS RETORNOS, pela mesma importação do upload. Conferência inicial: as 599 devoluções da planilha (22/09 a 19/11) são idênticas às do banco. `npm run devolucoes`. Falta só o segredo no GitHub (item 66 em "Aguardando você").
 
