@@ -31,6 +31,7 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 | # | Item | Bloqueia |
 |---|---|---|
+| 83 | **Refaturadas: cancelamento ou grupo próprio?** (regra 56) Hoje a NF antiga conta como cancelada, com o rótulo "refaturada". Das 35 reentregas paradas: 18 refaturadas, 13 na malha fina, 4 em aberto. Se virar grupo próprio, ela sai da contagem de cancelamentos e ganha uma situação só dela. | Contagem de cancelamentos |
 | 82 | **Vales: pedir que a placa seja sempre preenchida** na planilha de vales (sem placa não dá para saber se saiu com uma rota ou numa ida só de vales). Decidido em 23/11: a ligação é só pela placa no mesmo dia (a coluna ROTA é o bairro do cliente). | Vales sem rota |
 | 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
 | 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |

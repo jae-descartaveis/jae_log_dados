@@ -373,7 +373,7 @@ function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] 
               </strong>
               <div>
                 O mesmo cliente recebeu a NF <span className="mono">{ciclo.refaturada.nf}</span>
-                {ciclo.refaturada.valor !== undefined ? ` de mesmo valor (${fmtMoeda(ciclo.refaturada.valor)})` : ''} no romaneio{' '}
+                {ciclo.refaturada.valor !== undefined ? ` (${fmtMoeda(ciclo.refaturada.valor)})` : ''} no romaneio{' '}
                 <span className="mono">{ciclo.refaturada.idCarga}</span>: a NF original foi substituída
               </div>
               <EquipeSaida x={ciclo.refaturada} />
@@ -462,7 +462,7 @@ const AJUDA = {
   finEquipe: 'Coluna UTILIZADO da planilha de custos diária (pedágio, estacionamento, abastecimento, descarga etc.). Lançamento sem rota definida entra no total, mas não nas rotas.',
   finLiquido: 'Valor líquido = entradas − custo total (frete do Fusion + custos da equipe). Regra 51.',
   refaturada:
-    'NF refaturada (regra 56), exceção para reentrega demorada: a NF está há mais de 5 dias sem sair de novo e o MESMO cliente recebeu, em até 7 dias, uma NF nova com o MESMO valor. A original foi substituída: conta como cancelada.',
+    'NF refaturada (regra 56), exceção para reentrega demorada: a NF está há mais de 5 dias sem sair de novo e o MESMO cliente recebeu, em até 7 dias, uma NF de OUTRO NÚMERO (mesmo valor ou não). Entregue só vale quando a própria NF sai de novo; a NF nova é outra linha, e a antiga conta como cancelada (refaturada).',
   presumida:
     'Entrega presumida (regra 53), exceção para reentrega demorada: a NF está há mais de 5 dias sem sair de novo, mas o MESMO cliente (código do Fusion) recebeu outra NF, que não voltou, até 7 dias corridos depois da última tentativa. Hipótese: acordo com o cliente e pedido realocado na nova NF. Conta como entregue.',
   malhaFina: 'Malha fina das notas inexplicáveis: reentrega que não reapareceu em nenhum romaneio por mais de 30 dias corridos conta como cancelada.',

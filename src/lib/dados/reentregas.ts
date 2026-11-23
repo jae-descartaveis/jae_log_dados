@@ -134,13 +134,15 @@ export function ciclosNF(todas: Devolucao[], hoje: string, opcoes: OpcoesCiclo =
     const janela = (doCliente.get(nf) ?? [])
       .filter((x) => x.nf !== nf && x.data > ultimaDev && x.data <= somarDias(ultimaDev, DIAS_ENTREGA_PRESUMIDA))
       .sort((a, b) => a.data.localeCompare(b.data));
-    // Refaturada (regra 56): NF nova do mesmo cliente com o MESMO valor (pedido no Fusion; sem saída, o da
-    // devolução) = a NF original foi substituída: conta como CANCELADA.
+    // Refaturada (regra 56, revisada em 23/11/2026): o mesmo cliente recebeu uma NF de OUTRO NÚMERO em até 7 dias.
+    // Entregue só vale quando a PRÓPRIA NF sai de novo; NF nova (mesmo valor ou não) é outra linha, e a antiga
+    // conta como CANCELADA (refaturada). A de mesmo valor tem preferência como "a que substituiu".
     const valorNF = saidas.find((x) => x.valor !== undefined)?.valor ?? tentativas[tentativas.length - 1].valor;
-    const refaturada = excecao && valorNF ? janela.find((x) => x.valor !== undefined && Math.abs(x.valor - valorNF) < 0.01) : undefined;
-    // Entrega presumida (regra 53): outra NF do mesmo cliente, de outro valor, que não voltou e cuja base de
-    // devoluções já chegou.
-    const presumida = excecao && !refaturada && limite ? janela.find((x) => !x.voltou && x.data <= limite) : undefined;
+    const refaturada = excecao
+      ? (valorNF ? janela.find((x) => x.valor !== undefined && Math.abs(x.valor - valorNF) < 0.01) : undefined) ?? janela[0]
+      : undefined;
+    // Entrega presumida (Entregue*, antiga regra 53): DESATIVADA em 23/11/2026 (NF de outro número não é entrega).
+    const presumida: SaidaNF | undefined = undefined;
     const entrega = entregaDaNF ?? presumida;
     // Malha fina: sem cancelamento, sem entrega e sem NENHUMA saída depois da última devolução por mais de DIAS_MALHA_FINA dias corridos.
     const prazo = somarDias(ultimaDev, DIAS_MALHA_FINA);
