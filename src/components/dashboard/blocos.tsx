@@ -33,7 +33,7 @@ import { consolidar, eficiencia, semaforo, type Semaforo } from '@/lib/regras/in
 import type { Detalhe } from './DetalheOperacoes';
 import { GraficoFinanceiroDias, GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
-import { Barras, BarrasDivididas, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
+import { Alerta, Barras, BarrasDivididas, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
 import s from './dashboard.module.css';
 
 export interface Contexto {
@@ -146,6 +146,27 @@ function montarVales(c: Contexto) {
     l.realizadas += e.realizadas;
   }
   return { lista, total: lista.length, sim, nao, reprogramados, semRetorno: lista.length - sim - nao - reprogramados, porRota, distintos: codigos.size, resolvidos };
+}
+
+/**
+ * Quanto os vales mudaram a eficiência (regra 55): por rota e no período, "só pedidos" × unificada.
+ * Só operações com vale ligado pela placa.
+ */
+function impactoVales(c: Contexto) {
+  const t = consolidar(c.fe);
+  const so = eficiencia(t.realizadas, t.pedidos);
+  const rotas = porGrupo(c.fe, (e) => e.rota)
+    .filter((g) => (g.vales ?? 0) > 0)
+    .map((g) => {
+      const antes = eficiencia(g.realizadas, g.pedidos);
+      return { rota: g.chave, antes, depois: g.eficiencia, queda: (antes ?? 0) - (g.eficiencia ?? 0), vales: g.vales ?? 0, valesRealizados: g.valesRealizados ?? 0 };
+    })
+    .sort((a, b) => b.queda - a.queda);
+  return {
+    geral: { antes: so, depois: t.eficiencia, queda: (so ?? 0) - (t.eficiencia ?? 0), vales: t.vales ?? 0, valesRealizados: t.valesRealizados ?? 0 },
+    rotas,
+    mudaramFaixa: rotas.filter((r) => semaforo(r.antes) !== semaforo(r.depois)),
+  };
 }
 
 /** Status de uma ida do vale: SIM, NÃO, reprogramado (sem STATUS e reapareceu) ou sem retorno (ainda). */
@@ -428,6 +449,8 @@ const AJUDA = {
   naPrimeira: 'Das NFs entregues, quantas foram entregues já na 1ª reentrega (voltaram uma vez só).',
   tentativasPorEntregue: 'Média de tentativas até entregar, contando a entrega original que voltou e a saída que deu certo.',
   vale: 'Vale = documento com código próprio, gerado quando há problema na entrega original, para resolver com reposição, coleta ou troca de item. Sai junto com a rota, além dos pedidos. Fonte: planilha "VALES (ACOMPANHAMENTO)".',
+  impactoVales:
+    'Diferença entre a eficiência só com pedidos e a eficiência oficial, que inclui os vales que saíram com a rota. Vale sem STATUS conta como não realizado no dia em que saiu (ele volta em outro dia como nova ida).',
   valeReprogramado: 'Vale sem STATUS (sem retorno no dia) cujo código reaparece em outra aba, em outro dia: voltou para a rota. Decisão de 23/11/2026 com a equipe da planilha.',
   valeDistinto: 'Vales contados pelo CÓDIGO: o mesmo vale que sai em vários dias conta uma vez aqui. Ida = cada dia em que ele aparece na planilha.',
   valeSemOperacao: 'Vales sem operação na planilha diária naquele dia: idas só para resolver vales, ou placa vazia ou diferente. Entram nos totais, com a rota escrita na planilha de vales.',
@@ -1457,6 +1480,88 @@ const B: Bloco[] = [
     },
   },
   {
+    id: 'vales.alertas', aba: 'vales', rotulo: 'Alertas operacionais dos vales',
+    /**
+     * Só o que chama atenção (pedido de 23/11/2026):
+     * 1. a eficiência do período muda de faixa do semáforo por causa dos vales;
+     * 2. rotas que mudam de faixa por causa dos vales;
+     * 3. rotas com 2 ou mais vales não realizados (NÃO ou sem retorno);
+     * 4. vales na 3ª ida ou mais;
+     * 5. vales sem placa (não dá para saber a rota).
+     */
+    render: (c) => {
+      const im = impactoVales(c);
+      const v = calcularVales(c);
+      const faixa = (e: number | null) => (e === null ? '—' : `${fmtPct(e)} (${(semaforo(e) ?? '').toLowerCase()})`);
+      const naoFeitos = [...v.porRota.values()].map((r) => [r.rota, r.vales - r.sim] as const).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
+      const reincidentes = v.lista.filter((x) => x.ida >= 3);
+      const semPlaca = v.lista.filter((x) => !x.placa).length;
+      const mudouGeral = im.geral.antes !== null && semaforo(im.geral.antes) !== semaforo(im.geral.depois);
+      const nada = !mudouGeral && !im.mudaramFaixa.length && !naoFeitos.length && !reincidentes.length && !semPlaca;
+      return (
+        <Painel titulo="Alertas operacionais dos vales" sub="O que os vales mudaram na eficiência e o que precisa de ação">
+          {nada && <Alerta tipo="ok">Nenhum alerta de vales no filtro atual.</Alerta>}
+          {mudouGeral && (
+            <BlocoAlerta tipo="erro" titulo="Os vales mudaram a faixa da eficiência do período" destaque={`${fmtPct(im.geral.antes)} → ${fmtPct(im.geral.depois)}`}>
+              <LinhasAlerta
+                linhas={[
+                  ['Só pedidos', faixa(im.geral.antes)],
+                  ['Com os vales (oficial)', faixa(im.geral.depois)],
+                  ['Vales nas rotas', `${fmtNum(im.geral.vales)}, ${fmtNum(im.geral.valesRealizados)} realizados`],
+                ]}
+              />
+            </BlocoAlerta>
+          )}
+          {im.mudaramFaixa.length > 0 && (
+            <BlocoAlerta tipo="aviso" titulo="Rotas que mudaram de faixa por causa dos vales" destaque={im.mudaramFaixa.length}>
+              <LinhasAlerta linhas={im.mudaramFaixa.slice(0, 10).map((r) => [r.rota, `${fmtPct(r.antes)} → ${fmtPct(r.depois)} · ${r.vales} vale(s), ${r.valesRealizados} realizado(s)`])} />
+            </BlocoAlerta>
+          )}
+          {naoFeitos.length > 0 && (
+            <BlocoAlerta tipo="aviso" titulo="Rotas com vales não realizados (2 ou mais)" destaque={naoFeitos.length}>
+              <LinhasAlerta linhas={naoFeitos.slice(0, 10).map(([r, n]) => [r, `${n} vale(s) sem realização`])} />
+            </BlocoAlerta>
+          )}
+          {reincidentes.length > 0 && (
+            <BlocoAlerta tipo="aviso" titulo="Vales na 3ª ida ou mais" destaque={reincidentes.length}>
+              <LinhasAlerta linhas={reincidentes.slice(0, 10).map((x) => [`${x.codigo} · ${x.cliente}`, `${x.ida}ª ida em ${fmtData(x.data)} · ${statusVale(x)}`])} />
+            </BlocoAlerta>
+          )}
+          {semPlaca > 0 && (
+            <BlocoAlerta tipo="info" titulo="Vales sem placa na planilha" destaque={semPlaca}>
+              <p style={{ fontSize: 12 }}>Sem a placa não dá para saber se o vale saiu com uma rota ou numa ida só de vales. Peça o preenchimento.</p>
+            </BlocoAlerta>
+          )}
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'vales.impacto', aba: 'vales', rotulo: 'Impacto dos vales na eficiência',
+    render: (c) => {
+      const im = impactoVales(c);
+      const dados = im.rotas.filter((r) => r.queda > 0).slice(0, 15);
+      return (
+        <Painel
+          titulo="Impacto dos vales na eficiência"
+          sub={`Período: ${fmtPct(im.geral.antes)} só com pedidos → ${fmtPct(im.geral.depois)} com os vales (${(im.geral.queda * 100).toFixed(2).replace('.', ',')} p.p.) · rotas que mais caem`}
+          ajuda={AJUDA.impactoVales}
+        >
+          <Barras
+            dados={dados.map((r) => [r.rota, r.queda * 100])}
+            formatar={(n) => `−${n.toFixed(1).replace('.', ',')} p.p.`}
+            cor={() => 'var(--vermelho)'}
+            rotuloLargo
+            extra={(rota) => {
+              const r = dados.find((x) => x.rota === rota)!;
+              return `${fmtPct(r.antes)} → ${fmtPct(r.depois)} · ${r.vales} vale(s), ${r.valesRealizados} realiz.`;
+            }}
+          />
+        </Painel>
+      );
+    },
+  },
+  {
     id: 'vales.rotas', aba: 'vales', rotulo: 'Vales por rota',
     render: (c) => {
       const v = calcularVales(c);
@@ -1763,7 +1868,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
     ['equipe.ajuTabela'],
   ],
   devolucoes: [['dev.kpis'], ['dev.motivos', 'dev.setor'], ['dev.andamento'], ['dev.tabela']],
-  vales: [['vales.kpis'], ['vales.rotas'], ['vales.motivos', 'vales.motoristas'], ['vales.tabela']],
+  vales: [['vales.kpis'], ['vales.alertas'], ['vales.impacto'], ['vales.rotas'], ['vales.motivos', 'vales.motoristas'], ['vales.tabela']],
   financeiro: [['fin.kpis'], ['fin.dia'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
   registros: [['reg.tabela'], ['reg.avisos']],
 };

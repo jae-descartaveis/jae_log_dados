@@ -91,7 +91,9 @@ function interpretar(data: string, aba: string, linhas: unknown[][], avisos: Avi
   for (const l of linhas.slice(ih + 1)) {
     const motorista = val(l, 'motorista');
     const codigoBruto = val(l, 'codigo');
-    if (!motorista && !codigoBruto && !val(l, 'cliente')) continue;
+    // Linha de vale precisa de motorista, placa ou cliente. Linhas só com um número em CÓDIGO são o rodapé de
+    // totais da aba (ex.: 57 / 43 / 14 em 19/11) e não contam.
+    if (!motorista && !val(l, 'placa') && !val(l, 'cliente')) continue;
     const codigo = codigoBruto || 'SEM CÓDIGO';
     const n = (vistos.get(codigo) ?? 0) + 1;
     vistos.set(codigo, n);

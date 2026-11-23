@@ -31,7 +31,7 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 | # | Item | Bloqueia |
 |---|---|---|
-| 82 | **Vales: confirmar a ligação pela placa.** A coluna ROTA da planilha de vales é o bairro do cliente (ex.: ENGENHO DE DENTRO na rota MEIER), então exigir rota + placa perderia metade das ligações certas; o sistema liga pela placa no mesmo dia. Pedir que a placa seja sempre preenchida. Já aplicado: eficiência unificada (novembro: 96,38% para 94,60%), STATUS vazio = sem retorno (reaparece em outro dia), idas só para vales ficam sem operação. | Ligação dos vales |
+| 82 | **Vales: pedir que a placa seja sempre preenchida** na planilha de vales (sem placa não dá para saber se saiu com uma rota ou numa ida só de vales). Decidido em 23/11: a ligação é só pela placa no mesmo dia (a coluna ROTA é o bairro do cliente). | Vales sem rota |
 | 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
 | 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
 | 69 | **Documento de revisão dos gráficos e indicadores do Dashboard**: você manda um documento com todas as mudanças visuais; o Claude aplica. | Revisão visual do Dashboard |
