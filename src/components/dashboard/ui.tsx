@@ -46,6 +46,8 @@ export function Kpi(props: {
   menor?: boolean;
   /** Cor do valor (ex.: entrada em verde, custo em vermelho). */
   cor?: string;
+  /** Mesmo tamanho de fonte em todos os quadros (sem reduzir valor longo): facilita comparar os números (Resumo). */
+  uniforme?: boolean;
   /** Texto do balão "?" ao lado do rótulo (só na tela). */
   ajuda?: string;
 }) {
@@ -56,8 +58,8 @@ export function Kpi(props: {
       <div className="rotulo">{props.rotulo}</div>
       {props.ajuda && <Ajuda texto={props.ajuda} canto />}
       <div
-        className={`${s.kpiValor} ${props.menor ? s.kpiValorMenor : ''}`}
-        data-longo={tamanhoKpi(props.valor, props.de)}
+        className={`${s.kpiValor} ${props.menor ? s.kpiValorMenor : ''} ${props.uniforme ? s.kpiValorUniforme : ''}`}
+        data-longo={props.uniforme ? undefined : tamanhoKpi(props.valor, props.de)}
         title={typeof props.valor === 'string' ? props.valor : undefined}
         style={corValor ? { color: corValor } : undefined}
       >
