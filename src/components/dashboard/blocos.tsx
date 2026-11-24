@@ -475,7 +475,7 @@ function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] 
 }
 
 // ------------------------------------------------------------------ catálogo
-export type Aba = 'resumo' | 'dia' | 'rotas' | 'equipe' | 'devolucoes' | 'vales' | 'financeiro' | 'registros';
+export type Aba = 'resumo' | 'alertas' | 'dia' | 'rotas' | 'equipe' | 'devolucoes' | 'vales' | 'financeiro' | 'registros';
 
 export interface Bloco {
   id: string;
@@ -1334,7 +1334,8 @@ const B: Bloco[] = [
     },
   },
   {
-    id: 'resumo.alertas', aba: 'resumo', rotulo: 'Alertas operacionais',
+    // Aba própria desde 24/11/2026 (saiu do Resumo); a nova versão dos alertas será definida pelo usuário.
+    id: 'alertas.operacionais', aba: 'alertas', rotulo: 'Alertas operacionais',
     /**
      * Só aparece o que chama atenção (pedido do usuário, 17/11/2026):
      * 1. as 3 rotas com pior eficiência abaixo da meta;
@@ -2443,6 +2444,7 @@ export const BLOCOS: Record<string, Bloco> = Object.fromEntries(B.map((b) => [b.
 
 export const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'resumo', rotulo: 'Resumo' },
+  { id: 'alertas', rotulo: 'Alertas' },
   { id: 'dia', rotulo: 'Por dia' },
   { id: 'rotas', rotulo: 'Rotas' },
   { id: 'equipe', rotulo: 'Equipe' },
@@ -2473,6 +2475,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
     ['resumo.retornos'],
     ['resumo.financeiro'], // valores | vales no mesmo quadro
   ],
+  alertas: [['alertas.operacionais']],
   dia: [['dia.evolucao'], ['dia.tabela']],
   rotas: [['rotas.kpis'], ['rotas.comSemVale'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia'], ['rotas.veiculos']],
   equipe: [

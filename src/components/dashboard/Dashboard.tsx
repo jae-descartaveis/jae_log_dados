@@ -1,6 +1,6 @@
 'use client';
 
-import { Calendar, CurrencyDollar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Filter, Renew, Reset, Table, Ticket, UserMultiple } from '@carbon/icons-react';
+import { Calendar, CurrencyDollar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Filter, Renew, Reset, Table, Ticket, UserMultiple, WarningAlt } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { Topo } from '@/components/Topo';
@@ -19,6 +19,7 @@ import s from './dashboard.module.css';
 
 const ICONE: Record<Aba, typeof IcoResumo> = {
   resumo: IcoResumo,
+  alertas: WarningAlt,
   dia: Calendar,
   rotas: Delivery,
   equipe: UserMultiple,
