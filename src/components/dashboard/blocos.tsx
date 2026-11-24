@@ -61,6 +61,8 @@ export interface Contexto {
   /** Cadastro de vínculo próprio × externo (vazio até a informação chegar). */
   colaboradores: Colaborador[];
   avisos: Aviso[];
+  /** Filtros completos da tela (o feed de alertas aplica os mesmos filtros aos períodos de comparação). */
+  filtros?: import('@/lib/dados/filtros').Filtros;
   /** true no relatório PDF: tabelas sem busca/paginação/rolagem. */
   impressao?: boolean;
   /** Máx. de linhas por tabela no PDF (null = completa). */

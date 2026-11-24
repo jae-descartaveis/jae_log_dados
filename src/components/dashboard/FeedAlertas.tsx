@@ -7,8 +7,11 @@
  * o sistema cruza indicadores com datas e custos para apontar padrões. Os cruzamentos novos saem marcados
  * como "Novo · a validar" até o usuário confirmar que fazem sentido (lista em docs/O_QUE_TEMOS_PARA_HOJE.md).
  */
-import { useMemo, useState } from 'react';
-import { contar, fmtData, fmtMoeda, fmtNum, fmtPct, porGrupo } from '@/lib/dados/agregacoes';
+import { useEffect, useMemo, useState } from 'react';
+import type { PlacarFeedback } from '@/app/api/alertas/feedback/route';
+import type { Referencia } from '@/app/api/alertas/referencias/route';
+import { chavesPeriodo, contar, fmtData, fmtMoeda, fmtNum, fmtPct, fmtPeriodo, porGrupo } from '@/lib/dados/agregacoes';
+import { aplicarFiltros, FILTROS_VAZIOS } from '@/lib/dados/filtros';
 import type { Devolucao, Entrega } from '@/lib/dados/tipos';
 import { placaChave } from '@/lib/dados/vales';
 import { META_EFICIENCIA } from '@/lib/regras/config';
@@ -19,7 +22,7 @@ import { Painel } from './ui';
 import s from './dashboard.module.css';
 
 export type Nivel = 'critico' | 'atencao' | 'info';
-export type Tema = 'eficiencia' | 'rotas' | 'equipe' | 'motivos' | 'devolucoes' | 'clientes' | 'vales' | 'financeiro' | 'padroes';
+export type Tema = 'comparacoes' | 'eficiencia' |'rotas' | 'equipe' | 'motivos' | 'devolucoes' | 'clientes' | 'vales' | 'financeiro' | 'padroes';
 
 export interface AlertaFeed {
   id: string;
@@ -42,6 +45,7 @@ const NIVEIS: Record<Nivel, { rotulo: string; cor: string; bg: string }> = {
   info: { rotulo: 'Informativo', cor: 'var(--teal-700)', bg: 'var(--teal-50)' },
 };
 const TEMAS: Record<Tema, string> = {
+  comparacoes: 'Comparações',
   eficiencia: 'Eficiência',
   rotas: 'Rotas',
   equipe: 'Equipe',
@@ -64,6 +68,141 @@ const semanaDoMes = (d: string) => Math.ceil(Number(d.slice(8, 10)) / 7);
 const pp = (x: number) => `${(x * 100).toFixed(1).replace('.', ',')} p.p.`;
 const media = (xs: number[]) => (xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : 0);
 const efDe = (ops: Entrega[]) => consolidar(ops).eficiencia;
+
+// ------------------------------------------------------------------ comparação entre dois pontos
+/**
+ * Ideia central do feed (24/11/2026): perceber a diferença entre dois pontos (dois dias, a mesma rota em dias
+ * seguidos, o mesmo dia ou mês em anos diferentes...) e apontar o porquê: volume, troca de equipe, rotas que
+ * somaram retornos, vales e os motivos que mais cresceram.
+ */
+export interface Ponto {
+  rotulo: string;
+  fe: Entrega[];
+  fd: Devolucao[];
+}
+const chavePD = (x: { data: string; veiculo: string | null }) => `${x.data}|${placaChave(x.veiculo ?? '')}`;
+function devsDe(ops: Entrega[], fd: Devolucao[]) {
+  const k = new Set(ops.map(chavePD));
+  return fd.filter((x) => k.has(chavePD(x)));
+}
+/** Motivos que mais cresceram de a para b (b − a, só os positivos). */
+function motivosDelta(a: Devolucao[], b: Devolucao[]): [string, number][] {
+  const m = new Map<string, number>();
+  for (const x of b) if (x.motivo) m.set(x.motivo, (m.get(x.motivo) ?? 0) + 1);
+  for (const x of a) if (x.motivo) m.set(x.motivo, (m.get(x.motivo) ?? 0) - 1);
+  return [...m].filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]);
+}
+/** O porquê da diferença de a para b, em linhas "rótulo | explicação". */
+function explicar(a: Ponto, b: Ponto, umaRota: boolean): [string, string][] {
+  const r: [string, string][] = [];
+  const ta = consolidar(a.fe), tb = consolidar(b.fe);
+  if (ta.pedidos && Math.abs(tb.pedidos / ta.pedidos - 1) >= 0.1) {
+    r.push(['Volume', `${tb.pedidos > ta.pedidos ? 'subiu' : 'caiu'} ${fmtPct(Math.abs(tb.pedidos / ta.pedidos - 1), 0)} (${fmtNum(ta.pedidos)} → ${fmtNum(tb.pedidos)} pedidos)`]);
+  }
+  if (umaRota) {
+    const nomes = (ops: Entrega[]) => new Set(ops.map((e) => rotuloPessoa(e.motorista, e.transportadoras.motorista)).filter(Boolean));
+    const ma = nomes(a.fe), mb = nomes(b.fe);
+    if ([...mb].some((x) => !ma.has(x)) || [...ma].some((x) => !mb.has(x))) r.push(['Equipe', `motorista trocou: ${[...ma].join(', ') || '—'} → ${[...mb].join(', ') || '—'}`]);
+  } else {
+    const ret = new Map<string, number>();
+    for (const e of b.fe) ret.set(e.rota, (ret.get(e.rota) ?? 0) + e.retornos);
+    for (const e of a.fe) ret.set(e.rota, (ret.get(e.rota) ?? 0) - e.retornos);
+    const top = [...ret].filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]).slice(0, 3);
+    if (top.length) r.push(['Rotas', `mais retornos em ${top.map(([x, n]) => `${x} (+${n})`).join(', ')}`]);
+  }
+  const va = ta.vales ?? 0, vb = tb.vales ?? 0;
+  if (vb - va >= 2) r.push(['Vales', `mais vales na carga (${va} → ${vb}, ${tb.valesRealizados ?? 0} realizados)`]);
+  const md = motivosDelta(a.fd, b.fd).slice(0, 3);
+  if (md.length) r.push(['Motivos', `cresceram ${md.map(([m, n]) => `"${m}" (+${n})`).join(', ')}`]);
+  return r;
+}
+function recomendarComparacao(alvo: string, motivo: [string, string][]): string {
+  const m = motivo.find(([k]) => k === 'Motivos');
+  const eq = motivo.find(([k]) => k === 'Equipe');
+  const vol = motivo.find(([k]) => k === 'Volume');
+  if (m) return `Revisar ${alvo} com foco no motivo que mais cresceu: ${m[1].replace(/^cresceram /, '')}.`;
+  if (eq) return `Revisar ${alvo}: a queda coincide com a troca de equipe (${eq[1].replace(/^motorista trocou: /, '')}).`;
+  if (vol) return `Revisar ${alvo}: a diferença acompanha a mudança de volume (${vol[1]}); conferir dimensionamento de equipe e frota.`;
+  return `Revisar ${alvo} com a equipe: não há diferença clara de volume, equipe ou motivo registrado.`;
+}
+/** Alertas da comparação do período atual com um ponto de referência (período anterior, mesmo período no ano anterior...). */
+export function compararPontos(atual: Ponto, ref: Ponto, idBase: string, refDesc: string): AlertaFeed[] {
+  const A: AlertaFeed[] = [];
+  if (!atual.fe.length || !ref.fe.length) return A;
+  const ta = consolidar(ref.fe), tb = consolidar(atual.fe);
+  // Eficiência geral.
+  if (ta.eficiencia !== null && tb.eficiencia !== null && Math.abs(tb.eficiencia - ta.eficiencia) >= 0.015) {
+    const d = tb.eficiencia - ta.eficiencia;
+    const motivo = explicar(ref, atual, false);
+    A.push({
+      id: `${idBase}Ef`,
+      nivel: d <= -0.03 ? 'critico' : d < 0 ? 'atencao' : 'info',
+      temas: ['comparacoes', 'eficiencia'],
+      titulo: `Eficiência ${d < 0 ? 'caiu' : 'subiu'} frente a ${refDesc}`,
+      descricao: `${fmtPct(ta.eficiencia)} em ${ref.rotulo} → ${fmtPct(tb.eficiencia)} em ${atual.rotulo} (${d < 0 ? '−' : '+'}${pp(Math.abs(d))}).`,
+      destaque: `${d < 0 ? '−' : '+'}${pp(Math.abs(d))}`,
+      linhas: motivo,
+      recomendacao: d < 0 ? recomendarComparacao(`o período ${atual.rotulo}`, motivo) : undefined,
+    });
+  }
+  // Rotas que mais pioraram (a mesma rota nos dois pontos).
+  const piores: { rota: string; a: number; b: number; motivo: [string, string][] }[] = [];
+  for (const rota of new Set(atual.fe.map((e) => e.rota))) {
+    const oa = ref.fe.filter((e) => e.rota === rota), ob = atual.fe.filter((e) => e.rota === rota);
+    const ra = consolidar(oa), rb = consolidar(ob);
+    if (ra.pedidos < 5 || rb.pedidos < 5 || ra.eficiencia === null || rb.eficiencia === null) continue;
+    if (ra.eficiencia - rb.eficiencia >= 0.05) {
+      piores.push({ rota, a: ra.eficiencia, b: rb.eficiencia, motivo: explicar({ rotulo: '', fe: oa, fd: devsDe(oa, ref.fd) }, { rotulo: '', fe: ob, fd: devsDe(ob, atual.fd) }, true) });
+    }
+  }
+  if (piores.length) {
+    piores.sort((x, y) => y.a - y.b - (x.a - x.b));
+    A.push({
+      id: `${idBase}Rotas`,
+      nivel: piores[0].a - piores[0].b >= 0.15 ? 'critico' : 'atencao',
+      temas: ['comparacoes', 'rotas', 'eficiencia'],
+      titulo: `Rotas que pioraram frente a ${refDesc}`,
+      descricao: `${piores.length} rota(s) perderam 5 p.p. ou mais de eficiência entre ${ref.rotulo} e ${atual.rotulo}.`,
+      destaque: fmtNum(piores.length),
+      linhas: piores.slice(0, 5).map((p) => [p.rota, `${fmtPct(p.a)} → ${fmtPct(p.b)} · ${p.motivo.map(([, t]) => t).join('; ') || 'sem diferença clara de volume, equipe ou motivo'}`]),
+      recomendacao: recomendarComparacao(`a rota ${piores[0].rota}`, piores[0].motivo),
+    });
+  }
+  // Volume.
+  if (ta.pedidos && Math.abs(tb.pedidos / ta.pedidos - 1) >= 0.15) {
+    const v = tb.pedidos / ta.pedidos - 1;
+    const delta = new Map<string, number>();
+    for (const e of atual.fe) delta.set(e.rota, (delta.get(e.rota) ?? 0) + e.pedidos);
+    for (const e of ref.fe) delta.set(e.rota, (delta.get(e.rota) ?? 0) - e.pedidos);
+    const mov = [...delta].sort((x, y) => (v > 0 ? y[1] - x[1] : x[1] - y[1])).filter(([, n]) => (v > 0 ? n > 0 : n < 0)).slice(0, 5);
+    A.push({
+      id: `${idBase}Volume`,
+      nivel: 'info',
+      temas: ['comparacoes', 'padroes'],
+      titulo: `Volume de pedidos ${v > 0 ? 'subiu' : 'caiu'} frente a ${refDesc}`,
+      descricao: `${fmtNum(ta.pedidos)} pedidos em ${ref.rotulo} → ${fmtNum(tb.pedidos)} em ${atual.rotulo} (${v > 0 ? '+' : '−'}${fmtPct(Math.abs(v), 0)}). Eficiência ${fmtPct(ta.eficiencia)} → ${fmtPct(tb.eficiencia)}.`,
+      destaque: `${v > 0 ? '+' : '−'}${fmtPct(Math.abs(v), 0)}`,
+      linhas: mov.map(([r, n]) => [r, `${n > 0 ? '+' : ''}${fmtNum(n)} pedidos`]),
+    });
+  }
+  // Devoluções.
+  const da = ref.fd.length, db = atual.fd.length;
+  if (da && Math.abs(db - da) >= 5 && Math.abs(db / da - 1) >= 0.3) {
+    const subiu = db > da;
+    const md = subiu ? motivosDelta(ref.fd, atual.fd) : motivosDelta(atual.fd, ref.fd);
+    A.push({
+      id: `${idBase}Dev`,
+      nivel: subiu ? 'atencao' : 'info',
+      temas: ['comparacoes', 'devolucoes', 'motivos'],
+      titulo: `Devoluções ${subiu ? 'subiram' : 'caíram'} frente a ${refDesc}`,
+      descricao: `${fmtNum(da)} devoluções em ${ref.rotulo} → ${fmtNum(db)} em ${atual.rotulo} (${subiu ? '+' : '−'}${fmtPct(Math.abs(db / da - 1), 0)}). ${subiu ? 'Motivos que mais cresceram' : 'Motivos que mais diminuíram'} abaixo.`,
+      destaque: `${subiu ? '+' : '−'}${fmtPct(Math.abs(db / da - 1), 0)}`,
+      linhas: md.slice(0, 5).map(([m, n]) => [m, `${subiu ? '+' : '−'}${n}`]),
+      recomendacao: subiu && md[0] ? `Revisar "${md[0][0]}", o motivo que mais cresceu (+${md[0][1]}).` : undefined,
+    });
+  }
+  return A;
+}
 
 // ------------------------------------------------------------------ geração
 export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): AlertaFeed[] {
@@ -252,7 +391,7 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
     })
     .filter((m) => m.rotasRuins.length >= 2 && m.ef !== null && efGeral !== null && m.ef < efGeral - 0.01)
     .sort((a, b) => b.valiosas.length - a.valiosas.length || b.rotasRuins.length - a.rotasRuins.length)
-    .slice(0, 3);
+    .slice(0, 5);
   for (const m of motoristasCriticos) {
     const val = m.valiosas[0];
     A.push({
@@ -453,7 +592,7 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
     const importantes = [...porCliente]
       .filter(([, a]) => a.n >= 2 && valorCliente(a) >= corte)
       .sort((a, b) => valorCliente(b[1]) - valorCliente(a[1]))
-      .slice(0, 3);
+      .slice(0, 5);
     for (const [cli, a] of importantes) {
       const valor = valorCliente(a);
       const variasEquipes = a.motoristas.size >= 2;
@@ -729,8 +868,80 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
     }
   }
 
+  // ============ Comparações entre dois pontos dentro do período (pedido de 24/11/2026)
+  // A. Mesma rota em dias seguidos (dias em que a rota operou): a maior queda de cada rota, com o porquê.
+  const quedasRota: { rota: string; d1: string; d2: string; a: number; b: number; motivo: [string, string][] }[] = [];
+  for (const r of rotas) {
+    const ops = opsDaRota(r.chave);
+    const diasR = [...new Set(ops.map((e) => e.data))].sort();
+    let pior: (typeof quedasRota)[number] | null = null;
+    for (let i = 1; i < diasR.length; i++) {
+      const oa = ops.filter((e) => e.data === diasR[i - 1]);
+      const ob = ops.filter((e) => e.data === diasR[i]);
+      const ta = consolidar(oa), tb = consolidar(ob);
+      if (ta.pedidos < 5 || tb.pedidos < 5 || ta.eficiencia === null || tb.eficiencia === null) continue;
+      if (ta.eficiencia - tb.eficiencia >= 0.05 && (!pior || ta.eficiencia - tb.eficiencia > pior.a - pior.b)) {
+        pior = {
+          rota: r.chave, d1: diasR[i - 1], d2: diasR[i], a: ta.eficiencia, b: tb.eficiencia,
+          motivo: explicar({ rotulo: '', fe: oa, fd: devsDe(oa, fd) }, { rotulo: '', fe: ob, fd: devsDe(ob, fd) }, true),
+        };
+      }
+    }
+    if (pior) quedasRota.push(pior);
+  }
+  if (quedasRota.length) {
+    quedasRota.sort((x, y) => y.a - y.b - (x.a - x.b));
+    const top = quedasRota[0];
+    A.push({
+      id: 'rotaDiasSeguidos',
+      nivel: top.a - top.b >= 0.15 ? 'critico' : 'atencao',
+      temas: ['comparacoes', 'rotas', 'eficiencia'],
+      titulo: 'Mesma rota, dias seguidos: queda de eficiência',
+      descricao: `${quedasRota.length} rota(s) caíram 5 p.p. ou mais de uma operação para a seguinte. A maior foi ${top.rota}: ${fmtPct(top.a)} em ${fmtData(top.d1)} → ${fmtPct(top.b)} em ${fmtData(top.d2)}.`,
+      destaque: `−${pp(top.a - top.b)}`,
+      linhas: quedasRota.slice(0, 5).map((q) => [q.rota, `${fmtData(q.d1)} ${fmtPct(q.a)} → ${fmtData(q.d2)} ${fmtPct(q.b)} · ${q.motivo.map(([, t]) => t).join('; ') || 'sem diferença clara de volume, equipe ou motivo'}`]),
+      recomendacao: recomendarComparacao(`a rota ${top.rota} em ${fmtData(top.d2)}`, top.motivo),
+    });
+  }
+  // B. Mesmo dia da semana em semanas seguidas.
+  const diasSet = new Set(dias);
+  let piorSemana: { d1: string; d2: string; a: number; b: number } | null = null;
+  for (const d2 of dias) {
+    const t = new Date(`${d2}T12:00:00Z`);
+    t.setUTCDate(t.getUTCDate() - 7);
+    const d1 = t.toISOString().slice(0, 10);
+    if (!diasSet.has(d1)) continue;
+    const a = efDe(fe.filter((e) => e.data === d1)), b = efDe(fe.filter((e) => e.data === d2));
+    if (a !== null && b !== null && a - b >= 0.03 && (!piorSemana || a - b > piorSemana.a - piorSemana.b)) piorSemana = { d1, d2, a, b };
+  }
+  if (piorSemana) {
+    const { d1, d2, a, b } = piorSemana;
+    const pa = { rotulo: fmtData(d1), fe: fe.filter((e) => e.data === d1), fd: fd.filter((x) => x.data === d1) };
+    const pb = { rotulo: fmtData(d2), fe: fe.filter((e) => e.data === d2), fd: fd.filter((x) => x.data === d2) };
+    const motivo = explicar(pa, pb, false);
+    A.push({
+      id: 'diaSemanaSeguida',
+      nivel: a - b >= 0.06 ? 'critico' : 'atencao',
+      temas: ['comparacoes', 'eficiencia', 'padroes'],
+      titulo: `${DIA_SEMANA[diaSemana(d2)][0].toUpperCase()}${DIA_SEMANA[diaSemana(d2)].slice(1)} contra a da semana anterior`,
+      descricao: `A eficiência foi de ${fmtPct(a)} em ${fmtData(d1)} para ${fmtPct(b)} em ${fmtData(d2)}, o mesmo dia da semana seguinte (${pp(a - b)}).`,
+      destaque: `−${pp(a - b)}`,
+      linhas: motivo,
+      recomendacao: recomendarComparacao(`a operação de ${fmtData(d2)}`, motivo),
+    });
+  }
+  // C. Mesmo mês em anos diferentes (quando o filtro cobre os dois, ex.: todo o histórico).
+  const mesesFe = [...new Set(fe.map((e) => e.mes))].sort();
+  const ultimoMes = mesesFe[mesesFe.length - 1];
+  const mesAno = ultimoMes ? `${Number(ultimoMes.slice(0, 4)) - 1}${ultimoMes.slice(4)}` : '';
+  if (ultimoMes && mesesFe.includes(mesAno)) {
+    const pa = { rotulo: mesAno, fe: fe.filter((e) => e.mes === mesAno), fd: fd.filter((x) => x.mes === mesAno) };
+    const pb = { rotulo: ultimoMes, fe: fe.filter((e) => e.mes === ultimoMes), fd: fd.filter((x) => x.mes === ultimoMes) };
+    A.push(...compararPontos(pb, pa, 'mesmoMesAno', `o mesmo mês de ${mesAno.slice(0, 4)}`));
+  }
+
   // ============ Vales
-  const faixa = (e: number | null) => (e === null ? '—' : `${fmtPct(e)} (${(semaforo(e) ?? '').toLowerCase()})`);
+  const faixa =(e: number | null) => (e === null ? '—' : `${fmtPct(e)} (${(semaforo(e) ?? '').toLowerCase()})`);
   if (im.geral.antes !== null && semaforo(im.geral.antes) !== semaforo(im.geral.depois)) {
     A.push({
       id: 'valesGeral',
@@ -792,8 +1003,101 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
 }
 
 // ------------------------------------------------------------------ tela
+/** Tipo do alerta para o feedback: o id sem o sufixo da instância (ex.: "motorista-Fulano" → "motorista"). */
+export const tipoDoAlerta = (a: AlertaFeed) => a.id.split('-')[0];
+const DESCER: Record<Nivel, Nivel> = { critico: 'atencao', atencao: 'info', info: 'info' };
+/**
+ * Como o feedback mexe no feed (placar = úteis − pouco úteis do tipo, todos os usuários, últimos 180 dias):
+ * - placar ≥ 2: mais destaque (sobe no feed dentro do nível e mostra até 5 alertas do tipo);
+ * - placar ≤ −2: menos destaque (desce um nível, vai para o fim e mostra só 1 alerta do tipo);
+ * - placar ≤ −4: some do feed (fica em "ocultos pelo feedback", dá para abrir).
+ * Sem voto suficiente: até 3 alertas do tipo.
+ */
+function aplicarFeedback(alertas: AlertaFeed[], placar: PlacarFeedback['placar']) {
+  const nota = (t: string) => (placar[t]?.util ?? 0) - (placar[t]?.pouco ?? 0);
+  const porTipo = new Map<string, number>();
+  const visiveis: (AlertaFeed & { ajuste?: 'mais' | 'menos' })[] = [];
+  const ocultos: AlertaFeed[] = [];
+  for (const a of alertas) {
+    const t = tipoDoAlerta(a);
+    const n = nota(t);
+    if (n <= -4) {
+      ocultos.push(a);
+      continue;
+    }
+    const usado = porTipo.get(t) ?? 0;
+    if (usado >= (n >= 2 ? 5 : n <= -2 ? 1 : 3)) continue;
+    porTipo.set(t, usado + 1);
+    visiveis.push(n >= 2 ? { ...a, ajuste: 'mais' } : n <= -2 ? { ...a, nivel: DESCER[a.nivel], ajuste: 'menos' } : a);
+  }
+  const peso = (a: { ajuste?: 'mais' | 'menos' }) => (a.ajuste === 'mais' ? 0 : a.ajuste === 'menos' ? 2 : 1);
+  visiveis.sort((a, b) => ORDEM_NIVEL.indexOf(a.nivel) - ORDEM_NIVEL.indexOf(b.nivel) || peso(a) - peso(b));
+  return { visiveis, ocultos };
+}
+
 export function FeedAlertas({ c, fin, vales, impacto }: { c: Contexto; fin: Fin; vales: Vales; impacto: Impacto }) {
-  const alertas = useMemo(() => gerarAlertas(c, fin, vales, impacto), [c, fin, vales, impacto]);
+  const base = useMemo(() => gerarAlertas(c, fin, vales, impacto), [c, fin, vales, impacto]);
+  // Pontos de comparação fora do filtro: período anterior e o mesmo período um ano antes (só período único).
+  const unico = chavesPeriodo(c.periodo).length === 1;
+  const [refs, setRefs] = useState<Referencia[]>([]);
+  useEffect(() => {
+    setRefs([]);
+    if (c.impressao || !unico) return;
+    let vivo = true;
+    fetch(`/api/alertas/referencias?visao=${c.visao}&periodo=${encodeURIComponent(c.periodo)}`)
+      .then((r) => (r.ok ? r.json() : { referencias: [] }))
+      .then((j: { referencias?: Referencia[] }) => vivo && setRefs(j.referencias ?? []))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [c.visao, c.periodo, c.impressao, unico]);
+  const comparacoes = useMemo(() => {
+    const atual: Ponto = { rotulo: fmtPeriodo(c.visao, c.periodo), fe: c.fe, fd: c.fd };
+    return refs.flatMap((r) => {
+      const f = aplicarFiltros({ entregas: r.entregas, devolucoes: r.devolucoes }, { ...(c.filtros ?? FILTROS_VAZIOS), visao: r.visao, periodo: r.periodo });
+      const ref: Ponto = { rotulo: r.rotulo, fe: f.fe, fd: f.fd };
+      const desc = r.tipo === 'anterior' ? { dia: 'o dia anterior', semana: 'a semana anterior', mes: 'o mês anterior' }[r.visao] : `o mesmo ${r.visao === 'mes' ? 'mês' : r.visao === 'semana' ? 'semana' : 'dia'} do ano anterior`;
+      return compararPontos(atual, ref, r.tipo === 'anterior' ? 'compAnterior' : 'compAno', `${desc} (${r.rotulo})`);
+    });
+  }, [refs, c.fe, c.fd, c.visao, c.periodo, c.filtros]);
+
+  // Feedback útil / pouco útil.
+  const chaveFeedback = `${c.visao}:${c.periodo || 'todos'}`;
+  const [placar, setPlacar] = useState<PlacarFeedback>({ placar: {}, meus: {} });
+  useEffect(() => {
+    if (c.impressao) return;
+    let vivo = true;
+    fetch(`/api/alertas/feedback?periodo=${encodeURIComponent(chaveFeedback)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: PlacarFeedback | null) => vivo && j?.placar && setPlacar(j))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [chaveFeedback, c.impressao]);
+  const votar = (tipo: string, util: boolean) => {
+    const antes = placar.meus[tipo];
+    const novo = antes === util ? null : util;
+    // Atualiza na hora e grava em seguida.
+    setPlacar((p) => {
+      const q = { ...(p.placar[tipo] ?? { util: 0, pouco: 0 }) };
+      if (antes === true) q.util--;
+      if (antes === false) q.pouco--;
+      if (novo === true) q.util++;
+      if (novo === false) q.pouco++;
+      const meus = { ...p.meus };
+      if (novo === null) delete meus[tipo];
+      else meus[tipo] = novo;
+      return { placar: { ...p.placar, [tipo]: q }, meus };
+    });
+    fetch('/api/alertas/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tipo, periodo: chaveFeedback, util: novo }) }).catch(() => undefined);
+  };
+  const [verOcultos, setVerOcultos] = useState(false);
+  const todos = useMemo(() => [...comparacoes, ...base], [comparacoes, base]);
+  const { visiveis, ocultos } = useMemo(() => (c.impressao ? { visiveis: todos, ocultos: [] } : aplicarFeedback(todos, placar.placar)), [todos, placar.placar, c.impressao]);
+  const alertas: (AlertaFeed & { ajuste?: 'mais' | 'menos'; oculto?: boolean })[] = verOcultos ? [...visiveis, ...ocultos.map((a) => ({ ...a, oculto: true }))] : visiveis;
+
   const [niveis, setNiveis] = useState<Set<Nivel>>(new Set());
   const [temas, setTemas] = useState<Set<Tema>>(new Set());
   const [modo, setModo] = useState<'qualquer' | 'todas'>('qualquer');
@@ -877,7 +1181,9 @@ export function FeedAlertas({ c, fin, vales, impacto }: { c: Contexto; fin: Fin;
                     {TEMAS[t]}
                   </span>
                 ))}
-                {a.novo && <span className={s.feedNovo}>Novo · a validar</span>}
+                {a.ajuste === 'mais' && <span className={s.feedNovo}>Mais destaque pelo feedback</span>}
+                {a.ajuste === 'menos' && <span className={s.feedNovo}>Menos destaque pelo feedback</span>}
+                {a.oculto && <span className={s.feedNovo}>Oculto pelo feedback</span>}
               </div>
               <div className={s.feedTitulo}>
                 <h4>{a.titulo}</h4>
@@ -899,9 +1205,30 @@ export function FeedAlertas({ c, fin, vales, impacto }: { c: Contexto; fin: Fin;
                   <span className="rotulo">Recomendação</span> {a.recomendacao}
                 </p>
               )}
+              {!c.impressao && (
+                <div className={s.feedVoto}>
+                  <span>Este alerta foi útil?</span>
+                  <button type="button" aria-pressed={placar.meus[tipoDoAlerta(a)] === true} onClick={() => votar(tipoDoAlerta(a), true)}>
+                    Útil
+                  </button>
+                  <button type="button" aria-pressed={placar.meus[tipoDoAlerta(a)] === false} onClick={() => votar(tipoDoAlerta(a), false)}>
+                    Pouco útil
+                  </button>
+                  {placar.placar[tipoDoAlerta(a)] && (placar.placar[tipoDoAlerta(a)].util > 0 || placar.placar[tipoDoAlerta(a)].pouco > 0) && (
+                    <small>
+                      este tipo: {placar.placar[tipoDoAlerta(a)].util} útil · {placar.placar[tipoDoAlerta(a)].pouco} pouco útil
+                    </small>
+                  )}
+                </div>
+              )}
             </article>
           ))}
         </div>
+      )}
+      {!c.impressao && ocultos.length > 0 && (
+        <button type="button" className={s.expandir} onClick={() => setVerOcultos(!verOcultos)}>
+          {verOcultos ? 'Esconder' : 'Mostrar'} {ocultos.length} alerta(s) oculto(s) pelo feedback
+        </button>
       )}
     </Painel>
   );
