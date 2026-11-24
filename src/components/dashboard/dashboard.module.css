@@ -1579,3 +1579,70 @@ button.mapaCel:hover {
 :global([data-relatorio][data-orientacao='retrato']) .kpiValor.kpiValorUniforme {
   font-size: 14px;
 }
+
+/* ---------- Devoluções: indicadores em grade de 4 colunas; valores logo abaixo de Reentregas e Cancelamentos ---------- */
+.kpisGradeDev {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+}
+.kpisGradeDev > .kpi:nth-child(n + 5) {
+  border-top: 1px solid var(--borda);
+  border-top-width: 1px;
+}
+.kpisGradeDev > :nth-child(4n + 2),
+.kpisGradeDev > :nth-child(4n + 3),
+.kpisGradeDev > :nth-child(4n + 4) {
+  border-left: 1px solid var(--borda);
+}
+.kpiVazio {
+  background: var(--superficie-alt);
+}
+.kpisGradeDev > .kpiVazio:nth-child(n + 5) {
+  border-top: 1px solid var(--borda);
+}
+
+/* ---------- Devoluções: mapeamento das reentregas (número em destaque + desfechos) ---------- */
+.mapeamento {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+.mapeamentoDestaque {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--borda);
+  border-top: 5px solid var(--amarelo);
+  background: var(--amarelo-bg);
+}
+.mapeamentoDestaque strong {
+  font-size: 44px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--amarelo);
+}
+.mapeamentoBarra {
+  display: flex;
+  height: 10px;
+  margin-top: auto;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+}
+.mapeamentoBarra span {
+  height: 100%;
+}
+@media (max-width: 768px) and (pointer: coarse) {
+  .kpisGradeDev {
+    grid-template-columns: 1fr 1fr;
+  }
+  .kpiVazio {
+    display: none;
+  }
+  .mapeamento {
+    grid-template-columns: 1fr;
+  }
+}

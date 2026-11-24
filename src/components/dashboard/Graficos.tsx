@@ -194,3 +194,28 @@ export function GraficoFinanceiroDias({ rotulos, entradas, custos, liquido }: { 
     </div>
   );
 }
+
+/** Devoluções no tempo (aba Devoluções, visão mensal): barras empilhadas de reentregas (marrom) e cancelamentos (vermelho). */
+export function GraficoDevolucoesTempo({ rotulos, reentregas, cancelamentos }: { rotulos: string[]; reentregas: number[]; cancelamentos: number[] }) {
+  const op = opcoes(false, true) as ChartOptions<'bar'>;
+  op.scales = {
+    ...op.scales,
+    x: { ...op.scales!.x, stacked: true },
+    y: { ...op.scales!.y, stacked: true, beginAtZero: true, ticks: { precision: 0 } },
+  } as ChartOptions<'bar'>['scales'];
+  op.plugins = { ...op.plugins, tooltip: { cornerRadius: 0, mode: 'index', intersect: false } };
+  return (
+    <div className={s.grafico}>
+      <Bar
+        options={op}
+        data={{
+          labels: rotulos,
+          datasets: [
+            { label: 'Reentregas', data: reentregas, backgroundColor: COR.amarelo, borderRadius: 0, maxBarThickness: 32 },
+            { label: 'Cancelamentos', data: cancelamentos, backgroundColor: COR.vermelho, borderRadius: 0, maxBarThickness: 32 },
+          ],
+        }}
+      />
+    </div>
+  );
+}

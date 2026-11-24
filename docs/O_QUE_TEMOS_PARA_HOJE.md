@@ -52,6 +52,8 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 ## Concluídos recentemente
 
+- **Revisão da aba Devoluções** (item 69, 24/11/2026): indicadores Devoluções, Reentregas (total de tentativas), Cancelamentos, Rotas com devolução, com Valor arriscado em reentregas e Valor de cancelamentos logo abaixo (marrom e vermelho); bloco Mapeamento das reentregas (mapeadas em destaque, em aberto, concluídas, canceladas e valor em aberto); gráfico Devoluções no tempo na visão mensal (dias ou semanas); Andamento sem o indicador de malha fina.
+
 - **Revisão da aba Equipe** (item 69, 24/11/2026): indicadores (motoristas e ajudantes ativos; pessoas em baixa, média e alta eficiência; pedidos e devoluções por motorista/dia); Número de operações (rotas com data ao clicar, fora da visão de um dia); Número de pedidos com filtro Total/Entregues/Devoluções e entregues por rota ao clicar; Eficiência com o gráfico dia a dia ao clicar; tabelas em nova ordem com eficiência colorida. Em todas as tabelas: reentrega no marrom e cancelamento no vermelho.
 
 - **Decisões da lista "Aguardando você"** (24/11/2026): 83 refaturada conta como **cancelamento** (fica assim); 82 vale sem placa = informação perdida pelo motorista: o vale fica guardado e nos totais, mas **sem rota específica** (alerta na aba Vales); 71 resolvido; 80 ignorado; 66 feito (segredo no GitHub e variável na Vercel).

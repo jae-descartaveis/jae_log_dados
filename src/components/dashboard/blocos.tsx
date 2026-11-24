@@ -7,6 +7,7 @@
  */
 import {
   CHAVE_VISAO,
+  chaveDoPeriodo,
   chavesPeriodo,
   quandoPeriodo,
   contar,
@@ -33,7 +34,7 @@ import type { Colaborador } from '@/lib/regras/vinculo';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, eficiencia, semaforo, type Semaforo } from '@/lib/regras/indicadores';
 import { operacoesDe, type Detalhe } from './DetalheOperacoes';
-import { GraficoFinanceiroDias, GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
+import { GraficoDevolucoesTempo, GraficoFinanceiroDias, GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
 import { Alerta, Barras, BarrasDivididas, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
 import s from './dashboard.module.css';
@@ -643,6 +644,41 @@ function EficienciaDiasRota({ c, rota }: { c: Contexto; rota: string }) {
         detalhe={(i) => (v[i] ? `${fmtNum(v[i]!.realizadas)} de ${fmtNum(v[i]!.pedidos)} pedidos` : 'A rota não operou neste dia')}
       />
     </div>
+  );
+}
+
+/** Devoluções no tempo (visão mensal): reentregas e cancelamentos por dia ou por semana, à escolha. */
+function DevolucoesNoTempo({ c }: { c: Contexto }) {
+  const [por, setPor] = useState<'dias' | 'semanas'>('dias');
+  const eixo = eixoTempo(c, true);
+  if (!eixo) return null;
+  const chaveDe = por === 'dias' ? (x: Devolucao) => x.data : (x: Devolucao) => x.semana;
+  const chaves = por === 'dias' ? eixo.chaves : [...new Set(eixo.chaves.map((d) => chaveDoPeriodo('semana', d)))].sort();
+  const rotulos = por === 'dias' ? eixo.rotulos : chaves.map((k) => FMT_PERIODO.semana(k));
+  const conta = (trat: 'REENTREGA' | 'CANCELAR') => {
+    const m = new Map<string, number>();
+    for (const x of c.fd) if ((trat === 'CANCELAR') === (x.tratativa === 'CANCELAR')) m.set(chaveDe(x), (m.get(chaveDe(x)) ?? 0) + 1);
+    return chaves.map((k) => m.get(k) ?? 0);
+  };
+  return (
+    <Painel
+      titulo="Devoluções no tempo"
+      sub={`${fmtNum(c.fd.length)} devolução(ões) no mês · por ${por === 'dias' ? 'dia' : 'semana'}`}
+      acao={
+        !c.impressao && (
+          <div className={s.ordem} role="group" aria-label="Agrupar por">
+            <button aria-pressed={por === 'dias'} onClick={() => setPor('dias')}>
+              Dias
+            </button>
+            <button aria-pressed={por === 'semanas'} onClick={() => setPor('semanas')}>
+              Semanas
+            </button>
+          </div>
+        )
+      }
+    >
+      <GraficoDevolucoesTempo rotulos={rotulos} reentregas={conta('REENTREGA')} cancelamentos={conta('CANCELAR')} />
+    </Painel>
   );
 }
 
@@ -1656,64 +1692,88 @@ const B: Bloco[] = [
   // ============================== DEVOLUÇÕES
   {
     id: 'dev.kpis', aba: 'devolucoes', rotulo: 'Indicadores de devoluções',
-    render: ({ fe, fd, devolucoesTodas, saidasNF, ultimaDataDevolucoes }) => {
+    render: ({ fe, fd }) => {
+      // Revisão de 24/11/2026. Linha de cima: devoluções, reentregas, cancelamentos, rotas com devolução.
+      // Logo abaixo, alinhados com Reentregas e Cancelamentos: o valor de cada um (reentrega em marrom, cancelamento em vermelho).
       const r = resumoDevolucoes(fd);
-      const ciclos = ciclosNF(devolucoesTodas, hojeIso(), { saidas: saidasNF, ultimaDataDevolucoes });
-      // Reentregas do período (NFs distintas) e quantas seguem sem desfecho (sem cancelamento nem entrega confirmada).
-      const nfsReent = [...new Set(fd.filter((x) => x.tratativa === 'REENTREGA').map((x) => x.nf))];
-      const abertas = new Set(nfsReent.filter((nf) => ciclos.get(nf)?.situacao === 'em_andamento'));
-      const canceladas = nfsReent.filter((nf) => ciclos.get(nf)?.situacao === 'cancelada').length;
-      const entregues = nfsReent.filter((nf) => ciclos.get(nf)?.situacao === 'entregue').length;
-      const valorAbertas = fd.filter((x) => x.tratativa === 'REENTREGA' && abertas.has(x.nf)).reduce((a, x) => a + x.valor, 0);
+      const pctDev = (n: number) => (r.total ? `${fmtPct(n / r.total, 0)} das devoluções` : '');
+      // Valor arriscado em reentregas: valor das NFs (distintas) que tiveram reentrega no período.
+      const nfReent = new Map<string, number>();
+      for (const x of fd) if (x.tratativa === 'REENTREGA') nfReent.set(x.nf, Math.max(nfReent.get(x.nf) ?? 0, x.valor));
+      const valorReent = [...nfReent.values()].reduce((a, v) => a + v, 0);
       const valorCanc = fd.filter((x) => x.tratativa === 'CANCELAR').reduce((a, x) => a + x.valor, 0);
-      // Operações com ao menos uma devolução: mesmo dia + mesma placa.
-      const comDev = new Set(fd.map((x) => `${x.data}|${x.veiculo}`));
-      const opsEnvolvidas = fe.filter((e) => comDev.has(`${e.data}|${e.veiculo}`)).length;
+      // Rotas (operações) com ao menos uma devolução: mesmo dia + mesma placa.
+      const comDev = new Set(fd.map((x) => `${x.data}|${placaChave(x.veiculo)}`));
+      const opsEnvolvidas = fe.filter((e) => comDev.has(`${e.data}|${placaChave(e.veiculo)}`)).length;
       return (
-        <div className={s.kpisDuasLinhas}>
-          <Kpis>
-            <Kpi
-              rotulo="Ocorrências"
-              ajuda={AJUDA.ocorrenciasDev}
-              valor={r.total}
-              contexto={`${fmtNum(r.nfs)} NF(s) + ${fmtNum(r.novasTentativas)} nova(s) tentativa(s) · ${r.clientes} cliente(s)`}
-            />
-            <Kpi
-              rotulo="Reentregas (NFs)"
-              ajuda={AJUDA.reentregasNfs}
-              valor={fmtNum(nfsReent.length)}
-              contexto={`${fmtNum(r.tentativasReentrega)} tentativa(s) no período`}
-              partes={[
-                { rotulo: 'em aberto', valor: abertas.size, cor: 'var(--amarelo)' },
-                { rotulo: 'canceladas', valor: canceladas, cor: 'var(--vermelho)' },
-                { rotulo: 'entregues', valor: entregues, cor: 'var(--verde)' },
-              ]}
-            />
-            <Kpi rotulo="Cancelamentos" ajuda={AJUDA.cancelamentos} valor={r.cancelamentos} contexto={r.total ? `${fmtPct(r.cancelamentos / r.total, 0)} das ocorrências` : ''} />
-            <Kpi
-              rotulo="Reentregas em aberto"
-              ajuda={AJUDA.reentregasAbertas}
-              valor={fmtNum(abertas.size)}
-              de={`${fmtNum(nfsReent.length)} NFs`}
-              semaforo={abertas.size ? 'AMARELO' : 'VERDE'}
-              contexto="Sem desfecho confirmado"
-            />
-            <Kpi
-              rotulo="Operações envolvidas em devolução"
-              ajuda={AJUDA.opsEnvolvidas}
-              valor={fmtNum(opsEnvolvidas)}
-              de={fmtNum(fe.length)}
-              contexto="Operações com ao menos uma NF devolvida (dia + placa)"
-            />
-          </Kpis>
-          <Kpis>
-            <Kpi rotulo="Valor de cancelamentos" valor={fmtMoeda(valorCanc)} menor contexto="Soma das NFs canceladas no período" />
-            <Kpi rotulo="Valor de reentregas em aberto" valor={fmtMoeda(valorAbertas)} menor contexto="Sem desfecho confirmado (ver Reentregas em aberto)" />
-            <Kpi rotulo="Valor arriscado total" ajuda={AJUDA.valorArriscado} valor={fmtMoeda(r.valor)} menor contexto="Soma de todas as NFs devolvidas no período" />
-          </Kpis>
+        <div className={s.kpisGradeDev}>
+          <Kpi
+            rotulo="Devoluções"
+            ajuda={AJUDA.ocorrenciasDev}
+            valor={fmtNum(r.total)}
+            contexto={`${fmtNum(r.nfs)} NF(s) + ${fmtNum(r.novasTentativas)} nova(s) tentativa(s) · ${r.clientes} cliente(s)`}
+          />
+          <Kpi rotulo="Reentregas" ajuda={AJUDA.reentregas} valor={fmtNum(r.reentregas)} cor="var(--amarelo)" contexto={pctDev(r.reentregas)} />
+          <Kpi rotulo="Cancelamentos" ajuda={AJUDA.cancelamentos} valor={fmtNum(r.cancelamentos)} cor="var(--vermelho)" contexto={pctDev(r.cancelamentos)} />
+          <Kpi rotulo="Rotas com devolução" ajuda={AJUDA.opsEnvolvidas} valor={fmtNum(opsEnvolvidas)} de={fmtNum(fe.length)} contexto="Operações com ao menos uma NF devolvida" />
+          <span className={s.kpiVazio} aria-hidden />
+          <Kpi
+            rotulo="Valor arriscado em reentregas"
+            ajuda="Soma do valor das NFs que tiveram reentrega no período (cada NF conta uma vez, mesmo com várias tentativas)."
+            valor={fmtMoeda(valorReent)}
+            cor="var(--amarelo)"
+            menor
+            contexto={`${fmtNum(nfReent.size)} NF(s) em reentrega`}
+          />
+          <Kpi rotulo="Valor de cancelamentos" valor={fmtMoeda(valorCanc)} cor="var(--vermelho)" menor contexto="Soma das NFs canceladas no período" />
+          <span className={s.kpiVazio} aria-hidden />
         </div>
       );
     },
+  },
+  {
+    id: 'dev.mapeamento', aba: 'devolucoes', rotulo: 'Mapeamento das reentregas',
+    render: ({ fd, devolucoesTodas, saidasNF, ultimaDataDevolucoes }) => {
+      // Desfecho de cada NF que foi para reentrega no período (ciclo da NF em todo o histórico).
+      const ciclos = ciclosNF(devolucoesTodas, hojeIso(), { saidas: saidasNF, ultimaDataDevolucoes });
+      const nfs = [...new Set(fd.filter((x) => x.tratativa === 'REENTREGA').map((x) => x.nf))];
+      const abertas = new Set(nfs.filter((nf) => ciclos.get(nf)?.situacao === 'em_andamento'));
+      const canceladas = nfs.filter((nf) => ciclos.get(nf)?.situacao === 'cancelada').length;
+      const entregues = nfs.filter((nf) => ciclos.get(nf)?.situacao === 'entregue').length;
+      const valorAbertas = fd.filter((x) => x.tratativa === 'REENTREGA' && abertas.has(x.nf)).reduce((a, x) => a + x.valor, 0);
+      const pct = (n: number) => (nfs.length ? fmtPct(n / nfs.length, 0) : '—');
+      return (
+        <Painel titulo="Mapeamento das reentregas" sub="Desfecho das NFs que foram para reentrega no período (acompanhadas pelo número da NF nos romaneios)" ajuda={AJUDA.reentregasNfs}>
+          <div className={s.mapeamento}>
+            <div className={s.mapeamentoDestaque}>
+              <span className="rotulo">Reentregas mapeadas</span>
+              <strong>{fmtNum(nfs.length)}</strong>
+              <span className={s.kpiCtx}>NFs distintas com reentrega no período</span>
+              <div className={s.mapeamentoBarra}>
+                {nfs.length > 0 && (
+                  <>
+                    <span style={{ width: `${(entregues / nfs.length) * 100}%`, background: 'var(--verde)' }} title={`Concluídas: ${entregues}`} />
+                    <span style={{ width: `${(abertas.size / nfs.length) * 100}%`, background: 'var(--amarelo)' }} title={`Em aberto: ${abertas.size}`} />
+                    <span style={{ width: `${(canceladas / nfs.length) * 100}%`, background: 'var(--vermelho)' }} title={`Canceladas: ${canceladas}`} />
+                  </>
+                )}
+              </div>
+            </div>
+            <Kpis>
+              <Kpi rotulo="Reentregas em aberto" ajuda={AJUDA.reentregasAbertas} valor={fmtNum(abertas.size)} cor="var(--amarelo)" contexto={`${pct(abertas.size)} · sem desfecho confirmado`} />
+              <Kpi rotulo="Reentregas concluídas" valor={fmtNum(entregues)} cor="var(--verde)" contexto={`${pct(entregues)} · a NF saiu de novo e não voltou`} />
+              <Kpi rotulo="Reentregas canceladas" valor={fmtNum(canceladas)} cor="var(--vermelho)" contexto={`${pct(canceladas)} · inclui refaturadas e malha fina`} />
+              <Kpi rotulo="Valor de reentregas em aberto" valor={fmtMoeda(valorAbertas)} menor contexto="NFs ainda sem desfecho" />
+            </Kpis>
+          </div>
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'dev.tempo', aba: 'devolucoes', rotulo: 'Devoluções no tempo (visão mensal)',
+    visivel: (c) => c.visao === 'mes',
+    render: (c) => <DevolucoesNoTempo c={c} />,
   },
   {
     id: 'dev.motivos', aba: 'devolucoes', rotulo: 'Ocorrências por motivo',
@@ -1825,7 +1885,6 @@ const B: Bloco[] = [
       const etapas = (n: number) => linhas.filter((x) => (n >= 3 ? x.tentativas.length >= 3 : x.tentativas.length === n)).length;
       const ind = indicadoresReentrega(linhas);
       const dias = (v: number | null) => (v === null ? '—' : v.toFixed(1).replace('.', ','));
-      const malha = linhas.filter((x) => x.malhaFina).length;
       return (
         <Painel titulo="Andamento das reentregas" sub={`${linhas.length} NF(s) que foram para reentrega no período · tentativas contadas em todo o histórico`}>
           <Kpis>
@@ -1833,7 +1892,6 @@ const B: Bloco[] = [
             <Kpi rotulo="Dias entre tentativas" ajuda={AJUDA.diasEntreTentativas} valor={dias(ind.diasEntreTentativas)} contexto={`média de ${fmtNum(ind.intervalos)} intervalo(s) · com ou sem sucesso`} />
             <Kpi rotulo="Entregue na 1ª reentrega" ajuda={AJUDA.naPrimeira} valor={ind.naPrimeira === null ? '—' : fmtPct(ind.naPrimeira, 0)} contexto="das NFs entregues" />
             <Kpi rotulo="Tentativas por NF entregue" ajuda={AJUDA.tentativasPorEntregue} valor={dias(ind.tentativasPorEntregue)} contexto="média, contando a que deu certo" />
-            <Kpi rotulo="Malha fina" ajuda={AJUDA.malhaFina} valor={fmtNum(malha)} contexto={`sem reaparecer há mais de ${DIAS_MALHA_FINA} dias · contam como canceladas`} />
           </Kpis>
           <div className={s.resumoAndamento}>
             <span>
@@ -2359,7 +2417,8 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
     ['equipe.motTabela'],
     ['equipe.ajuTabela'],
   ],
-  devolucoes: [['dev.kpis'], ['dev.motivos', 'dev.setor'], ['dev.andamento'], ['dev.tabela']],
+  // Revisão de 24/11/2026: indicadores, mapeamento das reentregas, motivo e setor, devoluções no tempo (mensal), andamento, registros.
+  devolucoes: [['dev.kpis'], ['dev.mapeamento'], ['dev.motivos', 'dev.setor'], ['dev.tempo'], ['dev.andamento'], ['dev.tabela']],
   vales: [['vales.kpis'], ['vales.comSem'], ['vales.alertas'], ['vales.impacto'], ['vales.rotas'], ['vales.motivos', 'vales.motoristas'], ['vales.tabela']],
   financeiro: [['fin.kpis'], ['fin.dia'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
   registros: [['reg.tabela'], ['reg.avisos']],
