@@ -2089,9 +2089,52 @@ const B: Bloco[] = [
             <Kpi rotulo="Resolvidos ao final" valor={v.distintos ? fmtPct(v.resolvidos / v.distintos, 0) : '—'} menor contexto={`${fmtNum(v.resolvidos)} vale(s) realizados nesta ida ou depois`} />
             <Kpi rotulo="Operações com vale" valor={fmtNum(comVale)} de={fmtNum(ops)} menor contexto="ligadas pela placa" />
             <Kpi rotulo="Vales por operação com vale" valor={comVale ? (v.lista.filter((x) => x.idCarga).length / comVale).toFixed(1).replace('.', ',') : '—'} menor />
-            <Kpi rotulo="Vales sem operação" ajuda={AJUDA.valeSemOperacao} valor={fmtNum(v.lista.filter((x) => !x.idCarga).length)} menor contexto="placa vazia ou diferente da planilha diária" />
+            {(() => {
+              // Mesma conta do Resumo: vales realizados ÷ vales levados nas operações do filtro (não entra na eficiência oficial).
+              const t = consolidar(c.fe);
+              return (
+                <Kpi
+                  rotulo="Eficiência da entrega dos vales"
+                  valor={fmtPct(t.eficienciaVales)}
+                  eficiencia
+                  menor
+                  semaforo={semaforo(t.eficienciaVales)}
+                  contexto={`${fmtNum(t.valesRealizados ?? 0)} de ${fmtNum(t.vales ?? 0)} vales nas operações`}
+                />
+              );
+            })()}
           </Kpis>
         </div>
+      );
+    },
+  },
+  {
+    id: 'vales.eficienciaRotas', aba: 'vales', rotulo: 'Eficiência das rotas com vale',
+    render: (c) => {
+      // Eficiência da entrega dos vales em cada rota que levou vale; ao lado, a eficiência dos pedidos e a ponderada.
+      const v = calcularVales(c);
+      const rotas = [...v.porRota.values()].filter((r) => r.vales > 0);
+      const dados: [string, number][] = rotas
+        .map((r) => [r.rota, (r.sim / r.vales) * 100] as [string, number])
+        .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0], 'pt-BR'));
+      return (
+        <Painel
+          titulo="Eficiência das rotas com vale"
+          sub={`${fmtNum(rotas.length)} rota(s) com vale · barra = vales realizados ÷ vales levados · ao lado, pedidos e ponderada`}
+          ajuda={AJUDA.eficienciaComVales}
+        >
+          <Barras
+            dados={dados}
+            max={100}
+            formatar={(n) => `${n.toFixed(0)}%`}
+            cor={corEf}
+            rotuloLargo
+            extra={(rota) => {
+              const r = rotas.find((x) => x.rota === rota)!;
+              return `${r.sim} de ${r.vales} vale(s) · pedidos ${fmtPct(eficiencia(r.realizadas, r.pedidos), 0)} · ponderada ${fmtPct(eficiencia(r.realizadas + r.sim, r.pedidos + r.vales), 0)}`;
+            }}
+          />
+        </Painel>
       );
     },
   },
@@ -2229,8 +2272,13 @@ const B: Bloco[] = [
     render: (c) => {
       const v = calcularVales(c);
       const m = new Map<string, { n: number; sim: number }>();
+      let semMotorista = 0;
       for (const x of v.lista) {
-        const k = x.motorista || '(sem motorista)';
+        if (!x.motorista) {
+          semMotorista++;
+          continue;
+        }
+        const k = x.motorista;
         const a = m.get(k) ?? { n: 0, sim: 0 };
         a.n++;
         if (x.status === 'SIM') a.sim++;
@@ -2239,7 +2287,19 @@ const B: Bloco[] = [
       const dados = [...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 15);
       return (
         <Painel titulo="Vales por motorista" sub="Os 15 que mais levaram vales · ao lado, quantos foram realizados">
-          <Barras dados={dados.map(([k, x]) => [k, x.n])} rotuloLargo extra={(k) => `${m.get(k)!.sim} realiz. (${fmtPct(m.get(k)!.sim / m.get(k)!.n, 0)})`} />
+          {/* A % de cada motorista é sobre TODOS os vales (inclusive os sem motorista), que só não aparecem como linha. */}
+          <Barras
+            dados={dados.map(([k, x]) => [k, x.n])}
+            rotuloLargo
+            extra={(k) => `${fmtPct(m.get(k)!.n / (v.total || 1), 0)} dos vales · ${m.get(k)!.sim} realiz. (${fmtPct(m.get(k)!.sim / m.get(k)!.n, 0)})`}
+          />
+          {semMotorista > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <Alerta tipo="info">
+                Parte dos vales não informa o motorista que efetuou: {fmtNum(semMotorista)} vale(s), {fmtPct(semMotorista / (v.total || 1), 0)} do total. Eles entram nos totais, mas não aparecem como linha.
+              </Alerta>
+            </div>
+          )}
         </Painel>
       );
     },
@@ -2491,7 +2551,8 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
   ],
   // Revisão de 24/11/2026: indicadores, mapeamento das reentregas, motivo e setor, devoluções no tempo (mensal), andamento, registros.
   devolucoes: [['dev.kpis'], ['dev.mapeamento'], ['dev.motivos', 'dev.setor'], ['dev.tempo'], ['dev.andamento'], ['dev.tabela']],
-  vales: [['vales.kpis'], ['vales.comSem'], ['vales.alertas'], ['vales.impacto'], ['vales.rotas'], ['vales.motivos', 'vales.motoristas'], ['vales.tabela']],
+  // Revisão de 24/11/2026: indicadores, eficiência das rotas com vale, comparativos com × sem vale, motivos/motoristas, registros e, por último, os alertas.
+  vales: [['vales.kpis'], ['vales.eficienciaRotas'], ['vales.comSem'], ['vales.impacto'], ['vales.rotas'], ['vales.motivos', 'vales.motoristas'], ['vales.tabela'], ['vales.alertas']],
   financeiro: [['fin.kpis'], ['fin.dia'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
   registros: [['reg.tabela'], ['reg.avisos']],
 };
