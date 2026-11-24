@@ -418,3 +418,13 @@
 .devFaltaItem[data-tipo='mais'] {
   border-left-color: var(--vermelho);
 }
+
+/* Reentrega no marrom e cancelamento no vermelho, em todas as tabelas (24/11/2026). */
+.planilha td[data-tom='reentrega'] {
+  color: var(--amarelo);
+  font-weight: 600;
+}
+.planilha td[data-tom='cancelamento'] {
+  color: var(--vermelho);
+  font-weight: 600;
+}

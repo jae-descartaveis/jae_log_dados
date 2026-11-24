@@ -168,6 +168,7 @@ A palavra "jae" da logo é **lettering próprio** (desenho exclusivo, não é um
 - Largura útil máx. 1440px; dashboards usam a largura toda em telas grandes.
 - **Densidade alta:** é ferramenta de trabalho diário; prefira mostrar mais dados por tela a deixar muito espaço vazio.
 - Filtros numa faixa fixa logo abaixo da barra superior, sempre visíveis, fundo `--superficie`.
+- **Reentrega e cancelamento com cor em toda tabela** (decisão de 24/11/2026): número de reentregas no marrom (`--amarelo`) e de cancelamentos no vermelho (`--vermelho`), em negrito, sempre que maior que zero. O componente de tabela aplica sozinho pelas colunas que começam com "Reent" e "Cancel"; tabelas próprias (Ao vivo, detalhe da rota) usam `data-tom`.
 - **Blocos lado a lado têm sempre a mesma altura** (decisão de 24/11/2026): numa linha com dois quadros, o mais baixo estica até a altura do vizinho, com o fundo e a borda do quadro acompanhando. Vale para todas as abas e para o PDF em paisagem. Implementado em `.g2` e `.colunas` (dashboard.module.css): nenhum quadro novo deve quebrar isso.
 - Responsivo: abaixo de 768px os KPIs viram 2 colunas e as tabelas ganham rolagem horizontal dentro do painel (a página nunca rola na horizontal).
 

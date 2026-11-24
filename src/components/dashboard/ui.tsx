@@ -123,6 +123,8 @@ export function Ranking(props: {
   impressao?: boolean;
   /** Texto curto depois do valor (ex.: ocorrências e pedidos da rota), para dar contexto à %. */
   extra?: (rotulo: string) => string;
+  /** Na tela: clicar no rótulo abre, abaixo da barra, este conteúdo (ex.: rotas feitas, gráfico de eficiência). */
+  expandir?: (rotulo: string) => React.ReactNode;
 }) {
   const [ordem, setOrdem] = useState(props.ordemPadrao ?? 'desc');
   const [aberto, setAberto] = useState(false);
@@ -148,7 +150,7 @@ export function Ranking(props: {
         )
       }
     >
-      <Barras dados={visiveis} formatar={props.formatar} cor={props.cor} min={props.min} max={max} rotuloLargo={props.rotuloLargo} extra={props.extra} />
+      <Barras dados={visiveis} formatar={props.formatar} cor={props.cor} min={props.min} max={max} rotuloLargo={props.rotuloLargo} extra={props.extra} expandir={props.impressao ? undefined : props.expandir} />
       {!props.impressao && ordenados.length > inicial && (
         <button className={s.expandir} onClick={() => setAberto(!aberto)}>
           {aberto ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -160,22 +162,49 @@ export function Ranking(props: {
 }
 
 /** `min` define onde a barra começa (ex.: 80 para eficiência, deixando visíveis diferenças de poucos pontos). */
-export function Barras(props: { dados: [string, number][]; formatar?: (n: number) => string; cor?: (v: number) => string; max?: number; min?: number; rotuloLargo?: boolean; extra?: (rotulo: string) => string }) {
+export function Barras(props: {
+  dados: [string, number][];
+  formatar?: (n: number) => string;
+  cor?: (v: number) => string;
+  max?: number;
+  min?: number;
+  rotuloLargo?: boolean;
+  extra?: (rotulo: string) => string;
+  expandir?: (rotulo: string) => React.ReactNode;
+}) {
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
   if (!props.dados.length) return <div className={s.vazio}>Sem dados no filtro atual.</div>;
+  const alternar = (k: string) =>
+    setAbertos((a) => {
+      const n = new Set(a);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
   const min = props.min ?? 0;
   const max = (props.max ?? Math.max(...props.dados.map((d) => d[1]), 1)) - min;
   const f = props.formatar ?? fmtNum;
   return (
     <div data-quebra style={larguraValores(props.dados.map(([, v]) => f(v)), '', props.extra ? props.dados.map(([r]) => props.extra!(r)) : undefined)}>
       {props.dados.map(([rotulo, v]) => (
-        <div className={`${s.barra} ${props.rotuloLargo ? s.barraLarga : ''} ${props.extra ? s.barraComExtra : ''}`} key={rotulo}>
-          <span className={s.barraRotulo} title={rotulo}>{rotulo}</span>
+        <Fragment key={rotulo}>
+        <div className={`${s.barra} ${props.rotuloLargo ? s.barraLarga : ''} ${props.extra ? s.barraComExtra : ''}`}>
+          {props.expandir ? (
+            <button type="button" className={s.barraRotuloBotao} onClick={() => alternar(rotulo)} aria-expanded={abertos.has(rotulo)} title={`${rotulo} · clique para abrir`}>
+              {abertos.has(rotulo) ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              <span>{rotulo}</span>
+            </button>
+          ) : (
+            <span className={s.barraRotulo} title={rotulo}>{rotulo}</span>
+          )}
           <span className={s.barraTrilho}>
             <span className={s.barraPreench} style={{ display: 'block', width: `${Math.min(100, Math.max(0, ((v - min) / (max || 1)) * 100))}%`, background: props.cor?.(v) ?? 'var(--teal-700)' }} />
           </span>
           <span className={s.barraValor}>{f(v)}</span>
           {props.extra && <span className={s.barraExtra}>{props.extra(rotulo)}</span>}
         </div>
+        {props.expandir && abertos.has(rotulo) && <div className={s.barraExpandida}>{props.expandir(rotulo)}</div>}
+        </Fragment>
       ))}
     </div>
   );
@@ -272,6 +301,8 @@ export function RankingEmpilhado(props: {
   filtroSeries?: string[];
   /** Rótulos curtos das séries para ordenar por elas ("Ordenar por: Total / X / Y"). Sem isso, ordena só pelo total. */
   ordenarPorSerie?: string[];
+  /** Rótulo do botão que mostra todas as séries no filtro (padrão "Ambos"). */
+  rotuloTodas?: string;
   /** 4ª coluna de texto (ex.: setor responsável do motivo), com o título em `cabecalhoExtra`. */
   extra?: (item: { rotulo: string; partes: number[]; chave?: string }) => string;
   cabecalhoExtra?: string;
@@ -338,7 +369,7 @@ export function RankingEmpilhado(props: {
       {props.filtroSeries && !props.impressao && (
         <div className={s.ordem} role="group" aria-label="Mostrar" style={{ marginBottom: 8, width: 'fit-content' }}>
           <button aria-pressed={serie === -1} onClick={() => setSerie(-1)}>
-            Ambos
+            {props.rotuloTodas ?? 'Ambos'}
           </button>
           {props.filtroSeries.map((rotulo, i) => (
             <button key={rotulo} aria-pressed={serie === i} onClick={() => setSerie(i)}>

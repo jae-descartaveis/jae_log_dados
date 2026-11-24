@@ -52,6 +52,8 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 ## Concluídos recentemente
 
+- **Revisão da aba Equipe** (item 69, 24/11/2026): indicadores (motoristas e ajudantes ativos; pessoas em baixa, média e alta eficiência; pedidos e devoluções por motorista/dia); Número de operações (rotas com data ao clicar, fora da visão de um dia); Número de pedidos com filtro Total/Entregues/Devoluções e entregues por rota ao clicar; Eficiência com o gráfico dia a dia ao clicar; tabelas em nova ordem com eficiência colorida. Em todas as tabelas: reentrega no marrom e cancelamento no vermelho.
+
 - **Decisões da lista "Aguardando você"** (24/11/2026): 83 refaturada conta como **cancelamento** (fica assim); 82 vale sem placa = informação perdida pelo motorista: o vale fica guardado e nos totais, mas **sem rota específica** (alerta na aba Vales); 71 resolvido; 80 ignorado; 66 feito (segredo no GitHub e variável na Vercel).
 
 - **Revisão da aba Rotas** (item 69, 24/11/2026): indicadores em nova ordem (duas linhas; maior volume acumulado só com mais de um dia; pior e melhor eficiência acumulada, empate pela que tem mais pedidos); sem vale × com vale; "Rotas por quantidade de pedidos"; eficiência por rota no ranking ordenável; tabela com eficiências coloridas e a ponderada em destaque; pedidos retornados por rota expansível com as notas; recorrência com a eficiência dia a dia de cada rota (fora da visão de um dia); controle de veículos em nova ordem, sem Dias.

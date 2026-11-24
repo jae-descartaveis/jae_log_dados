@@ -1536,3 +1536,13 @@ button.mapaCel:hover {
     border-left: 0;
   }
 }
+
+/* Em todas as tabelas (24/11/2026): reentrega no marrom e cancelamento no vermelho. */
+.tabela td[data-tom='reentrega'] {
+  color: var(--amarelo);
+  font-weight: 600;
+}
+.tabela td[data-tom='cancelamento'] {
+  color: var(--vermelho);
+  font-weight: 600;
+}

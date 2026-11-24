@@ -32,7 +32,7 @@ import { placaChave } from '@/lib/dados/vales';
 import type { Colaborador } from '@/lib/regras/vinculo';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, eficiencia, semaforo, type Semaforo } from '@/lib/regras/indicadores';
-import type { Detalhe } from './DetalheOperacoes';
+import { operacoesDe, type Detalhe } from './DetalheOperacoes';
 import { GraficoFinanceiroDias, GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
 import { Alerta, Barras, BarrasDivididas, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
@@ -641,6 +641,159 @@ function EficienciaDiasRota({ c, rota }: { c: Contexto; rota: string }) {
         rotulos={eixo.rotulos}
         valores={v.map((x) => x?.eficiencia ?? null)}
         detalhe={(i) => (v[i] ? `${fmtNum(v[i]!.realizadas)} de ${fmtNum(v[i]!.pedidos)} pedidos` : 'A rota não operou neste dia')}
+      />
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Equipe (revisão de 24/11/2026)
+type TipoPessoa = 'motorista' | 'ajudante';
+const NOME_TIPO: Record<TipoPessoa, string> = { motorista: 'Motorista', ajudante: 'Ajudante' };
+const pessoasDe = (c: Contexto, tipo: TipoPessoa) => (tipo === 'motorista' ? d(c.fe).motoristas : d(c.fe).ajudantes);
+
+/** Rotas feitas pela pessoa no período, com a data (expansão de "Número de operações"). */
+function RotasDaPessoa({ c, tipo, nome }: { c: Contexto; tipo: TipoPessoa; nome: string }) {
+  const ops = operacoesDe({ tipo, nome }, c.fe).sort((a, b) => b.data.localeCompare(a.data) || a.rota.localeCompare(b.rota, 'pt-BR'));
+  return (
+    <table className={s.notasMotivo}>
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>Rota</th>
+          <th>ID</th>
+          <th>Veículo</th>
+          <th data-num>Pedidos</th>
+          <th data-num>Realizadas</th>
+          <th data-num>Eficiência</th>
+        </tr>
+      </thead>
+      <tbody>
+        {ops.map((o) => (
+          <tr key={`${o.data}-${o.idCarga}`}>
+            <td>{fmtData(o.data)}</td>
+            <td>{o.rota}</td>
+            <td className="mono">{o.idCarga}</td>
+            <td className="mono">{o.veiculo}</td>
+            <td data-num>{fmtNum(o.pedidos)}</td>
+            <td data-num>{fmtNum(o.realizadas)}</td>
+            <td data-num>
+              <EfCor v={o.eficiencia} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Número de operações - Motorista/Ajudante: clique no nome para ver as rotas feitas, com data. Fora da visão de um dia. */
+function OperacoesPessoa({ c, tipo }: { c: Contexto; tipo: TipoPessoa }) {
+  const l = pessoasDe(c, tipo);
+  return (
+    <Ranking
+      titulo={`Número de operações - ${NOME_TIPO[tipo]}`}
+      sub={`Rotas feitas no período${c.impressao ? '' : ' · clique no nome para ver as rotas, com data'}`}
+      dados={l.map((m) => [m.chave, m.operacoes])}
+      inicial={10}
+      impressao={c.impressao}
+      expandir={(nome) => <RotasDaPessoa c={c} tipo={tipo} nome={nome} />}
+    />
+  );
+}
+
+/** Pedidos entregues da pessoa, por rota (expansão de "Número de pedidos"). */
+function EntreguesPorRota({ c, tipo, nome }: { c: Contexto; tipo: TipoPessoa; nome: string }) {
+  const rotas = porGrupo(operacoesDe({ tipo, nome }, c.fe), (e) => e.rota).sort((a, b) => b.realizadas - a.realizadas || a.chave.localeCompare(b.chave, 'pt-BR'));
+  return (
+    <table className={s.notasMotivo}>
+      <thead>
+        <tr>
+          <th>Rota</th>
+          <th data-num>Operações</th>
+          <th data-num>Pedidos</th>
+          <th data-num>Entregues</th>
+          <th data-num>Devoluções</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rotas.map((r) => (
+          <tr key={r.chave}>
+            <td>{r.chave}</td>
+            <td data-num>{fmtNum(r.operacoes)}</td>
+            <td data-num>{fmtNum(r.pedidos)}</td>
+            <td data-num style={{ color: 'var(--verde)', fontWeight: 600 }}>{fmtNum(r.realizadas)}</td>
+            <td data-num style={{ color: r.retornos ? 'var(--vermelho)' : undefined, fontWeight: 600 }}>{fmtNum(r.retornos)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * Número de pedidos - Motorista/Ajudante. Filtro Total (padrão) / Entregues / Devoluções: no Total, a barra divide
+ * entregues (verde) e devoluções (vermelho); nos outros, só a parte escolhida. Clique no nome: entregues por rota.
+ */
+function PedidosPessoa({ c, tipo }: { c: Contexto; tipo: TipoPessoa }) {
+  const l = pessoasDe(c, tipo);
+  const ent = l.reduce((a, x) => a + x.realizadas, 0);
+  const dev = l.reduce((a, x) => a + x.retornos, 0);
+  const pend = l.reduce((a, x) => a + x.pendentes, 0);
+  const series = [
+    { nome: `Entregues (${fmtNum(ent)})`, cor: 'var(--verde)' },
+    { nome: `Devoluções (${fmtNum(dev)})`, cor: 'var(--vermelho)' },
+    ...(pend ? [{ nome: `Pendentes (${fmtNum(pend)})`, cor: 'var(--borda-forte)' }] : []),
+  ];
+  return (
+    <RankingEmpilhado
+      titulo={`Número de pedidos - ${NOME_TIPO[tipo]}`}
+      sub={`${l.length} ${tipo === 'motorista' ? 'motorista(s)' : 'ajudante(s) · operação em dupla conta para os dois'}${c.impressao ? '' : ' · clique no nome para ver os entregues por rota'}`}
+      cabecalho={[NOME_TIPO[tipo], 'Pedidos']}
+      series={series}
+      dados={l.map((x) => ({ rotulo: x.chave, partes: pend ? [x.realizadas, x.retornos, x.pendentes] : [x.realizadas, x.retornos] }))}
+      inicial={10}
+      impressao={c.impressao}
+      filtroSeries={['Entregues', 'Devoluções']}
+      rotuloTodas="Total"
+      expandir={(x) => <EntreguesPorRota c={c} tipo={tipo} nome={x.rotulo} />}
+    />
+  );
+}
+
+/** Eficiência - Motorista/Ajudante: clique no nome para ver a eficiência das operações dia a dia (gráfico de linha). */
+function EficienciaPessoa({ c, tipo }: { c: Contexto; tipo: TipoPessoa }) {
+  const l = pessoasDe(c, tipo).filter((m) => m.eficiencia !== null);
+  return (
+    <Ranking
+      titulo={`Eficiência - ${NOME_TIPO[tipo]}`}
+      sub={`Cor = semáforo${c.impressao ? '' : ' · clique no nome para ver a eficiência das operações'}`}
+      dados={l.map((m) => [m.chave, m.eficiencia! * 100])}
+      formatar={pctBarra}
+      cor={corEf}
+      max={100}
+      ordemPadrao="asc"
+      inicial={10}
+      impressao={c.impressao}
+      expandir={(nome) => <EficienciaDiasPessoa c={c} tipo={tipo} nome={nome} />}
+    />
+  );
+}
+
+function EficienciaDiasPessoa({ c, tipo, nome }: { c: Contexto; tipo: TipoPessoa; nome: string }) {
+  const ops = operacoesDe({ tipo, nome }, c.fe);
+  const eixo = eixoTempo(c, false);
+  // Um dia só: sem série no tempo; mostra as operações do dia com a eficiência de cada uma.
+  if (!eixo) return <RotasDaPessoa c={c} tipo={tipo} nome={nome} />;
+  const g = new Map(porGrupo(ops, eixo.chave).map((x) => [x.chave, x]));
+  const v = eixo.chaves.map((k) => g.get(k));
+  return (
+    <div style={{ padding: '8px 10px' }}>
+      <GraficoLinhaDias
+        tipo="eficiencia"
+        rotulo={`Eficiência · ${nome}`}
+        rotulos={eixo.rotulos}
+        valores={v.map((x) => x?.eficiencia ?? null)}
+        detalhe={(i) => (v[i] ? `${fmtNum(v[i]!.realizadas)} de ${fmtNum(v[i]!.pedidos)} pedidos · ${v[i]!.operacoes} operação(ões)` : 'Não trabalhou neste dia')}
       />
     </div>
   );
@@ -1421,102 +1574,58 @@ const B: Bloco[] = [
     },
   },
 
-  // ============================== EQUIPE
+  // ============================== EQUIPE (revisão de 24/11/2026)
   {
     id: 'equipe.kpis', aba: 'equipe', rotulo: 'Indicadores da equipe',
     render: ({ fe }) => {
       const { motoristas, ajudantes } = d(fe);
-      const baixaMot = motoristas.filter((a) => a.eficiencia !== null && a.eficiencia < LIMITE_ATENCAO).length;
-      const baixaAj = ajudantes.filter((a) => a.eficiencia !== null && a.eficiencia < LIMITE_ATENCAO).length;
+      const faixa = (l: LinhaGrupo[], x: Semaforo) => l.filter((a) => a.semaforo === x).length;
+      const quem = (x: Semaforo) => `${faixa(motoristas, x)} motorista(s) · ${faixa(ajudantes, x)} ajudante(s)`;
       const opsComAj = fe.filter((e) => e.ajudante || e.ajudante2).length;
-      // Produtividade: realizadas ÷ dias-motorista (cada motorista em cada dia conta uma vez).
-      const realizadas = fe.reduce((a, e) => a + e.realizadas, 0);
+      // Por motorista/dia: cada motorista em cada dia conta uma vez.
       const diasMotorista = new Set(fe.filter((e) => e.motorista).map((e) => `${e.data}|${rotuloPessoa(e.motorista, e.transportadoras.motorista)}`)).size;
+      const pedidos = fe.reduce((a, e) => a + e.pedidos, 0);
+      const devolucoes = fe.reduce((a, e) => a + e.cancelamento + e.reentrega, 0);
+      const porDia = (n: number) => (diasMotorista ? (n / diasMotorista).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—');
+      const nBaixa = faixa(motoristas, 'VERMELHO') + faixa(ajudantes, 'VERMELHO');
       return (
         <Kpis>
           <Kpi rotulo="Motoristas ativos" valor={motoristas.length} contexto={`${fe.length} operações`} />
           <Kpi rotulo="Ajudantes ativos" valor={ajudantes.length} contexto={`${opsComAj}/${fe.length} operações com ajudante`} />
-          <Kpi rotulo="Pedidos atendidos" valor={fmtNum(fe.reduce((a, e) => a + e.pedidos, 0))} contexto="Soma das operações" />
+          <Kpi rotulo="Pessoas em baixa eficiência" valor={nBaixa} semaforo={nBaixa ? 'VERMELHO' : 'VERDE'} contexto={`Abaixo de 95%: ${quem('VERMELHO')}`} />
+          <Kpi rotulo="Pessoas em média eficiência" valor={faixa(motoristas, 'AMARELO') + faixa(ajudantes, 'AMARELO')} semaforo="AMARELO" contexto={`95% a 97,99%: ${quem('AMARELO')}`} />
+          <Kpi rotulo="Pessoas em alta eficiência" valor={faixa(motoristas, 'VERDE') + faixa(ajudantes, 'VERDE')} semaforo="VERDE" contexto={`98% ou mais: ${quem('VERDE')}`} />
           <Kpi
-            rotulo="Baixa eficiência"
-            valor={baixaMot + baixaAj}
-            semaforo={baixaMot + baixaAj ? 'VERMELHO' : 'VERDE'}
-            contexto={`Abaixo de 95%: ${baixaMot} motorista(s) · ${baixaAj} ajudante(s)`}
+            rotulo="Pedidos por motorista/dia"
+            ajuda="Pedidos ÷ dias trabalhados pelos motoristas (cada motorista em cada dia conta uma vez)."
+            valor={porDia(pedidos)}
+            contexto={`${fmtNum(pedidos)} pedidos em ${fmtNum(diasMotorista)} dia(s)-motorista`}
           />
-          {/* Substitui "Próprios × externos" (decisão de 19/11/2026: informação sem uso). */}
           <Kpi
-            rotulo="Entregas por motorista/dia"
-            ajuda="Pedidos realizados ÷ dias trabalhados pelos motoristas (cada motorista em cada dia conta uma vez). Mede a produtividade da equipe, independente de quantos motoristas rodaram."
-            valor={diasMotorista ? (realizadas / diasMotorista).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—'}
-            contexto={`${fmtNum(realizadas)} realizadas em ${fmtNum(diasMotorista)} dia(s)-motorista`}
+            rotulo="Devoluções por motorista/dia"
+            ajuda="Pedidos que voltaram (cancelados ou para reentrega) ÷ dias trabalhados pelos motoristas."
+            valor={porDia(devolucoes)}
+            contexto={`${fmtNum(devolucoes)} devoluções em ${fmtNum(diasMotorista)} dia(s)-motorista`}
           />
         </Kpis>
       );
     },
   },
   // ---- Coluna da esquerda: motoristas. Coluna da direita: ajudantes. (LAYOUT.equipe)
+  { id: 'equipe.motVolume', aba: 'equipe', rotulo: 'Número de pedidos - Motorista', render: (c) => <PedidosPessoa c={c} tipo="motorista" /> },
+  { id: 'equipe.ajuVolume', aba: 'equipe', rotulo: 'Número de pedidos - Ajudante', render: (c) => <PedidosPessoa c={c} tipo="ajudante" /> },
   {
-    id: 'equipe.motVolume', aba: 'equipe', rotulo: 'Motoristas por volume',
-    render: (c) => (
-      <Ranking titulo="Volume (pedidos)" sub={`${d(c.fe).motoristas.length} motorista(s)`} dados={d(c.fe).motoristas.map((m) => [m.chave, m.pedidos])} inicial={10} impressao={c.impressao} />
-    ),
+    id: 'equipe.motOperacoes', aba: 'equipe', rotulo: 'Número de operações - Motorista',
+    visivel: (c) => new Set(c.fe.map((e) => e.data)).size > 1,
+    render: (c) => <OperacoesPessoa c={c} tipo="motorista" />,
   },
   {
-    id: 'equipe.ajuVolume', aba: 'equipe', rotulo: 'Ajudantes por volume',
-    render: (c) => (
-      <Ranking
-        titulo="Volume (pedidos)"
-        sub={`${d(c.fe).ajudantes.length} ajudante(s) · operação em dupla conta para os dois`}
-        dados={d(c.fe).ajudantes.map((a) => [a.chave, a.pedidos])}
-        inicial={10}
-        impressao={c.impressao}
-      />
-    ),
+    id: 'equipe.ajuOperacoes', aba: 'equipe', rotulo: 'Número de operações - Ajudante',
+    visivel: (c) => new Set(c.fe.map((e) => e.data)).size > 1,
+    render: (c) => <OperacoesPessoa c={c} tipo="ajudante" />,
   },
-  {
-    id: 'equipe.motOperacoes', aba: 'equipe', rotulo: 'Motoristas por número de operações',
-    render: (c) => (
-      <Ranking titulo="Número de operações" sub="Rotas feitas no período" dados={d(c.fe).motoristas.map((m) => [m.chave, m.operacoes])} inicial={10} impressao={c.impressao} />
-    ),
-  },
-  {
-    id: 'equipe.ajuOperacoes', aba: 'equipe', rotulo: 'Ajudantes por número de operações',
-    render: (c) => (
-      <Ranking titulo="Número de operações" sub="Rotas feitas no período" dados={d(c.fe).ajudantes.map((a) => [a.chave, a.operacoes])} inicial={10} impressao={c.impressao} />
-    ),
-  },
-  {
-    id: 'equipe.motEficiencia', aba: 'equipe', rotulo: 'Eficiência por motorista',
-    render: (c) => (
-      <Ranking
-        titulo="Eficiência"
-        sub="Cor = semáforo"
-        dados={d(c.fe).motoristas.filter((m) => m.eficiencia !== null).map((m) => [m.chave, m.eficiencia! * 100])}
-        formatar={pctBarra}
-        cor={corEf}
-        max={100}
-        ordemPadrao="asc"
-        inicial={10}
-        impressao={c.impressao}
-      />
-    ),
-  },
-  {
-    id: 'equipe.ajuEficiencia', aba: 'equipe', rotulo: 'Eficiência por ajudante',
-    render: (c) => (
-      <Ranking
-        titulo="Eficiência"
-        sub="Cor = semáforo"
-        dados={d(c.fe).ajudantes.filter((a) => a.eficiencia !== null).map((a) => [a.chave, a.eficiencia! * 100])}
-        formatar={pctBarra}
-        cor={corEf}
-        max={100}
-        ordemPadrao="asc"
-        inicial={10}
-        impressao={c.impressao}
-      />
-    ),
-  },
+  { id: 'equipe.motEficiencia', aba: 'equipe', rotulo: 'Eficiência - Motorista', render: (c) => <EficienciaPessoa c={c} tipo="motorista" /> },
+  { id: 'equipe.ajuEficiencia', aba: 'equipe', rotulo: 'Eficiência - Ajudante', render: (c) => <EficienciaPessoa c={c} tipo="ajudante" /> },
   {
     id: 'equipe.motTabela', aba: 'equipe', rotulo: 'Lista de motoristas',
     render: (c) => <TabelaPessoas c={c} tipo="motorista" linhas={d(c.fe).motoristas} />,
@@ -2225,8 +2334,9 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
     ['equipe.kpis'],
     {
       titulos: ['Motoristas', 'Ajudantes'],
-      esquerda: ['equipe.motVolume', 'equipe.motOperacoes', 'equipe.motEficiencia'],
-      direita: ['equipe.ajuVolume', 'equipe.ajuOperacoes', 'equipe.ajuEficiencia'],
+      // Ordem da revisão de 24/11/2026: operações (fora da visão de um dia), pedidos, eficiência.
+      esquerda: ['equipe.motOperacoes', 'equipe.motVolume', 'equipe.motEficiencia'],
+      direita: ['equipe.ajuOperacoes', 'equipe.ajuVolume', 'equipe.ajuEficiencia'],
     },
     ['equipe.motTabela'],
     ['equipe.ajuTabela'],
@@ -2303,12 +2413,20 @@ export function Linhas({ linhas, c, incluir, colunas = true }: { linhas: ItemLay
 
 /** Lista completa de motoristas ou ajudantes; o nome abre o pop-up com as operações da pessoa. */
 function TabelaPessoas({ c, tipo, linhas }: { c: Contexto; tipo: 'motorista' | 'ajudante'; linhas: LinhaGrupo[] }) {
-  const colunas = colGrupo(tipo === 'motorista' ? 'Motorista' : 'Ajudante', [
-    { rotulo: 'Méd. ped./op.', valor: (l) => +(l.pedidos / l.operacoes).toFixed(1), num: true },
-    // Vales que saíram nas operações da pessoa (regra 55): já entram na eficiência ao lado.
+  // Ordem das colunas definida em 24/11/2026: operações, média, pedidos, realizados, reentrega, cancelados, vales, eficiência.
+  const colunas: Coluna<LinhaGrupo>[] = [
+    { rotulo: tipo === 'motorista' ? 'Motorista' : 'Ajudante', valor: (l) => l.chave },
+    { rotulo: 'Operações', valor: (l) => l.operacoes, num: true },
+    { rotulo: 'Méd. ped.', valor: (l) => +(l.pedidos / l.operacoes).toFixed(1), num: true },
+    { rotulo: 'Pedidos', valor: (l) => l.pedidos, num: true },
+    { rotulo: 'Realizados', valor: (l) => l.realizadas, num: true },
+    { rotulo: 'Reentrega', valor: (l) => l.reentrega, num: true },
+    { rotulo: 'Cancelados', valor: (l) => l.cancelamento, num: true },
     { rotulo: 'Vales', valor: (l) => l.vales ?? 0, num: true },
     { rotulo: 'Vales realiz.', valor: (l) => l.valesRealizados ?? 0, num: true },
-  ]);
+    { rotulo: 'Eficiência', valor: (l) => l.eficiencia, render: (l) => <EfCor v={l.eficiencia} />, num: true },
+    { rotulo: 'Semáforo', valor: (l) => l.semaforo, render: (l) => <Sinal semaforo={l.semaforo} /> },
+  ];
   if (c.abrirDetalhe) {
     const abrir = c.abrirDetalhe;
     colunas[0] = {

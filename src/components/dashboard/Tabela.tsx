@@ -49,8 +49,11 @@ function Celulas<T>({ l, colunas }: { l: T; colunas: Coluna<T>[] }) {
     <>
       {colunas.map((c) => {
         const v = c.render ? c.render(l) : c.valor(l);
+        // Em todas as tabelas (24/11/2026): reentregas no marrom e cancelamentos no vermelho, quando há algum.
+        const bruto = c.valor(l);
+        const tom = typeof bruto === 'number' && bruto > 0 ? (/^reent/i.test(c.rotulo) ? 'reentrega' : /^cancel/i.test(c.rotulo) ? 'cancelamento' : undefined) : undefined;
         return (
-          <td key={c.rotulo} data-num={c.num} className={c.mono ? 'mono' : undefined} title={typeof v === 'string' ? v : undefined}>
+          <td key={c.rotulo} data-num={c.num} data-tom={tom} className={c.mono ? 'mono' : undefined} title={typeof v === 'string' ? v : undefined}>
             {v ?? '—'}
           </td>
         );

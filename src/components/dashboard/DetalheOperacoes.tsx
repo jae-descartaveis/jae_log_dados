@@ -116,8 +116,8 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], vales =
                   <tr>
                     <td>{op.pedidos}</td>
                     <td>{op.realizadas}</td>
-                    <td>{op.cancelamento}</td>
-                    <td>{op.reentrega}</td>
+                    <td data-tom={op.cancelamento ? 'cancelamento' : undefined}>{op.cancelamento}</td>
+                    <td data-tom={op.reentrega ? 'reentrega' : undefined}>{op.reentrega}</td>
                     <td>{op.pendentes}</td>
                     {(op.vales ?? 0) > 0 && (
                       <td title="Vales que saíram com esta operação (não entram na eficiência; ficam à parte)">

@@ -273,3 +273,13 @@
     overflow-x: auto;
   }
 }
+
+/* Reentrega no marrom e cancelamento no vermelho, em todas as tabelas (24/11/2026). */
+.numeros td[data-tom='reentrega'] {
+  color: var(--amarelo);
+  font-weight: 600;
+}
+.numeros td[data-tom='cancelamento'] {
+  color: var(--vermelho);
+  font-weight: 600;
+}
