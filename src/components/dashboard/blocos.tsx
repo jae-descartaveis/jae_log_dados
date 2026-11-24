@@ -977,14 +977,14 @@ const B: Bloco[] = [
       // Ordem e nomes definidos em 23/11/2026 (Resumo compartilhado diariamente): NF no lugar de pedido, Rotas no lugar de operações.
       return (
         <Kpis>
-          <Kpi uniforme rotulo="Total de NF" ajuda={AJUDA.pedidos} valor={fmtNum(t.pedidos)} contexto={nDias > 1 ? `${nDias} dias` : 'NFs que saíram para entrega'} />
-          <Kpi uniforme rotulo="NFs entregues" ajuda={AJUDA.realizadas} valor={fmtNum(t.realizadas)} contexto={pctNF(t.realizadas)} />
-          <Kpi uniforme rotulo="Eficiência" ajuda={AJUDA.eficiencia} eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
+          <Kpi rotulo="Total de NF" ajuda={AJUDA.pedidos} valor={fmtNum(t.pedidos)} contexto={nDias > 1 ? `${nDias} dias` : 'NFs que saíram para entrega'} />
+          <Kpi rotulo="NFs entregues" ajuda={AJUDA.realizadas} valor={fmtNum(t.realizadas)} contexto={pctNF(t.realizadas)} />
+          <Kpi rotulo="Eficiência" ajuda={AJUDA.eficiencia} eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
           {/* Excel: reentregas/cancelamentos do painel = NFs da base de devoluções por tratativa (REGRAS §3.1) */}
-          <Kpi uniforme rotulo="Ocorrências" ajuda={AJUDA.ocorrencias} valor={fmtNum(ocorrencias)} contexto={pctNF(ocorrencias)} />
-          <Kpi uniforme rotulo="Reentregas" ajuda={AJUDA.reentregas} valor={fmtNum(dev.reentregas)} contexto={pctNF(dev.reentregas)} />
-          <Kpi uniforme rotulo="Cancelamentos" ajuda={AJUDA.cancelamentos} valor={fmtNum(dev.cancelamentos)} contexto={pctNF(dev.cancelamentos)} />
-          <Kpi uniforme rotulo="Rotas" ajuda={AJUDA.operacoes} valor={fmtNum(t.operacoes)} contexto={nDias > 1 ? `${new Set(fe.map((e) => e.rota)).size} rotas distintas` : 'veículos em rota no dia'} />
+          <Kpi rotulo="Ocorrências" ajuda={AJUDA.ocorrencias} valor={fmtNum(ocorrencias)} contexto={pctNF(ocorrencias)} />
+          <Kpi rotulo="Reentregas" ajuda={AJUDA.reentregas} valor={fmtNum(dev.reentregas)} contexto={pctNF(dev.reentregas)} />
+          <Kpi rotulo="Cancelamentos" ajuda={AJUDA.cancelamentos} valor={fmtNum(dev.cancelamentos)} contexto={pctNF(dev.cancelamentos)} />
+          <Kpi rotulo="Rotas" ajuda={AJUDA.operacoes} valor={fmtNum(t.operacoes)} contexto={nDias > 1 ? `${new Set(fe.map((e) => e.rota)).size} rotas distintas` : 'veículos em rota no dia'} />
         </Kpis>
       );
     },
@@ -1210,10 +1210,9 @@ const B: Bloco[] = [
             contexto={`Fusion ${fmtMoeda(t.frete)} + planilha ${fmtMoeda(t.equipe)}${t.entradas ? ` · ${fmtPct(t.custo / t.entradas)} da entrada` : ''}`}
           />
           <span className={s.kpiDivisor} aria-hidden />
-          <Kpi uniforme rotulo="Vales" ajuda={AJUDA.vale} valor={fmtNum(v.total)} contexto={v.total ? `${fmtNum(v.nao)} não realizado(s) · ${fmtNum(v.total - v.sim - v.nao)} sem retorno` : 'nenhum vale no período'} />
-          <Kpi uniforme rotulo="Vales realizados" valor={fmtNum(v.sim)} contexto="STATUS SIM na planilha de vales" />
+          <Kpi rotulo="Vales" ajuda={AJUDA.vale} valor={fmtNum(v.total)} contexto={v.total ? `${fmtNum(v.nao)} não realizado(s) · ${fmtNum(v.total - v.sim - v.nao)} sem retorno` : 'nenhum vale no período'} />
+          <Kpi rotulo="Vales realizados" valor={fmtNum(v.sim)} contexto="STATUS SIM na planilha de vales" />
           <Kpi
-            uniforme
             rotulo="Eficiência dos vales"
             ajuda="Vales realizados ÷ vales do período. Vale sem STATUS conta como não realizado no dia em que saiu."
             eficiencia

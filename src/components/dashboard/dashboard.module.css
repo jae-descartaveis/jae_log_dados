@@ -1567,7 +1567,7 @@ button.mapaCel:hover {
   font-weight: 600;
 }
 
-/* Resumo (24/11/2026): todos os números no MESMO tamanho, para comparar a grandeza de olho. O tamanho acompanha a
+/* Resumo (24/11/2026): valores em R$ (entrada e custo/frete) no MESMO tamanho, para comparar a grandeza. O tamanho acompanha a
    largura da tela, mas é igual em todos os quadros (valor longo não encolhe sozinho). */
 .kpiValor.kpiValorUniforme {
   font-size: clamp(18px, 1.75vw, 28px);
