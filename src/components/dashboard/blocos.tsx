@@ -648,8 +648,8 @@ function EficienciaDiasRota({ c, rota }: { c: Contexto; rota: string }) {
 
 // ------------------------------------------------------------------ Equipe (revisão de 24/11/2026)
 type TipoPessoa = 'motorista' | 'ajudante';
-/** Na visão mensal, quem tem até este número de pedidos fica fora do gráfico de eficiência (amostra irrelevante). */
-const POUCOS_PEDIDOS = 3;
+/** Na visão mensal, quem tem até este número de operações fica fora do gráfico de eficiência (amostra irrelevante). */
+const POUCAS_OPERACOES = 3;
 const NOME_TIPO: Record<TipoPessoa, string> = { motorista: 'Motorista', ajudante: 'Ajudante' };
 const pessoasDe = (c: Contexto, tipo: TipoPessoa) => (tipo === 'motorista' ? d(c.fe).motoristas : d(c.fe).ajudantes);
 
@@ -764,23 +764,23 @@ function PedidosPessoa({ c, tipo }: { c: Contexto; tipo: TipoPessoa }) {
 
 /** Eficiência - Motorista/Ajudante: clique no nome para ver a eficiência das operações dia a dia (gráfico de linha). */
 function EficienciaPessoa({ c, tipo }: { c: Contexto; tipo: TipoPessoa }) {
-  // Visão mensal (24/11/2026): por padrão some quem tem até 3 pedidos no mês (amostra pequena demais); a caixa
+  // Visão mensal (24/11/2026): por padrão some quem tem até 3 operações no mês (amostra pequena demais); a caixa
   // de seleção mostra todos de novo.
   const [verPoucos, setVerPoucos] = useState(false);
   const mensal = c.visao === 'mes';
   const todos = pessoasDe(c, tipo).filter((m) => m.eficiencia !== null);
-  const poucos = todos.filter((m) => m.pedidos <= POUCOS_PEDIDOS).length;
-  const l = mensal && !verPoucos ? todos.filter((m) => m.pedidos > POUCOS_PEDIDOS) : todos;
+  const poucos = todos.filter((m) => m.operacoes <= POUCAS_OPERACOES).length;
+  const l = mensal && !verPoucos ? todos.filter((m) => m.operacoes > POUCAS_OPERACOES) : todos;
   const ocultos = todos.length - l.length;
   return (
     <Ranking
       titulo={`Eficiência - ${NOME_TIPO[tipo]}`}
-      sub={`Cor = semáforo${ocultos ? ` · ${ocultos} com até ${POUCOS_PEDIDOS} pedidos fora da lista` : ''}${c.impressao ? '' : ' · clique no nome para ver a eficiência das operações'}`}
+      sub={`Cor = semáforo${ocultos ? ` · ${ocultos} com até ${POUCAS_OPERACOES} operações fora da lista` : ''}${c.impressao ? '' : ' · clique no nome para ver a eficiência das operações'}`}
       controle={
         mensal && poucos > 0 ? (
-          <label className={s.caixaFiltro} title={`Pessoas com até ${POUCOS_PEDIDOS} pedidos no mês têm amostra pequena demais para a eficiência`}>
+          <label className={s.caixaFiltro} title={`Pessoas com até ${POUCAS_OPERACOES} operações no mês têm amostra pequena demais para a eficiência`}>
             <input type="checkbox" checked={verPoucos} onChange={(e) => setVerPoucos(e.target.checked)} />
-            Mostrar quem tem até {POUCOS_PEDIDOS} pedidos ({poucos})
+            Mostrar quem tem até {POUCAS_OPERACOES} operações ({poucos})
           </label>
         ) : undefined
       }
