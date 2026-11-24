@@ -375,3 +375,236 @@
     min-width: 90px;
   }
 }
+
+/* ---------- configuração (revisão de 24/11/2026) ---------- */
+.config {
+  margin: 16px 24px 0;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-top: 3px solid var(--teal-700);
+}
+.passo {
+  display: flex;
+  gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--borda);
+}
+.passoNum {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--teal-700);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+}
+.passoCorpo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.periodos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.periodo {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--borda);
+  background: var(--superficie-alt);
+}
+.periodo .letra {
+  align-self: center;
+}
+.periodo[data-lado='A'] .letra,
+.letraMini[data-lado='A'] {
+  background: var(--cinza, #8c8b88);
+}
+.periodo[data-lado='B'] .letra,
+.letraMini[data-lado='B'] {
+  background: var(--teal-700);
+}
+.atalhos {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.chip {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-sec);
+  cursor: pointer;
+}
+.chip:hover {
+  border-color: var(--teal-700);
+  color: var(--teal-700);
+}
+.indCab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.indCab .rotulo {
+  margin-right: 6px;
+}
+.grupos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+.grupoInd {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.grupoNome {
+  text-align: left;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 2px solid var(--borda);
+  background: none;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--teal-700);
+  cursor: pointer;
+}
+.grupoNome[aria-pressed='true'] {
+  border-bottom-color: var(--teal-700);
+}
+.indChip {
+  text-align: left;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--borda);
+  background: var(--superficie);
+  font-size: 12px;
+  color: var(--texto);
+  cursor: pointer;
+}
+.indChip[aria-pressed='true'] {
+  background: var(--teal-700);
+  border-color: var(--teal-700);
+  color: #fff;
+  font-weight: 600;
+}
+.configRodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--superficie-alt);
+}
+.configRodape .dica {
+  margin-right: auto;
+}
+.resumoBar {
+  margin: 16px 24px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+}
+.resumoBar > button {
+  margin-left: auto;
+}
+.letraMini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+.esperando {
+  padding: 28px 20px;
+  background: var(--superficie);
+  border: 1px dashed var(--borda-forte);
+  font-size: 14px;
+  color: var(--texto-sec);
+  text-align: center;
+}
+.filtrosResultado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.filtrosResultado > .rotulo {
+  align-self: center;
+}
+
+/* ---------- valor de B com seta e diferença ---------- */
+.valorB {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.valorB .dif,
+.prop .dif {
+  font-size: 12px;
+  margin-left: 6px;
+}
+.dif[data-sentido='neutro'],
+.dif[data-sentido='igual'] {
+  color: var(--texto-sec);
+}
+
+/* ---------- gráficos sobrepostos ---------- */
+.verGraficos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.graficos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 16px;
+}
+.graficoCel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.graficoCel > strong {
+  font-size: 13px;
+}
+@media (max-width: 768px) and (pointer: coarse) {
+  .config,
+  .resumoBar {
+    margin: 12px 16px 0;
+  }
+  .graficos {
+    grid-template-columns: 1fr;
+  }
+  .passo {
+    padding: 12px;
+  }
+  .grupos {
+    grid-template-columns: 1fr 1fr;
+  }
+}

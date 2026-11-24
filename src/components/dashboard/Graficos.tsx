@@ -243,3 +243,42 @@ export function GraficoDevolucoesTempo({ rotulos, reentregas, cancelamentos }: {
     </div>
   );
 }
+
+/** Formato do valor nos gráficos do Comparativo. */
+type FormatoGrafico = 'num' | 'moeda' | 'pct';
+const fmtGrafico = (f: FormatoGrafico, v: number) =>
+  f === 'moeda'
+    ? v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
+    : f === 'pct'
+      ? `${(v * 100).toFixed(1).replace('.', ',')}%`
+      : v.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+
+/** Comparativo: o mesmo indicador nos períodos A (cinza) e B (teal), sobrepostos no mesmo eixo. */
+export function GraficoSobreposto(props: { rotulos: string[]; a: (number | null)[]; b: (number | null)[]; nomeA: string; nomeB: string; formato: FormatoGrafico; barras?: boolean }) {
+  const op = opcoes(false, true) as ChartOptions<'line'>;
+  op.plugins = {
+    ...op.plugins,
+    tooltip: { cornerRadius: 0, mode: 'index', intersect: false, callbacks: { label: (c) => (c.raw === null ? '' : `${c.dataset.label}: ${fmtGrafico(props.formato, Number(c.raw))}`) } },
+  };
+  op.scales = { ...op.scales, y: { ...op.scales!.y, beginAtZero: props.formato !== 'pct', ticks: { callback: (v) => fmtGrafico(props.formato, Number(v)) } } } as ChartOptions<'line'>['scales'];
+  const serie = (label: string, data: (number | null)[], cor: string) => ({
+    label,
+    data,
+    borderColor: cor,
+    backgroundColor: cor,
+    borderWidth: 2,
+    pointRadius: 3,
+    pointHoverRadius: 5,
+    pointStyle: 'rect' as const,
+    tension: 0,
+    spanGaps: true,
+    borderRadius: 0,
+    maxBarThickness: 18,
+  });
+  const data = { labels: props.rotulos, datasets: [serie(`A · ${props.nomeA}`, props.a, COR.cinza), serie(`B · ${props.nomeB}`, props.b, COR.teal700)] };
+  return (
+    <div className={s.grafico}>
+      {props.barras ? <Bar options={op as unknown as ChartOptions<'bar'>} data={data as never} /> : <Line options={op} data={data} />}
+    </div>
+  );
+}

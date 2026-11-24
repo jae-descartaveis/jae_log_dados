@@ -6,7 +6,7 @@ import { rotuloPessoa } from '@/lib/regras/normalizacao';
 import type { Colaborador } from '@/lib/regras/vinculo';
 import { eficiencia, eficienciaOp, retornos, semaforo } from '@/lib/regras/indicadores';
 import { chavesPeriodo, chaveDoPeriodo, intervaloDoPeriodo, normalizarPeriodo, type Visao } from './agregacoes';
-import { igualarIntervalos, somarDias, type Intervalo, type Lado, type TipoComparacao } from './comparativo';
+import { chavesPadrao, igualarIntervalos, indicadoresDe, type Intervalo, type Lado, type TipoComparacao } from './comparativo';
 import { DIAS_ENTREGA_PRESUMIDA, ultimaDataComDevolucoes, type SaidaNF } from './reentregas';
 import type { Aviso, BaseDados, CustoEquipe, DataDisponivel, Devolucao, Entrega, FinOperacao, FinPagamento, MotivoCatalogo } from './tipos';
 
@@ -426,6 +426,8 @@ export interface PedidoComparativo {
   b?: string;
   /** '0' desliga o corte no mesmo intervalo quando um período está em andamento. */
   igualar?: string;
+  /** Indicadores escolhidos, separados por vírgula. Sem eles (ou sem a e b), nada é carregado. */
+  ind?: string;
 }
 
 export interface DadosComparativo {
@@ -443,6 +445,10 @@ export interface DadosComparativo {
   ultimoDia: string;
   datas: DataDisponivel[];
   motivos: MotivoCatalogo[];
+  /** Indicadores escolhidos (ids). */
+  indicadores: string[];
+  /** false = ainda falta escolher períodos e indicadores; A e B vêm vazios (pedido de 24/11/2026). */
+  carregado: boolean;
 }
 
 const RE_LIVRE = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
@@ -459,21 +465,14 @@ export function intervaloDaChave(tipo: TipoComparacao, chave: string): Intervalo
   return ok ? intervaloDoPeriodo(tipo, chave) : null;
 }
 
-/** Padrão: período do último dia com operação (B) × o anterior (A). */
-function chavesPadrao(tipo: TipoComparacao, ultimoDia: string, diasOp: string[]): [string, string] {
-  if (tipo === 'livre') return [`${somarDias(ultimoDia, -13)}..${somarDias(ultimoDia, -7)}`, `${somarDias(ultimoDia, -6)}..${ultimoDia}`];
-  if (tipo === 'dia') return [[...diasOp].reverse().find((d) => d < ultimoDia) ?? ultimoDia, ultimoDia];
-  const b = chaveDoPeriodo(tipo, ultimoDia);
-  const inicioB = intervaloDoPeriodo(tipo, b)!.de;
-  return [chaveDoPeriodo(tipo, somarDias(inicioB, -1)), b];
-}
-
 export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComparativo): Promise<DadosComparativo> {
   const tipo: TipoComparacao = (['mes', 'semana', 'dia', 'livre'] as const).find((t) => t === pedido.tipo) ?? 'mes';
+  const indicadores = indicadoresDe((pedido.ind ?? '').split(',').map((x) => x.trim())).map((x) => x.id);
+  const pronto = !!(pedido.a && pedido.b && indicadores.length);
   const [rpcDatas, rpcRotas, mot] = await Promise.all([
     sb.rpc('datas_disponiveis'),
-    sb.rpc('rotas_frequencia'),
-    sb.from('motivos').select('codigo, descricao, setor').order('codigo'),
+    pronto ? sb.rpc('rotas_frequencia') : Promise.resolve({ data: [] }),
+    pronto ? sb.from('motivos').select('codigo, descricao, setor').order('codigo') : Promise.resolve({ data: [] }),
   ]);
   if (rpcDatas.error) throw new Error(`Erro ao ler as datas disponíveis: ${rpcDatas.error.message}`);
   const datas: DataDisponivel[] = ((rpcDatas.data ?? []) as { data: string; operacoes: number; devolucoes: number }[]).map((x) => ({
@@ -494,6 +493,15 @@ export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComp
   // Corte no mesmo intervalo só com um período de cada lado (vários dias/meses escolhidos = comparação como está).
   const unicos = chavesPeriodo(chaveA).length === 1 && chavesPeriodo(chaveB).length === 1;
   const efetivo = igualar && unicos ? igualarIntervalos(tipo, inteiroA, inteiroB, ultimoDia) : { a: inteiroA, b: inteiroB, igualado: false };
+
+  // Nada carregado até a escolha das datas e dos indicadores: só as datas disponíveis, para montar os seletores.
+  if (!pronto) {
+    const vazioLado = (intervalo: Intervalo): Lado => ({ intervalo, fe: [], fd: [], ciclo: { devolucoes: [], saidas: [], ultimaDataDevolucoes: '' } });
+    return {
+      tipo, chaveA, chaveB, igualar, igualado: efetivo.igualado, inteiroA, inteiroB, A: vazioLado(efetivo.a), B: vazioLado(efetivo.b), ultimoDia, datas,
+      motivos: [], indicadores, carregado: false,
+    };
+  }
 
   const [eA, dA, eB, dB] = await Promise.all([
     tudo<LinhaE>(sb, 'entregas', COLS_E, efetivo.a),
@@ -521,6 +529,12 @@ export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComp
   const [vA, vB] = await Promise.all([valesLigados(sb, efetivo.a), valesLigados(sb, efetivo.b)]);
   aplicarVales(A.fe, vA);
   aplicarVales(B.fe, vB);
+  // Financeiro: só se algum indicador escolhido precisar.
+  if (indicadoresDe(indicadores).some((x) => x.precisa === 'financeiro')) {
+    const [fA, fB] = await Promise.all([carregarFinanceiro(sb, efetivo.a), carregarFinanceiro(sb, efetivo.b)]);
+    A.fin = { operacoes: escolhidos(chaveA, fA?.operacoes ?? []), custosEquipe: escolhidos(chaveA, fA?.custosEquipe ?? []) };
+    B.fin = { operacoes: escolhidos(chaveB, fB?.operacoes ?? []), custosEquipe: escolhidos(chaveB, fB?.custosEquipe ?? []) };
+  }
   // Mesma unificação de nomes de rota nos dois lados (senão a mesma rota apareceria com dois nomes).
   const freq = new Map(((rpcRotas.data ?? []) as { rota: string; n: number }[]).map((x) => [x.rota, Number(x.n)]));
   unificarRotas([A.fe, A.fd, B.fe, B.fd, hist, saidas], freq);
@@ -533,5 +547,7 @@ export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComp
   return {
     tipo, chaveA, chaveB, igualar, igualado: efetivo.igualado, inteiroA, inteiroB, A, B, ultimoDia, datas,
     motivos: (mot.data ?? []) as MotivoCatalogo[],
+    indicadores,
+    carregado: true,
   };
 }
