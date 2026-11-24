@@ -195,6 +195,30 @@ export function GraficoFinanceiroDias({ rotulos, entradas, custos, liquido }: { 
   );
 }
 
+/** Linha das entradas (verde) e do custo total (vermelho) por dia (aba Financeiro). */
+export function GraficoFinanceiroLinha({ rotulos, entradas, custos }: { rotulos: string[]; entradas: number[]; custos: number[] }) {
+  const op = opcoes(false, true) as ChartOptions<'line'>;
+  const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+  op.plugins = { ...op.plugins, tooltip: { cornerRadius: 0, mode: 'index', intersect: false, callbacks: { label: (c) => `${c.dataset.label}: ${real(Number(c.raw))}` } } };
+  op.scales = { ...op.scales, y: { ...op.scales!.y, beginAtZero: true, ticks: { callback: (v) => real(Number(v)) } } } as ChartOptions<'line'>['scales'];
+  const serie = (label: string, data: number[], cor: string) => ({
+    label,
+    data,
+    borderColor: cor,
+    backgroundColor: cor,
+    borderWidth: 2,
+    pointRadius: 3,
+    pointHoverRadius: 5,
+    pointStyle: 'rect' as const,
+    tension: 0,
+  });
+  return (
+    <div className={s.grafico}>
+      <Line options={op} data={{ labels: rotulos, datasets: [serie('Entradas', entradas, COR.verde), serie('Custo total', custos, COR.vermelho)] }} />
+    </div>
+  );
+}
+
 /** Devoluções no tempo (aba Devoluções, visão mensal): barras empilhadas de reentregas (marrom) e cancelamentos (vermelho). */
 export function GraficoDevolucoesTempo({ rotulos, reentregas, cancelamentos }: { rotulos: string[]; reentregas: number[]; cancelamentos: number[] }) {
   const op = opcoes(false, true) as ChartOptions<'bar'>;

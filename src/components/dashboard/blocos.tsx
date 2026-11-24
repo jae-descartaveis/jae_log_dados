@@ -34,7 +34,7 @@ import type { Colaborador } from '@/lib/regras/vinculo';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, eficiencia, semaforo, type Semaforo } from '@/lib/regras/indicadores';
 import { operacoesDe, type Detalhe } from './DetalheOperacoes';
-import { GraficoDevolucoesTempo, GraficoFinanceiroDias, GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
+import { GraficoDevolucoesTempo, GraficoFinanceiroDias, GraficoFinanceiroLinha, GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
 import { Alerta, Barras, BarrasDivididas, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
 import s from './dashboard.module.css';
@@ -2387,16 +2387,16 @@ const B: Bloco[] = [
       return (
         <div className={s.kpisDuasLinhas}>
           <Kpis>
-            <Kpi rotulo="Entradas" ajuda={AJUDA.finEntradas} valor={fmtMoeda(t.entradas)} menor contexto={`valor das NFs entregues · ${fmtNum(f.opsComRomaneio)} de ${fmtNum(c.fe.length)} operações com romaneio`} />
-            <Kpi rotulo="Frete (Fusion)" ajuda={AJUDA.finFrete} valor={fmtMoeda(t.frete)} menor contexto={f.opsSemFrete ? `${f.opsSemFrete} operação(ões) sem frete no Fusion` : 'todas as operações com frete'} />
-            <Kpi rotulo="Custos da equipe" ajuda={AJUDA.finEquipe} valor={fmtMoeda(t.equipe)} menor contexto={`pedágio, estacionamento etc. · ${fmtNum(f.lancamentos)} lançamento(s)`} />
-            <Kpi rotulo="Custo total" valor={fmtMoeda(t.custo)} menor contexto={t.entradas ? `${fmtPct(t.custo / t.entradas)} das entradas` : ''} />
-            <Kpi rotulo="Valor líquido" ajuda={AJUDA.finLiquido} valor={fmtMoeda(t.liquido)} menor contexto="entradas − custo total" />
+            <Kpi rotulo="Entradas" ajuda={AJUDA.finEntradas} valor={fmtMoeda(t.entradas)} cor="var(--verde)" menor contexto={`valor das NFs entregues · ${fmtNum(f.opsComRomaneio)} de ${fmtNum(c.fe.length)} operações com romaneio`} />
+            <Kpi rotulo="Frete (Fusion)" ajuda={AJUDA.finFrete} valor={fmtMoeda(t.frete)} cor="var(--vermelho)" menor contexto={f.opsSemFrete ? `${f.opsSemFrete} operação(ões) sem frete no Fusion` : 'todas as operações com frete'} />
+            <Kpi rotulo="Custos da equipe" ajuda={AJUDA.finEquipe} valor={fmtMoeda(t.equipe)} cor="var(--vermelho)" menor contexto={`pedágio, estacionamento etc. · ${fmtNum(f.lancamentos)} lançamento(s)`} />
+            <Kpi rotulo="Custo total" valor={fmtMoeda(t.custo)} cor="var(--vermelho)" menor contexto={t.entradas ? `${fmtPct(t.custo / t.entradas)} das entradas` : ''} />
+            <Kpi rotulo="Valor líquido" ajuda={AJUDA.finLiquido} valor={fmtMoeda(t.liquido)} cor={t.liquido < 0 ? 'var(--vermelho)' : 'var(--verde)'} menor contexto="entradas − custo total" />
           </Kpis>
           <Kpis>
             <Kpi rotulo="Custo por pedido entregue" valor={realizadas ? fmtMoeda(t.custo / realizadas) : '—'} menor contexto={`${fmtNum(realizadas)} pedidos realizados (planilha)`} />
             <Kpi rotulo="Custo médio por operação" valor={c.fe.length ? fmtMoeda(t.custo / c.fe.length) : '—'} menor />
-            <Kpi rotulo="Ticket médio por pedido" valor={f.pedidosFusion ? fmtMoeda(t.entradas / f.pedidosFusion) : '—'} menor contexto="entradas ÷ pedidos nos romaneios" />
+            <Kpi rotulo="Ticket médio por pedido" valor={f.pedidosFusion ? fmtMoeda(t.entradas / f.pedidosFusion) : '—'} cor="var(--verde)" menor contexto="entradas ÷ pedidos nos romaneios" />
             <Kpi rotulo="Custos sem rota definida" valor={fmtMoeda(f.semRota.reduce((a, x) => a + (x.utilizado ?? 0), 0))} menor contexto={`${f.semRota.length} lançamento(s): no custo total, fora do custo por rota`} />
           </Kpis>
         </div>
@@ -2417,6 +2417,80 @@ const B: Bloco[] = [
             custos={dias.map(([, x]) => x.custo)}
             liquido={dias.map(([, x]) => x.liquido)}
           />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'fin.linha', aba: 'financeiro', rotulo: 'Entradas e custo total (linha)',
+    visivel: (c) => new Set(c.fe.map((e) => e.data)).size > 1,
+    render: (c) => {
+      const f = calcularFinanceiro(c);
+      const dias = [...f.porDia.entries()].sort(([a], [b]) => a.localeCompare(b));
+      return (
+        <Painel titulo="Entradas e custo total no tempo" sub="Evolução dia a dia · a distância entre as linhas é o valor líquido">
+          <GraficoFinanceiroLinha rotulos={dias.map(([d]) => fmtData(d))} entradas={dias.map(([, x]) => x.entradas)} custos={dias.map(([, x]) => x.custo)} />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'fin.maiorCusto', aba: 'financeiro', rotulo: 'Rotas de maior custo',
+    render: (c) => {
+      const f = calcularFinanceiro(c);
+      const linhas = [...f.porRota.values()].filter((x) => x.custo > 0).sort((a, b) => b.custo - a.custo);
+      const por = new Map(linhas.map((x) => [x.rota, x]));
+      return (
+        <Painel titulo="Rotas de maior custo" sub={`Custo total (frete + equipe) de ${fmtNum(linhas.length)} rota(s) · ao lado, quanto representa das entradas da rota`}>
+          <Barras
+            dados={linhas.map((x) => [x.rota, x.custo])}
+            formatar={fmtMoeda}
+            cor={() => 'var(--vermelho)'}
+            rotuloLargo
+            inicial={10}
+            impressao={c.impressao}
+            extra={(rota) => {
+              const x = por.get(rota)!;
+              return x.entradas ? `${fmtPct(x.custo / x.entradas)} das entradas` : 'sem entradas';
+            }}
+          />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'fin.picos', aba: 'financeiro', rotulo: 'Picos e pisos de ganho',
+    render: (c) => {
+      // Ganho = valor líquido (entradas − custo total). Com mais de um dia, por dia; num dia só, por rota.
+      const f = calcularFinanceiro(c);
+      const porDia = new Set(c.fe.map((e) => e.data)).size > 1;
+      const itens: [string, number][] = porDia
+        ? [...f.porDia.entries()].map(([d, x]) => [fmtData(d), x.liquido])
+        : [...f.porRota.values()].map((x) => [x.rota, x.liquido]);
+      const ord = [...itens].sort((a, b) => b[1] - a[1]);
+      const n = Math.min(5, Math.ceil(ord.length / 2));
+      const picos = ord.slice(0, n);
+      const pisos = ord.slice(-n).reverse().filter((x) => !picos.includes(x));
+      const media = itens.length ? itens.reduce((a, [, v]) => a + v, 0) / itens.length : 0;
+      const cor = (v: number) => (v < 0 ? 'var(--vermelho)' : 'var(--verde)');
+      const max = Math.max(1, ...itens.map(([, v]) => Math.abs(v)));
+      const unidade = porDia ? 'dia' : 'rota';
+      return (
+        <Painel titulo="Picos e pisos de ganho" sub={`Valor líquido (entradas − custo total) por ${unidade} · média ${fmtMoeda(media)} por ${unidade}`}>
+          {!itens.length ? (
+            <div className={s.vazio}>Sem dados financeiros no filtro atual.</div>
+          ) : (
+            <>
+              <span className="rotulo">{porDia ? 'Dias de maior ganho' : 'Rotas de maior ganho'}</span>
+              <Barras dados={picos} formatar={fmtMoeda} cor={cor} max={max} rotuloLargo />
+              {pisos.length > 0 && (
+                <>
+                  <span className="rotulo" style={{ display: 'block', marginTop: 12 }}>{porDia ? 'Dias de menor ganho' : 'Rotas de menor ganho'}</span>
+                  <Barras dados={pisos} formatar={fmtMoeda} cor={cor} max={max} rotuloLargo />
+                </>
+              )}
+            </>
+          )}
         </Painel>
       );
     },
@@ -2594,7 +2668,8 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
   devolucoes: [['dev.kpis'], ['dev.mapeamento'], ['dev.motivos', 'dev.setor'], ['dev.tempo'], ['dev.andamento'], ['dev.tabela']],
   // Revisão de 24/11/2026: indicadores, eficiência das rotas com vale, comparativos com × sem vale, motivos/motoristas, registros e, por último, os alertas.
   vales: [['vales.kpis'], ['vales.eficienciaRotas'], ['vales.comSem'], ['vales.impacto'], ['vales.rotas'], ['vales.motivos', 'vales.motoristas'], ['vales.tabela'], ['vales.alertas']],
-  financeiro: [['fin.kpis'], ['fin.dia'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
+  // Revisão de 24/11/2026: indicadores, entradas × custos (barras e linha), rotas de maior custo e picos/pisos de ganho, pagamentos e tipos, tabelas.
+  financeiro: [['fin.kpis'], ['fin.dia'], ['fin.linha'], ['fin.maiorCusto', 'fin.picos'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
   registros: [['reg.tabela'], ['reg.avisos']],
 };
 
