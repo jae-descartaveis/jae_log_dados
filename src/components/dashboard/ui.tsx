@@ -178,8 +178,12 @@ export function Barras(props: {
   rotuloLargo?: boolean;
   extra?: (rotulo: string) => string;
   expandir?: (rotulo: string) => React.ReactNode;
+  /** Mostra só as primeiras N linhas; o resto fica no "Ver todos". */
+  inicial?: number;
+  impressao?: boolean;
 }) {
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const [todos, setTodos] = useState(false);
   if (!props.dados.length) return <div className={s.vazio}>Sem dados no filtro atual.</div>;
   const alternar = (k: string) =>
     setAbertos((a) => {
@@ -191,9 +195,12 @@ export function Barras(props: {
   const min = props.min ?? 0;
   const max = (props.max ?? Math.max(...props.dados.map((d) => d[1]), 1)) - min;
   const f = props.formatar ?? fmtNum;
+  const corta = !props.impressao && props.inicial !== undefined && props.dados.length > props.inicial;
+  const linhas = corta && !todos ? props.dados.slice(0, props.inicial) : props.dados;
   return (
+    <>
     <div data-quebra style={larguraValores(props.dados.map(([, v]) => f(v)), '', props.extra ? props.dados.map(([r]) => props.extra!(r)) : undefined)}>
-      {props.dados.map(([rotulo, v]) => (
+      {linhas.map(([rotulo, v]) => (
         <Fragment key={rotulo}>
         <div className={`${s.barra} ${props.rotuloLargo ? s.barraLarga : ''} ${props.extra ? s.barraComExtra : ''}`}>
           {props.expandir ? (
@@ -214,6 +221,13 @@ export function Barras(props: {
         </Fragment>
       ))}
     </div>
+    {corta && (
+      <button className={s.expandir} onClick={() => setTodos(!todos)}>
+        {todos ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        {todos ? 'Recolher' : `Ver todos (${props.dados.length})`}
+      </button>
+    )}
+    </>
   );
 }
 

@@ -155,6 +155,42 @@ function montarVales(c: Contexto) {
   return { lista, total: lista.length, sim, nao, reprogramados, semRetorno: lista.length - sim - nao - reprogramados, porRota, distintos: codigos.size, resolvidos };
 }
 
+/** Vales de uma rota no período (abre ao clicar no nome da rota). */
+function ValesDaRota({ lista }: { lista: ReturnType<typeof calcularVales>['lista'] }) {
+  const ordenados = [...lista].sort((a, b) => b.data.localeCompare(a.data) || a.codigo.localeCompare(b.codigo));
+  if (!ordenados.length) return <div className={s.vazio}>Nenhum vale desta rota no período.</div>;
+  return (
+    <table className={s.notasMotivo}>
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>Código</th>
+          <th>Cliente</th>
+          <th>Placa</th>
+          <th>Motorista</th>
+          <th data-num>Ida</th>
+          <th>Status</th>
+          <th>Motivo</th>
+        </tr>
+      </thead>
+      <tbody>
+        {ordenados.map((x, i) => (
+          <tr key={`${x.data}-${x.codigo}-${i}`}>
+            <td>{fmtData(x.data)}</td>
+            <td className="mono">{x.codigo}</td>
+            <td>{x.cliente}</td>
+            <td className="mono">{x.placa}</td>
+            <td>{x.motorista}</td>
+            <td data-num>{x.ida}ª</td>
+            <td style={{ color: x.status === 'SIM' ? 'var(--verde)' : x.status === 'NÃO' ? 'var(--vermelho)' : undefined }}>{statusVale(x)}</td>
+            <td style={{ color: 'var(--texto-sec)' }}>{x.motivo}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /**
  * Quanto os vales pesariam na eficiência: por rota e no período, só pedidos (oficial) × ponderada com os vales.
  * Só operações com vale ligado pela placa.
@@ -2120,7 +2156,7 @@ const B: Bloco[] = [
       return (
         <Painel
           titulo="Eficiência das rotas com vale"
-          sub={`${fmtNum(rotas.length)} rota(s) com vale · barra = vales realizados ÷ vales levados · ao lado, pedidos e ponderada`}
+          sub={`${fmtNum(rotas.length)} rota(s) com vale, piores primeiro · barra = vales realizados ÷ vales levados · clique na rota para ver os vales`}
           ajuda={AJUDA.eficienciaComVales}
         >
           <Barras
@@ -2129,6 +2165,9 @@ const B: Bloco[] = [
             formatar={(n) => `${n.toFixed(0)}%`}
             cor={corEf}
             rotuloLargo
+            inicial={10}
+            impressao={c.impressao}
+            expandir={(rota) => <ValesDaRota lista={v.lista.filter((x) => x.rotaOp === rota)} />}
             extra={(rota) => {
               const r = rotas.find((x) => x.rota === rota)!;
               return `${r.sim} de ${r.vales} vale(s) · pedidos ${fmtPct(eficiencia(r.realizadas, r.pedidos), 0)} · ponderada ${fmtPct(eficiencia(r.realizadas + r.sim, r.pedidos + r.vales), 0)}`;
@@ -2200,18 +2239,20 @@ const B: Bloco[] = [
     id: 'vales.impacto', aba: 'vales', rotulo: 'Impacto dos vales na eficiência',
     render: (c) => {
       const im = impactoVales(c);
-      const dados = im.rotas.filter((r) => r.queda > 0).slice(0, 15);
+      const dados = im.rotas;
       return (
         <Painel
           titulo="Impacto dos vales na eficiência"
-          sub={`Período: ${fmtPct(im.geral.antes)} só pedidos (oficial) → ${fmtPct(im.geral.depois)} ponderada com os vales (${(im.geral.queda * 100).toFixed(2).replace('.', ',')} p.p.) · rotas que mais caem`}
+          sub={`Período: ${fmtPct(im.geral.antes)} só pedidos (oficial) → ${fmtPct(im.geral.depois)} ponderada com os vales (${(im.geral.queda * 100).toFixed(2).replace('.', ',')} p.p.) · todas as ${fmtNum(dados.length)} rota(s) com vale, das que mais caem para as que menos caem`}
           ajuda={AJUDA.impactoVales}
         >
           <Barras
             dados={dados.map((r) => [r.rota, r.queda * 100])}
-            formatar={(n) => `−${n.toFixed(1).replace('.', ',')} p.p.`}
-            cor={() => 'var(--vermelho)'}
+            formatar={(n) => `${n > 0.05 ? '−' : n < -0.05 ? '+' : ''}${Math.abs(n).toFixed(1).replace('.', ',')} p.p.`}
+            cor={(n) => (n > 0 ? 'var(--vermelho)' : 'var(--verde)')}
             rotuloLargo
+            inicial={10}
+            impressao={c.impressao}
             extra={(rota) => {
               const r = dados.find((x) => x.rota === rota)!;
               return `${fmtPct(r.antes)} → ${fmtPct(r.depois)} · ${r.vales} vale(s), ${r.valesRealizados} realiz.`;
