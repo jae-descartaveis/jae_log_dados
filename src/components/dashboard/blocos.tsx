@@ -1872,6 +1872,7 @@ const B: Bloco[] = [
           ordenarFiltra
           ajuda={AJUDA.motivos}
           inicial={10}
+          preencherAltura
           impressao={c.impressao}
           expandir={(x, serie) => <NotasDoMotivo fd={c.fd} chaveMotivo={x.chave ?? ''} serie={serie} />}
         />

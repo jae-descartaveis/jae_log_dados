@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowDown, ArrowUp, CheckmarkFilled, ChevronDown, ChevronUp, Information, WarningAlt } from '@carbon/icons-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { Semaforo } from '@/lib/regras/indicadores';
 import { fmtNum } from '@/lib/dados/agregacoes';
 import s from './dashboard.module.css';
@@ -310,6 +310,11 @@ export function RankingEmpilhado(props: {
   ordenarPorSerie?: string[];
   /** Rótulo do botão que mostra todas as séries no filtro (padrão "Ambos"). */
   rotuloTodas?: string;
+  /**
+   * Na tela, lado a lado com outro quadro: mostra quantas linhas couberem (inteiras) na altura que o vizinho define,
+   * em vez de um número fixo; o resto fica no "Ver todos".
+   */
+  preencherAltura?: boolean;
   /** 4ª coluna de texto (ex.: setor responsável do motivo), com o título em `cabecalhoExtra`. */
   extra?: (item: { rotulo: string; partes: number[]; chave?: string }) => string;
   cabecalhoExtra?: string;
@@ -337,7 +342,31 @@ export function RankingEmpilhado(props: {
   );
   const comValor = ordenados.filter((x) => total(x) > 0);
   const inicial = props.inicial ?? 12;
-  const visiveis = props.impressao ? comValor : aberto ? ordenados : ordenados.slice(0, inicial);
+  const preenche = !!props.preencherAltura && !props.impressao && !aberto;
+  const visiveis = props.impressao ? comValor : aberto || preenche ? ordenados : ordenados.slice(0, inicial);
+  // Modo "preencher": esconde as linhas que não cabem inteiras na altura disponível e conta quantas ficaram de fora.
+  const lista = useRef<HTMLDivElement>(null);
+  const [ocultos, setOcultos] = useState(0);
+  useLayoutEffect(() => {
+    const el = lista.current;
+    if (!preenche || !el) return;
+    const medir = () => {
+      let n = 0;
+      for (const linha of el.querySelectorAll<HTMLElement>('[data-linha]')) {
+        const cabe = linha.offsetTop - el.offsetTop + linha.offsetHeight <= el.clientHeight + 1;
+        linha.style.visibility = cabe ? '' : 'hidden';
+        if (!cabe) n++;
+      }
+      setOcultos(n);
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      for (const linha of el.querySelectorAll<HTMLElement>('[data-linha]')) linha.style.visibility = '';
+    };
+  }, [preenche, visiveis.length, ordem, criterio, serie]);
   const zerados = ordenados.length - comValor.length;
   const max = Math.max(1, ...dados.map(total));
 
@@ -400,15 +429,26 @@ export function RankingEmpilhado(props: {
         {props.extra && <span className={s.barraExtra}>{props.cabecalhoExtra}</span>}
       </div>
       {visiveis.length === 0 && <div className={s.vazio}>Sem ocorrências no filtro atual.</div>}
+      <div ref={lista} className={preenche ? s.preenche : undefined}>
       {visiveis.map((x) => {
         const k = x.chave ?? x.rotulo;
         const podeAbrir = !!props.expandir && !props.impressao && total(x) > 0;
         const aberto = podeAbrir && abertos.has(k);
         return (
         <Fragment key={x.rotulo}>
-        <div className={`${s.barra} ${s.barraLarga} ${props.extra ? s.barraComExtra : ''}`}>
+        <div className={`${s.barra} ${s.barraLarga} ${props.extra ? s.barraComExtra : ''}`} data-linha>
           {podeAbrir ? (
-            <button type="button" className={s.barraRotuloBotao} onClick={() => alternar(k)} aria-expanded={aberto} title={`${x.rotulo} · clique para ver as notas`}>
+            <button
+              type="button"
+              className={s.barraRotuloBotao}
+              onClick={() => {
+                // No modo "preencher", abrir as notas expande a lista (senão o conteúdo ficaria cortado).
+                if (props.preencherAltura) setAberto(true);
+                alternar(k);
+              }}
+              aria-expanded={aberto}
+              title={`${x.rotulo} · clique para ver as notas`}
+            >
               {aberto ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               <span>{x.rotulo}</span>
             </button>
@@ -431,7 +471,8 @@ export function RankingEmpilhado(props: {
         <div className={s.linhaZerados}>{props.textoZerados ? props.textoZerados(zerados) : `Demais ${zerados} itens sem ocorrência no período.`}</div>
       )}
       </div>
-      {!props.impressao && ordenados.length > inicial && (
+      </div>
+      {!props.impressao && (props.preencherAltura ? aberto || ocultos > 0 : ordenados.length > inicial) && (
         <button className={s.expandir} onClick={() => setAberto(!aberto)}>
           {aberto ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           {aberto ? 'Recolher' : `Ver todos (${ordenados.length})`}
