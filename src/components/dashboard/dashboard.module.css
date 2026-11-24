@@ -1805,6 +1805,19 @@ button.mapaCel:hover {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.feedRecomendacao {
+  margin-top: 8px;
+  padding: 6px 10px;
+  background: var(--superficie-alt);
+  border-left: 2px solid var(--teal-700);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--texto);
+}
+.feedRecomendacao .rotulo {
+  margin-right: 6px;
+  color: var(--teal-700);
+}
 .feedLinhas dd {
   color: var(--texto-sec);
 }

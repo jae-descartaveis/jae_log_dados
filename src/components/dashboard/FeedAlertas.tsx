@@ -9,8 +9,8 @@
  */
 import { useMemo, useState } from 'react';
 import { contar, fmtData, fmtMoeda, fmtNum, fmtPct, porGrupo } from '@/lib/dados/agregacoes';
-import { conferirDevolucoes, textoDivergencia } from '@/lib/dados/conferencia-devolucoes';
-import type { Entrega } from '@/lib/dados/tipos';
+import type { Devolucao, Entrega } from '@/lib/dados/tipos';
+import { placaChave } from '@/lib/dados/vales';
 import { META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, eficiencia, semaforo } from '@/lib/regras/indicadores';
 import { chave, rotuloPessoa } from '@/lib/regras/normalizacao';
@@ -19,7 +19,7 @@ import { Painel } from './ui';
 import s from './dashboard.module.css';
 
 export type Nivel = 'critico' | 'atencao' | 'info';
-export type Tema = 'eficiencia' | 'rotas' | 'equipe' | 'devolucoes' | 'clientes' | 'vales' | 'financeiro' | 'padroes';
+export type Tema = 'eficiencia' | 'rotas' | 'equipe' | 'motivos' | 'devolucoes' | 'clientes' | 'vales' | 'financeiro' | 'padroes';
 
 export interface AlertaFeed {
   id: string;
@@ -30,6 +30,8 @@ export interface AlertaFeed {
   descricao: string;
   destaque?: string;
   linhas?: [string, string][];
+  /** O que revisar, a partir do motivo principal (rotas, motoristas, clientes e motivos). */
+  recomendacao?: string;
   /** Cruzamento novo, ainda a validar pelo usuário. */
   novo?: boolean;
 }
@@ -43,6 +45,7 @@ const TEMAS: Record<Tema, string> = {
   eficiencia: 'Eficiência',
   rotas: 'Rotas',
   equipe: 'Equipe',
+  motivos: 'Motivos',
   devolucoes: 'Devoluções',
   clientes: 'Clientes',
   vales: 'Vales',
@@ -80,19 +83,32 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
   const corteValiosa = valoresOrd.length >= 4 ? valoresOrd[Math.max(0, Math.ceil(valoresOrd.length / 4) - 1)] : Infinity;
   const valiosa = (rota: string) => (entradasRota.get(rota) ?? 0) >= corteValiosa;
 
-  // ============ Conferência (regra 57)
-  const div = conferirDevolucoes(fe, fd);
-  if (div.length) {
-    A.push({
-      id: 'conferencia',
-      nivel: 'critico',
-      temas: ['devolucoes'],
-      titulo: 'Planilha do dia diferente da base de devoluções',
-      descricao: `Em ${div.length} dia(s) a contagem de ocorrências da planilha diária não bate com a base de devoluções. As duas entradas precisam ser iguais (regra 57).`,
-      destaque: fmtNum(div.length),
-      linhas: div.slice(0, 5).map((x) => [fmtData(x.data), textoDivergencia(x)]),
-    });
-  }
+  // (A conferência planilha do dia × base de devoluções saiu do feed em 24/11/2026: vale a base de devoluções.)
+
+  // Motivos por trás de uma rota/motorista: devoluções das mesmas operações (mesmo dia + mesma placa).
+  const placaDia = (x: { data: string; veiculo: string | null }) => `${x.data}|${placaChave(x.veiculo ?? '')}`;
+  const devsDasOps = (ops: Entrega[]) => {
+    const k = new Set(ops.map(placaDia));
+    return fd.filter((x) => k.has(placaDia(x)));
+  };
+  const motivosTop = (devs: Devolucao[], n = 2) => contar(devs.filter((x) => x.motivo), (x) => x.motivo).slice(0, n);
+  const textoMotivos = (devs: Devolucao[]) => {
+    const t = motivosTop(devs);
+    return t.length ? `motivo: ${t.map(([m, q]) => `${m} (${q})`).join(', ')}` : 'sem NF na base de devoluções';
+  };
+  const recomendar = (alvo: string, devs: Devolucao[]) => {
+    const [top] = motivosTop(devs, 1);
+    if (!top) return `Revisar ${alvo}: os retornos não têm NF na base de devoluções; conferir com a equipe o que voltou e por quê.`;
+    const setor = devs.find((x) => x.motivo === top[0])?.setor;
+    return `Revisar ${alvo} com foco em "${top[0]}"${setor ? ` (setor ${setor})` : ''}, que responde por ${top[1]} de ${devs.length} devolução(ões).`;
+  };
+  const opsDaRota = (r: string) => fe.filter((e) => e.rota === r);
+  // Vales ligados à eficiência da rota (pedido de 24/11/2026): vales realizados e ponderada ao lado dos pedidos.
+  const textoVales = (r: string) => {
+    const x = v.porRota.get(r);
+    if (!x || !x.vales) return '';
+    return ` · vales ${x.sim}/${x.vales} (${fmtPct(x.sim / x.vales, 0)}), ponderada ${fmtPct(eficiencia(x.realizadas + x.sim, x.pedidos + x.vales))}`;
+  };
 
   // ============ Eficiência e rotas
   if (efGeral !== null && efGeral < META_EFICIENCIA) {
@@ -115,7 +131,8 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
       titulo: `Rotas abaixo da meta de ${meta}`,
       descricao: `${abaixo.length} de ${rotas.length} rota(s) ficaram abaixo da meta e somam ${fmtNum(retornosAbaixo)} retorno(s)${geral.retornos ? `, ${fmtPct(retornosAbaixo / geral.retornos, 0)} de todos os retornos do período` : ''}.`,
       destaque: `${abaixo.length} de ${rotas.length}`,
-      linhas: abaixo.slice(0, 5).map((r) => [r.chave, `${fmtPct(r.eficiencia)} · ${r.retornos} retorno(s) de ${r.pedidos}`]),
+      linhas: abaixo.slice(0, 5).map((r) => [r.chave, `${fmtPct(r.eficiencia)} · ${r.retornos} retorno(s) de ${r.pedidos}${textoVales(r.chave)} · ${textoMotivos(devsDasOps(opsDaRota(r.chave)))}`]),
+      recomendacao: recomendar(`as rotas ${abaixo.slice(0, 3).map((r) => r.chave).join(', ')}`, devsDasOps(abaixo.flatMap((r) => opsDaRota(r.chave)))),
     });
   }
   if (variosDias) {
@@ -135,9 +152,29 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
         titulo: 'Rotas reincidentes abaixo da meta',
         descricao: `${reinc.length} rota(s) ficaram abaixo da meta em 2 dias ou mais do período. Não é um dia ruim isolado: o problema se repete.`,
         destaque: fmtNum(reinc.length),
-        linhas: reinc.slice(0, 5).map(([r, n]) => [r, `${n} dia(s) abaixo da meta`]),
+        linhas: reinc.slice(0, 5).map(([r, n]) => [r, `${n} dia(s) abaixo da meta${textoVales(r)} · ${textoMotivos(devsDasOps(opsDaRota(r)))}`]),
+        recomendacao: recomendar(`a rota ${reinc[0][0]} (a mais reincidente)`, devsDasOps(opsDaRota(reinc[0][0]))),
       });
     }
+  }
+
+  // Rotas abaixo da meta que também falham nos vales (eficiência × vales).
+  const falhamVales = abaixo.filter((r) => {
+    const x = v.porRota.get(r.chave);
+    return x && x.vales >= 2 && x.sim / x.vales < META_EFICIENCIA;
+  });
+  if (falhamVales.length) {
+    A.push({
+      id: 'rotasVales',
+      nivel: 'atencao',
+      temas: ['rotas', 'eficiencia', 'vales'],
+      titulo: 'Rotas abaixo da meta que também falham nos vales',
+      descricao: `${falhamVales.length} rota(s) ficaram abaixo da meta nos pedidos e também deixaram vales sem realizar. O problema não é só da carga do dia: a rota não fecha nem o que já estava pendente.`,
+      destaque: fmtNum(falhamVales.length),
+      linhas: falhamVales.slice(0, 5).map((r) => [r.chave, `pedidos ${fmtPct(r.eficiencia)}${textoVales(r.chave)}`]),
+      recomendacao: recomendar(`a rota ${falhamVales[0].chave} (pedidos e vales)`, devsDasOps(opsDaRota(falhamVales[0].chave))),
+      novo: true,
+    });
   }
 
   // Rota de alto valor abaixo da meta (cruzamento eficiência × entradas).
@@ -150,7 +187,8 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
       titulo: 'Rotas de alto valor abaixo da meta',
       descricao: `Entre as rotas que mais trazem entrada (o quarto de maior valor do período), ${valiosasAbaixo.length} ficaram abaixo da meta. Cada retorno nelas pesa mais no faturamento.`,
       destaque: fmtNum(valiosasAbaixo.length),
-      linhas: valiosasAbaixo.slice(0, 5).map((r) => [r.chave, `${fmtPct(r.eficiencia)} · entradas ${fmtMoeda(entradasRota.get(r.chave) ?? 0)}`]),
+      linhas: valiosasAbaixo.slice(0, 5).map((r) => [r.chave, `${fmtPct(r.eficiencia)} · entradas ${fmtMoeda(entradasRota.get(r.chave) ?? 0)} · ${textoMotivos(devsDasOps(opsDaRota(r.chave)))}`]),
+      recomendacao: `Prioridade de revisão por valor. ${recomendar(`a rota ${valiosasAbaixo[0].chave}`, devsDasOps(opsDaRota(valiosasAbaixo[0].chave)))}`,
       novo: true,
     });
   }
@@ -178,7 +216,8 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
         titulo: 'Rotas em queda ao longo do período',
         descricao: `${queda.length} rota(s) pioraram 5 p.p. ou mais da primeira para a segunda metade das suas operações no período. A tendência é de piora, não um dia isolado.`,
         destaque: fmtNum(queda.length),
-        linhas: queda.slice(0, 5).map(([r, a, b]) => [r, `${fmtPct(a)} → ${fmtPct(b)}`]),
+        linhas: queda.slice(0, 5).map(([r, a, b]) => [r, `${fmtPct(a)} → ${fmtPct(b)}${textoVales(r)} · ${textoMotivos(devsDasOps(opsDaRota(r)))}`]),
+        recomendacao: recomendar(`a rota ${queda[0][0]} (maior queda)`, devsDasOps(opsDaRota(queda[0][0]))),
         novo: true,
       });
     }
@@ -227,8 +266,11 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
       destaque: fmtPct(m.ef),
       linhas: m.rotasRuins.slice(0, 5).map((r) => {
         const ops = m.ops.filter((e) => e.rota === r);
-        return [r, `${fmtPct(efDe(ops))} em ${ops.length} operação(ões)${valiosa(r) ? ' · rota de alto valor' : ''}`];
+        const vl = ops.reduce((a, e) => a + (e.vales ?? 0), 0);
+        const vr = ops.reduce((a, e) => a + (e.valesRealizados ?? 0), 0);
+        return [r, `${fmtPct(efDe(ops))} em ${ops.length} operação(ões)${valiosa(r) ? ' · rota de alto valor' : ''}${vl ? ` · vales ${vr}/${vl}` : ''} · ${textoMotivos(devsDasOps(ops))}`];
       }),
+      recomendacao: recomendar(`as entregas de ${m.nome}`, devsDasOps(m.ops)),
       novo: true,
     });
   }
@@ -244,7 +286,8 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
       titulo: 'Equipes com mais ocorrências',
       descricao: `${equipes.length} equipe(s) (motorista + ajudantes) tiveram 2 ou mais devoluções no período.`,
       destaque: fmtNum(equipes[0][1]),
-      linhas: equipes.slice(0, 5).map(([eq, n]) => [eq, `${n} ocorrência(s)`]),
+      linhas: equipes.slice(0, 5).map(([eq, n]) => [eq, `${n} ocorrência(s) · ${textoMotivos(fd.filter((x) => [x.motorista, x.ajudantes].filter(Boolean).join(' + ') === eq))}`]),
+      recomendacao: recomendar(`a equipe ${equipes[0][0]}`, fd.filter((x) => [x.motorista, x.ajudantes].filter(Boolean).join(' + ') === equipes[0][0])),
     });
   }
 
@@ -255,24 +298,125 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
   const [topCanc] = contar(fd.filter((x) => x.tratativa === 'CANCELAR'), (x) => x.motivo);
   const nReent = fd.filter((x) => x.tratativa === 'REENTREGA').length;
   const nCanc = fd.filter((x) => x.tratativa === 'CANCELAR').length;
+  const setorDe = (m: string) => fd.find((x) => x.motivo === m && x.setor)?.setor;
+  const revisarSetor = (m: string) => {
+    const st = setorDe(m);
+    return st ? `Revisar "${m}" com o setor ${st}.` : `Revisar "${m}" e definir o setor responsável.`;
+  };
   if (topReent) {
     A.push({
       id: 'motivoReent',
       nivel: 'atencao',
-      temas: ['devolucoes'],
+      temas: ['motivos', 'devolucoes'],
       titulo: 'Motivo com mais reentregas',
       descricao: `${comId(topReent[0])} responde por ${topReent[1]} de ${nReent} reentrega(s) (${fmtPct(topReent[1] / (nReent || 1), 0)}).`,
       destaque: fmtNum(topReent[1]),
+      recomendacao: revisarSetor(topReent[0]),
     });
   }
   if (topCanc) {
     A.push({
       id: 'motivoCanc',
       nivel: 'critico',
-      temas: ['devolucoes'],
+      temas: ['motivos', 'devolucoes'],
       titulo: 'Motivo com mais cancelamentos',
       descricao: `${comId(topCanc[0])} responde por ${topCanc[1]} de ${nCanc} cancelamento(s) (${fmtPct(topCanc[1] / (nCanc || 1), 0)}).`,
       destaque: fmtNum(topCanc[1]),
+      recomendacao: revisarSetor(topCanc[0]),
+    });
+  }
+
+  // ============ Só motivos (pedido de 24/11/2026)
+  const motivos = new Map<string, Devolucao[]>();
+  for (const x of fd) {
+    if (!x.motivo) continue;
+    if (!motivos.has(x.motivo)) motivos.set(x.motivo, []);
+    motivos.get(x.motivo)!.push(x);
+  }
+  // Motivo de maior valor devolvido.
+  const porValor = [...motivos].map(([m, xs]) => [m, xs.reduce((a, x) => a + x.valor, 0), xs.length] as const).sort((a, b) => b[1] - a[1]);
+  if (porValor.length >= 2 && porValor[0][1] > 0) {
+    const [m, valor, n] = porValor[0];
+    const tot = porValor.reduce((a, x) => a + x[1], 0);
+    A.push({
+      id: 'motivoValor',
+      nivel: 'atencao',
+      temas: ['motivos', 'financeiro'],
+      titulo: 'Motivo que mais custa em valor devolvido',
+      descricao: `${comId(m)} soma ${fmtMoeda(valor)} em NFs devolvidas (${fmtPct(valor / (tot || 1), 0)} do valor devolvido) em ${n} ocorrência(s).`,
+      destaque: fmtMoeda(valor),
+      linhas: porValor.slice(0, 5).map(([mm, v2, q]) => [mm, `${fmtMoeda(v2)} · ${q} ocorrência(s)`]),
+      recomendacao: revisarSetor(m),
+      novo: true,
+    });
+  }
+  // Motivo em alta: segunda metade dos dias × primeira metade.
+  const diasDev = [...new Set(fd.map((x) => x.data))].sort();
+  if (diasDev.length >= 4) {
+    const meio = diasDev[Math.floor(diasDev.length / 2)];
+    const subindo = [...motivos]
+      .map(([m, xs]) => ({ m, a: xs.filter((x) => x.data < meio).length, b: xs.filter((x) => x.data >= meio).length }))
+      .filter((x) => x.b >= 3 && x.b >= Math.max(1, x.a) * 2)
+      .sort((x, y) => y.b - y.a - (x.b - x.a));
+    if (subindo.length) {
+      A.push({
+        id: 'motivoAlta',
+        nivel: 'atencao',
+        temas: ['motivos', 'padroes'],
+        titulo: 'Motivos em alta no período',
+        descricao: `${subindo.length} motivo(s) dobraram ou mais da primeira para a segunda metade do período (a partir de ${fmtData(meio)}).`,
+        destaque: fmtNum(subindo.length),
+        linhas: subindo.slice(0, 5).map((x) => [x.m, `${x.a} → ${x.b} ocorrência(s)`]),
+        recomendacao: revisarSetor(subindo[0].m),
+        novo: true,
+      });
+    }
+  }
+  // Motivo concentrado numa rota (problema local) × espalhado por muitas rotas (problema estrutural).
+  for (const [m, xs] of motivos) {
+    if (xs.length < 3) continue;
+    const [rota, n] = contar(xs.filter((x) => x.rota), (x) => x.rota)[0] ?? ['', 0];
+    const nRotas = new Set(xs.map((x) => x.rota).filter(Boolean)).size;
+    if (rota && n / xs.length >= 0.6) {
+      A.push({
+        id: `motivoLocal-${m}`,
+        nivel: 'atencao',
+        temas: ['motivos', 'rotas'],
+        titulo: 'Motivo concentrado em uma rota',
+        descricao: `${n} de ${xs.length} ocorrências de "${m}" foram na rota ${rota}. É um problema local da rota, não do processo como um todo.`,
+        destaque: `${n} de ${xs.length}`,
+        recomendacao: `Revisar a rota ${rota} (clientes, horários e equipe) com foco em "${m}".`,
+        novo: true,
+      });
+    } else if (nRotas >= 5) {
+      A.push({
+        id: `motivoEspalhado-${m}`,
+        nivel: 'info',
+        temas: ['motivos'],
+        titulo: 'Motivo espalhado por várias rotas',
+        descricao: `"${m}" apareceu em ${nRotas} rotas diferentes (${xs.length} ocorrências). Por não ser localizado, aponta para o processo, não para uma rota ou equipe.`,
+        destaque: `${nRotas} rotas`,
+        recomendacao: revisarSetor(m),
+        novo: true,
+      });
+    }
+  }
+  // Mesmo motivo repetido no mesmo cliente.
+  const cliMotivo = contar(fd.filter((x) => x.cliente && x.motivo), (x) => `${x.cliente}\u0000${x.motivo}`).filter(([, n]) => n >= 2);
+  if (cliMotivo.length) {
+    A.push({
+      id: 'motivoCliente',
+      nivel: 'atencao',
+      temas: ['motivos', 'clientes'],
+      titulo: 'Mesmo motivo se repetindo no mesmo cliente',
+      descricao: `${cliMotivo.length} combinação(ões) de cliente e motivo aconteceram 2 vezes ou mais no período: o problema não foi resolvido entre uma entrega e outra.`,
+      destaque: fmtNum(cliMotivo.length),
+      linhas: cliMotivo.slice(0, 5).map(([k, n]) => {
+        const [cli, m] = k.split('\u0000');
+        return [cli, `${m} · ${n} vez(es)`];
+      }),
+      recomendacao: 'Tratar a causa com o cliente (ou o RCA) antes da próxima entrega.',
+      novo: true,
     });
   }
   const clientes = contar(fd.filter((x) => x.cliente), (x) => x.cliente).filter(([, n]) => n >= 2);
@@ -284,7 +428,7 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
       titulo: 'Clientes com mais devoluções',
       descricao: `${clientes.length} cliente(s) tiveram 2 ou mais devoluções no período. Vale checar cadastro, endereço e horário de recebimento.`,
       destaque: fmtNum(clientes[0][1]),
-      linhas: clientes.slice(0, 5).map(([x, n]) => [x, `${n} devolução(ões)`]),
+      linhas: clientes.slice(0, 5).map(([x, n]) => [x, `${n} devolução(ões) · ${textoMotivos(fd.filter((d) => d.cliente === x))}`]),
     });
   }
   // Cliente de importância fiscal com problemas recorrentes (pedido de 24/11/2026). O valor de referência é o das
@@ -331,7 +475,11 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
           ['NFs distintas', `${a.nfs.size} · ticket médio ${fmtMoeda(valor / (a.nfs.size || 1))}`],
           ['Rotas', [...a.rotas].slice(0, 4).join(', ') || '—'],
           ['Motoristas', fmtNum(a.motoristas.size)],
+          ['Motivos', textoMotivos(fd.filter((x) => x.cliente === cli)).replace(/^motivo: /, '')],
         ],
+        recomendacao: variasEquipes
+          ? `Revisar com o comercial/RCA o recebimento e o cadastro de ${cli}. ${recomendar('o cliente', fd.filter((x) => x.cliente === cli))}`
+          : recomendar(`as entregas para ${cli}`, fd.filter((x) => x.cliente === cli)),
         novo: true,
       });
     }
@@ -514,7 +662,8 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
         titulo: 'Rotas caras e abaixo da meta',
         descricao: `${carasRuins.length} rota(s) gastam proporcionalmente 50% mais que a média (custo de ${fmtPct(pctCustoGeral)} das entradas no período) e ainda ficaram abaixo da meta de eficiência.`,
         destaque: fmtNum(carasRuins.length),
-        linhas: carasRuins.slice(0, 5).map((r) => [r.rota, `custo ${fmtPct(r.custo / r.entradas)} das entradas · eficiência ${fmtPct(efRota.get(r.rota)?.eficiencia ?? null)}`]),
+        linhas: carasRuins.slice(0, 5).map((r) => [r.rota, `custo ${fmtPct(r.custo / r.entradas)} das entradas · eficiência ${fmtPct(efRota.get(r.rota)?.eficiencia ?? null)} · ${textoMotivos(devsDasOps(opsDaRota(r.rota)))}`]),
+        recomendacao: `Revisar custo e operação de ${carasRuins[0].rota}. ${recomendar('a rota', devsDasOps(opsDaRota(carasRuins[0].rota)))}`,
         novo: true,
       });
     }
@@ -744,6 +893,11 @@ export function FeedAlertas({ c, fin, vales, impacto }: { c: Contexto; fin: Fin;
                     </div>
                   ))}
                 </dl>
+              )}
+              {a.recomendacao && (
+                <p className={s.feedRecomendacao}>
+                  <span className="rotulo">Recomendação</span> {a.recomendacao}
+                </p>
               )}
             </article>
           ))}
