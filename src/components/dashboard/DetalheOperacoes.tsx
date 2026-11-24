@@ -115,7 +115,7 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], vales =
                 <tbody>
                   <tr>
                     <td>{op.pedidos}</td>
-                    <td>{op.realizadas}</td>
+                    <td data-tom={op.realizadas ? 'entregue' : undefined}>{op.realizadas}</td>
                     <td data-tom={op.cancelamento ? 'cancelamento' : undefined}>{op.cancelamento}</td>
                     <td data-tom={op.reentrega ? 'reentrega' : undefined}>{op.reentrega}</td>
                     <td>{op.pendentes}</td>

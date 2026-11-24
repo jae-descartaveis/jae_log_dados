@@ -283,3 +283,8 @@
   color: var(--vermelho);
   font-weight: 600;
 }
+
+.numeros td[data-tom='entregue'] {
+  color: var(--verde);
+  font-weight: 600;
+}

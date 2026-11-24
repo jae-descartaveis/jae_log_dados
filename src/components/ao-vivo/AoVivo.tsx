@@ -427,7 +427,7 @@ function PlanilhaDoDia({ entregas, tot, romaneios, valesPorPlaca }: { entregas: 
                 </td>
                 <td data-num>{resumoVales(valesPorPlaca.get(placaChave(e.veiculo)) ?? [])}</td>
                 <td data-num>{qtd(e.pedidos)}</td>
-                <td data-num>{qtd(e.realizadas)}</td>
+                <td data-num data-tom={e.realizadas ? 'entregue' : undefined}>{qtd(e.realizadas)}</td>
                 <td data-num data-tom={e.cancelamento ? 'cancelamento' : undefined}>{qtd(e.cancelamento)}</td>
                 <td data-num data-tom={e.reentrega ? 'reentrega' : undefined}>{qtd(e.reentrega)}</td>
                 <td data-num>{fmtPct(e.eficiencia, 2)}</td>

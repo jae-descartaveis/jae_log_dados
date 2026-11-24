@@ -1561,3 +1561,8 @@ button.mapaCel:hover {
   accent-color: var(--teal-700);
   margin: 0;
 }
+
+.tabela td[data-tom='entregue'] {
+  color: var(--verde);
+  font-weight: 600;
+}
