@@ -85,7 +85,7 @@ export type Direcao = 'sobe' | 'desce' | 'neutro';
 /** Valor proporcional mostrado ao lado do total. */
 export type Proporcao = 'dia' | 'cem_pedidos' | null;
 export type Fonte = 'operacao' | 'devolucoes';
-export const GRUPOS = ['Operação', 'Devoluções', 'Vales', 'Financeiro', 'Equipe'] as const;
+export const GRUPOS = ['Operação', 'Rotas', 'Devoluções', 'Vales', 'Financeiro', 'Equipe'] as const;
 export type Grupo = (typeof GRUPOS)[number];
 
 export interface Indicador {
@@ -108,6 +108,11 @@ export interface Indicador {
 const soma = (l: Devolucao[]) => l.reduce((a, d) => a + d.valor, 0);
 const canc = (fd: Devolucao[]) => fd.filter((d) => d.tratativa === 'CANCELAR');
 const reent = (fd: Devolucao[]) => fd.filter((d) => d.tratativa !== 'CANCELAR');
+const porRota = (fe: Entrega[]) => {
+  const m = new Map<string, Entrega[]>();
+  for (const e of fe) (m.get(e.rota) ?? (m.set(e.rota, []), m.get(e.rota)!)).push(e);
+  return [...m.values()].map((ops) => consolidar(ops));
+};
 const pctRotas = (fe: Entrega[], faixa: 'VERDE' | 'VERMELHO') => {
   const porRota = new Map<string, Entrega[]>();
   for (const e of fe) porRota.set(e.rota, [...(porRota.get(e.rota) ?? []), e]);
@@ -197,12 +202,12 @@ export const INDICADORES: Indicador[] = [
     ajuda: 'Realizadas ÷ pedidos no período inteiro. A diferença é em pontos percentuais (p.p.).',
   },
   {
-    id: 'rotasVerde', grupo: 'Operação', rotulo: 'Rotas no verde', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
+    id: 'rotasVerde', grupo: 'Rotas', rotulo: 'Rotas no verde', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
     valor: (fe) => pctRotas(fe, 'VERDE'),
     ajuda: 'Porcentagem das rotas com eficiência consolidada de 98% ou mais no período.',
   },
   {
-    id: 'rotasVermelho', grupo: 'Operação', rotulo: 'Rotas no vermelho', formato: 'pct', direcao: 'desce', proporcao: null, fonte: 'operacao',
+    id: 'rotasVermelho', grupo: 'Rotas', rotulo: 'Rotas no vermelho', formato: 'pct', direcao: 'desce', proporcao: null, fonte: 'operacao',
     valor: (fe) => pctRotas(fe, 'VERMELHO'),
     ajuda: 'Porcentagem das rotas com eficiência consolidada abaixo de 95% no período.',
   },
@@ -252,9 +257,38 @@ export const INDICADORES: Indicador[] = [
     ajuda: 'Cancelamentos + reentregas da planilha diária.',
   },
   {
-    id: 'rotasAtivas', grupo: 'Operação', rotulo: 'Rotas atendidas', formato: 'num', direcao: 'neutro', proporcao: null, fonte: 'operacao',
+    id: 'rotasAtivas', grupo: 'Rotas', rotulo: 'Rotas atendidas', formato: 'num', direcao: 'neutro', proporcao: null, fonte: 'operacao',
     valor: (fe) => new Set(fe.map((e) => e.rota)).size,
     ajuda: 'Títulos de rota distintos no período.',
+  },
+  {
+    id: 'rotasAbaixo', grupo: 'Rotas', rotulo: 'Rotas abaixo de 95%', formato: 'num', direcao: 'desce', proporcao: null, fonte: 'operacao',
+    valor: (fe) => porRota(fe).filter((r) => r.eficiencia !== null && r.eficiencia < 0.95).length,
+    ajuda: 'Quantidade de rotas com eficiência consolidada abaixo de 95% no período.',
+  },
+  {
+    id: 'eficienciaMediaRotas', grupo: 'Rotas', rotulo: 'Eficiência média das rotas', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
+    valor: (fe) => {
+      const efs = porRota(fe).map((r) => r.eficiencia).filter((x): x is number => x !== null);
+      return efs.length ? efs.reduce((a, x) => a + x, 0) / efs.length : null;
+    },
+    ajuda: 'Média simples da eficiência de cada rota (cada rota pesa igual, independente do volume).',
+  },
+  {
+    id: 'pedidosPorRota', grupo: 'Rotas', rotulo: 'Média de pedidos por rota', formato: 'num', direcao: 'neutro', proporcao: null, fonte: 'operacao',
+    valor: (fe) => {
+      const n = new Set(fe.map((e) => e.rota)).size;
+      return n ? fe.reduce((a, e) => a + e.pedidos, 0) / n : null;
+    },
+    ajuda: 'Pedidos ÷ rotas atendidas no período.',
+  },
+  {
+    id: 'piorRota', grupo: 'Rotas', rotulo: 'Eficiência da pior rota', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
+    valor: (fe) => {
+      const efs = porRota(fe).filter((r) => r.pedidos >= 10).map((r) => r.eficiencia).filter((x): x is number => x !== null);
+      return efs.length ? Math.min(...efs) : null;
+    },
+    ajuda: 'Menor eficiência consolidada entre as rotas com pelo menos 10 pedidos no período. Abra para ver qual rota e o que mudou.',
   },
   {
     id: 'pedidosPorOperacao', grupo: 'Operação', rotulo: 'Pedidos por operação', formato: 'num', direcao: 'neutro', proporcao: null, fonte: 'operacao',

@@ -277,6 +277,25 @@ export function AoVivo({ hoje, podeEnviar }: { hoje: string; podeEnviar: boolean
               />
             </Kpis>
 
+            {retornando.length > 0 && (
+              <BlocoRotas tipo="retorno" titulo={plural(retornando.length, 'rota retornando', 'rotas retornando')} rotas={retornando} />
+            )}
+            {atencao.length > 0 && (
+              <BlocoRotas tipo="atencao" titulo={`${plural(atencao.length, 'rota', 'rotas')} com marcação de atenção`} rotas={atencao} />
+            )}
+
+            <Painel
+              titulo="Planilha do dia"
+              sub={`Aba ${leitura.aba} · mesma ordem e colunas da planilha do monitoramento · ${
+                romaneios?.lidoEm
+                  ? `NFs dos romaneios do Fusion lidas às ${hora(romaneios.lidoEm)} (${comNfs} de ${entregas.length} rotas; o robô lê às 06:23, 10:13 e 22:43) · clique em NFs para ver a lista`
+                  : 'romaneios do Fusion do dia ainda não lidos (o robô lê às 06:23, 10:13 e 22:43)'
+              }`}
+            >
+              <PlanilhaDoDia entregas={entregas} tot={tot} romaneios={romaneios} valesPorPlaca={valesPorPlaca} />
+            </Painel>
+
+            {/* Reentregas saindo hoje: logo acima das devoluções do dia (24/11/2026). */}
             {reentregas.length > 0 && (
               <section className={s.bloco} data-tipo="reentrega">
                 <h2>
@@ -318,24 +337,6 @@ export function AoVivo({ hoje, podeEnviar }: { hoje: string; podeEnviar: boolean
                 </div>
               </section>
             )}
-
-            {retornando.length > 0 && (
-              <BlocoRotas tipo="retorno" titulo={plural(retornando.length, 'rota retornando', 'rotas retornando')} rotas={retornando} />
-            )}
-            {atencao.length > 0 && (
-              <BlocoRotas tipo="atencao" titulo={`${plural(atencao.length, 'rota', 'rotas')} com marcação de atenção`} rotas={atencao} />
-            )}
-
-            <Painel
-              titulo="Planilha do dia"
-              sub={`Aba ${leitura.aba} · mesma ordem e colunas da planilha do monitoramento · ${
-                romaneios?.lidoEm
-                  ? `NFs dos romaneios do Fusion lidas às ${hora(romaneios.lidoEm)} (${comNfs} de ${entregas.length} rotas; o robô lê às 06:23, 10:13 e 22:43) · clique em NFs para ver a lista`
-                  : 'romaneios do Fusion do dia ainda não lidos (o robô lê às 06:23, 10:13 e 22:43)'
-              }`}
-            >
-              <PlanilhaDoDia entregas={entregas} tot={tot} romaneios={romaneios} valesPorPlaca={valesPorPlaca} />
-            </Painel>
 
             <DevolucoesDoDia leitura={devs} entregas={entregas} novas={novas} />
 

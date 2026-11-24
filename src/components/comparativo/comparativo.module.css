@@ -608,3 +608,13 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+/* Intervalo livre: quadro do tamanho do conteúdo, campos de data com largura fixa. */
+.periodo {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.periodo .livre input {
+  width: 150px;
+  min-width: 0;
+  flex: none;
+}
