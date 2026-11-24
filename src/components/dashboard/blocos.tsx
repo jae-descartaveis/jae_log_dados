@@ -34,6 +34,7 @@ import type { Colaborador } from '@/lib/regras/vinculo';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/regras/config';
 import { consolidar, eficiencia, semaforo, type Semaforo } from '@/lib/regras/indicadores';
 import { operacoesDe, type Detalhe } from './DetalheOperacoes';
+import { COR } from '@/lib/ui/cores';
 import { GraficoDevolucoesTempo, GraficoFinanceiroDias, GraficoFinanceiroLinha, GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
 import { Alerta, Barras, BarrasDivididas, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
@@ -2422,14 +2423,26 @@ const B: Bloco[] = [
     },
   },
   {
-    id: 'fin.linha', aba: 'financeiro', rotulo: 'Entradas e custo total (linha)',
+    // Um gráfico para cada (pedido de 24/11/2026): as faixas de valor são muito diferentes e o custo sumia na escala das entradas.
+    id: 'fin.linhaEntradas', aba: 'financeiro', rotulo: 'Entradas no tempo (linha)',
     visivel: (c) => new Set(c.fe.map((e) => e.data)).size > 1,
     render: (c) => {
-      const f = calcularFinanceiro(c);
-      const dias = [...f.porDia.entries()].sort(([a], [b]) => a.localeCompare(b));
+      const dias = [...calcularFinanceiro(c).porDia.entries()].sort(([a], [b]) => a.localeCompare(b));
       return (
-        <Painel titulo="Entradas e custo total no tempo" sub="Evolução dia a dia · a distância entre as linhas é o valor líquido">
-          <GraficoFinanceiroLinha rotulos={dias.map(([d]) => fmtData(d))} entradas={dias.map(([, x]) => x.entradas)} custos={dias.map(([, x]) => x.custo)} />
+        <Painel titulo="Entradas no tempo" sub="Valor das NFs entregues, dia a dia">
+          <GraficoFinanceiroLinha rotulos={dias.map(([d]) => fmtData(d))} valores={dias.map(([, x]) => x.entradas)} rotulo="Entradas" cor={COR.verde} />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'fin.linhaCustos', aba: 'financeiro', rotulo: 'Custo total no tempo (linha)',
+    visivel: (c) => new Set(c.fe.map((e) => e.data)).size > 1,
+    render: (c) => {
+      const dias = [...calcularFinanceiro(c).porDia.entries()].sort(([a], [b]) => a.localeCompare(b));
+      return (
+        <Painel titulo="Custo total no tempo" sub="Frete + custos da equipe, dia a dia">
+          <GraficoFinanceiroLinha rotulos={dias.map(([d]) => fmtData(d))} valores={dias.map(([, x]) => x.custo)} rotulo="Custo total" cor={COR.vermelho} />
         </Painel>
       );
     },
@@ -2460,10 +2473,12 @@ const B: Bloco[] = [
   },
   {
     id: 'fin.picos', aba: 'financeiro', rotulo: 'Picos e pisos de ganho',
+    // Só com mais de um dia (na visão diária não é necessário, 24/11/2026).
+    visivel: (c) => new Set(c.fe.map((e) => e.data)).size > 1,
     render: (c) => {
-      // Ganho = valor líquido (entradas − custo total). Com mais de um dia, por dia; num dia só, por rota.
+      // Ganho = valor líquido (entradas − custo total), por dia.
       const f = calcularFinanceiro(c);
-      const porDia = new Set(c.fe.map((e) => e.data)).size > 1;
+      const porDia = true;
       const itens: [string, number][] = porDia
         ? [...f.porDia.entries()].map(([d, x]) => [fmtData(d), x.liquido])
         : [...f.porRota.values()].map((x) => [x.rota, x.liquido]);
@@ -2669,7 +2684,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
   // Revisão de 24/11/2026: indicadores, eficiência das rotas com vale, comparativos com × sem vale, motivos/motoristas, registros e, por último, os alertas.
   vales: [['vales.kpis'], ['vales.eficienciaRotas'], ['vales.comSem'], ['vales.impacto'], ['vales.rotas'], ['vales.motivos', 'vales.motoristas'], ['vales.tabela'], ['vales.alertas']],
   // Revisão de 24/11/2026: indicadores, entradas × custos (barras e linha), rotas de maior custo e picos/pisos de ganho, pagamentos e tipos, tabelas.
-  financeiro: [['fin.kpis'], ['fin.dia'], ['fin.linha'], ['fin.maiorCusto', 'fin.picos'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
+  financeiro: [['fin.kpis'], ['fin.dia'], ['fin.linhaEntradas', 'fin.linhaCustos'], ['fin.maiorCusto', 'fin.picos'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
   registros: [['reg.tabela'], ['reg.avisos']],
 };
 
