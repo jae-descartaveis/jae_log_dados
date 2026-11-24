@@ -647,6 +647,58 @@ function EficienciaDiasRota({ c, rota }: { c: Contexto; rota: string }) {
   );
 }
 
+/**
+ * Valores por setor responsável (24/11/2026): só cancelamentos, ameaçado por reentrega e total ameaçado.
+ * Cada NF conta uma vez por coluna (a de maior valor registrado), mesmo com várias tentativas. No total, a NF que foi
+ * para reentrega e depois cancelada também conta uma vez só.
+ */
+function ValoresPorSetor({ fd }: { fd: Devolucao[] }) {
+  const m = new Map<string, { canc: Map<string, number>; reent: Map<string, number>; todas: Map<string, number> }>();
+  const por = (mapa: Map<string, number>, nf: string, v: number) => mapa.set(nf, Math.max(mapa.get(nf) ?? 0, v));
+  for (const x of fd) {
+    const k = x.setor || '(sem setor)';
+    const l = m.get(k) ?? { canc: new Map(), reent: new Map(), todas: new Map() };
+    por(x.tratativa === 'CANCELAR' ? l.canc : l.reent, x.nf, x.valor);
+    por(l.todas, x.nf, x.valor);
+    m.set(k, l);
+  }
+  const soma = (mapa: Map<string, number>) => [...mapa.values()].reduce((a, v) => a + v, 0);
+  const linhas = [...m].map(([setor, l]) => ({ setor, canc: soma(l.canc), reent: soma(l.reent), total: soma(l.todas) })).sort((a, b) => b.total - a.total);
+  if (!linhas.length) return null;
+  const t = { canc: linhas.reduce((a, x) => a + x.canc, 0), reent: linhas.reduce((a, x) => a + x.reent, 0), total: linhas.reduce((a, x) => a + x.total, 0) };
+  return (
+    <div style={{ marginTop: 14 }}>
+      <h3 className="rotulo" style={{ marginBottom: 6 }}>Valores por setor</h3>
+      <table className={s.notasMotivo}>
+        <thead>
+          <tr>
+            <th>Setor</th>
+            <th data-num>Cancelamentos</th>
+            <th data-num>Ameaçado por reentrega</th>
+            <th data-num>Total ameaçado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map((x) => (
+            <tr key={x.setor}>
+              <td>{x.setor}</td>
+              <td data-num style={{ color: x.canc ? 'var(--vermelho)' : undefined, fontWeight: 600 }}>{fmtMoeda(x.canc)}</td>
+              <td data-num style={{ color: x.reent ? 'var(--amarelo)' : undefined, fontWeight: 600 }}>{fmtMoeda(x.reent)}</td>
+              <td data-num style={{ fontWeight: 700 }}>{fmtMoeda(x.total)}</td>
+            </tr>
+          ))}
+          <tr>
+            <td style={{ fontWeight: 700 }}>Total</td>
+            <td data-num style={{ color: 'var(--vermelho)', fontWeight: 700 }}>{fmtMoeda(t.canc)}</td>
+            <td data-num style={{ color: 'var(--amarelo)', fontWeight: 700 }}>{fmtMoeda(t.reent)}</td>
+            <td data-num style={{ fontWeight: 700 }}>{fmtMoeda(t.total)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Devoluções no tempo (visão mensal): reentregas e cancelamentos por dia ou por semana, à escolha. */
 function DevolucoesNoTempo({ c }: { c: Contexto }) {
   const [por, setPor] = useState<'dias' | 'semanas'>('dias');
@@ -1853,8 +1905,9 @@ const B: Bloco[] = [
         { nome: 'Cancelamentos', cor: 'var(--vermelho)' },
       ];
       return (
-        <Painel titulo="Setor responsável" sub="Ocorrências por setor">
+        <Painel titulo="Setor responsável" sub="Ocorrências e valores por setor">
           <BarrasDivididas grande series={series} dados={[...porSetor].map(([rotulo, partes]) => ({ rotulo, partes }))} />
+          <ValoresPorSetor fd={fd} />
 
           <div className={s.idsSetor}>
             <h3 className="rotulo">IDs de motivo por setor</h3>
