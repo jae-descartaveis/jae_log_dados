@@ -33,7 +33,6 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 |---|---|---|
 | 69 | **Documento de revisão dos gráficos e indicadores do Dashboard**: você manda um documento com todas as mudanças visuais; o Claude aplica. | Revisão visual do Dashboard |
 | 70 | **Documento de revisão do Comparativo**: mudanças visuais, no mesmo formato do item 69. Inclui o antigo item 61 (vários períodos lado a lado, linha do tempo sobreposta, comparativo no PDF). | Revisão do Comparativo |
-| 85 | **Criar a tabela de feedback dos alertas** (o Claude não tem permissão para mexer no banco): no terminal da pasta do projeto, rode `npx supabase db push --remote` e confirme com `Y`. Aplica `supabase/migrations/0017_alertas_feedback.sql`, que só cria a tabela nova `alertas_feedback`. Até lá, os botões Útil / Pouco útil não gravam. | Feedback dos alertas |
 | 59 | **Retornos sem NF (21 operações): apontar qual NF voltou.** As NFs de cada romaneio estão no arquivo `dados-locais/item59-retornos-sem-nf.csv` (fora do git; abre no Excel). **Cancelamento**: a NF continua no romaneio, então a equipe aponta qual da lista voltou. **Reentrega**: o Fusion tira a NF do romaneio original e ela não aparece na lista; a equipe precisa apontar pelo canhoto. Tentei achar candidatas pelo código do pedido, mas deu 65 por operação: não ajuda. | Motivo desses retornos |
 
 ## Para você conferir
