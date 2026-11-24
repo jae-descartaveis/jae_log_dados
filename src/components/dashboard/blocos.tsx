@@ -2444,7 +2444,6 @@ export const BLOCOS: Record<string, Bloco> = Object.fromEntries(B.map((b) => [b.
 
 export const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'resumo', rotulo: 'Resumo' },
-  { id: 'alertas', rotulo: 'Alertas' },
   { id: 'dia', rotulo: 'Por dia' },
   { id: 'rotas', rotulo: 'Rotas' },
   { id: 'equipe', rotulo: 'Equipe' },
@@ -2452,6 +2451,7 @@ export const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'vales', rotulo: 'Vales' },
   { id: 'financeiro', rotulo: 'Financeiro' },
   { id: 'registros', rotulo: 'Registros' },
+  { id: 'alertas', rotulo: 'Alertas' },
 ];
 
 /**
