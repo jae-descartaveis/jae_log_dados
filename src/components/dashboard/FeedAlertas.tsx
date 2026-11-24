@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { PlacarFeedback } from '@/app/api/alertas/feedback/route';
-import type { Referencia } from '@/app/api/alertas/referencias/route';
+import type { Referencia } from '@/app/api/alertas/comparacoes/route';
 import { chavesPeriodo, contar, fmtData, fmtMoeda, fmtNum, fmtPct, fmtPeriodo, porGrupo } from '@/lib/dados/agregacoes';
 import { aplicarFiltros, FILTROS_VAZIOS } from '@/lib/dados/filtros';
 import type { Devolucao, Entrega } from '@/lib/dados/tipos';
@@ -1044,7 +1044,7 @@ export function FeedAlertas({ c, fin, vales, impacto }: { c: Contexto; fin: Fin;
     setRefs([]);
     if (c.impressao || !unico) return;
     let vivo = true;
-    fetch(`/api/alertas/referencias?visao=${c.visao}&periodo=${encodeURIComponent(c.periodo)}`)
+    fetch(`/api/alertas/comparacoes?visao=${c.visao}&periodo=${encodeURIComponent(c.periodo)}`)
       .then((r) => (r.ok ? r.json() : { referencias: [] }))
       .then((j: { referencias?: Referencia[] }) => vivo && setRefs(j.referencias ?? []))
       .catch(() => undefined);
