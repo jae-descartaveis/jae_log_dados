@@ -1483,3 +1483,10 @@ button.mapaCel:hover {
 :global([data-relatorio]) .legenda {
   break-after: avoid;
 }
+
+/* Eficiência em destaque na tabela (ex.: ponderada da aba Rotas): fundo da faixa do semáforo. */
+.efDestaque {
+  display: inline-block;
+  padding: 1px 6px;
+  font-weight: 700;
+}

@@ -57,6 +57,8 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 ## Concluídos recentemente
 
+- **Revisão da aba Rotas** (item 69, 24/11/2026): indicadores em nova ordem (duas linhas; maior volume acumulado só com mais de um dia; pior e melhor eficiência acumulada, empate pela que tem mais pedidos); sem vale × com vale; "Rotas por quantidade de pedidos"; eficiência por rota no ranking ordenável; tabela com eficiências coloridas e a ponderada em destaque; pedidos retornados por rota expansível com as notas; recorrência com a eficiência dia a dia de cada rota (fora da visão de um dia); controle de veículos em nova ordem, sem Dias.
+
 - **Aba Resumo remodelada** (item 85, 23/11/2026; compartilhada diariamente): (A) indicadores Total de NF, NFs entregues, Eficiência, Ocorrências, Reentregas, Cancelamentos, Rotas; (B) eficiência por rota com NFs, entregues e ocorrências, ordenável por qualquer coluna (substitui "Pedidos por rota"); (C) retornos por motivo com o setor responsável; (D) eficiência por rota em quadro compacto; (E) valor de entrada e custo/frete (Fusion + planilha); (F) vales, vales realizados e eficiência dos vales. Alertas operacionais saíram do Resumo e vão virar uma aba própria.
 
 - **Ao vivo: devoluções em tempo real e botão Enviar para o dashboard** (item 84, 23/11/2026). Bloco **Devoluções do dia** acima de Vales, relido a cada 1 min: NFs registradas × ocorrências da planilha do dia, reentregas, cancelamentos, valor, **falta registrar por rota** e as NFs que chegam com o painel aberto marcadas como "nova". Botão **Enviar para o dashboard** (admin/operador): grava o dia como está (operações, devoluções, vales, custos) e abre o dia no dashboard para gerar o PDF; o corte das 22h corrige depois.
