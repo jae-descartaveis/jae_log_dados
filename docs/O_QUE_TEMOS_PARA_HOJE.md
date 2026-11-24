@@ -31,13 +31,8 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 
 | # | Item | Bloqueia |
 |---|---|---|
-| 83 | **Refaturadas: cancelamento ou grupo próprio?** (regra 56) Hoje a NF antiga conta como cancelada, com o rótulo "refaturada". Das 35 reentregas paradas: 18 refaturadas, 13 na malha fina, 4 em aberto. Se virar grupo próprio, ela sai da contagem de cancelamentos e ganha uma situação só dela. | Contagem de cancelamentos |
-| 82 | **Vales: pedir que a placa seja sempre preenchida** na planilha de vales (sem placa não dá para saber se saiu com uma rota ou numa ida só de vales). Decidido em 23/11: a ligação é só pela placa no mesmo dia (a coluna ROTA é o bairro do cliente). | Vales sem rota |
-| 71 | **Colar de volta o ID da planilha no `.env.local`**: a linha `GOOGLE_PLANILHA_DIARIA_ID=` ficou vazia (19/11). Afeta só o computador (Ao vivo local, corte e robô à mão); o site e os agendamentos usam os segredos. | Comandos locais |
-| 80 | **Conferir os nomes que não casam** na planilha de custos: 6 lançamentos de nomes que aparecem em duas rotas no mesmo dia e 10 de nomes que não estão na equipe do dia (ex.: "LUGAS GOMES", "DIRAN", "ERALDO"). O total está certo; só ficam sem rota. Pode ser só padronizar o nome na planilha. | Custo por rota completo |
 | 69 | **Documento de revisão dos gráficos e indicadores do Dashboard**: você manda um documento com todas as mudanças visuais; o Claude aplica. | Revisão visual do Dashboard |
 | 70 | **Documento de revisão do Comparativo**: mudanças visuais, no mesmo formato do item 69. Inclui o antigo item 61 (vários períodos lado a lado, linha do tempo sobreposta, comparativo no PDF). | Revisão do Comparativo |
-| 66 | **Cadastrar `GOOGLE_PLANILHA_DEVOLUCOES_ID` no GitHub** (Settings → Secrets and variables → Actions) **e na Vercel** (Settings → Environment Variables, depois Redeploy), com o ID da planilha online de devoluções. Sem o GitHub, os agendamentos só avisam; sem a Vercel, o Ao vivo mostra "não configurada" nas devoluções. Opcional: `GOOGLE_PLANILHA_CUSTOS_ID` na Vercel, para o botão Enviar levar também os custos do dia. | Devoluções automáticas e Ao vivo |
 | 59 | **Retornos sem NF (21 operações): apontar qual NF voltou.** As NFs de cada romaneio estão no arquivo `dados-locais/item59-retornos-sem-nf.csv` (fora do git; abre no Excel). **Cancelamento**: a NF continua no romaneio, então a equipe aponta qual da lista voltou. **Reentrega**: o Fusion tira a NF do romaneio original e ela não aparece na lista; a equipe precisa apontar pelo canhoto. Tentei achar candidatas pelo código do pedido, mas deu 65 por operação: não ajuda. | Motivo desses retornos |
 
 ## Para você conferir
@@ -56,6 +51,8 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | 15b | Exportação em Excel (CSV de operações já existe). | — |
 
 ## Concluídos recentemente
+
+- **Decisões da lista "Aguardando você"** (24/11/2026): 83 refaturada conta como **cancelamento** (fica assim); 82 vale sem placa = informação perdida pelo motorista: o vale fica guardado e nos totais, mas **sem rota específica** (alerta na aba Vales); 71 resolvido; 80 ignorado; 66 feito (segredo no GitHub e variável na Vercel).
 
 - **Revisão da aba Rotas** (item 69, 24/11/2026): indicadores em nova ordem (duas linhas; maior volume acumulado só com mais de um dia; pior e melhor eficiência acumulada, empate pela que tem mais pedidos); sem vale × com vale; "Rotas por quantidade de pedidos"; eficiência por rota no ranking ordenável; tabela com eficiências coloridas e a ponderada em destaque; pedidos retornados por rota expansível com as notas; recorrência com a eficiência dia a dia de cada rota (fora da visão de um dia); controle de veículos em nova ordem, sem Dias.
 

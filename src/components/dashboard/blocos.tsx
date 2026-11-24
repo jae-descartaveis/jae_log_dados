@@ -110,6 +110,8 @@ function eixoTempo(c: Contexto, comDevolucoes: boolean): { chaves: string[]; rot
  * os dos dias do filtro. Rota do vale = a da operação ligada; sem operação, a escrita na planilha de vales.
  */
 const cacheVales = new WeakMap<Entrega[], ReturnType<typeof montarVales>>();
+/** Rota dos vales sem placa: a informação se perdeu (o motorista não repassou a placa para o controle). */
+const SEM_PLACA = '(sem placa: rota não informada)';
 function calcularVales(c: Contexto) {
   let r = cacheVales.get(c.fe);
   if (!r) cacheVales.set(c.fe, (r = montarVales(c)));
@@ -120,7 +122,9 @@ function montarVales(c: Contexto) {
   const dias = new Set(c.fe.map((e) => e.data));
   const lista = (c.vales ?? [])
     .filter((x) => (x.idCarga ? ops.has(`${x.data}|${x.idCarga}`) : dias.has(x.data)))
-    .map((x) => ({ ...x, rotaOp: (x.idCarga && ops.get(`${x.data}|${x.idCarga}`)?.rota) || x.rota || '(sem rota)' }));
+    // Sem placa = informação perdida (o motorista não deixou a placa para o controle; decisão de 24/11/2026): o vale
+    // fica guardado e entra nos totais, mas sem rota específica. Com placa e sem operação = ida só de vales.
+    .map((x) => ({ ...x, rotaOp: (x.idCarga && ops.get(`${x.data}|${x.idCarga}`)?.rota) || (x.placa ? x.rota || '(sem rota)' : SEM_PLACA) }));
   const sim = lista.filter((x) => x.status === 'SIM').length;
   const nao = lista.filter((x) => x.status === 'NÃO').length;
   // Sem STATUS: reprogramado se o código reaparece em outro dia; senão, sem retorno (ainda).
@@ -1886,8 +1890,8 @@ const B: Bloco[] = [
             </BlocoAlerta>
           )}
           {semPlaca > 0 && (
-            <BlocoAlerta tipo="info" titulo="Vales sem placa na planilha" destaque={semPlaca}>
-              <p style={{ fontSize: 12 }}>Sem a placa não dá para saber se o vale saiu com uma rota ou numa ida só de vales. Peça o preenchimento.</p>
+            <BlocoAlerta tipo="aviso" titulo="Vales sem placa: rota não informada pelo motorista" destaque={semPlaca}>
+              <p style={{ fontSize: 12 }}>A placa não foi repassada para quem faz o controle, então a rota desses vales se perdeu. Eles ficam guardados e entram nos totais, mas sem rota específica.</p>
             </BlocoAlerta>
           )}
         </Painel>
