@@ -2268,16 +2268,23 @@ export function Linhas({ linhas, c, incluir, colunas = true }: { linhas: ItemLay
               </div>
             );
           }
+          // Regra de 24/11/2026 (DESIGN.md §7): blocos lado a lado com a mesma altura. Cada par (esquerda[i],
+          // direita[i]) ocupa a MESMA linha da grade; em tela estreita, a ordem volta a ser coluna por coluna.
+          const n = Math.max(esq.length, dir.length);
+          const celula = (id: string | undefined, lado: 'esq' | 'dir', j: number) => (
+            <div key={`${lado}-${j}`} className={s.colunaCel} data-lado={lado} style={{ ['--o' as string]: j + 1 }}>
+              {id ? bloco(id) : null}
+            </div>
+          );
           return (
             <div key={i} className={s.colunas}>
-              <div className={s.coluna}>
+              <div className={s.colunaCel} data-lado="esq" style={{ ['--o' as string]: 0 }}>
                 <h3 className={s.tituloColuna}>{item.titulos[0]}</h3>
-                {esq.map(bloco)}
               </div>
-              <div className={s.coluna}>
+              <div className={s.colunaCel} data-lado="dir" style={{ ['--o' as string]: 0 }}>
                 <h3 className={s.tituloColuna}>{item.titulos[1]}</h3>
-                {dir.map(bloco)}
               </div>
+              {Array.from({ length: n }, (_, j) => [celula(esq[j], 'esq', j), celula(dir[j], 'dir', j)])}
             </div>
           );
         }
