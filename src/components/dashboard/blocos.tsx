@@ -37,6 +37,7 @@ import { operacoesDe, type Detalhe } from './DetalheOperacoes';
 import { COR } from '@/lib/ui/cores';
 import { GraficoDevolucoesTempo, GraficoFinanceiroDias, GraficoFinanceiroLinha, GraficoLinhaDias, GraficoPedidosRealizadas } from './Graficos';
 import { Tabela, type Coluna } from './Tabela';
+import { FeedAlertas } from './FeedAlertas';
 import { Alerta, Barras, BarrasDivididas, BlocoAlerta, COR_SEMAFORO, Kpi, Kpis, LinhasAlerta, Painel, Ranking, RankingEmpilhado, Sinal } from './ui';
 import s from './dashboard.module.css';
 
@@ -114,7 +115,7 @@ function eixoTempo(c: Contexto, comDevolucoes: boolean): { chaves: string[]; rot
 const cacheVales = new WeakMap<Entrega[], ReturnType<typeof montarVales>>();
 /** Rota dos vales sem placa: a informação se perdeu (o motorista não repassou a placa para o controle). */
 const SEM_PLACA = '(sem placa: rota não informada)';
-function calcularVales(c: Contexto) {
+export function calcularVales(c: Contexto) {
   let r = cacheVales.get(c.fe);
   if (!r) cacheVales.set(c.fe, (r = montarVales(c)));
   return r;
@@ -196,7 +197,7 @@ function ValesDaRota({ lista }: { lista: ReturnType<typeof calcularVales>['lista
  * Quanto os vales pesariam na eficiência: por rota e no período, só pedidos (oficial) × ponderada com os vales.
  * Só operações com vale ligado pela placa.
  */
-function impactoVales(c: Contexto) {
+export function impactoVales(c: Contexto) {
   const t = consolidar(c.fe);
   const so = eficiencia(t.realizadas, t.pedidos);
   const rotas = porGrupo(c.fe, (e) => e.rota)
@@ -300,7 +301,7 @@ const somar = (a: Valores, b: Omit<Valores, 'custo' | 'liquido'>) => {
  * total (dos dias filtrados), mas não nas rotas.
  */
 const cacheFin = new WeakMap<Entrega[], ReturnType<typeof montarFinanceiro>>();
-function calcularFinanceiro(c: Contexto) {
+export function calcularFinanceiro(c: Contexto) {
   let r = cacheFin.get(c.fe);
   if (!r) cacheFin.set(c.fe, (r = montarFinanceiro(c)));
   return r;
@@ -1372,98 +1373,9 @@ const B: Bloco[] = [
   },
   {
     // Aba própria desde 24/11/2026 (saiu do Resumo); a nova versão dos alertas será definida pelo usuário.
-    id: 'alertas.operacionais', aba: 'alertas', rotulo: 'Alertas operacionais',
-    /**
-     * Só aparece o que chama atenção (pedido do usuário, 17/11/2026):
-     * 1. as 3 rotas com pior eficiência abaixo da meta;
-     * 2. rotas reincidentes: abaixo da meta em 2+ dias do período (semana/mês);
-     * 3. equipes (motorista + ajudante) com mais ocorrências, a partir de 2;
-     * 4. motivo com mais reentregas e motivo com mais cancelamentos (separados);
-     * 5. clientes com mais devoluções, a partir de 2.
-     */
-    render: ({ fe, fd, motivos }) => {
-      const rotas = d(fe).rotas.filter((r) => r.eficiencia !== null);
-      const abaixo = rotas.filter((r) => r.eficiencia! < META_EFICIENCIA).sort((a, b) => a.eficiencia! - b.eficiencia!);
-
-      // Reincidência: eficiência de cada rota em cada dia.
-      const porRotaDia = porGrupo(fe, (e) => `${e.rota}\u0000${e.data}`);
-      const diasAbaixo = new Map<string, number>();
-      for (const g of porRotaDia) {
-        if (g.eficiencia !== null && g.eficiencia < META_EFICIENCIA) {
-          const rota = g.chave.split('\u0000')[0];
-          diasAbaixo.set(rota, (diasAbaixo.get(rota) ?? 0) + 1);
-        }
-      }
-      const variosDias = new Set(fe.map((e) => e.data)).size > 1;
-      const reincidentes = [...diasAbaixo].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
-
-      // Equipe = motorista + ajudante(s) registrados na devolução.
-      const equipes = contar(
-        fd.filter((x) => x.motorista || x.ajudantes),
-        (x) => [x.motorista, x.ajudantes].filter(Boolean).join(' + '),
-      ).filter(([, n]) => n >= 2);
-
-      // Motivo com mais reentregas e motivo com mais cancelamentos, separados.
-      const codigo = new Map(motivos.map((m) => [chave(m.descricao), m.codigo]));
-      const comId = (m: string) => `${codigo.get(chave(m)) ?? '—'} - ${m}`;
-      const [topReent] = contar(fd.filter((x) => x.tratativa === 'REENTREGA'), (x) => x.motivo);
-      const [topCanc] = contar(fd.filter((x) => x.tratativa === 'CANCELAR'), (x) => x.motivo);
-
-      // Clientes com mais devoluções (a partir de 2 no período).
-      const clientes = contar(fd.filter((x) => x.cliente), (x) => x.cliente).filter(([, n]) => n >= 2);
-
-      const nada = !abaixo.length && !reincidentes.length && !equipes.length && !topReent && !topCanc && !clientes.length;
-      const L = (r: React.ReactNode, v: React.ReactNode): [React.ReactNode, React.ReactNode] => [r, v];
-
-      return (
-        <Painel titulo="Alertas operacionais" sub="Só aparece o que pede atenção no período">
-          <div className={s.alertas}>
-            {!fe.length && !fd.length && <BlocoAlerta tipo="info" titulo="Nenhum dado no filtro atual" />}
-            {(fe.length > 0 || fd.length > 0) && nada && <BlocoAlerta tipo="ok" titulo="Nenhum ponto de atenção no período" />}
-
-            {abaixo.length > 0 && (
-              <BlocoAlerta
-                tipo={abaixo.some((r) => r.semaforo === 'VERMELHO') ? 'erro' : 'aviso'}
-                titulo={abaixo.length > 3 ? `Piores rotas (${abaixo.length} abaixo da meta de 98%)` : 'Rotas abaixo da meta de 98%'}
-                destaque={`${abaixo.length} de ${rotas.length}`}
-              >
-                <LinhasAlerta linhas={abaixo.slice(0, 3).map((r) => L(r.chave, <>{fmtPct(r.eficiencia)} <Sinal semaforo={r.semaforo} /></>))} />
-              </BlocoAlerta>
-            )}
-
-            {variosDias && reincidentes.length > 0 && (
-              <BlocoAlerta tipo="erro" titulo="Rotas reincidentes (abaixo da meta em 2 ou mais dias)" destaque={reincidentes.length}>
-                <LinhasAlerta linhas={reincidentes.slice(0, 3).map(([r, n]) => L(r, `${n} dias`))} />
-              </BlocoAlerta>
-            )}
-
-            {equipes.length > 0 && (
-              <BlocoAlerta tipo="aviso" titulo="Equipes com mais ocorrências" destaque={equipes[0][1]}>
-                <LinhasAlerta linhas={equipes.slice(0, 3).map(([eq, n]) => L(eq, `${n} ocorrências`))} />
-              </BlocoAlerta>
-            )}
-
-            {topReent && (
-              <BlocoAlerta tipo="aviso" titulo="Motivo com mais reentregas" destaque={topReent[1]}>
-                <LinhasAlerta linhas={[L(comId(topReent[0]), `${topReent[1]} reentregas`)]} />
-              </BlocoAlerta>
-            )}
-
-            {topCanc && (
-              <BlocoAlerta tipo="erro" titulo="Motivo com mais cancelamentos" destaque={topCanc[1]}>
-                <LinhasAlerta linhas={[L(comId(topCanc[0]), `${topCanc[1]} cancelamentos`)]} />
-              </BlocoAlerta>
-            )}
-
-            {clientes.length > 0 && (
-              <BlocoAlerta tipo="aviso" titulo="Clientes com mais devoluções" destaque={clientes[0][1]}>
-                <LinhasAlerta linhas={clientes.slice(0, 3).map(([c, n]) => L(c, `${n} devoluções`))} />
-              </BlocoAlerta>
-            )}
-          </div>
-        </Painel>
-      );
-    },
+    id: 'alertas.operacionais', aba: 'alertas', rotulo: 'Feed de alertas operacionais',
+    // Feed (pedido de 24/11/2026): cada alerta num quadro, com nível e tags de tema; geração em FeedAlertas.tsx.
+    render: (c) => <FeedAlertas c={c} fin={calcularFinanceiro(c)} vales={calcularVales(c)} impacto={impactoVales(c)} />,
   },
 
   // ============================== POR DIA

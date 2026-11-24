@@ -1662,3 +1662,161 @@ button.mapaCel:hover {
     max-height: 340px;
   }
 }
+
+/* ---------- Feed de alertas operacionais (aba Alertas) */
+.feedFiltros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 20px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--borda);
+}
+.feedGrupo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.feedChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.feedChips button {
+  height: 28px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-sec);
+  cursor: pointer;
+}
+.feedChips button i {
+  width: 8px;
+  height: 8px;
+  background: var(--cor);
+}
+.feedChips button[aria-pressed='true'] {
+  background: var(--teal-700);
+  border-color: var(--teal-700);
+  color: #fff;
+}
+.feedChips button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.feedLimpar {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--borda);
+  background: var(--superficie-alt);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-sec);
+  cursor: pointer;
+}
+.feedContagem {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.feedItem {
+  border: 1px solid var(--borda);
+  border-left: 4px solid var(--borda-forte);
+  background: var(--superficie);
+  padding: 12px 14px;
+  break-inside: avoid;
+}
+.feedCab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.feedNivel {
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.feedTag {
+  padding: 1px 6px;
+  border: 1px solid var(--borda);
+  background: var(--superficie-alt);
+  font-size: 11px;
+  color: var(--texto-sec);
+}
+.feedNovo {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px dashed var(--teal-700);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--teal-700);
+}
+.feedTitulo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.feedTitulo h4 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--texto);
+}
+.feedTitulo strong {
+  font-family: var(--fonte-mono);
+  font-size: 18px;
+  white-space: nowrap;
+}
+.feedDescricao {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--texto-sec);
+}
+.feedLinhas {
+  margin-top: 8px;
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+}
+.feedLinhas > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 34%) 1fr;
+  gap: 12px;
+  padding: 3px 0;
+  border-top: 1px solid var(--borda);
+}
+.feedLinhas dt {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.feedLinhas dd {
+  color: var(--texto-sec);
+}
+@media (max-width: 768px) and (pointer: coarse) {
+  .feedContagem {
+    margin-left: 0;
+  }
+  .feedLinhas > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .feedNovo {
+    margin-left: 0;
+  }
+}
