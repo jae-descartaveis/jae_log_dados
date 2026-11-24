@@ -1580,22 +1580,20 @@ button.mapaCel:hover {
   font-size: 14px;
 }
 
-/* ---------- Devoluções: 4 indicadores em cima; os 2 valores (reentregas | cancelamentos) ocupam a linha de baixo inteira ---------- */
+/* ---------- Devoluções: indicadores em grade de 4 colunas; valores logo abaixo de Reentregas e Cancelamentos ---------- */
 .kpisGradeDev {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   background: var(--superficie);
   border: 1px solid var(--borda);
 }
-.kpisGradeDev > .kpi:nth-child(5) {
-  border-left: 0;
-}
 .kpisGradeDev > .kpi:nth-child(n + 5) {
-  grid-column: span 2;
+  border-top: 1px solid var(--borda);
   border-top-width: 1px;
-  border-top-color: var(--borda);
 }
-.kpisGradeDev > .kpi:nth-child(6) {
+.kpisGradeDev > :nth-child(4n + 2),
+.kpisGradeDev > :nth-child(4n + 3),
+.kpisGradeDev > :nth-child(4n + 4) {
   border-left: 1px solid var(--borda);
 }
 

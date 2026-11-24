@@ -1694,7 +1694,7 @@ const B: Bloco[] = [
     id: 'dev.kpis', aba: 'devolucoes', rotulo: 'Indicadores de devoluções',
     render: ({ fe, fd }) => {
       // Revisão de 24/11/2026. Linha de cima: devoluções, reentregas, cancelamentos, rotas com devolução.
-      // Linha de baixo, ocupando a largura toda: valor das reentregas e dos cancelamentos (marrom e vermelho).
+      // Linha de baixo: cliente com mais devoluções | valor das reentregas | valor dos cancelamentos | rota com mais devoluções.
       const r = resumoDevolucoes(fd);
       const pctDev = (n: number) => (r.total ? `${fmtPct(n / r.total, 0)} das devoluções` : '');
       // Valor arriscado em reentregas: valor das NFs (distintas) que tiveram reentrega no período.
@@ -1705,6 +1705,9 @@ const B: Bloco[] = [
       // Rotas (operações) com ao menos uma devolução: mesmo dia + mesma placa.
       const comDev = new Set(fd.map((x) => `${x.data}|${placaChave(x.veiculo)}`));
       const opsEnvolvidas = fe.filter((e) => comDev.has(`${e.data}|${placaChave(e.veiculo)}`)).length;
+      // Maior recorrência no período: cliente e rota que mais aparecem na base de devoluções.
+      const [topCliente] = contar(fd.filter((x) => x.cliente), (x) => x.cliente);
+      const [topRota] = contar(fd.filter((x) => x.rota), (x) => x.rota);
       return (
         <div className={s.kpisGradeDev}>
           <Kpi
@@ -1717,6 +1720,13 @@ const B: Bloco[] = [
           <Kpi rotulo="Cancelamentos" ajuda={AJUDA.cancelamentos} valor={fmtNum(r.cancelamentos)} cor="var(--vermelho)" contexto={pctDev(r.cancelamentos)} />
           <Kpi rotulo="Rotas com devolução" ajuda={AJUDA.opsEnvolvidas} valor={fmtNum(opsEnvolvidas)} de={fmtNum(fe.length)} contexto="Operações com ao menos uma NF devolvida" />
           <Kpi
+            rotulo="Cliente com mais devoluções"
+            ajuda="Cliente que mais aparece na base de devoluções no período (cada tentativa conta)."
+            valor={topCliente?.[0] ?? '—'}
+            menor
+            contexto={topCliente ? `${fmtNum(topCliente[1])} devolução(ões) no período` : 'sem devoluções'}
+          />
+          <Kpi
             rotulo="Valor arriscado em reentregas"
             ajuda="Soma do valor das NFs que tiveram reentrega no período (cada NF conta uma vez, mesmo com várias tentativas)."
             valor={fmtMoeda(valorReent)}
@@ -1725,6 +1735,13 @@ const B: Bloco[] = [
             contexto={`${fmtNum(nfReent.size)} NF(s) em reentrega`}
           />
           <Kpi rotulo="Valor de cancelamentos" valor={fmtMoeda(valorCanc)} cor="var(--vermelho)" menor contexto="Soma das NFs canceladas no período" />
+          <Kpi
+            rotulo="Rota com mais devoluções"
+            ajuda="Rota que mais aparece na base de devoluções no período (cada tentativa conta)."
+            valor={topRota?.[0] ?? '—'}
+            menor
+            contexto={topRota ? `${fmtNum(topRota[1])} devolução(ões) no período` : 'sem devoluções'}
+          />
         </div>
       );
     },
