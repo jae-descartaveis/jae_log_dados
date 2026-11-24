@@ -1546,3 +1546,18 @@ button.mapaCel:hover {
   color: var(--vermelho);
   font-weight: 600;
 }
+
+/* Caixa de seleção de filtro no cabeçalho de um gráfico (ex.: mostrar quem tem até 3 pedidos). */
+.caixaFiltro {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--texto-sec);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.caixaFiltro input {
+  accent-color: var(--teal-700);
+  margin: 0;
+}

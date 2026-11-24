@@ -125,6 +125,8 @@ export function Ranking(props: {
   extra?: (rotulo: string) => string;
   /** Na tela: clicar no rótulo abre, abaixo da barra, este conteúdo (ex.: rotas feitas, gráfico de eficiência). */
   expandir?: (rotulo: string) => React.ReactNode;
+  /** Controle extra no cabeçalho, antes da ordenação (ex.: caixa de seleção de filtro). Só na tela. */
+  controle?: React.ReactNode;
 }) {
   const [ordem, setOrdem] = useState(props.ordemPadrao ?? 'desc');
   const [aberto, setAberto] = useState(false);
@@ -139,6 +141,8 @@ export function Ranking(props: {
       ajuda={props.ajuda}
       acao={
         !props.impressao && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' }}>
+          {props.controle}
           <div className={s.ordem} role="group" aria-label="Ordenar">
             <button aria-pressed={ordem === 'desc'} onClick={() => setOrdem('desc')} title="Do maior para o menor">
               <ArrowDown size={16} /> Maior
@@ -146,6 +150,7 @@ export function Ranking(props: {
             <button aria-pressed={ordem === 'asc'} onClick={() => setOrdem('asc')} title="Do menor para o maior">
               <ArrowUp size={16} /> Menor
             </button>
+          </div>
           </div>
         )
       }
