@@ -1580,27 +1580,23 @@ button.mapaCel:hover {
   font-size: 14px;
 }
 
-/* ---------- Devoluções: indicadores em grade de 4 colunas; valores logo abaixo de Reentregas e Cancelamentos ---------- */
+/* ---------- Devoluções: 4 indicadores em cima; os 2 valores (reentregas | cancelamentos) ocupam a linha de baixo inteira ---------- */
 .kpisGradeDev {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   background: var(--superficie);
   border: 1px solid var(--borda);
 }
+.kpisGradeDev > .kpi:nth-child(5) {
+  border-left: 0;
+}
 .kpisGradeDev > .kpi:nth-child(n + 5) {
-  border-top: 1px solid var(--borda);
+  grid-column: span 2;
   border-top-width: 1px;
+  border-top-color: var(--borda);
 }
-.kpisGradeDev > :nth-child(4n + 2),
-.kpisGradeDev > :nth-child(4n + 3),
-.kpisGradeDev > :nth-child(4n + 4) {
+.kpisGradeDev > .kpi:nth-child(6) {
   border-left: 1px solid var(--borda);
-}
-.kpiVazio {
-  background: var(--superficie-alt);
-}
-.kpisGradeDev > .kpiVazio:nth-child(n + 5) {
-  border-top: 1px solid var(--borda);
 }
 
 /* ---------- Devoluções: mapeamento das reentregas (número em destaque + desfechos) ---------- */
@@ -1638,9 +1634,6 @@ button.mapaCel:hover {
 @media (max-width: 768px) and (pointer: coarse) {
   .kpisGradeDev {
     grid-template-columns: 1fr 1fr;
-  }
-  .kpiVazio {
-    display: none;
   }
   .mapeamento {
     grid-template-columns: 1fr;

@@ -1694,7 +1694,7 @@ const B: Bloco[] = [
     id: 'dev.kpis', aba: 'devolucoes', rotulo: 'Indicadores de devoluções',
     render: ({ fe, fd }) => {
       // Revisão de 24/11/2026. Linha de cima: devoluções, reentregas, cancelamentos, rotas com devolução.
-      // Logo abaixo, alinhados com Reentregas e Cancelamentos: o valor de cada um (reentrega em marrom, cancelamento em vermelho).
+      // Linha de baixo, ocupando a largura toda: valor das reentregas e dos cancelamentos (marrom e vermelho).
       const r = resumoDevolucoes(fd);
       const pctDev = (n: number) => (r.total ? `${fmtPct(n / r.total, 0)} das devoluções` : '');
       // Valor arriscado em reentregas: valor das NFs (distintas) que tiveram reentrega no período.
@@ -1716,7 +1716,6 @@ const B: Bloco[] = [
           <Kpi rotulo="Reentregas" ajuda={AJUDA.reentregas} valor={fmtNum(r.reentregas)} cor="var(--amarelo)" contexto={pctDev(r.reentregas)} />
           <Kpi rotulo="Cancelamentos" ajuda={AJUDA.cancelamentos} valor={fmtNum(r.cancelamentos)} cor="var(--vermelho)" contexto={pctDev(r.cancelamentos)} />
           <Kpi rotulo="Rotas com devolução" ajuda={AJUDA.opsEnvolvidas} valor={fmtNum(opsEnvolvidas)} de={fmtNum(fe.length)} contexto="Operações com ao menos uma NF devolvida" />
-          <span className={s.kpiVazio} aria-hidden />
           <Kpi
             rotulo="Valor arriscado em reentregas"
             ajuda="Soma do valor das NFs que tiveram reentrega no período (cada NF conta uma vez, mesmo com várias tentativas)."
@@ -1726,7 +1725,6 @@ const B: Bloco[] = [
             contexto={`${fmtNum(nfReent.size)} NF(s) em reentrega`}
           />
           <Kpi rotulo="Valor de cancelamentos" valor={fmtMoeda(valorCanc)} cor="var(--vermelho)" menor contexto="Soma das NFs canceladas no período" />
-          <span className={s.kpiVazio} aria-hidden />
         </div>
       );
     },
