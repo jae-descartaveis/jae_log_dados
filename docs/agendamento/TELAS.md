@@ -25,15 +25,15 @@ Levantamento das telas do sistema atual (programa instalado "Controle de Agendam
 | Senha | `senha` (5 dígitos, gerada ao salvar) | cabeçalho do painel | cálculo |
 | Data Agenda | `dataAgenda` | Entrega | a definir |
 | Data Contato | `dataContato` | Entrega | a definir |
-| Ordem Compra | `ordemCompra` | Pedido | a definir (SIG2000: pedidos de compra) |
+| Ordem Compra | `notas[].ordemCompra` | Notas fiscais (por nota) | a definir (SIG2000: pedidos de compra) |
 | Fornecedor | `fornecedor` | Pedido | a definir (SIG2000: fornecedores) |
 | Comprador | `comprador` | Pedido | a definir |
-| Tipo Produto | `tipoProduto` | Pedido | a definir |
-| Quantidade | `quantidade` (volumes) | Carga e nota fiscal | a definir |
-| Peso (Kg) | `pesoKg` | Carga e nota fiscal | a definir |
-| NFS Nota | `nfNumero` | Carga e nota fiscal | a definir |
-| NFS Valor | `nfValor` | Carga e nota fiscal | a definir |
-| XML (caixa) | `xml` | Carga e nota fiscal | a definir |
+| Tipo Produto | `notas[].tipoProduto` | Notas fiscais (por nota) | a definir |
+| Quantidade | `notas[].quantidade` (volumes) | Notas fiscais (por nota) | a definir |
+| Peso (Kg) | `notas[].pesoKg` | Notas fiscais (por nota) | a definir |
+| NFS Nota | `notas[].nfNumero` | Notas fiscais (por nota) | a definir |
+| NFS Valor | `notas[].nfValor` | Notas fiscais (por nota) | a definir |
+| XML (caixa) | `notas[].xml` | Notas fiscais (por nota) | a definir |
 | Previsão Tempo Rec. | `previsaoMin` | Entrega | a definir |
 | Tipo Veículo | `tipoVeiculo` | Entrega | cadastro |
 | Tipo Carga | `tipoCarga` | Entrega | cadastro |
@@ -70,7 +70,7 @@ Levantamento das telas do sistema atual (programa instalado "Controle de Agendam
 
 ## Relatório "Agendamento diário"
 
-Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e **Portão** (local de recebimento). O **valor saiu** do relatório (pedido de 25/11/2026). Mostra a contagem de **carros agendados** e o **total geral** de peso e volumes. Agendamentos cancelados não entram. Impresso em **preto e branco** (logo em preto sólido, faixas cinza no cabeçalho e no total, grade preta).
+Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e **Portão** (local de recebimento). O **valor saiu** do relatório (pedido de 25/11/2026). **Uma linha por nota** (um carro com 3 notas ocupa 3 linhas). Mostra a contagem de **notas agendadas** (= linhas) e o **total geral** de peso e volumes. Agendamentos cancelados não entram. Impresso em **preto e branco** (logo em preto sólido, faixas cinza no cabeçalho e no total, grade preta).
 
 ## Rotina da baixa e reagendamento (informado em 25/11/2026)
 
@@ -78,3 +78,12 @@ Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e *
 - Agendamento com o dia já passado e sem baixa aparece como **Sem baixa** (marca amarela na linha). A Agenda avisa quantos existem e filtra por eles ("Ver pendentes" / situação "Sem baixa").
 - **Cargas sem baixa que passaram do dia são reagendadas:** o Reagendar troca a data, guarda a anterior em `reagendamentos` (aparece como "Reagendado" e no detalhe "Datas anteriores") e volta o agendamento para aguardando. Ainda a confirmar: o reagendamento é sempre manual ou deve ser automático (ex.: virar o dia empurra para o próximo dia útil)?
 - Fluxo pela Agenda: marcar a linha (clique) → **Recebimento** na barra de ações → tela Recebimento com o bloco "Agendamento (somente leitura)" preenchido e os campos da chegada para lançar.
+
+## Várias notas por agendamento (informado em 25/11/2026)
+
+- O que o sistema atual chama de "carros agendados" é, na verdade, **notas agendadas**: a contagem é de **linhas**, e um mesmo carro de um fornecedor pode trazer várias notas (ex.: 4 NFs da mesma empresa num carro só).
+- Modelo: o **agendamento** é a entrega (senha, fornecedor, comprador, datas, portão, veículo, tipo de carga, quem solicitou, situação, recebimento) e tem **uma ou mais notas** (`notas[]`: OC, NF, produto, volumes, peso, valor, XML).
+- **Cadastro:** a seção "Notas fiscais" do formulário tem uma linha por nota, com **Adicionar nota** (a nova já vem com a OC da anterior) e remover. É obrigatório ao menos uma nota com OC e volumes.
+- **Agenda:** uma linha por nota. As notas seguintes do mesmo agendamento mostram os dados do carro em cinza, e a primeira mostra "N NFs". Marcar qualquer linha marca o agendamento inteiro. Indicadores: notas agendadas (em N agendamentos), notas recebidas, notas aguardando.
+- **Agendamento diário:** uma linha por nota; "Notas agendadas" no cabeçalho.
+- **Recebimento:** a baixa é por agendamento (o carro chega uma vez); o valor total da NF-e já vem com a soma das notas, e o bloco somente leitura lista as notas.

@@ -5,14 +5,18 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { diaSemana, fmtData, fmtMoeda, fmtNum, semBaixa, somarDias } from '@/lib/agendamento/regras';
+import { diaSemana, fmtData, fmtNum, semBaixa, somarDias, totaisNotas } from '@/lib/agendamento/regras';
 import type { Agendamento, Recebimento as TRecebimento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
-import { Item } from './DetalheAgendamento';
+import { Item, TabelaNotas } from './DetalheAgendamento';
 import { FormReagendar, Situacao } from './Reagendar';
 import s from './agendamento.module.css';
 
 const URL = '/agendamento/recebimento';
+
+/** OCs e NFs das notas, sem repetir (as notas de um carro costumam ter a mesma OC). */
+const ocs = (a: Agendamento) => [...new Set(a.notas.map((n) => n.ordemCompra))].join(', ');
+const nfs = (a: Agendamento) => a.notas.map((n) => n.nfNumero).filter(Boolean).join(', ') || '—';
 
 /**
  * RECEBIMENTO (baixa): tela própria, como no sistema atual. A baixa é lançada NO DIA SEGUINTE ao da
@@ -97,8 +101,8 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           <table className={s.tabela}>
             <thead>
               <tr>
-                {['Senha', 'Fornecedor', 'OC', 'NF', 'Produto', 'Volumes', 'Local', 'Situação', ''].map((c, i) => (
-                  <th key={i} data-num={c === 'Volumes' || undefined}>
+                {['Senha', 'Fornecedor', 'Notas', 'OC', 'NF', 'Volumes', 'Portão', 'Situação', ''].map((c, i) => (
+                  <th key={i} data-num={c === 'Volumes' || c === 'Notas' || undefined}>
                     <button tabIndex={-1}>{c}</button>
                   </th>
                 ))}
@@ -112,10 +116,10 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                     <td className={s.fornecedor} title={x.fornecedor}>
                       {x.fornecedor}
                     </td>
-                    <td className="mono">{x.ordemCompra}</td>
-                    <td className="mono">{x.nfNumero ?? '—'}</td>
-                    <td>{x.tipoProduto}</td>
-                    <td data-num>{fmtNum(x.quantidade)}</td>
+                    <td data-num>{x.notas.length}</td>
+                    <td className="mono">{ocs(x)}</td>
+                    <td className="mono">{nfs(x)}</td>
+                    <td data-num>{fmtNum(totaisNotas(x.notas).volumes)}</td>
                     <td>{x.local}</td>
                     <td>
                       <Situacao a={x} hoje={hoje} />
@@ -196,7 +200,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                     <td className={s.fornecedor} title={x.fornecedor}>
                       {x.fornecedor}
                     </td>
-                    <td className="mono">{x.nfNumero ?? '—'}</td>
+                    <td className="mono">{nfs(x)}</td>
                     <td data-num>{r.nfeValorTotal !== null ? fmtNum(r.nfeValorTotal, 2) : '—'}</td>
                     <td className="mono">{r.horaEntrada || '—'}</td>
                     <td className="mono">{r.horaInicioDescarga || '—'}</td>
@@ -222,6 +226,7 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const r = a.recebimento;
+  const totais = totaisNotas(a.notas);
   const futuro = a.dataAgenda >= hoje && !r;
 
   const enviar = (e: React.FormEvent<HTMLFormElement>) => {
@@ -293,7 +298,7 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
         </label>
         <label>
           <span className="rotulo">Valor total da NF-e (R$)</span>
-          <input name="nfeValorTotal" defaultValue={String(r?.nfeValorTotal ?? a.nfValor ?? '').replace('.', ',')} inputMode="decimal" className="mono" />
+          <input name="nfeValorTotal" defaultValue={String(r?.nfeValorTotal ?? (totais.temValor ? totais.valor : '')).replace('.', ',')} inputMode="decimal" className="mono" />
         </label>
         <label>
           <span className={`rotulo ${s.obrigatorio}`}>Hora de entrada da NF-e</span>
@@ -332,16 +337,14 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
           <Item r="Senha" v={a.senha} mono />
           <Item r="Fornecedor" v={a.fornecedor} />
           <Item r="Tipo de veículo" v={a.tipoVeiculo} />
-          <Item r="Tipo de produto" v={a.tipoProduto} />
           <Item r="Data do contato" v={fmtData(a.dataContato)} />
-          <Item r="Ordem de compra" v={a.ordemCompra} mono />
-          <Item r="NF" v={a.nfNumero} mono />
-          <Item r="Valor da NF" v={a.nfValor !== null ? fmtMoeda(a.nfValor) : null} mono />
-          <Item r="Volumes" v={fmtNum(a.quantidade)} mono />
-          <Item r="Peso" v={a.pesoKg ? `${fmtNum(a.pesoKg, 2)} kg` : null} mono />
           <Item r="Data agendada" v={fmtData(a.dataAgenda)} />
           <Item r="Situação" v={<Situacao a={a} hoje={hoje} />} />
         </dl>
+        <div style={{ marginTop: 10 }}>
+          <span className="rotulo">Notas fiscais ({a.notas.length})</span>
+          <TabelaNotas notas={a.notas} />
+        </div>
       </fieldset>
 
       {podeEditar && (

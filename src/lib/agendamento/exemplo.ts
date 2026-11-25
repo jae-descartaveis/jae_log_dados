@@ -4,7 +4,7 @@
  * Sai quando as telas passarem a ler do banco / SIG2000.
  */
 import { somarDias } from './regras';
-import type { Agendamento, Cadastros, JanelaRecebimento } from './tipos';
+import type { Agendamento, Cadastros, JanelaRecebimento, Nota } from './tipos';
 
 export const CADASTROS_EXEMPLO: Cadastros = {
   tiposVeiculo: ['Caminhão', 'Carreta', 'Truck', 'Van', 'Utilitário'],
@@ -61,9 +61,30 @@ export function agendamentosExemplo(hoje: string): Agendamento[] {
     [3, 0, 0, 1900, 0, 1, null, 'agendado'],
     [6, 7, 7, 120, 0, 2, null, 'agendado'],
   ];
+  // Agendamentos com mais de uma nota (mesmo carro): índice da linha → notas extras.
+  const EXTRAS: Record<number, number> = { 4: 1, 8: 2, 9: 1, 12: 2 };
   return linhas.map(([dia, f, p, qtd, peso, local, valor, estado], i) => {
     const dataAgenda = somarDias(hoje, dia);
     const recebido = estado === 'recebido';
+    const primeira: Nota = {
+      ordemCompra: String(23300 + i * 17),
+      nfNumero: valor !== null || i % 2 === 0 ? String(100100 + i * 211) : null,
+      nfValor: valor,
+      tipoProduto: c.tiposProduto[p],
+      quantidade: qtd,
+      pesoKg: peso,
+      xml: valor !== null,
+    };
+    // Notas extras: a 1ª repete a OC (outro produto da mesma compra), as demais têm OC própria.
+    const extras: Nota[] = Array.from({ length: EXTRAS[i] ?? 0 }, (_, k) => ({
+      ordemCompra: k === 0 ? primeira.ordemCompra : String(23300 + i * 17 + 5 + k),
+      nfNumero: primeira.nfNumero ? String(Number(primeira.nfNumero) + k + 1) : null,
+      nfValor: valor !== null ? Math.round(valor * (0.3 + 0.2 * k)) : null,
+      tipoProduto: c.tiposProduto[(p + 3 + k * 2) % c.tiposProduto.length],
+      quantidade: Math.max(1, Math.round(qtd / (k + 3))),
+      pesoKg: Math.round((peso / (k + 3)) * 100) / 100,
+      xml: valor !== null,
+    }));
     return {
       id: i + 1,
       senha: String(18460 + i * 3137).slice(0, 5),
@@ -71,17 +92,11 @@ export function agendamentosExemplo(hoje: string): Agendamento[] {
       dataContato: somarDias(dataAgenda, -2 - (i % 3)),
       fornecedor: c.fornecedores[f],
       comprador: c.compradores[i % 3],
-      ordemCompra: String(23300 + i * 17),
-      tipoProduto: c.tiposProduto[p],
       tipoVeiculo: c.tiposVeiculo[i % 4],
       tipoCarga: c.tiposCarga[i % 2],
       local: c.locais[local],
-      quantidade: qtd,
-      pesoKg: peso,
       previsaoMin: i % 4 === 0 ? 60 : null,
-      nfNumero: valor !== null || i % 2 === 0 ? String(100100 + i * 211) : null,
-      nfValor: valor,
-      xml: valor !== null,
+      notas: [primeira, ...extras],
       solicitante: i % 2 === 0 ? 'fornecedor' : 'jae',
       canal: i % 5 === 0 ? 'email' : 'whatsapp',
       estado,
@@ -98,7 +113,7 @@ export function agendamentosExemplo(hoje: string): Agendamento[] {
             horaInicioDescarga: `0${7 + (i % 3)}:3${i % 6}`,
             horaFimDescarga: `0${8 + (i % 2)}:0${i % 6}`,
             pallets: Math.ceil(qtd / 60),
-            nfeValorTotal: valor,
+            nfeValorTotal: valor !== null ? valor + extras.reduce((s, n) => s + (n.nfValor ?? 0), 0) : null,
           }
         : null,
       // Um dos de hoje já foi reagendado uma vez (não chegou há 2 dias).

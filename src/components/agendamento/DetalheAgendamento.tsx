@@ -3,10 +3,56 @@
 import { Close, DeliveryTruck, Edit, EventSchedule, TrashCan } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { diaSemana, fmtData, fmtMoeda, fmtNum, NOME_CANAL, NOME_CARGA, NOME_SOLICITANTE } from '@/lib/agendamento/regras';
-import type { Agendamento } from '@/lib/agendamento/tipos';
+import { diaSemana, fmtData, fmtMoeda, fmtNum, NOME_CANAL, NOME_CARGA, NOME_SOLICITANTE, totaisNotas } from '@/lib/agendamento/regras';
+import type { Agendamento, Nota } from '@/lib/agendamento/tipos';
 import { FormReagendar, Situacao } from './Reagendar';
 import s from './agendamento.module.css';
+
+/** Notas do agendamento, só leitura (painel da Agenda e bloco do Recebimento). */
+export function TabelaNotas({ notas }: { notas: Nota[] }) {
+  const t = totaisNotas(notas);
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <table className={s.notas}>
+        <thead>
+          <tr>
+            <th>OC</th>
+            <th>NF</th>
+            <th>Produto</th>
+            <th data-num>Volumes</th>
+            <th data-num>Peso (kg)</th>
+            <th data-num>Valor</th>
+            <th>XML</th>
+          </tr>
+        </thead>
+        <tbody>
+          {notas.map((n, i) => (
+            <tr key={i}>
+              <td className="mono">{n.ordemCompra}</td>
+              <td className="mono">{n.nfNumero ?? '—'}</td>
+              <td>{n.tipoProduto || '—'}</td>
+              <td data-num>{fmtNum(n.quantidade)}</td>
+              <td data-num>{n.pesoKg ? fmtNum(n.pesoKg, 2) : '—'}</td>
+              <td data-num>{n.nfValor !== null ? fmtMoeda(n.nfValor) : '—'}</td>
+              <td>{n.xml ? 'Recebido' : 'Não'}</td>
+            </tr>
+          ))}
+        </tbody>
+        {notas.length > 1 && (
+          <tfoot>
+            <tr>
+              <td colSpan={3}>Total</td>
+              <td data-num>{fmtNum(t.volumes)}</td>
+              <td data-num>{fmtNum(t.pesoKg, 2)}</td>
+              <td data-num>{t.temValor ? fmtMoeda(t.valor) : '—'}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  );
+}
 
 export const Item = ({ r, v, mono, inteira }: { r: string; v: React.ReactNode; mono?: boolean; inteira?: boolean }) => (
   <div className={inteira ? s.inteira : undefined}>
@@ -70,12 +116,11 @@ export function DetalheAgendamento({
           <legend className="rotulo">Pedido e entrega</legend>
           <dl className={s.detalhes}>
             <Item r="Fornecedor" v={a.fornecedor} inteira />
-            <Item r="Ordem de compra" v={a.ordemCompra} mono />
             <Item r="Comprador" v={a.comprador} />
             <Item r="Data agendada" v={`${fmtData(a.dataAgenda)}, ${diaSemana(a.dataAgenda)}`} />
             <Item r="Data do contato" v={fmtData(a.dataContato)} />
             {a.reagendamentos.length > 0 && <Item r="Datas anteriores (reagendado)" v={a.reagendamentos.map(fmtData).join(', ')} inteira />}
-            <Item r="Local" v={a.local} />
+            <Item r="Portão / local" v={a.local} />
             <Item r="Previsão de descarga" v={a.previsaoMin ? `${a.previsaoMin} min` : null} />
             <Item r="Veículo" v={a.tipoVeiculo} />
             <Item r="Tipo de carga" v={a.tipoCarga} />
@@ -83,14 +128,9 @@ export function DetalheAgendamento({
         </fieldset>
 
         <fieldset className={s.secao} style={{ display: 'block' }}>
-          <legend className="rotulo">Carga e nota fiscal</legend>
-          <dl className={s.detalhes}>
-            <Item r="Produto" v={a.tipoProduto} />
-            <Item r="Volumes" v={fmtNum(a.quantidade)} mono />
-            <Item r="Peso" v={a.pesoKg ? `${fmtNum(a.pesoKg, 2)} kg` : null} mono />
-            <Item r="NF" v={a.nfNumero} mono />
-            <Item r="Valor da NF" v={a.nfValor !== null ? fmtMoeda(a.nfValor) : null} mono />
-            <Item r="XML" v={a.xml ? 'Recebido' : 'Não recebido'} />
+          <legend className="rotulo">Notas fiscais ({a.notas.length})</legend>
+          <TabelaNotas notas={a.notas} />
+          <dl className={s.detalhes} style={{ marginTop: 10 }}>
             <Item r="Solicitado por" v={`${NOME_SOLICITANTE[a.solicitante]} (${NOME_CANAL[a.canal]})`} />
           </dl>
         </fieldset>

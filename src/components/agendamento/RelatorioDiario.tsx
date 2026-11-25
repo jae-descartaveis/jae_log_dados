@@ -3,20 +3,22 @@
 import { ChevronLeft, ChevronRight, Printer } from '@carbon/icons-react';
 import Link from 'next/link';
 import p from '@/components/comum/painel.module.css';
-import { diaSemana, fmtData, fmtNum, resumir, somarDias } from '@/lib/agendamento/regras';
+import { diaSemana, fmtData, fmtNum, linhasDeNotas, resumir, somarDias } from '@/lib/agendamento/regras';
 import { useDadosAgendamento } from './DadosAgendamento';
 import s from './relatorio.module.css';
 
 /**
  * AGENDAMENTO DIÁRIO: conteúdo do relatório do sistema atual (fabricante, NF, produto, OC,
- * peso, volumes e totais), sem o valor e com o portão (pedido de 25/11/2026), no padrão do DESIGN.md. Imprime pelo navegador (Ctrl+P ou botão).
+ * peso, volumes e totais), UMA LINHA POR NOTA, sem o valor e com o portão (pedido de 25/11/2026), no padrão do DESIGN.md. Imprime pelo navegador (Ctrl+P ou botão).
  */
 export function RelatorioDiario({ data }: { data: string }) {
   const { lista: agendamentos } = useDadosAgendamento();
-  const linhas = agendamentos
+  const doDia = agendamentos
     .filter((a) => a.dataAgenda === data && a.estado !== 'cancelado')
-    .sort((x, y) => x.fornecedor.localeCompare(y.fornecedor, 'pt-BR'));
-  const r = resumir(linhas);
+    .sort((x, y) => x.fornecedor.localeCompare(y.fornecedor, 'pt-BR') || x.senha.localeCompare(y.senha));
+  // Uma linha por NOTA (um carro com 3 notas ocupa 3 linhas); a contagem do cabeçalho é de linhas.
+  const linhas = linhasDeNotas(doDia);
+  const r = resumir(doDia);
 
   return (
     <main className={s.pagina}>
@@ -48,8 +50,8 @@ export function RelatorioDiario({ data }: { data: string }) {
             </div>
           </div>
           <div className={s.carros}>
-            <span className="rotulo">Carros agendados</span>
-            <strong>{r.carros}</strong>
+            <span className="rotulo">Notas agendadas</span>
+            <strong>{r.notas}</strong>
           </div>
         </header>
 
@@ -66,14 +68,14 @@ export function RelatorioDiario({ data }: { data: string }) {
             </tr>
           </thead>
           <tbody>
-            {linhas.map((a) => (
-              <tr key={a.id}>
+            {linhas.map(({ a, nota, i }) => (
+              <tr key={`${a.id}-${i}`}>
                 <td>{a.fornecedor}</td>
-                <td className="mono">{a.nfNumero ?? ''}</td>
-                <td>{a.tipoProduto}</td>
-                <td className="mono">{a.ordemCompra}</td>
-                <td data-num>{fmtNum(a.pesoKg, 2)}</td>
-                <td data-num>{fmtNum(a.quantidade)}</td>
+                <td className="mono">{nota.nfNumero ?? ''}</td>
+                <td>{nota.tipoProduto}</td>
+                <td className="mono">{nota.ordemCompra}</td>
+                <td data-num>{fmtNum(nota.pesoKg, 2)}</td>
+                <td data-num>{fmtNum(nota.quantidade)}</td>
                 <td>{a.local}</td>
               </tr>
             ))}

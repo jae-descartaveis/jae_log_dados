@@ -1,21 +1,57 @@
 'use client';
 
-import { Close, WarningAlt } from '@carbon/icons-react';
+import { Add, Close, TrashCan, WarningAlt } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { NOME_CANAL, NOME_SOLICITANTE, novaSenha } from '@/lib/agendamento/regras';
-import type { Agendamento, Cadastros, Canal, Solicitante } from '@/lib/agendamento/tipos';
+import { fmtNum, NOME_CANAL, NOME_SOLICITANTE, novaSenha, totaisNotas } from '@/lib/agendamento/regras';
+import type { Agendamento, Cadastros, Canal, Nota, Solicitante } from '@/lib/agendamento/tipos';
 import s from './agendamento.module.css';
 
-const numero = (v: FormDataEntryValue | null) => {
-  const t = String(v ?? '').trim().replace(/\./g, '').replace(',', '.');
-  return t === '' ? null : Number(t);
+/** Nota em edição: campos numéricos como texto (aceita vírgula). */
+interface NotaForm {
+  chave: number;
+  ordemCompra: string;
+  nfNumero: string;
+  nfValor: string;
+  tipoProduto: string;
+  quantidade: string;
+  pesoKg: string;
+  xml: boolean;
+}
+
+const paraNumero = (t: string) => {
+  const v = t.trim().replace(/\./g, '').replace(',', '.');
+  return v === '' ? null : Number(v);
 };
+const paraTexto = (n: number | null) => (n === null || n === undefined ? '' : String(n).replace('.', ','));
 const texto = (v: FormDataEntryValue | null) => String(v ?? '').trim();
 
+let proximaChave = 1;
+const notaVazia = (base?: Partial<NotaForm>): NotaForm => ({
+  chave: proximaChave++,
+  ordemCompra: '',
+  nfNumero: '',
+  nfValor: '',
+  tipoProduto: '',
+  quantidade: '',
+  pesoKg: '',
+  xml: false,
+  ...base,
+});
+const deNota = (n: Nota): NotaForm =>
+  notaVazia({
+    ordemCompra: n.ordemCompra,
+    nfNumero: n.nfNumero ?? '',
+    nfValor: paraTexto(n.nfValor),
+    tipoProduto: n.tipoProduto,
+    quantidade: paraTexto(n.quantidade),
+    pesoKg: n.pesoKg ? paraTexto(n.pesoKg) : '',
+    xml: n.xml,
+  });
+
 /**
- * Novo agendamento / edição. Os campos são os da tela atual, agrupados pelo que o operador tem em mãos:
- * o pedido (OC), a entrega combinada, a carga (NF) e quem pediu.
+ * Novo agendamento / edição. O agendamento é a entrega (um carro de um fornecedor); as NOTAS ficam
+ * numa lista própria, porque um carro pode trazer várias (cada nota = uma linha no Agendamento diário).
  */
 export function FormAgendamento({
   inicial,
@@ -36,18 +72,38 @@ export function FormAgendamento({
   onFechar: () => void;
   onSalvar: (a: Agendamento) => void;
 }) {
-  const [erro, setErro] = useState<string | null>(null);
   const a = inicial;
+  const [erro, setErro] = useState<string | null>(null);
+  const [notas, setNotas] = useState<NotaForm[]>(() => (a ? a.notas.map(deNota) : [notaVazia()]));
+
+  const mudar = (chave: number, campo: keyof NotaForm, valor: string | boolean) => setNotas((ns) => ns.map((n) => (n.chave === chave ? { ...n, [campo]: valor } : n)));
+  // Nova nota já vem com a OC da anterior (o comum é várias NFs da mesma compra).
+  const adicionar = () => setNotas((ns) => [...ns, notaVazia({ ordemCompra: ns.at(-1)?.ordemCompra ?? '' })]);
+  const remover = (chave: number) => setNotas((ns) => (ns.length > 1 ? ns.filter((n) => n.chave !== chave) : ns));
+
+  const convertidas: Nota[] = notas.map((n) => ({
+    ordemCompra: n.ordemCompra.trim(),
+    nfNumero: n.nfNumero.trim() || null,
+    nfValor: paraNumero(n.nfValor),
+    tipoProduto: n.tipoProduto.trim(),
+    quantidade: paraNumero(n.quantidade) ?? 0,
+    pesoKg: paraNumero(n.pesoKg) ?? 0,
+    xml: n.xml,
+  }));
+  const tot = totaisNotas(convertidas);
 
   const enviar = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const quantidade = numero(f.get('quantidade'));
-    const ordemCompra = texto(f.get('ordemCompra'));
     const fornecedor = texto(f.get('fornecedor'));
     const dataAgenda = texto(f.get('dataAgenda'));
-    if (!ordemCompra || !fornecedor || !dataAgenda || quantidade === null) {
-      setErro('Preencha os campos obrigatórios: ordem de compra, fornecedor, data agendada e volumes.');
+    const incompleta = notas.findIndex((n) => !n.ordemCompra.trim() || paraNumero(n.quantidade) === null);
+    if (!fornecedor || !dataAgenda) {
+      setErro('Preencha o fornecedor e a data agendada.');
+      return;
+    }
+    if (incompleta >= 0) {
+      setErro(`Nota ${incompleta + 1}: informe a ordem de compra e os volumes.`);
       return;
     }
     onSalvar({
@@ -57,17 +113,11 @@ export function FormAgendamento({
       dataContato: texto(f.get('dataContato')) || hoje,
       fornecedor,
       comprador: texto(f.get('comprador')),
-      ordemCompra,
-      tipoProduto: texto(f.get('tipoProduto')),
       tipoVeiculo: texto(f.get('tipoVeiculo')),
       tipoCarga: texto(f.get('tipoCarga')),
       local: texto(f.get('local')),
-      quantidade,
-      pesoKg: numero(f.get('pesoKg')) ?? 0,
-      previsaoMin: numero(f.get('previsaoMin')),
-      nfNumero: texto(f.get('nfNumero')) || null,
-      nfValor: numero(f.get('nfValor')),
-      xml: f.get('xml') === 'on',
+      previsaoMin: paraNumero(texto(f.get('previsaoMin'))),
+      notas: convertidas,
       solicitante: texto(f.get('solicitante')) as Solicitante,
       canal: texto(f.get('canal')) as Canal,
       estado: a?.estado ?? 'agendado',
@@ -99,10 +149,10 @@ export function FormAgendamento({
         </datalist>
 
         <fieldset className={s.secao}>
-          <legend className="rotulo">Pedido</legend>
-          <label>
-            <span className={`rotulo ${s.obrigatorio}`}>Ordem de compra</span>
-            <input name="ordemCompra" defaultValue={a?.ordemCompra} inputMode="numeric" className="mono" autoFocus />
+          <legend className="rotulo">Fornecedor</legend>
+          <label className={s.inteira}>
+            <span className={`rotulo ${s.obrigatorio}`}>Fornecedor</span>
+            <input name="fornecedor" defaultValue={a?.fornecedor} list="lista-fornecedores" placeholder="Digite para buscar" autoFocus />
           </label>
           <label>
             <span className="rotulo">Comprador</span>
@@ -111,14 +161,6 @@ export function FormAgendamento({
                 <option key={x}>{x}</option>
               ))}
             </select>
-          </label>
-          <label className={s.inteira}>
-            <span className={`rotulo ${s.obrigatorio}`}>Fornecedor</span>
-            <input name="fornecedor" defaultValue={a?.fornecedor} list="lista-fornecedores" placeholder="Digite para buscar" />
-          </label>
-          <label className={s.inteira}>
-            <span className="rotulo">Tipo de produto</span>
-            <input name="tipoProduto" defaultValue={a?.tipoProduto} list="lista-produtos" />
           </label>
         </fieldset>
 
@@ -133,7 +175,7 @@ export function FormAgendamento({
             <input name="dataContato" type="date" defaultValue={a?.dataContato ?? hoje} />
           </label>
           <label>
-            <span className="rotulo">Local de recebimento</span>
+            <span className="rotulo">Portão / local de recebimento</span>
             <select name="local" defaultValue={a?.local ?? cadastros.locais[0]}>
               {cadastros.locais.map((x) => (
                 <option key={x}>{x}</option>
@@ -163,27 +205,78 @@ export function FormAgendamento({
         </fieldset>
 
         <fieldset className={s.secao}>
-          <legend className="rotulo">Carga e nota fiscal</legend>
-          <label>
-            <span className={`rotulo ${s.obrigatorio}`}>Volumes</span>
-            <input name="quantidade" defaultValue={a?.quantidade ?? ''} inputMode="numeric" className="mono" />
-          </label>
-          <label>
-            <span className="rotulo">Peso (kg)</span>
-            <input name="pesoKg" defaultValue={a?.pesoKg ? String(a.pesoKg).replace('.', ',') : ''} inputMode="decimal" className="mono" />
-          </label>
-          <label>
-            <span className="rotulo">Número da NF</span>
-            <input name="nfNumero" defaultValue={a?.nfNumero ?? ''} inputMode="numeric" className="mono" />
-          </label>
-          <label>
-            <span className="rotulo">Valor da NF (R$)</span>
-            <input name="nfValor" defaultValue={a?.nfValor !== null && a?.nfValor !== undefined ? String(a.nfValor).replace('.', ',') : ''} inputMode="decimal" className="mono" />
-          </label>
-          <label className={`${p.check} ${s.inteira}`}>
-            <input type="checkbox" name="xml" defaultChecked={a?.xml ?? false} />
-            XML da nota recebido
-          </label>
+          <legend className="rotulo">Notas fiscais ({notas.length})</legend>
+          <div className={s.notasCaixa}>
+            <table className={s.notas}>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th className={s.obrigatorio}>OC</th>
+                  <th>NF</th>
+                  <th>Produto</th>
+                  <th data-num className={s.obrigatorio}>
+                    Vol.
+                  </th>
+                  <th data-num>Peso (kg)</th>
+                  <th data-num>Valor (R$)</th>
+                  <th title="XML recebido">XML</th>
+                  <th aria-label="Remover"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {notas.map((n, i) => (
+                  <tr key={n.chave}>
+                    <td className="mono">{i + 1}</td>
+                    <td style={{ minWidth: 70 }}>
+                      <input value={n.ordemCompra} onChange={(e) => mudar(n.chave, 'ordemCompra', e.target.value)} inputMode="numeric" className="mono" aria-label={`OC da nota ${i + 1}`} />
+                    </td>
+                    <td style={{ minWidth: 70 }}>
+                      <input value={n.nfNumero} onChange={(e) => mudar(n.chave, 'nfNumero', e.target.value)} inputMode="numeric" className="mono" aria-label={`NF da nota ${i + 1}`} />
+                    </td>
+                    <td style={{ minWidth: 110 }}>
+                      <input value={n.tipoProduto} onChange={(e) => mudar(n.chave, 'tipoProduto', e.target.value)} list="lista-produtos" aria-label={`Produto da nota ${i + 1}`} />
+                    </td>
+                    <td style={{ minWidth: 54 }}>
+                      <input value={n.quantidade} onChange={(e) => mudar(n.chave, 'quantidade', e.target.value)} inputMode="numeric" className="mono" style={{ textAlign: 'right' }} aria-label={`Volumes da nota ${i + 1}`} />
+                    </td>
+                    <td style={{ minWidth: 70 }}>
+                      <input value={n.pesoKg} onChange={(e) => mudar(n.chave, 'pesoKg', e.target.value)} inputMode="decimal" className="mono" style={{ textAlign: 'right' }} aria-label={`Peso da nota ${i + 1}`} />
+                    </td>
+                    <td style={{ minWidth: 76 }}>
+                      <input value={n.nfValor} onChange={(e) => mudar(n.chave, 'nfValor', e.target.value)} inputMode="decimal" className="mono" style={{ textAlign: 'right' }} aria-label={`Valor da nota ${i + 1}`} />
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      <input type="checkbox" checked={n.xml} onChange={(e) => mudar(n.chave, 'xml', e.target.checked)} aria-label={`XML da nota ${i + 1} recebido`} style={{ accentColor: 'var(--teal-700)' }} />
+                    </td>
+                    <td>
+                      <button type="button" className={s.removerNota} onClick={() => remover(n.chave)} disabled={notas.length === 1} aria-label={`Remover nota ${i + 1}`} title="Remover nota">
+                        <TrashCan size={16} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              {notas.length > 1 && (
+                <tfoot>
+                  <tr>
+                    <td colSpan={4}>Total</td>
+                    <td data-num>{fmtNum(tot.volumes)}</td>
+                    <td data-num>{fmtNum(tot.pesoKg, 2)}</td>
+                    <td data-num>{tot.temValor ? fmtNum(tot.valor, 2) : '—'}</td>
+                    <td colSpan={2}></td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+          <div className={s.inteira}>
+            <button type="button" className={p.botao} onClick={adicionar}>
+              <Add size={16} /> Adicionar nota
+            </button>
+            <span className={p.dica} style={{ marginTop: 4 }}>
+              Várias notas do mesmo fornecedor no mesmo carro ficam no mesmo agendamento. Cada nota é uma linha no Agendamento diário.
+            </span>
+          </div>
         </fieldset>
 
         <fieldset className={s.secao}>

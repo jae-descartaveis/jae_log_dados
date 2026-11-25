@@ -165,7 +165,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 | Parâmetros: janela de recebimento e cadastros (`/agendamento/parametros`, só admin) | [app/(agendamento)/agendamento/parametros/page.tsx](src/app/(agendamento)/agendamento/parametros/page.tsx) · [components/agendamento/Parametros.tsx](src/components/agendamento/Parametros.tsx) |
 | Estilos | `agendamento.module.css`, `relatorio.module.css`, `parametros.module.css` (em `components/agendamento/`) |
 
-**Regras e dados** (`src/lib/agendamento/`): `tipos.ts` (Agendamento, Recebimento, cadastros, janela), `regras.ts` (situações, "sem baixa", senha, totais do dia, busca, formatação), `exemplo.ts` (dados fictícios do protótipo; sai quando houver banco).
+**Regras e dados** (`src/lib/agendamento/`): `tipos.ts` (Agendamento com várias Notas, Recebimento, cadastros, janela), `regras.ts` (situações, "sem baixa", linhas por nota, totais, senha, busca, formatação), `exemplo.ts` (dados fictícios do protótipo; sai quando houver banco).
 
 Ao criar arquivos novos do Agendamento, seguir o mesmo padrão: telas em `src/app/(agendamento)/`, APIs em `src/app/api/agendamento/`, componentes em `src/components/agendamento/`, regras em `src/lib/agendamento/`, scripts em `scripts/agendamento/`, documentação em `docs/agendamento/`. Tabelas novas com RLS por `papel_agendamento_atual()`.
 

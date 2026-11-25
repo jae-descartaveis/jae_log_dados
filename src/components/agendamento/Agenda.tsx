@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { diaSemana, fmtData, fmtMoeda, fmtNum, NOME_ESTADO, resumir, semBaixa, somarDias, textoBusca } from '@/lib/agendamento/regras';
+import { diaSemana, fmtData, fmtMoeda, fmtNum, linhasDeNotas, NOME_ESTADO, resumir, semBaixa, somarDias, textoBusca, type LinhaNota } from '@/lib/agendamento/regras';
 import type { EstadoAgendamento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
 import { DetalheAgendamento } from './DetalheAgendamento';
@@ -50,7 +50,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
   // Indicadores sempre do dia escolhido, independente da visão da tabela.
   const resumo = resumir(lista.filter((a) => a.dataAgenda === data));
 
-  const linhas = useMemo(() => {
+  const { agendamentos: filtrados, linhas } = useMemo(() => {
     const termo = busca.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
     const filtradas = lista.filter((a) => {
       if (visao === 'dia' && a.dataAgenda !== data) return false;
@@ -60,17 +60,20 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
       if (termo && !termo.split(/\s+/).every((t) => textoBusca(a).includes(t))) return false;
       return true;
     });
+    // Uma linha por nota; notas do mesmo agendamento ficam juntas no desempate.
+    const valor = (l: LinhaNota) => (ordem.col in l.nota ? l.nota[ordem.col as keyof typeof l.nota] : l.a[ordem.col as keyof typeof l.a]) ?? "";
     const dir = ordem.asc ? 1 : -1;
-    return filtradas.sort((x, y) => {
-      const a = x[ordem.col] ?? '';
-      const b = y[ordem.col] ?? '';
+    const ls = linhasDeNotas(filtradas).sort((x, y) => {
+      const a = valor(x);
+      const b = valor(y);
       const c = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true });
-      return c * dir || x.senha.localeCompare(y.senha);
+      return c * dir || x.a.senha.localeCompare(y.a.senha) || x.i - y.i;
     });
+    return { agendamentos: filtradas, linhas: ls };
   }, [lista, data, visao, busca, estado, local, ordem, hoje]);
 
   // A marcação só vale para uma linha visível na lista.
-  const marcado = linhas.find((a) => a.id === marcadoId) ?? null;
+  const marcado = filtrados.find((a) => a.id === marcadoId) ?? null;
   const podeReceber = marcado !== null && marcado.estado !== 'cancelado';
 
   const pendentes = lista.filter((a) => semBaixa(a, hoje));
@@ -181,19 +184,21 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
 
       <section className={s.kpis} aria-label={`Indicadores de ${fmtData(data)}`}>
         <div className={s.kpi}>
-          <span className="rotulo">Carros agendados</span>
-          <div className={s.kpiValor}>{resumo.carros}</div>
-          <div className={s.kpiCtx}>{fmtData(data)}</div>
+          <span className="rotulo">Notas agendadas</span>
+          <div className={s.kpiValor}>{resumo.notas}</div>
+          <div className={s.kpiCtx}>
+            em {resumo.carros} agendamento(s) · {fmtData(data)}
+          </div>
         </div>
         <div className={s.kpi} data-tom="verde">
-          <span className="rotulo">Recebidos</span>
-          <div className={s.kpiValor}>{resumo.recebidos}</div>
-          <div className={s.kpiCtx}>{resumo.carros ? `${Math.round((resumo.recebidos / resumo.carros) * 100)}% do dia` : 'sem agendamentos'}</div>
+          <span className="rotulo">Notas recebidas</span>
+          <div className={s.kpiValor}>{resumo.notasRecebidas}</div>
+          <div className={s.kpiCtx}>{resumo.notas ? `${Math.round((resumo.notasRecebidas / resumo.notas) * 100)}% do dia` : 'sem agendamentos'}</div>
         </div>
         <div className={s.kpi} data-tom="amarelo">
-          <span className="rotulo">Aguardando</span>
-          <div className={s.kpiValor}>{resumo.pendentes}</div>
-          <div className={s.kpiCtx}>ainda não chegaram</div>
+          <span className="rotulo">Notas aguardando</span>
+          <div className={s.kpiValor}>{resumo.notasAguardando}</div>
+          <div className={s.kpiCtx}>sem baixa ainda</div>
         </div>
         <div className={s.kpi}>
           <span className="rotulo">Volumes</span>
@@ -235,7 +240,8 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
         <span className={s.marcadoTexto}>
           {marcado ? (
             <>
-              Marcado: <span className="mono">{marcado.senha}</span> · {marcado.fornecedor} · OC <span className="mono">{marcado.ordemCompra}</span>
+              Marcado: <span className="mono">{marcado.senha}</span> · {marcado.fornecedor} · {marcado.notas.length} nota(s) · OC{' '}
+              <span className="mono">{[...new Set(marcado.notas.map((n) => n.ordemCompra))].join(', ')}</span>
             </>
           ) : (
             'Nenhuma linha marcada. Clique numa linha da tabela.'
@@ -281,9 +287,11 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
             </tr>
           </thead>
           <tbody>
-            {linhas.map((a) => (
+            {linhas.map(({ a, nota, i }, k) => (
               <tr
-                key={a.id}
+                key={`${a.id}-${i}`}
+                // Nota seguinte do mesmo agendamento (logo abaixo): dados do carro em cinza, para agrupar visualmente.
+                data-continua={k > 0 && linhas[k - 1].a.id === a.id}
                 data-estado={a.estado}
                 data-sem-baixa={semBaixa(a, hoje)}
                 data-selecionado={marcado?.id === a.id}
@@ -305,19 +313,20 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
                   }
                 }}
               >
-                <td className="mono">{a.senha}</td>
-                <td>{fmtData(a.dataAgenda)}</td>
-                <td className={s.fornecedor} title={a.fornecedor}>
+                <td className={`mono ${s.doCarro}`}>{a.senha}</td>
+                <td className={s.doCarro}>{fmtData(a.dataAgenda)}</td>
+                <td className={`${s.fornecedor} ${s.doCarro}`} title={a.fornecedor}>
                   {a.fornecedor}
+                  {a.notas.length > 1 && i === 0 && <span className={s.qtdNotas}>{a.notas.length} NFs</span>}
                 </td>
-                <td>{a.tipoProduto}</td>
-                <td className="mono">{a.ordemCompra}</td>
-                <td className="mono">{a.nfNumero ?? '—'}</td>
-                <td data-num>{fmtNum(a.quantidade)}</td>
-                <td data-num>{a.pesoKg ? fmtNum(a.pesoKg, 2) : '—'}</td>
-                <td data-num>{a.nfValor !== null ? fmtNum(a.nfValor, 2) : '—'}</td>
-                <td>{a.local}</td>
-                <td>
+                <td>{nota.tipoProduto}</td>
+                <td className="mono">{nota.ordemCompra}</td>
+                <td className="mono">{nota.nfNumero ?? '—'}</td>
+                <td data-num>{fmtNum(nota.quantidade)}</td>
+                <td data-num>{nota.pesoKg ? fmtNum(nota.pesoKg, 2) : '—'}</td>
+                <td data-num>{nota.nfValor !== null ? fmtNum(nota.nfValor, 2) : '—'}</td>
+                <td className={s.doCarro}>{a.local}</td>
+                <td className={s.doCarro}>
                   <Situacao a={a} hoje={hoje} />
                 </td>
               </tr>
@@ -327,7 +336,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
         {linhas.length === 0 && <div className={s.vazio}>Nenhum agendamento com esses filtros.</div>}
       </div>
       <div className={s.rodapeTabela}>
-        {linhas.length} agendamento(s) na lista
+        {linhas.length} nota(s) em {filtrados.length} agendamento(s)
         {visao === 'dia' ? ` em ${fmtData(data)}` : visao === 'proximos' ? ` a partir de ${fmtData(data)}` : ''}. Clique para marcar; clique duplo para ver os detalhes.
       </div>
 

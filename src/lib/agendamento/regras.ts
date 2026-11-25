@@ -1,4 +1,4 @@
-import type { Agendamento, Canal, EstadoAgendamento, EstadoCarga, Solicitante } from './tipos';
+import type { Agendamento, Canal, EstadoAgendamento, EstadoCarga, Nota, Solicitante } from './tipos';
 
 export const NOME_ESTADO: Record<EstadoAgendamento, string> = {
   agendado: 'Agendado',
@@ -40,10 +40,32 @@ export function novaSenha(existentes: Iterable<string>): string {
   }
 }
 
+/** Uma linha por nota (Agenda e Agendamento diário): a contagem oficial é de LINHAS = notas. */
+export interface LinhaNota {
+  a: Agendamento;
+  nota: Nota;
+  /** Posição da nota no agendamento (0 = primeira). */
+  i: number;
+}
+export const linhasDeNotas = (lista: Agendamento[]): LinhaNota[] => lista.flatMap((a) => a.notas.map((nota, i) => ({ a, nota, i })));
+
+/** Totais das notas de um agendamento. */
+export function totaisNotas(notas: Nota[]) {
+  return {
+    volumes: notas.reduce((s, n) => s + n.quantidade, 0),
+    pesoKg: notas.reduce((s, n) => s + n.pesoKg, 0),
+    valor: notas.reduce((s, n) => s + (n.nfValor ?? 0), 0),
+    temValor: notas.some((n) => n.nfValor !== null),
+  };
+}
+
 export interface ResumoDia {
+  /** Notas agendadas (linhas). */
+  notas: number;
+  /** Agendamentos (carros) com essas notas. */
   carros: number;
-  recebidos: number;
-  pendentes: number;
+  notasRecebidas: number;
+  notasAguardando: number;
   volumes: number;
   pesoKg: number;
   valor: number;
@@ -52,19 +74,22 @@ export interface ResumoDia {
 /** Totais de uma lista de agendamentos (faixa de indicadores e relatório diário). Cancelados não entram. */
 export function resumir(lista: Agendamento[]): ResumoDia {
   const validos = lista.filter((a) => a.estado !== 'cancelado');
+  const notas = (f: (a: Agendamento) => boolean) => validos.filter(f).reduce((s, a) => s + a.notas.length, 0);
+  const t = totaisNotas(validos.flatMap((a) => a.notas));
   return {
+    notas: notas(() => true),
     carros: validos.length,
-    recebidos: validos.filter((a) => a.estado === 'recebido').length,
-    pendentes: validos.filter((a) => a.estado === 'agendado').length,
-    volumes: validos.reduce((s, a) => s + a.quantidade, 0),
-    pesoKg: validos.reduce((s, a) => s + a.pesoKg, 0),
-    valor: validos.reduce((s, a) => s + (a.nfValor ?? 0), 0),
+    notasRecebidas: notas((a) => a.estado === 'recebido'),
+    notasAguardando: notas((a) => a.estado === 'agendado'),
+    volumes: t.volumes,
+    pesoKg: t.pesoKg,
+    valor: t.valor,
   };
 }
 
-/** Texto único para a busca: senha, fornecedor, OC, NF, produto, comprador, local. */
+/** Texto único para a busca: senha, fornecedor, OCs, NFs, produtos, comprador, local, placa. */
 export function textoBusca(a: Agendamento): string {
-  return [a.senha, a.fornecedor, a.ordemCompra, a.nfNumero ?? '', a.tipoProduto, a.comprador, a.local, a.recebimento?.placa ?? '']
+  return [a.senha, a.fornecedor, ...a.notas.flatMap((n) => [n.ordemCompra, n.nfNumero ?? '', n.tipoProduto]), a.comprador, a.local, a.recebimento?.placa ?? '']
     .join(' ')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')

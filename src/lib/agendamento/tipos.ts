@@ -33,6 +33,22 @@ export interface Recebimento {
   nfeValorTotal: number | null;
 }
 
+/**
+ * Uma nota fiscal do agendamento. Um carro pode trazer várias notas do mesmo fornecedor
+ * (ex.: 3 NFs, uma por produto). Cada nota é uma LINHA no Agendamento diário e na contagem
+ * "notas agendadas" (informado em 25/11/2026).
+ */
+export interface Nota {
+  ordemCompra: string;
+  nfNumero: string | null; // pode ainda não ter NF no momento do agendamento
+  nfValor: number | null;
+  tipoProduto: string;
+  quantidade: number; // volumes
+  pesoKg: number;
+  xml: boolean; // XML da NF recebido
+}
+
+/** Agendamento = uma entrega (um carro) de um fornecedor, com uma ou mais notas. */
 export interface Agendamento {
   id: number;
   senha: string; // código de 5 dígitos entregue ao fornecedor
@@ -40,17 +56,11 @@ export interface Agendamento {
   dataContato: string; // AAAA-MM-DD, dia em que o agendamento foi pedido
   fornecedor: string;
   comprador: string;
-  ordemCompra: string;
-  tipoProduto: string;
   tipoVeiculo: string;
   tipoCarga: string;
   local: string;
-  quantidade: number; // volumes
-  pesoKg: number;
   previsaoMin: number | null; // previsão de tempo de recebimento
-  nfNumero: string | null;
-  nfValor: number | null;
-  xml: boolean; // XML da NF recebido
+  notas: Nota[]; // pelo menos uma
   solicitante: Solicitante;
   canal: Canal;
   estado: EstadoAgendamento;
