@@ -161,3 +161,36 @@
   flex-wrap: wrap;
   font-size: 13px;
 }
+
+/* Lista: colunas ordenáveis e permissão trocada na própria linha (25/11/2026). */
+.ordenavel {
+  cursor: pointer;
+  user-select: none;
+}
+.ordenavel:hover {
+  color: var(--texto);
+}
+.papelLinha {
+  height: 28px;
+  min-width: 130px;
+  padding: 0 6px;
+  font-size: 13px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  color: var(--texto);
+  border-radius: 0;
+}
+.papelLinha:disabled {
+  opacity: 0.6;
+}
+.msgLinha {
+  font-size: 13px;
+  margin-left: auto;
+  margin-right: 12px;
+}
+.msgLinha[data-ok='true'] {
+  color: var(--verde);
+}
+.msgLinha[data-ok='false'] {
+  color: var(--vermelho);
+}

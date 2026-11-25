@@ -97,6 +97,54 @@
 .sair:hover {
   background: var(--teal-50);
 }
+/* Sair com duas opções (quem tem os dois sistemas). */
+.menuSair {
+  position: relative;
+}
+.menuSair > summary {
+  list-style: none;
+}
+.menuSair > summary::-webkit-details-marker {
+  display: none;
+}
+.menuSair[open] > summary {
+  background: var(--teal-50);
+}
+.opcoesSair {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 50;
+  min-width: 200px;
+  background: var(--superficie);
+  border: 1px solid var(--borda-forte);
+  display: flex;
+  flex-direction: column;
+}
+.opcoesSair a,
+.opcoesSair button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--texto);
+  text-decoration: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.opcoesSair a + form {
+  border-top: 1px solid var(--borda);
+}
+.opcoesSair a:hover,
+.opcoesSair button:hover {
+  background: var(--teal-50);
+}
 
 @media (max-width: 900px) {
   .titulo {

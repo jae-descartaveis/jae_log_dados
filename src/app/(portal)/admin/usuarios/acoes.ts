@@ -81,6 +81,23 @@ export async function atualizarUsuario(_: Resposta | null, form: FormData): Prom
   }
 }
 
+/** Troca o papel de um usuário num sistema direto pela lista (null = sem acesso, exibido como "-"). */
+export async function alterarPapel(id: string, sistema: 'monitoramento' | 'agendamento', papel: Papel | null): Promise<Resposta> {
+  try {
+    await exigirAdmin();
+    if (!id) return { ok: false, erro: 'Usuário não informado.' };
+    if (papel !== null && !PAPEIS.includes(papel)) return { ok: false, erro: 'Permissão inválida.' };
+    // Mesmo mapeamento de lerAcessos: sem Monitoramento, perfis.papel fica como leitor e acesso_monitoramento = false.
+    const campos = sistema === 'monitoramento' ? { papel: papel ?? 'leitor', acesso_monitoramento: papel !== null } : { papel_agendamento: papel };
+    const { error } = await supabaseAdmin().from('perfis').update(campos).eq('id', id);
+    if (error) return { ok: false, erro: error.message };
+    revalidatePath('/admin/usuarios');
+    return { ok: true, mensagem: 'Permissão alterada.' };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
 export async function gerarNovaSenha(_: Resposta | null, form: FormData): Promise<Resposta> {
   try {
     await exigirAdmin();

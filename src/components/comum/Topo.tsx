@@ -85,12 +85,6 @@ export function Topo({
         </nav>
       </div>
       <div className={s.dir}>
-        {/* Só quem tem os dois sistemas troca de sistema; com um só, /inicio voltaria direto para ele. */}
-        {sistema !== 'portal' && usuario.papeis.monitoramento && usuario.papeis.agendamento && (
-          <Link href="/inicio" className={s.sair} title="Trocar de sistema">
-            <Apps size={16} /> <span className={s.sairTexto}>Sistemas</span>
-          </Link>
-        )}
         {sistema === 'monitoramento' && <Notificacoes usuarioId={usuario.id} />}
         <Link href="/conta" className={s.usuario} aria-current={ativo === 'conta' ? 'page' : undefined} title="Minha conta">
           <UserAvatar size={20} />
@@ -99,11 +93,31 @@ export function Topo({
             <span className={s.sub}>{legenda}</span>
           </span>
         </Link>
-        <form action={sair}>
-          <button type="submit" className={s.sair}>
-            <Logout size={16} /> <span className={s.sairTexto}>Sair</span>
-          </button>
-        </form>
+        {/* Com os dois sistemas (25/11/2026), Sair abre duas opções: voltar ao menu de sistemas ou desconectar.
+            Com um só, /inicio voltaria direto para ele, então Sair desconecta direto. */}
+        {sistema !== 'portal' && usuario.papeis.monitoramento && usuario.papeis.agendamento ? (
+          <details className={s.menuSair}>
+            <summary className={s.sair}>
+              <Logout size={16} /> <span className={s.sairTexto}>Sair</span>
+            </summary>
+            <div className={s.opcoesSair}>
+              <Link href="/inicio">
+                <Apps size={16} /> Menu de sistemas
+              </Link>
+              <form action={sair}>
+                <button type="submit">
+                  <Logout size={16} /> Desconectar
+                </button>
+              </form>
+            </div>
+          </details>
+        ) : (
+          <form action={sair}>
+            <button type="submit" className={s.sair}>
+              <Logout size={16} /> <span className={s.sairTexto}>Sair</span>
+            </button>
+          </form>
+        )}
       </div>
     </header>
   );

@@ -1,10 +1,10 @@
 'use client';
 
 import { Add, Close, Copy, Edit, Password, UserFollow, WarningAlt } from '@carbon/icons-react';
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useMemo, useState } from 'react';
 import m from '@/components/comum/painel.module.css';
 import type { Papel } from '@/lib/supabase/servidor';
-import { atualizarUsuario, criarUsuario, gerarNovaSenha, type Resposta } from './acoes';
+import { alterarPapel, atualizarUsuario, criarUsuario, gerarNovaSenha, type Resposta } from './acoes';
 import s from './usuarios.module.css';
 
 export interface LinhaUsuario {
@@ -29,9 +29,74 @@ function Situacao({ u }: { u: LinhaUsuario }) {
   return u.ativo ? <span className={s.situacao} data-tipo="ativo">ATIVO</span> : <span className={s.situacao} data-tipo="inativo">INATIVO</span>;
 }
 
-export function GestaoUsuarios({ usuarios, meuId }: { usuarios: LinhaUsuario[]; meuId: string }) {
+type ColunaId = 'nome' | 'email' | 'monitoramento' | 'agendamento' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
+const COLUNAS: { id: ColunaId; rotulo: string }[] = [
+  { id: 'nome', rotulo: 'Nome' },
+  { id: 'email', rotulo: 'E-mail' },
+  { id: 'monitoramento', rotulo: 'Monitoramento' },
+  { id: 'agendamento', rotulo: 'Agendamento' },
+  { id: 'administrador', rotulo: 'Usuários' },
+  { id: 'situacao', rotulo: 'Situação' },
+  { id: 'ultimoAcesso', rotulo: 'Último acesso' },
+  { id: 'criadoEm', rotulo: 'Criado em' },
+];
+/** Ordem das permissões ao ordenar: sem acesso ("-") primeiro, depois leitor, operador, administrador. */
+const PESO_PAPEL = (p: Papel | null) => (p ? { leitor: 1, operador: 2, admin: 3 }[p] : 0);
+const PESO_SITUACAO = (u: LinhaUsuario) => (u.ativo === null ? 0 : u.ativo ? 2 : 1);
+function valorColuna(u: LinhaUsuario, c: ColunaId): string | number {
+  switch (c) {
+    case 'nome':
+      return u.nome ?? u.email;
+    case 'email':
+      return u.email;
+    case 'monitoramento':
+    case 'agendamento':
+      return PESO_PAPEL(u.ativo === null ? null : u[c]);
+    case 'administrador':
+      return u.administrador ? 1 : 0;
+    case 'situacao':
+      return PESO_SITUACAO(u);
+    case 'ultimoAcesso':
+      return u.ultimoAcesso ?? '';
+    case 'criadoEm':
+      return u.criadoEm;
+  }
+}
+
+export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaUsuario[]; meuId: string }) {
   const [painel, setPainel] = useState<{ modo: 'novo' } | { modo: 'editar'; u: LinhaUsuario } | null>(null);
+  // Cópia local para a troca de permissão na própria linha aparecer na hora; volta a seguir o servidor a cada atualização.
+  const [usuarios, setUsuarios] = useState(iniciais);
+  useEffect(() => setUsuarios(iniciais), [iniciais]);
+  const [ordem, setOrdem] = useState<{ col: ColunaId; desc: boolean }>({ col: 'nome', desc: false });
+  const [salvando, setSalvando] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const semPerfil = usuarios.filter((u) => u.ativo === null).length;
+
+  const ordenadas = useMemo(() => {
+    const r = [...usuarios].sort((a, b) => {
+      const va = valorColuna(a, ordem.col);
+      const vb = valorColuna(b, ordem.col);
+      const cmp = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), 'pt-BR');
+      // Empate: pelo nome.
+      return cmp || (a.nome ?? a.email).localeCompare(b.nome ?? b.email, 'pt-BR');
+    });
+    return ordem.desc ? r.reverse() : r;
+  }, [usuarios, ordem]);
+
+  const trocarPapel = async (u: LinhaUsuario, sis: 'monitoramento' | 'agendamento', papel: Papel | null) => {
+    const antes = u[sis];
+    setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, [sis]: papel } : x)));
+    setSalvando(`${u.id}|${sis}`);
+    const r = await alterarPapel(u.id, sis, papel);
+    setSalvando(null);
+    const sistema = sis === 'monitoramento' ? 'Monitoramento' : 'Agendamento';
+    if (r.ok) setMsg({ ok: true, texto: `${u.nome ?? u.email}: ${sistema} agora é ${papel ? NOME_PAPEL[papel] : '- (sem acesso)'}.` });
+    else {
+      setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, [sis]: antes } : x)));
+      setMsg({ ok: false, texto: `Não foi possível alterar: ${r.erro}` });
+    }
+  };
 
   return (
     <>
@@ -40,6 +105,11 @@ export function GestaoUsuarios({ usuarios, meuId }: { usuarios: LinhaUsuario[]; 
           {usuarios.length} conta(s) · {usuarios.filter((u) => u.ativo).length} ativa(s)
           {semPerfil > 0 && ` · ${semPerfil} sem perfil`}
         </span>
+        {msg && (
+          <span className={s.msgLinha} data-ok={msg.ok}>
+            {msg.texto}
+          </span>
+        )}
         <button className={m.botaoPrim} onClick={() => setPainel({ modo: 'novo' })}>
           <Add size={16} /> Novo usuário
         </button>
@@ -56,28 +126,51 @@ export function GestaoUsuarios({ usuarios, meuId }: { usuarios: LinhaUsuario[]; 
         <table className={s.tabela}>
           <thead>
             <tr>
-              <th>Nome</th>
-              <th>E-mail</th>
-              <th>Monitoramento</th>
-              <th>Agendamento</th>
-              <th>Usuários</th>
-              <th>Situação</th>
-              <th>Último acesso</th>
-              <th>Criado em</th>
+              {COLUNAS.map((c) => (
+                <th
+                  key={c.id}
+                  className={s.ordenavel}
+                  onClick={() => setOrdem((o) => ({ col: c.id, desc: o.col === c.id ? !o.desc : c.id === 'ultimoAcesso' || c.id === 'criadoEm' }))}
+                  aria-sort={ordem.col === c.id ? (ordem.desc ? 'descending' : 'ascending') : 'none'}
+                >
+                  {c.rotulo}
+                  {ordem.col === c.id ? (ordem.desc ? ' ↓' : ' ↑') : ''}
+                </th>
+              ))}
               <th aria-label="Ações"></th>
             </tr>
           </thead>
           <tbody>
-            {usuarios.map((u) => (
+            {ordenadas.map((u) => (
               <tr key={u.id} data-inativo={u.ativo === false}>
                 <td>
-                  {u.nome ?? '—'}
+                  {u.nome ?? '-'}
                   {u.id === meuId && <span className={s.voce}>você</span>}
                 </td>
                 <td className="mono">{u.email}</td>
-                <td>{u.ativo !== null && u.monitoramento ? NOME_PAPEL[u.monitoramento] : 'Sem acesso'}</td>
-                <td>{u.ativo !== null && u.agendamento ? NOME_PAPEL[u.agendamento] : 'Sem acesso'}</td>
-                <td>{u.administrador ? 'Administrador' : '—'}</td>
+                {(['monitoramento', 'agendamento'] as const).map((sis) => (
+                  <td key={sis}>
+                    {u.ativo === null ? (
+                      '-'
+                    ) : (
+                      <select
+                        className={s.papelLinha}
+                        value={u[sis] ?? ''}
+                        disabled={salvando === `${u.id}|${sis}`}
+                        onChange={(e) => trocarPapel(u, sis, (e.target.value || null) as Papel | null)}
+                        aria-label={`Permissão de ${u.nome ?? u.email} no ${sis === 'monitoramento' ? 'Monitoramento' : 'Agendamento'}`}
+                      >
+                        <option value="">-</option>
+                        {(['leitor', 'operador', 'admin'] as const).map((p) => (
+                          <option key={p} value={p}>
+                            {NOME_PAPEL[p]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </td>
+                ))}
+                <td>{u.administrador ? 'Administrador' : '-'}</td>
                 <td>
                   <Situacao u={u} />
                 </td>
@@ -174,7 +267,7 @@ function CamposAcesso({ u, eu }: { u?: LinhaUsuario; eu?: boolean }) {
         <label key={sis}>
           <span className="rotulo">{sis === 'monitoramento' ? 'Monitoramento' : 'Agendamento'}</span>
           <select name={sis} defaultValue={u ? (u[sis] ?? '') : sis === 'monitoramento' ? 'leitor' : ''}>
-            <option value="">Sem acesso</option>
+            <option value="">- (sem acesso)</option>
             {(['leitor', 'operador', 'admin'] as const).map((p) => (
               <option key={p} value={p}>
                 {DESCRICAO[sis][p]}
