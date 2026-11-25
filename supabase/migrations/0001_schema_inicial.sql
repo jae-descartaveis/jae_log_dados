@@ -1,6 +1,6 @@
 -- =====================================================================
 -- JAE Dados — schema inicial (Supabase / Postgres)
--- Ver docs/REGRAS_DE_NEGOCIO.md para o significado de cada campo.
+-- Ver docs/monitoramento/REGRAS_DE_NEGOCIO.md para o significado de cada campo.
 -- =====================================================================
 
 -- ---------- Perfis e papéis (autenticação via Supabase Auth) ----------

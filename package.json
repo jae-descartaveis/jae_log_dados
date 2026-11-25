@@ -2,22 +2,20 @@
   "name": "jae-dados",
   "version": "0.1.0",
   "private": true,
-  "description": "Portal de indicadores de entregas e devoluções da JAE Descartáveis",
+  "description": "Sistemas JAE Descartáveis: Monitoramento (indicadores de entregas) e Agendamento",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "importar": "tsx scripts/importar-planilha.ts",
-    "checar-google": "tsx scripts/checar-google.ts",
-    "corte-google": "tsx scripts/corte-google.ts",
-    "fusion": "tsx scripts/fusion-romaneios.ts",
-    "custos": "tsx scripts/custos-google.ts",
-    "revisar-reentregas": "tsx scripts/revisar-reentregas.ts",
-    "vales": "tsx scripts/vales-google.ts",
-    "devolucoes": "tsx scripts/devolucoes-google.ts"
+    "importar": "tsx scripts/monitoramento/importar-planilha.ts",
+    "checar-google": "tsx scripts/monitoramento/checar-google.ts",
+    "corte-google": "tsx scripts/monitoramento/corte-google.ts",
+    "fusion": "tsx scripts/monitoramento/fusion-romaneios.ts",
+    "custos": "tsx scripts/monitoramento/custos-google.ts",
+    "revisar-reentregas": "tsx scripts/monitoramento/revisar-reentregas.ts",
+    "vales": "tsx scripts/monitoramento/vales-google.ts",
+    "devolucoes": "tsx scripts/monitoramento/devolucoes-google.ts"
   },
   "dependencies": {
     "@carbon/icons-react": "^11.53.0",
@@ -25,24 +23,21 @@
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.47.10",
     "chart.js": "^4.4.7",
-    "exceljs": "^4.4.0",
-    "googleapis": "^144.0.0",
+    "google-auth-library": "^9.15.1",
     "next": "^15.1.3",
     "puppeteer-core": "^25.17.0",
     "react": "^19.0.0",
     "react-chartjs-2": "^5.3.0",
     "react-dom": "^19.0.0",
     "server-only": "^0.0.1",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "zod": "^3.24.1"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "tsx": "^4.23.15",
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "typescript": "^5.7.2"
   },
   "engines": {
     "node": ">=20"

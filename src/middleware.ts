@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { opcoesDeSessao } from '@/lib/supabase/cookies';
 
 /** Renova a sessão a cada requisição e manda para /login quem não está autenticado. */
 export async function middleware(req: NextRequest) {
@@ -10,7 +11,7 @@ export async function middleware(req: NextRequest) {
       setAll: (lista: { name: string; value: string; options: CookieOptions }[]) => {
         lista.forEach(({ name, value }) => req.cookies.set(name, value));
         res = NextResponse.next({ request: req });
-        lista.forEach(({ name, value, options }) => res.cookies.set(name, value, options));
+        lista.forEach(({ name, value, options }) => res.cookies.set(name, value, opcoesDeSessao(options)));
       },
     },
   });
@@ -24,7 +25,8 @@ export async function middleware(req: NextRequest) {
   }
   if (data.user && publica) {
     const url = req.nextUrl.clone();
-    url.pathname = '/dashboard';
+    url.pathname = '/inicio';
+    url.search = '';
     return NextResponse.redirect(url);
   }
   return res;
@@ -32,5 +34,5 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   // Ícone da aba (src/app/icon.png e apple-icon.png) também é público: aparece na tela de login.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|marca/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|marca/|sistemas/).*)'],
 };

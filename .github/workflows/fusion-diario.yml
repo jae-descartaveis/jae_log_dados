@@ -2,7 +2,7 @@
 # 06:23 (rotas saem às 6h; romaneios já prontos), 10:13 (rotas criadas durante a manhã, para o Ao vivo)
 # e 22:43 (depois do corte, pega rotas que entraram no dia).
 # Antes do robô, lê a planilha de devoluções (item 66).
-# Segredos: os mesmos do corte das 22h + FUSION_USUARIO e FUSION_SENHA (ver docs/CORTE_22H.md).
+# Segredos: os mesmos do corte das 22h + FUSION_USUARIO e FUSION_SENHA (ver docs/monitoramento/CORTE_22H.md).
 name: Romaneios do Fusion
 
 on:

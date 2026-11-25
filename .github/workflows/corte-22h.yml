@@ -1,6 +1,6 @@
 # Corte das 22h (item 58): grava o dia da planilha Google "diária" no banco,
 # pela mesma importação do upload (só o que mudou, com antes/depois).
-# Segredos (Settings → Secrets and variables → Actions): ver docs/CORTE_22H.md.
+# Segredos (Settings → Secrets and variables → Actions): ver docs/monitoramento/CORTE_22H.md.
 name: Corte das 22h
 
 on:

@@ -1,0 +1,104 @@
+import { Apps, Compare, Dashboard, EventSchedule, Logout, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
+import Link from 'next/link';
+import { sair } from '@/app/(auth)/acoes';
+import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
+import type { Papel, Sistema, UsuarioPortal } from '@/lib/supabase/servidor';
+import { Notificacoes } from '@/components/monitoramento/Notificacoes';
+import s from './topo.module.css';
+
+const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
+
+const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
+
+type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agendamento';
+type Area = Sistema | 'portal';
+
+const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', portal: 'Sistemas JAE' };
+const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', portal: '/inicio' };
+
+interface Item {
+  id: Secao;
+  href: string;
+  rotulo: string;
+  Icone: typeof Dashboard;
+  visivel: boolean;
+}
+
+function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
+  const papel = area === 'portal' ? null : usuario.papeis[area];
+  if (area === 'monitoramento')
+    return [
+      { id: 'dashboard', href: '/dashboard', rotulo: 'Dashboard', Icone: Dashboard, visivel: true },
+      { id: 'comparativo', href: '/comparativo', rotulo: 'Comparativo', Icone: Compare, visivel: true },
+      { id: 'aoVivo', href: '/ao-vivo', rotulo: 'Ao vivo', Icone: MarcaAoVivo as unknown as typeof Dashboard, visivel: true },
+      { id: 'importar', href: '/importar', rotulo: 'Importar', Icone: Upload, visivel: papel === 'admin' || papel === 'operador' },
+    ];
+  if (area === 'agendamento') return [{ id: 'agendamento', href: '/agendamento', rotulo: 'Agendamentos', Icone: EventSchedule, visivel: true }];
+  return [
+    { id: 'sistemas', href: '/inicio', rotulo: 'Sistemas', Icone: Apps, visivel: true },
+    { id: 'usuarios', href: '/admin/usuarios', rotulo: 'Usuários', Icone: UserAdmin, visivel: usuario.administrador },
+  ];
+}
+
+/**
+ * Barra superior comum a todas as telas logadas (DESIGN.md §6).
+ * `sistema` define o menu: Monitoramento (padrão), Agendamento ou o portal (escolha de sistema, Usuários, Minha conta).
+ */
+export function Topo({
+  usuario,
+  ativo,
+  dataPainel,
+  sistema = 'monitoramento',
+}: {
+  usuario: UsuarioPortal;
+  ativo: Secao;
+  dataPainel?: string;
+  sistema?: Area;
+}) {
+  const papel = sistema === 'portal' ? null : usuario.papeis[sistema];
+  const legenda = papel ? NOME_PAPEL[papel] : usuario.administrador ? 'Administrador' : 'Usuário';
+  return (
+    <header className={s.topo}>
+      <div className={s.marca}>
+        <Link href={INICIO[sistema]}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/marca/logo-provisoria.png" alt="JAE Descartáveis" />
+        </Link>
+        <div className={s.titulo}>
+          {TITULO[sistema]}
+          {dataPainel && <span className={s.sub}>Data do painel: {fmtData(dataPainel)}</span>}
+        </div>
+        <nav className={s.nav}>
+          {itensDe(sistema, usuario)
+            .filter((i) => i.visivel)
+            .map((i) => (
+              <Link key={i.id} href={i.href} className={s.link} aria-current={ativo === i.id ? 'page' : undefined}>
+                <i.Icone size={16} /> {i.rotulo}
+              </Link>
+            ))}
+        </nav>
+      </div>
+      <div className={s.dir}>
+        {/* Só quem tem os dois sistemas troca de sistema; com um só, /inicio voltaria direto para ele. */}
+        {sistema !== 'portal' && usuario.papeis.monitoramento && usuario.papeis.agendamento && (
+          <Link href="/inicio" className={s.sair} title="Trocar de sistema">
+            <Apps size={16} /> <span className={s.sairTexto}>Sistemas</span>
+          </Link>
+        )}
+        {sistema === 'monitoramento' && <Notificacoes usuarioId={usuario.id} />}
+        <Link href="/conta" className={s.usuario} aria-current={ativo === 'conta' ? 'page' : undefined} title="Minha conta">
+          <UserAvatar size={20} />
+          <span className={s.usuarioNome}>
+            {usuario.nome}
+            <span className={s.sub}>{legenda}</span>
+          </span>
+        </Link>
+        <form action={sair}>
+          <button type="submit" className={s.sair}>
+            <Logout size={16} /> <span className={s.sairTexto}>Sair</span>
+          </button>
+        </form>
+      </div>
+    </header>
+  );
+}

@@ -1,138 +1,180 @@
-# JAE Dados — Portal de Indicadores de Entregas
+# JAE Dados: Sistemas JAE Descartáveis
 
-Portal web da **JAE Descartáveis** para centralizar os dados operacionais de entregas e devoluções, que hoje vivem em planilhas Excel enviadas todo dia, e gerar dashboards e relatórios exportáveis.
+Portal web da **JAE Descartáveis** com um login único e dois sistemas:
 
-> **Status:** estrutura inicial. A primeira versão do dashboard entrega os **mesmos dados do HTML de referência**, com o visual definido no [DESIGN.md](DESIGN.md).
->
-> | Documento | Conteúdo |
-> |---|---|
-> | [docs/REGRAS_DE_NEGOCIO.md](docs/REGRAS_DE_NEGOCIO.md) | Layout da planilha, fórmulas, semáforo, escopo |
-> | [DESIGN.md](DESIGN.md) | Cores, logo, fontes, ícones, componentes e proibições visuais |
-> | [docs/O_QUE_TEMOS_PARA_HOJE.md](docs/O_QUE_TEMOS_PARA_HOJE.md) | Pendências e próximos passos |
-
----
-
-## O que o sistema faz
-
-| Módulo | Descrição |
-|---|---|
-| **Autenticação** | Login com e-mail/senha (Supabase Auth). Papéis `admin`, `operador`, `leitor`, aplicados no banco com Row Level Security. |
-| **Importação de planilhas** | Upload do `.xlsx` diário ("Dashboard de Entregas JAE"). Lê as abas `BASE_DIARIA`, `BASE DEV-REENT` e `MOTIVOS RETORNOS`, valida, mostra uma prévia e grava com upsert (sem duplicar). |
-| **Planilhas Google vinculadas** | Planilhas online cadastradas pelo admin e sincronizadas automaticamente: quase em tempo real via gatilho do Apps Script, mais uma rodada de segurança a cada 15 min. |
-| **Dashboard** | KPIs (pedidos, realizadas, retornos, eficiência, rotas), semáforo, evolução diária, rotas, equipe, devoluções e registros. Visão diária/semanal/mensal e filtros. |
-| **Relatórios** | Exportação em **Excel** (com abas e formatação), **PDF** (layout de impressão) e **CSV**, do período e dos filtros selecionados. |
-| **Histórico** | Toda importação/sincronização fica registrada: quem, quando, origem e avisos de qualidade do dado. |
-
----
-
-## Stack
-
-| Camada | Tecnologia | Por quê |
+| Sistema | Situação | O que faz |
 |---|---|---|
-| App web + API | **Next.js 15** (App Router) + **TypeScript** | Front e back no mesmo projeto, deploy simples. |
-| Banco + Auth | **Supabase** (Postgres) | Autenticação pronta, RLS por papel, plano gratuito suficiente para começar. |
-| Leitura de Excel | **SheetJS (xlsx)** | Já usado no dashboard de referência. |
-| Geração de Excel | **ExcelJS** | Relatórios com formatação, cores do semáforo e várias abas. |
-| Google Sheets | **googleapis** (conta de serviço) + **Apps Script** (gatilho `onEdit`) | Sincronização sem precisar de login Google de cada usuário. |
-| Gráficos | **Chart.js** | Mesmo motor do dashboard de referência. |
-| Fontes / ícones | **Source Sans 3 + Source Code Pro**, **Carbon Icons** | Tipografia alinhada à logo, visual técnico (ver DESIGN.md). |
-| Hospedagem | **Vercel** | Integração com GitHub, cron nativo para a sincronização. |
-| Testes | **Vitest** | Testes das regras de negócio e dos parsers. |
+| **Monitoramento** | Em produção (Vercel) | Indicadores de entregas e devoluções: dashboard, comparativo, ao vivo, importação de planilhas, relatórios em PDF. |
+| **Agendamento** | Em construção, **só local** | Agendamento de entregas a partir das ordens de compra (SIG2000). |
 
----
+Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas liberados para ele. Se só tiver um, entra direto nele. A tela **Usuários** fica fora dos dois sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
 
-## Arquitetura
+> **Deploy automático desligado** ([vercel.json](vercel.json)): enquanto o Agendamento estiver na primeira versão, o `git push` não publica nada. A Vercel continua com a última versão publicada do Monitoramento. Para publicar de novo: remover o `vercel.json` (ou mudar para `true`) e enviar.
 
-```
-                ┌──────────────────────┐
-  .xlsx diário ─►  /importar (upload)  │
-                └──────────┬───────────┘
-                           │  parse + validação (src/lib/importacao)
-                           ▼
- Google Sheets ──onEdit──► /api/sync/google ──► normalização + regras ──► Supabase (Postgres)
-   (Apps Script)    ▲       (src/lib/google)      (src/lib/regras)          entregas / devolucoes
-                    │                                                       motivos / importacoes
-           Vercel Cron (15 min)                                                   │ RLS por papel
-                                                                                   ▼
-                                                     /dashboard  ◄──── leitura ────┤
-                                                     /relatorios ──► XLSX / PDF / CSV
-```
-
-**Fluxo da planilha Google:** um Apps Script instalado na planilha dispara `POST /api/sync/google` (assinado com `SYNC_WEBHOOK_SECRET`) a cada edição, com intervalo mínimo de alguns segundos entre disparos. O servidor lê a aba pela API do Google com a conta de serviço e faz o mesmo upsert do upload manual. O cron da Vercel cobre edições perdidas.
-
----
-
-## Estrutura de pastas
-
-```
-.
-├── docs/
-│   └── REGRAS_DE_NEGOCIO.md      # layout da planilha, fórmulas, semáforo, pendências
-├── supabase/
-│   └── migrations/               # schema SQL + políticas RLS
-├── src/
-│   ├── app/
-│   │   ├── (auth)/login/         # tela de login
-│   │   ├── (app)/dashboard/      # painel principal (abas: resumo, dia, rotas, equipe, devoluções, registros)
-│   │   ├── (app)/importar/       # upload + prévia + confirmação
-│   │   ├── (app)/relatorios/     # escolha de período/filtros e exportação
-│   │   ├── (app)/admin/fontes/   # cadastro das planilhas Google (admin)
-│   │   └── api/
-│   │       ├── importar/         # recebe o .xlsx já validado e grava
-│   │       ├── sync/google/      # webhook do Apps Script + alvo do cron
-│   │       └── relatorios/       # gera XLSX / PDF / CSV
-│   ├── lib/
-│   │   ├── regras/               # ★ regras de negócio puras (eficiência, semáforo, normalização)
-│   │   ├── importacao/           # layout esperado da planilha e parser
-│   │   ├── google/               # cliente Google Sheets
-│   │   ├── relatorios/           # montagem dos arquivos exportados
-│   │   └── supabase/             # clientes browser/servidor
-│   └── components/               # UI compartilhada (KPI, semáforo, tabela, gráficos)
-└── tests/
-    └── fixtures/                 # planilhas ANONIMIZADAS para teste (*.anon.xlsx)
-```
+| Documento | Conteúdo |
+|---|---|
+| [DESIGN.md](DESIGN.md) | Cores, logo, fontes, ícones e proibições visuais (obrigatório em todas as telas) |
+| [docs/O_QUE_TEMOS_PARA_HOJE.md](docs/O_QUE_TEMOS_PARA_HOJE.md) | Pendências e próximos passos |
+| [docs/SUPABASE.md](docs/SUPABASE.md) | Conta, chaves e como aplicar migrações |
+| [docs/GOOGLE_SHEETS.md](docs/GOOGLE_SHEETS.md) | Conta de serviço do Google e compartilhamento das planilhas |
+| [docs/VERCEL.md](docs/VERCEL.md) | Publicação na Vercel |
+| [docs/monitoramento/](docs/monitoramento/) | Regras de negócio, comparativo, corte das 22h, relatórios PDF/Fusion, sincronização Google |
 
 ---
 
 ## Rodando localmente
 
-Pré-requisitos: **Node.js 20+** e o `.env.local` preenchido (passo a passo em **[docs/SUPABASE.md](docs/SUPABASE.md)**).
+Pré-requisitos: **Node.js 20+** e o `.env.local` preenchido (nomes em [.env.example](.env.example), passo a passo em [docs/SUPABASE.md](docs/SUPABASE.md)).
 
 ```bash
 npm install          # só na primeira vez
-npm run dev          # abra http://localhost:3000 e entre com seu usuário
+npm run dev          # http://localhost:3000
+npm run typecheck    # confere os tipos
+npm run build        # confere que compila como na Vercel
 ```
 
-Todos os dados vêm do banco (Supabase). Para colocar dados novos:
+**Atenção:** o banco (Supabase) é **um só** para o localhost e para a versão no ar. Toda migração precisa continuar compatível com a versão publicada.
 
-- **Pela tela:** botão **Importar planilha** (perfis admin e operador): envia o `.xlsx`, mostra a prévia e grava após a confirmação.
-- **Pelo terminal** (cargas grandes, como o histórico): `npm run importar -- <arquivo.xlsx ou pasta>`. Use `--previa` para só simular. Usa exatamente a mesma função da tela.
-
-### Vinculando uma planilha Google
-1. Compartilhe a planilha com o e-mail da conta de serviço (`GOOGLE_SERVICE_ACCOUNT_EMAIL`), permissão **Leitor**.
-2. Em **Admin → Fontes**, cadastre o ID da planilha (o trecho da URL entre `/d/` e `/edit`), a aba e o tipo de dado.
-3. Instale o Apps Script de gatilho na planilha (o script vai ficar em `docs/` quando o módulo for implementado).
+Migrações: `npx supabase db push --remote` (aplica as novas de [supabase/migrations/](supabase/migrations/)).
 
 ---
 
-## ⚠ Dados sensíveis
+## Acesso e sessão
+
+| Item | Onde | Regra |
+|---|---|---|
+| Papéis | `perfis` (migração 0018) | Por sistema: `leitor`, `operador`, `admin`, ou sem acesso. `perfis.papel` + `acesso_monitoramento` = Monitoramento; `papel_agendamento` = Agendamento; `administrador` = acessa a tela Usuários. |
+| RLS do banco | `papel_atual()` / `papel_agendamento_atual()` | Toda tabela de dados libera leitura/escrita pelo papel no sistema dela. |
+| Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `exigirAdmin()`. |
+| Sessão | [src/components/comum/SessaoDaAba.tsx](src/components/comum/SessaoDaAba.tsx) + [src/lib/supabase/cookies.ts](src/lib/supabase/cookies.ts) | F5/Ctrl+F5 mantém o login; fechar a guia (ou o navegador) pede login de novo. Uma segunda guia aberta herda o login da primeira. |
+| Redirecionamento | [src/middleware.ts](src/middleware.ts) | Sem login → `/login`; logado em `/login` → `/inicio`. |
+
+---
+
+## Estrutura de pastas
+
+Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`monitoramento/` ou `agendamento/`) em `app/`, `app/api/`, `components/`, `lib/`, `scripts/` e `docs/`. O que serve aos dois fica em `comum/` (componentes) ou direto em `lib/supabase` e `lib/ui`.
+
+```
+.
+├── DESIGN.md                      guia visual obrigatório
+├── vercel.json                    deploy automático DESLIGADO
+├── .env.example                   nomes das variáveis de ambiente
+├── .github/workflows/             robôs agendados no GitHub (Monitoramento)
+│   ├── corte-22h.yml              22h: grava o dia (planilha diária, custos, vales, devoluções)
+│   └── fusion-diario.yml          robô do Fusion (romaneios/pedidos) + devoluções
+├── docs/
+│   ├── O_QUE_TEMOS_PARA_HOJE.md   pendências
+│   ├── SUPABASE.md · GOOGLE_SHEETS.md · VERCEL.md   infraestrutura comum
+│   └── monitoramento/             regras de negócio e decisões do Monitoramento
+├── public/
+│   ├── marca/                     logo (provisória + referências)
+│   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp)
+├── scripts/
+│   └── monitoramento/             cargas e robôs pelo terminal (npm run ...)
+├── supabase/migrations/           schema SQL numerado (0001...), RLS
+└── src/
+    ├── middleware.ts              exige login em todas as rotas
+    ├── app/
+    │   ├── layout.tsx · globals.css · page.tsx (→ /inicio)
+    │   ├── (auth)/                login, ações de entrar/sair, sem-acesso
+    │   ├── (portal)/              fora dos sistemas: inicio (Sistemas), conta, admin/usuarios
+    │   ├── (monitoramento)/       dashboard, comparativo, ao-vivo, importar, relatorio (página do PDF)
+    │   ├── (agendamento)/         agendamento
+    │   └── api/
+    │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
+    ├── components/
+    │   ├── comum/                 Topo, SessaoDaAba, pagina.module.css, painel.module.css
+    │   └── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/
+    └── lib/
+        ├── supabase/              clientes do Supabase, usuário logado, cookies de sessão
+        ├── ui/                    cores.ts (tokens do CSS para o Chart.js)
+        └── monitoramento/         dados/, regras/, importacao/, google/, relatorios/
+```
+
+As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
+
+---
+
+## Onde encontrar cada coisa
+
+### Portal (fora dos sistemas)
+
+| Tela / função | Arquivo |
+|---|---|
+| Login | [src/app/(auth)/login/page.tsx](src/app/(auth)/login/page.tsx) |
+| Entrar, sair, encerrar sessão da guia | [src/app/(auth)/acoes.ts](src/app/(auth)/acoes.ts) |
+| Acesso não liberado | [src/app/(auth)/sem-acesso/page.tsx](src/app/(auth)/sem-acesso/page.tsx) |
+| Escolha de sistema (`/inicio`) | [src/app/(portal)/inicio/page.tsx](src/app/(portal)/inicio/page.tsx) |
+| Usuários: lista, criar, editar acessos, nova senha | [src/app/(portal)/admin/usuarios/](src/app/(portal)/admin/usuarios/) (`page.tsx`, `GestaoUsuarios.tsx`, `acoes.ts`) |
+| Minha conta / trocar senha | [src/app/(portal)/conta/](src/app/(portal)/conta/) |
+| Barra superior (menu muda por sistema) | [src/components/comum/Topo.tsx](src/components/comum/Topo.tsx) |
+
+### Monitoramento
+
+| Tela / função | Arquivo |
+|---|---|
+| Dashboard (página / componente principal) | [src/app/(monitoramento)/dashboard/page.tsx](src/app/(monitoramento)/dashboard/page.tsx) · [components/monitoramento/dashboard/Dashboard.tsx](src/components/monitoramento/dashboard/Dashboard.tsx) |
+| Catálogo de blocos do dashboard e do PDF | [components/monitoramento/dashboard/blocos.tsx](src/components/monitoramento/dashboard/blocos.tsx) |
+| Gráficos · tabelas · filtros de período/lista | `Graficos.tsx` · `Tabela.tsx` · `SelecaoPeriodo.tsx` · `SelecaoMultipla.tsx` (mesma pasta) |
+| Feed de alertas | [components/monitoramento/dashboard/FeedAlertas.tsx](src/components/monitoramento/dashboard/FeedAlertas.tsx) + `api/monitoramento/alertas/` |
+| Pop-up e detalhe de rota/motorista/ajudante | `PopupDetalhe.tsx` · `DetalheOperacoes.tsx` + `api/monitoramento/romaneios/` |
+| Montar relatório PDF | [components/monitoramento/dashboard/MontarRelatorio.tsx](src/components/monitoramento/dashboard/MontarRelatorio.tsx) → [app/(monitoramento)/relatorio/](src/app/(monitoramento)/relatorio/) (página impressa) → [api/monitoramento/relatorio/pdf](src/app/api/monitoramento/relatorio/pdf/route.ts) |
+| Comparativo | [components/monitoramento/comparativo/Comparativo.tsx](src/components/monitoramento/comparativo/Comparativo.tsx) · [lib/monitoramento/dados/comparativo.ts](src/lib/monitoramento/dados/comparativo.ts) |
+| Ao vivo | [components/monitoramento/ao-vivo/AoVivo.tsx](src/components/monitoramento/ao-vivo/AoVivo.tsx) + `api/monitoramento/ao-vivo/` (dia, devoluções, vales, romaneios, enviar) |
+| Notificações (inconsistências das planilhas) | [components/monitoramento/Notificacoes.tsx](src/components/monitoramento/Notificacoes.tsx) + `api/monitoramento/notificacoes/` |
+| Importar planilha (tela) | [src/app/(monitoramento)/importar/](src/app/(monitoramento)/importar/) |
+
+**Regras e dados** (`src/lib/monitoramento/`):
+
+| Pasta | Arquivos |
+|---|---|
+| `regras/` (regras de negócio puras) | `config.ts` (parâmetros), `indicadores.ts` (eficiência, semáforo), `normalizacao.ts` (limpeza de texto), `rotas.ts` (unificação de rotas), `calendario.ts`, `vinculo.ts` (próprios × externos) |
+| `dados/` (leitura e agregação) | `fonte-banco.ts` (carrega o período do banco), `agregacoes.ts`, `filtros.ts`, `tipos.ts`, `ligacao.ts` (devolução ↔ operação), `reentregas.ts`, `conferencia-devolucoes.ts`, `vales.ts`, `comparativo.ts` |
+| `importacao/` (porta única de dados) | `gravar.ts` (grava qualquer carga), `parser.ts` + `layout-planilha.ts` (planilha Excel), `ids-repetidos.ts`, `fusion.ts`, `custos.ts`, `vales.ts` |
+| `google/` (planilhas online) | `planilha-diaria.ts`, `planilha-devolucoes.ts`, `planilha-vales.ts`, `planilha-custos.ts` |
+| `relatorios/` | `config.ts` (configuração do PDF na URL), `baixar.ts` |
+
+**Scripts** (`scripts/monitoramento/`, rodar com `npm run <nome>`):
+
+| Comando | Arquivo | Para quê |
+|---|---|---|
+| `importar` | `importar-planilha.ts` | Carga de `.xlsx` pelo terminal (`--previa` simula) |
+| `corte-google` | `corte-google.ts` | Corte das 22h: grava o dia da planilha diária |
+| `devolucoes` · `vales` · `custos` | `devolucoes-google.ts` · `vales-google.ts` · `custos-google.ts` | Grava devoluções, vales e custos da equipe |
+| `fusion` | `fusion-romaneios.ts` | Robô do Fusion DMS (romaneios e pedidos) |
+| `checar-google` | `checar-google.ts` | Testa o acesso da conta de serviço |
+| `revisar-reentregas` | `revisar-reentregas.ts` | Revisão de reentregas paradas (gera CSV local) |
+
+### Agendamento
+
+| Tela / função | Arquivo |
+|---|---|
+| Página inicial (em construção) | [src/app/(agendamento)/agendamento/page.tsx](src/app/(agendamento)/agendamento/page.tsx) |
+
+Ao criar arquivos novos do Agendamento, seguir o mesmo padrão: telas em `src/app/(agendamento)/`, APIs em `src/app/api/agendamento/`, componentes em `src/components/agendamento/`, regras em `src/lib/agendamento/`, scripts em `scripts/agendamento/`, documentação em `docs/agendamento/`. Tabelas novas com RLS por `papel_agendamento_atual()`.
+
+---
+
+## Stack
+
+| Camada | Tecnologia |
+|---|---|
+| App web + API | Next.js 15 (App Router) + TypeScript |
+| Banco + autenticação | Supabase (Postgres, RLS por papel) |
+| Planilhas Excel | SheetJS (`xlsx`) |
+| Google Sheets / Drive | `google-auth-library` (conta de serviço) |
+| Gráficos | Chart.js + react-chartjs-2 |
+| PDF | puppeteer-core + `@sparticuz/chromium` (na Vercel) |
+| Fontes / ícones | Source Sans 3 + Source Code Pro, Carbon Icons |
+| Robôs agendados | GitHub Actions |
+| Hospedagem | Vercel (deploy automático desligado no momento) |
+
+---
+
+## Dados sensíveis
 
 As planilhas têm **nomes de clientes, NFs, valores, placas e nomes de funcionários**. Por isso:
 
-- `*.xlsx`, `*.csv` e o HTML de referência (que traz dados embutidos) estão no `.gitignore`. **Não versionar planilhas reais.**
-- Para testes, use apenas arquivos anonimizados em `tests/fixtures/*.anon.xlsx`.
-- Chaves (`.env.local`, JSON da conta de serviço) nunca vão para o repositório.
-
----
-
-## Roadmap
-
-- [x] Levantamento das regras a partir da planilha e do dashboard de referência
-- [x] Estrutura do projeto, schema do banco e RLS
-- [ ] Validação das regras com a operação ([pendências](docs/REGRAS_DE_NEGOCIO.md#7-pendências-para-a-operação-confirmar))
-- [ ] Autenticação e gestão de usuários
-- [ ] Importação de `.xlsx` com prévia e relatório de validação
-- [ ] Dashboard (paridade com o HTML de referência)
-- [ ] Exportação de relatórios (XLSX / PDF / CSV)
-- [ ] Integração com Google Sheets (conta de serviço + Apps Script + cron)
-- [ ] Deploy na Vercel
+- `*.xlsx`, `*.csv`, `*.pdf`, o HTML de referência, `dados-locais/` e `planilhas carga/` estão no `.gitignore`. **Não versionar dados reais.**
+- Chaves (`.env.local`, `credenciais-google.json`) nunca vão para o repositório.

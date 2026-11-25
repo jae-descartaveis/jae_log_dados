@@ -1,4 +1,4 @@
--- Decisões do usuário em 17/11/2026 (docs/REGRAS_DE_NEGOCIO.md §8).
+-- Decisões do usuário em 17/11/2026 (docs/monitoramento/REGRAS_DE_NEGOCIO.md §8).
 
 -- 1. Uma ocorrência (NF) = um motivo. NF repetida no mesmo dia é erro de preenchimento:
 --    mantém a primeira linha importada (menor id). Hoje afeta só a NF 965054 de 20/10.

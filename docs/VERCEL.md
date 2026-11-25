@@ -49,6 +49,6 @@ No Supabase: **Authentication → URL Configuration**:
 
 ## Observações
 
-- A cada envio para o GitHub (`git push`), a Vercel publica a versão nova sozinha.
+- **Deploy automático desligado desde 25/11/2026** (`vercel.json` com `git.deploymentEnabled: false`): o `git push` não publica nada enquanto o Agendamento estiver na primeira versão. Para voltar a publicar a cada envio, remova o `vercel.json`.
 - Planilhas pela tela **Importar**: limite de 4,5 MB por arquivo na Vercel (a planilha do dia tem ~0,2 MB). Cargas históricas grandes continuam pelo terminal (`npm run importar`).
 - O cadastro aberto no Supabase (item 20) fica mais importante com o site na internet: desligue "Allow new users to sign up" antes de divulgar o endereço.

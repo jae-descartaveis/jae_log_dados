@@ -1,4 +1,4 @@
--- Auditoria de relatórios PDF gerados (docs/RELATORIOS_PDF.md §5).
+-- Auditoria de relatórios PDF gerados (docs/monitoramento/RELATORIOS_PDF.md §5).
 -- Guarda quem gerou e com qual configuração (filtros + blocos); o PDF não é armazenado.
 
 create table relatorios_gerados (

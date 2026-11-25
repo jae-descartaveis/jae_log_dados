@@ -1,0 +1,163 @@
+.barra {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.contagem {
+  font-size: 13px;
+  color: var(--texto-sec);
+}
+.aviso {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  border-left: 3px solid var(--amarelo);
+  background: var(--amarelo-bg);
+  padding: 8px 12px;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.tabelaCaixa {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  overflow-x: auto;
+}
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tabela th {
+  background: var(--superficie-alt);
+  border-bottom: 1px solid var(--borda-forte);
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+  white-space: nowrap;
+}
+.tabela td {
+  padding: 0 12px;
+  height: 40px;
+  border-bottom: 1px solid var(--borda);
+  white-space: nowrap;
+}
+.tabela tr[data-inativo='true'] td {
+  color: var(--texto-desab);
+}
+.tabela tbody tr:hover td {
+  background: var(--teal-50);
+}
+.voce {
+  margin-left: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--teal-700);
+  border: 1px solid var(--teal-700);
+  padding: 0 5px;
+}
+.situacao {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border: 1px solid;
+}
+.situacao[data-tipo='ativo'] {
+  color: var(--verde);
+  background: var(--verde-bg);
+}
+.situacao[data-tipo='inativo'] {
+  color: var(--texto-sec);
+  background: var(--superficie-alt);
+}
+.situacao[data-tipo='sem'] {
+  color: var(--amarelo);
+  background: var(--amarelo-bg);
+}
+.acao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.acao:hover {
+  background: var(--teal-50);
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.form select {
+  height: 34px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  padding: 0 8px;
+}
+.acessos {
+  border: 1px solid var(--borda);
+  padding: 8px 12px 12px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.acessos legend {
+  padding: 0 4px;
+}
+.acessos label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ok {
+  border-left: 3px solid var(--verde);
+  background: var(--verde-bg);
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.senha {
+  border: 1px solid var(--borda-forte);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.senhaLinha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.senhaLinha code {
+  font-size: 18px;
+  letter-spacing: 0.08em;
+}
+.secaoSenha {
+  border-top: 1px solid var(--borda);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.confirmar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}

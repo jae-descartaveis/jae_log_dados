@@ -1,0 +1,100 @@
+.pagina {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 24px 24px 48px;
+}
+.titulo {
+  font-size: 19px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.sub {
+  font-size: 13px;
+  color: var(--texto-sec);
+  margin-bottom: 16px;
+}
+.vazio {
+  border-left: 3px solid var(--amarelo);
+  background: var(--amarelo-bg);
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+.cartao {
+  display: flex;
+  flex-direction: column;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  color: var(--texto);
+  text-decoration: none;
+  transition: border-color 120ms;
+}
+.cartao:hover,
+.cartao:focus-visible {
+  border-color: var(--teal-700);
+  outline: none;
+}
+.capa {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-bottom: 1px solid var(--borda);
+}
+.corpo {
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+.nomeLinha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nome {
+  font-size: 16px;
+  font-weight: 600;
+}
+.papel {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+  border: 1px solid var(--borda-forte);
+  padding: 1px 6px;
+}
+.descricao {
+  font-size: 13px;
+  color: var(--texto-sec);
+  flex: 1;
+}
+.acessar {
+  margin-top: 6px;
+  align-self: flex-start;
+  height: 34px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--teal-700);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cartao:hover .acessar {
+  background: var(--teal-800);
+}
+
+@media (max-width: 600px) {
+  .pagina {
+    padding: 16px 16px 32px;
+  }
+}

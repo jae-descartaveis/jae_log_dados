@@ -1,4 +1,4 @@
--- Pedidos de cada operação, lidos dos romaneios do Fusion DMS (docs/RELATORIOS_PDF.md, Parte B).
+-- Pedidos de cada operação, lidos dos romaneios do Fusion DMS (docs/monitoramento/RELATORIOS_PDF.md, Parte B).
 -- Objetivo: saber qual NF esteve em qual rota, em qual dia. Só o necessário é guardado:
 -- nada de nome, endereço ou telefone de cliente.
 
