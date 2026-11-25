@@ -423,6 +423,29 @@
   font-family: var(--fonte-mono);
   font-size: 12px;
 }
+/* Tabela ajustada: cabe na largura do quadro, o texto quebra em linhas (sem rolagem para o lado). */
+.tabelaAjustada {
+  table-layout: fixed;
+  font-size: 12px;
+}
+.tabelaAjustada th {
+  white-space: normal;
+  padding: 6px 8px;
+  vertical-align: bottom;
+}
+.tabelaAjustada td,
+.tabelaAjustada td[data-num='true'] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: none;
+  height: auto;
+  padding: 6px 8px;
+  line-height: 1.35;
+  vertical-align: top;
+}
+.tabelaAjustada td[data-num='true'] {
+  font-size: 11.5px;
+}
 .tabela tbody tr:hover td {
   background: var(--teal-50);
 }
@@ -1201,6 +1224,9 @@
   }
   .tabela td {
     max-width: 200px;
+  }
+  .tabelaAjustada td {
+    max-width: none;
   }
   .rodapeTabela {
     flex-wrap: wrap;

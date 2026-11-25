@@ -11,6 +11,8 @@ export interface Coluna<T> {
   render?: (t: T) => React.ReactNode;
   num?: boolean;
   mono?: boolean;
+  /** Largura fixa da coluna (só na tabela ajustada). */
+  largura?: string;
 }
 
 interface Props<T> {
@@ -26,12 +28,14 @@ interface Props<T> {
   limite?: number | null;
   /** Na tela: conteúdo extra mostrado ao expandir a linha (seta à esquerda). */
   expandir?: (l: T) => React.ReactNode;
+  /** Cabe na largura do quadro: texto quebra em linhas em vez de rolar para o lado. */
+  ajustada?: boolean;
 }
 
 export function Tabela<T>(props: Props<T>) {
   const { linhas, colunas, porPagina = 100, buscavel, placeholderBusca, ordemInicial } = props;
-  if (props.impressao) return <TabelaImpressao linhas={linhas} colunas={colunas} ordemInicial={ordemInicial} limite={props.limite ?? null} />;
-  return <TabelaTela linhas={linhas} colunas={colunas} porPagina={porPagina} buscavel={buscavel} placeholderBusca={placeholderBusca} ordemInicial={ordemInicial} expandir={props.expandir} />;
+  if (props.impressao) return <TabelaImpressao linhas={linhas} colunas={colunas} ordemInicial={ordemInicial} limite={props.limite ?? null} ajustada={props.ajustada} />;
+  return <TabelaTela linhas={linhas} colunas={colunas} porPagina={porPagina} buscavel={buscavel} placeholderBusca={placeholderBusca} ordemInicial={ordemInicial} expandir={props.expandir} ajustada={props.ajustada} />;
 }
 
 function ordenar<T>(linhas: T[], colunas: Coluna<T>[], ordem: { coluna: number; desc: boolean }) {
@@ -62,12 +66,26 @@ function Celulas<T>({ l, colunas }: { l: T; colunas: Coluna<T>[] }) {
   );
 }
 
-function TabelaImpressao<T>({ linhas, colunas, ordemInicial, limite }: { linhas: T[]; colunas: Coluna<T>[]; ordemInicial?: { coluna: number; desc: boolean }; limite: number | null }) {
+/** Larguras fixas das colunas na tabela ajustada (as sem largura dividem o resto). */
+function Larguras<T>({ colunas, ajustada, expandir }: { colunas: Coluna<T>[]; ajustada?: boolean; expandir?: boolean }) {
+  if (!ajustada) return null;
+  return (
+    <colgroup>
+      {expandir && <col style={{ width: 32 }} />}
+      {colunas.map((c) => (
+        <col key={c.rotulo} style={c.largura ? { width: c.largura } : undefined} />
+      ))}
+    </colgroup>
+  );
+}
+
+function TabelaImpressao<T>({ linhas, colunas, ordemInicial, limite, ajustada }: { linhas: T[]; colunas: Coluna<T>[]; ordemInicial?: { coluna: number; desc: boolean }; limite: number | null; ajustada?: boolean }) {
   const ordenadas = ordenar(linhas, colunas, ordemInicial ?? { coluna: -1, desc: false });
   const visiveis = limite ? ordenadas.slice(0, limite) : ordenadas;
   return (
     <div>
-      <table className={`${s.tabela} ${s.tabelaImpressao}`}>
+      <table className={`${s.tabela} ${s.tabelaImpressao}${ajustada ? ` ${s.tabelaAjustada}` : ''}`}>
+        <Larguras colunas={colunas} ajustada={ajustada} />
         <thead>
           <tr>
             {colunas.map((c) => (
@@ -93,7 +111,7 @@ function TabelaImpressao<T>({ linhas, colunas, ordemInicial, limite }: { linhas:
   );
 }
 
-function TabelaTela<T>({ linhas, colunas, porPagina = 100, buscavel, placeholderBusca, ordemInicial, expandir }: Omit<Props<T>, 'impressao' | 'limite'>) {
+function TabelaTela<T>({ linhas, colunas, porPagina = 100, buscavel, placeholderBusca, ordemInicial, expandir, ajustada }: Omit<Props<T>, 'impressao' | 'limite'>) {
   const [abertas, setAbertas] = useState<Set<T>>(new Set());
   const alternar = (l: T) => setAbertas((a) => { const n = new Set(a); if (n.has(l)) n.delete(l); else n.add(l); return n; });
   const [ordem, setOrdem] = useState(ordemInicial ?? { coluna: -1, desc: false });
@@ -130,7 +148,8 @@ function TabelaTela<T>({ linhas, colunas, porPagina = 100, buscavel, placeholder
         </div>
       )}
       <div className={s.tabelaCaixa}>
-        <table className={s.tabela}>
+        <table className={ajustada ? `${s.tabela} ${s.tabelaAjustada}` : s.tabela}>
+          <Larguras colunas={colunas} ajustada={ajustada} expandir={!!expandir} />
           <thead>
             <tr>
               {expandir && <th aria-label="Expandir" style={{ width: 32 }} />}

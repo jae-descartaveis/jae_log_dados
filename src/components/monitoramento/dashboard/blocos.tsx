@@ -359,7 +359,7 @@ const colGrupo = (rotulo: string, extra: Coluna<LinhaGrupo>[] = []): Coluna<Linh
   { rotulo: 'Semáforo', valor: (l) => l.semaforo, render: (l) => <Sinal semaforo={l.semaforo} /> },
 ];
 
-function T<L>(props: { c: Contexto; linhas: L[]; colunas: Coluna<L>[]; ordemInicial?: { coluna: number; desc: boolean }; buscavel?: boolean; placeholderBusca?: string; porPagina?: number; expandir?: (l: L) => React.ReactNode }) {
+function T<L>(props: { c: Contexto; linhas: L[]; colunas: Coluna<L>[]; ordemInicial?: { coluna: number; desc: boolean }; buscavel?: boolean; placeholderBusca?: string; porPagina?: number; expandir?: (l: L) => React.ReactNode; ajustada?: boolean }) {
   return (
     <Tabela
       linhas={props.linhas}
@@ -371,6 +371,7 @@ function T<L>(props: { c: Contexto; linhas: L[]; colunas: Coluna<L>[]; ordemInic
       impressao={props.c.impressao}
       limite={props.c.impressao ? props.c.limiteLinhas ?? null : null}
       expandir={props.expandir}
+      ajustada={props.ajustada}
     />
   );
 }
@@ -1129,6 +1130,43 @@ function MapaRotas({ c }: { c: Contexto }) {
   );
 }
 
+/**
+ * Registros de devoluções (último quadro da aba Devoluções). `ajustada`: cópia no Resumo diário (25/11/2026),
+ * com as colunas cabendo na largura do quadro (texto quebra em linhas, sem rolagem para o lado).
+ */
+function RegistrosDevolucoes({ c, ajustada }: { c: Contexto; ajustada?: boolean }) {
+  const ciclos = ciclosNF(c.devolucoesTodas, hojeIso(), { saidas: c.saidasNF, ultimaDataDevolucoes: c.ultimaDataDevolucoes });
+  const codigo = new Map(c.motivos.map((m) => [chave(m.descricao), m.codigo]));
+  const idMotivo = (m: string) => `${codigo.get(chave(m)) ?? '—'} - ${m}`;
+  // Cancelamento recebe X automaticamente; reentrega segue a situação do ciclo da NF.
+  const sit = (x: Devolucao): SituacaoNF => (x.tratativa === 'CANCELAR' ? 'cancelada' : ciclos.get(x.nf)?.situacao ?? 'em_andamento');
+  return (
+    <Painel titulo="Registros de devoluções" sub={`${c.fd.length} registro(s)${c.impressao ? '' : ' · a seta à esquerda mostra as tentativas da NF'}`}>
+      <T
+        c={c}
+        linhas={c.fd}
+        buscavel
+        placeholderBusca="Buscar cliente, NF, rota, motivo..."
+        ordemInicial={{ coluna: 0, desc: true }}
+        ajustada={ajustada}
+        colunas={[
+          { rotulo: 'Data', valor: (x) => x.data, render: (x) => fmtData(x.data), largura: '84px' },
+          { rotulo: 'NF', valor: (x) => x.nf, mono: true, largura: '72px' },
+          { rotulo: 'Cliente', valor: (x) => x.cliente },
+          { rotulo: 'Rota', valor: (x) => x.rota, largura: '64px' },
+          { rotulo: 'ID - Motivo', valor: (x) => idMotivo(x.motivo) },
+          { rotulo: 'Setor', valor: (x) => x.setor, largura: '96px' },
+          { rotulo: 'Tratativa', valor: (x) => x.tratativa, largura: '96px' },
+          { rotulo: 'Entregue', valor: (x) => ROTULO_SITUACAO[sit(x)], render: (x) => <Situacao s={sit(x)} curto />, largura: '96px' },
+          { rotulo: 'Valor NF', valor: (x) => x.valor, render: (x) => fmtMoeda(x.valor), num: true, largura: '96px' },
+          { rotulo: 'Observação', valor: (x) => x.observacao },
+        ]}
+        expandir={(x) => (ciclos.get(x.nf) ? <Etapas ciclo={ciclos.get(x.nf)!} motivos={c.motivos} /> : null)}
+      />
+    </Painel>
+  );
+}
+
 const B: Bloco[] = [
   // ============================== RESUMO
   {
@@ -1357,7 +1395,13 @@ const B: Bloco[] = [
     },
   },
   {
-    // Última linha do Resumo: valores | vales num quadro só (mesma altura), com uma linha fina dividindo os grupos.
+    id: 'resumo.ocorrencias', aba: 'resumo', rotulo: 'Registros de devoluções (visão diária)',
+    // Cópia do último quadro da aba Devoluções, só na visão diária, com as colunas cabendo no quadro.
+    visivel: (c) => c.visao === 'dia' && chavesPeriodo(c.periodo).length === 1,
+    render: (c) => <RegistrosDevolucoes c={c} ajustada />,
+  },
+  {
+    // Valores | vales num quadro só (mesma altura), com uma linha fina dividindo os grupos.
     id: 'resumo.financeiro', aba: 'resumo', rotulo: 'Valores (entrada e custo/frete) e vales',
     render: (c) => {
       const t = calcularFinanceiro(c).total;
@@ -2040,37 +2084,7 @@ const B: Bloco[] = [
   },
   {
     id: 'dev.tabela', aba: 'devolucoes', rotulo: 'Registros de devoluções',
-    render: (c) => {
-      const ciclos = ciclosNF(c.devolucoesTodas, hojeIso(), { saidas: c.saidasNF, ultimaDataDevolucoes: c.ultimaDataDevolucoes });
-      const codigo = new Map(c.motivos.map((m) => [chave(m.descricao), m.codigo]));
-      const idMotivo = (m: string) => `${codigo.get(chave(m)) ?? '—'} - ${m}`;
-      // Cancelamento recebe X automaticamente; reentrega segue a situação do ciclo da NF.
-      const sit = (x: Devolucao): SituacaoNF => (x.tratativa === 'CANCELAR' ? 'cancelada' : ciclos.get(x.nf)?.situacao ?? 'em_andamento');
-      return (
-        <Painel titulo="Registros de devoluções" sub={`${c.fd.length} registro(s)${c.impressao ? '' : ' · a seta à esquerda mostra as tentativas da NF'}`}>
-          <T
-            c={c}
-            linhas={c.fd}
-            buscavel
-            placeholderBusca="Buscar cliente, NF, rota, motivo..."
-            ordemInicial={{ coluna: 0, desc: true }}
-            colunas={[
-              { rotulo: 'Data', valor: (x) => x.data, render: (x) => fmtData(x.data) },
-              { rotulo: 'NF', valor: (x) => x.nf, mono: true },
-              { rotulo: 'Cliente', valor: (x) => x.cliente },
-              { rotulo: 'Rota', valor: (x) => x.rota },
-              { rotulo: 'ID - Motivo', valor: (x) => idMotivo(x.motivo) },
-              { rotulo: 'Setor', valor: (x) => x.setor },
-              { rotulo: 'Tratativa', valor: (x) => x.tratativa },
-              { rotulo: 'Entregue', valor: (x) => ROTULO_SITUACAO[sit(x)], render: (x) => <Situacao s={sit(x)} curto /> },
-              { rotulo: 'Valor NF', valor: (x) => x.valor, render: (x) => fmtMoeda(x.valor), num: true },
-              { rotulo: 'Observação', valor: (x) => x.observacao },
-            ]}
-            expandir={(x) => (ciclos.get(x.nf) ? <Etapas ciclo={ciclos.get(x.nf)!} motivos={c.motivos} /> : null)}
-          />
-        </Painel>
-      );
-    },
+    render: (c) => <RegistrosDevolucoes c={c} />,
   },
 
   // ============================== VALES (conteúdo a definir pelo usuário)
@@ -2644,6 +2658,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
     ['resumo.eficienciaRota'],
     ['resumo.retornos'],
     ['resumo.financeiro'], // valores | vales no mesmo quadro
+    ['resumo.ocorrencias'], // só na visão diária (25/11/2026): cópia de "Registros de devoluções"
   ],
   alertas: [['alertas.operacionais']],
   dia: [['dia.evolucao'], ['dia.tabela']],
