@@ -5,11 +5,11 @@ Portal web da **JAE Descartáveis** com um login único e dois sistemas:
 | Sistema | Situação | O que faz |
 |---|---|---|
 | **Monitoramento** | Em produção (Vercel) | Indicadores de entregas e devoluções: dashboard, comparativo, ao vivo, importação de planilhas, relatórios em PDF. |
-| **Agendamento** | Protótipo visual, **só local** | Agendamento de entregas a partir das ordens de compra (SIG2000). |
+| **Agendamento** | Em produção (Vercel), primeira versão | Agendamento de entregas a partir das ordens de compra (SIG2000). |
 
 Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas liberados para ele. Se só tiver um, entra direto nele. A tela **Usuários** fica fora dos dois sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
 
-> **Deploy automático desligado** ([vercel.json](vercel.json)): enquanto o Agendamento estiver na primeira versão, o `git push` não publica nada. A Vercel continua com a última versão publicada do Monitoramento. Para publicar de novo: remover o `vercel.json` (ou mudar para `true`) e enviar.
+> **Deploy automático ligado** (religado em 25/11/2026): cada `git push` na `main` publica na Vercel. As migrações do Supabase continuam sendo aplicadas à parte (`npx supabase db push --remote`) antes do envio.
 
 | Documento | Conteúdo |
 |---|---|
@@ -58,7 +58,6 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 ```
 .
 ├── DESIGN.md                      guia visual obrigatório
-├── vercel.json                    deploy automático DESLIGADO
 ├── .env.example                   nomes das variáveis de ambiente
 ├── .github/workflows/             robôs agendados no GitHub (Monitoramento)
 │   ├── corte-22h.yml              22h: grava o dia (planilha diária, custos, vales, devoluções)
@@ -185,7 +184,7 @@ Ao criar arquivos novos do Agendamento, seguir o mesmo padrão: telas em `src/ap
 | PDF | puppeteer-core + `@sparticuz/chromium` (na Vercel) |
 | Fontes / ícones | Source Sans 3 + Source Code Pro, Carbon Icons |
 | Robôs agendados | GitHub Actions |
-| Hospedagem | Vercel (deploy automático desligado no momento) |
+| Hospedagem | Vercel (deploy automático a cada push na main) |
 
 ---
 
