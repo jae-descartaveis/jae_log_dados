@@ -13,7 +13,7 @@ const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'O
 type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agendamento';
 type Area = Sistema | 'portal';
 
-const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', portal: 'Sistemas JAE' };
+const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', portal: 'Sistemas de Logística JAE' };
 const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', portal: '/inicio' };
 
 interface Item {

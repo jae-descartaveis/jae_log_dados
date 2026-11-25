@@ -38,7 +38,7 @@ export default async function PaginaInicio() {
     <>
       <Topo usuario={usuario} ativo="sistemas" sistema="portal" />
       <main className={s.pagina}>
-        <h1 className={s.titulo}>Sistemas</h1>
+        <h1 className={s.titulo}>Sistemas de Logística JAE</h1>
         <p className={s.sub}>Escolha o sistema que deseja acessar.</p>
         {liberados.length === 0 ? (
           <div className={s.vazio}>Nenhum sistema liberado para o seu usuário. Peça ao administrador para liberar o acesso.</div>

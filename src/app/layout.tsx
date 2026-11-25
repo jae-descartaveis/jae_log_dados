@@ -7,7 +7,7 @@ const sans = Source_Sans_3({ subsets: ['latin'], weight: ['400', '600', '700'], 
 const mono = Source_Code_Pro({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-source-code' });
 
 export const metadata: Metadata = {
-  title: 'JAE Dados',
+  title: 'Sistemas de Logística JAE',
   robots: { index: false, follow: false },
 };
 

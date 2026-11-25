@@ -12,7 +12,7 @@ export default function Login() {
       <form action={acao} className={s.caixa}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/marca/logo-provisoria.png" alt="JAE Descartáveis" className={s.logo} />
-        <h1 className={s.titulo}>Sistemas JAE</h1>
+        <h1 className={s.titulo}>Sistemas de Logística JAE</h1>
         <p className={s.sub}>Acesso restrito. Usuários são criados pelo administrador.</p>
 
         <label className={s.campo}>
