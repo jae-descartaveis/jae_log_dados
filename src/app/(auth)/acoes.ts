@@ -3,14 +3,20 @@
 import { redirect } from 'next/navigation';
 import { supabaseServidor } from '@/lib/supabase/servidor';
 
-export async function entrar(_: string | null, form: FormData): Promise<string | null> {
+export type ResultadoLogin = { erro: string } | { ok: true } | null;
+
+/**
+ * Não redireciona daqui: a tela de login, ao receber ok, guarda os dados (se "Lembrar" estiver marcado)
+ * só depois de a senha ter sido aceita, e então vai para /inicio.
+ */
+export async function entrar(_: ResultadoLogin, form: FormData): Promise<ResultadoLogin> {
   const email = String(form.get('email') ?? '').trim();
   const senha = String(form.get('senha') ?? '');
-  if (!email || !senha) return 'Informe e-mail e senha.';
+  if (!email || !senha) return { erro: 'Informe e-mail e senha.' };
   const sb = await supabaseServidor();
   const { error } = await sb.auth.signInWithPassword({ email, password: senha });
-  if (error) return 'E-mail ou senha incorretos.';
-  redirect('/inicio');
+  if (error) return { erro: 'E-mail ou senha incorretos.' };
+  return { ok: true };
 }
 
 export async function sair() {

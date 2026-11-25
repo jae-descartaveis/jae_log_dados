@@ -47,6 +47,22 @@
   border: 2px solid var(--jae-teal);
   padding: 0 9px;
 }
+.lembrar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--texto-sec);
+  margin-top: -4px;
+  cursor: pointer;
+}
+.lembrar input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--teal-700);
+  border-radius: 0;
+}
 .erro {
   border-left: 3px solid var(--vermelho);
   background: var(--vermelho-bg);
