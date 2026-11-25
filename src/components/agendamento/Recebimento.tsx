@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { diaSemana, fmtData, fmtNum, semBaixa, somarDias, totaisNotas } from '@/lib/agendamento/regras';
+import { calculoRecebimento, diaSemana, fmtData, fmtMin, fmtNum, semBaixa, somarDias, totaisNotas } from '@/lib/agendamento/regras';
 import type { Agendamento, Recebimento as TRecebimento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
 import { Item, TabelaNotas } from './DetalheAgendamento';
@@ -143,8 +143,13 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                         <FormReagendar
                           a={x}
                           hoje={hoje}
-                          onConfirmar={(novo) => {
-                            salvar(novo);
+                          onConfirmar={async (novo) => {
+                            try {
+                              await salvar(novo);
+                            } catch (e) {
+                              alert(e instanceof Error ? e.message : 'Erro ao reagendar.');
+                              return;
+                            }
                             setReagendandoId(null);
                             if (agendamentoId === x.id) router.push(URL);
                           }}
@@ -184,8 +189,8 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           <table className={s.tabela}>
             <thead>
               <tr>
-                {['Senha', 'Fornecedor', 'NF', 'Valor NF-e', 'Entrada', 'Início desc.', 'Fim desc.', 'Pallets', 'Placa', 'Conferente'].map((c) => (
-                  <th key={c} data-num={['Valor NF-e', 'Pallets'].includes(c) || undefined}>
+                {['Senha', 'Fornecedor', 'NF', 'Valor NF-e', 'Entrada', 'Início desc.', 'Fim desc.', 'Espera', 'Descarga', 'Total', 'Conferente'].map((c) => (
+                  <th key={c} data-num={['Valor NF-e', 'Espera', 'Descarga', 'Total'].includes(c) || undefined}>
                     <button tabIndex={-1}>{c}</button>
                   </th>
                 ))}
@@ -194,6 +199,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
             <tbody>
               {baixas.map((x) => {
                 const r = x.recebimento!;
+                const k = calculoRecebimento(r, x.previsaoMin);
                 return (
                   <tr key={x.id} data-selecionado={x.id === a?.id} onClick={() => abrir(x.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && abrir(x.id)}>
                     <td className="mono">{x.senha}</td>
@@ -205,8 +211,11 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                     <td className="mono">{r.horaEntrada || '—'}</td>
                     <td className="mono">{r.horaInicioDescarga || '—'}</td>
                     <td className="mono">{r.horaFimDescarga || '—'}</td>
-                    <td data-num>{r.pallets ?? '—'}</td>
-                    <td className="mono">{r.placa || '—'}</td>
+                    <td data-num>{k.espera !== null ? fmtMin(k.espera) : '—'}</td>
+                    <td data-num data-acima={k.diferencaPrevisao !== null && k.diferencaPrevisao > 0 ? true : undefined} title={k.diferencaPrevisao !== null ? `Previsão: ${fmtMin(x.previsaoMin!)}` : undefined}>
+                      {k.descarga !== null ? fmtMin(k.descarga) : '—'}
+                    </td>
+                    <td data-num>{k.total !== null ? fmtMin(k.total) : '—'}</td>
                     <td>{r.conferente}</td>
                   </tr>
                 );
@@ -226,10 +235,12 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const r = a.recebimento;
-  const totais = totaisNotas(a.notas);
   const futuro = a.dataAgenda >= hoje && !r;
+  // Cálculo do recebimento (25/11/2026): espera, descarga, total e comparação com a previsão, ao vivo.
+  const [horas, setHoras] = useState({ horaEntrada: r?.horaEntrada ?? '', horaInicioDescarga: r?.horaInicioDescarga ?? '', horaFimDescarga: r?.horaFimDescarga ?? '' });
+  const calc = calculoRecebimento(horas, a.previsaoMin);
 
-  const enviar = (e: React.FormEvent<HTMLFormElement>) => {
+  const enviar = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const t = (k: string) => String(f.get(k) ?? '').trim();
@@ -245,15 +256,19 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
       local: t('local'),
       tipoRecebimento: t('tipoRecebimento'),
       conferente: t('conferente'),
-      placa: t('placa').toUpperCase(),
       horaEntrada: t('horaEntrada'),
       horaInicioDescarga: t('horaInicioDescarga'),
       horaFimDescarga: t('horaFimDescarga'),
-      pallets: n('pallets'),
       nfeValorTotal: n('nfeValorTotal'),
     };
     const terminou = Boolean(novo.horaFimDescarga);
-    salvar({ ...a, recebimento: novo, estado: terminou ? 'recebido' : 'agendado', estadoCarga: terminou ? 'recebida' : 'em_descarga' });
+    try {
+      await salvar({ ...a, recebimento: novo, estado: terminou ? 'recebido' : 'agendado', estadoCarga: terminou ? 'recebida' : 'em_descarga' });
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Erro ao salvar a baixa.');
+      setOk(null);
+      return;
+    }
     setErro(null);
     setOk(terminou ? `Baixa lançada. Agendamento ${a.senha} passou a Recebido.` : `Recebimento salvo sem o fim da descarga: a carga do agendamento ${a.senha} fica "Em descarga".`);
   };
@@ -298,27 +313,19 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
         </label>
         <label>
           <span className="rotulo">Valor total da NF-e (R$)</span>
-          <input name="nfeValorTotal" defaultValue={String(r?.nfeValorTotal ?? (totais.temValor ? totais.valor : '')).replace('.', ',')} inputMode="decimal" className="mono" />
+          <input name="nfeValorTotal" defaultValue={r?.nfeValorTotal != null ? String(r.nfeValorTotal).replace('.', ',') : ''} inputMode="decimal" className="mono" />
         </label>
         <label>
           <span className={`rotulo ${s.obrigatorio}`}>Hora de entrada da NF-e</span>
-          <input name="horaEntrada" type="time" defaultValue={r?.horaEntrada} autoFocus />
+          <input name="horaEntrada" type="time" defaultValue={r?.horaEntrada} autoFocus onChange={(e) => setHoras((h) => ({ ...h, horaEntrada: e.target.value }))} />
         </label>
         <label>
           <span className="rotulo">Início da descarga</span>
-          <input name="horaInicioDescarga" type="time" defaultValue={r?.horaInicioDescarga} />
+          <input name="horaInicioDescarga" type="time" defaultValue={r?.horaInicioDescarga} onChange={(e) => setHoras((h) => ({ ...h, horaInicioDescarga: e.target.value }))} />
         </label>
         <label>
           <span className="rotulo">Fim da descarga</span>
-          <input name="horaFimDescarga" type="time" defaultValue={r?.horaFimDescarga} />
-        </label>
-        <label>
-          <span className="rotulo">Quantidade de pallets</span>
-          <input name="pallets" defaultValue={r?.pallets ?? ''} inputMode="numeric" className="mono" />
-        </label>
-        <label>
-          <span className="rotulo">Placa</span>
-          <input name="placa" defaultValue={r?.placa} className="mono" maxLength={8} style={{ textTransform: 'uppercase' }} />
+          <input name="horaFimDescarga" type="time" defaultValue={r?.horaFimDescarga} onChange={(e) => setHoras((h) => ({ ...h, horaFimDescarga: e.target.value }))} />
         </label>
         <label>
           <span className={`rotulo ${s.obrigatorio}`}>Conferente</span>
@@ -329,6 +336,38 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
             ))}
           </select>
         </label>
+      </fieldset>
+
+      <fieldset className={`${s.secao} ${s.secao4}`} style={{ display: 'grid' }}>
+        <legend className="rotulo">Cálculo do recebimento</legend>
+        <div className={s.calc}>
+          <span className="rotulo">Espera no pátio</span>
+          <strong>{calc.espera !== null ? fmtMin(calc.espera) : '—'}</strong>
+          <span className={p.dica}>entrada → início da descarga</span>
+        </div>
+        <div className={s.calc}>
+          <span className="rotulo">Tempo de descarga</span>
+          <strong>{calc.descarga !== null ? fmtMin(calc.descarga) : '—'}</strong>
+          <span className={p.dica}>início → fim da descarga</span>
+        </div>
+        <div className={s.calc}>
+          <span className="rotulo">Tempo total</span>
+          <strong>{calc.total !== null ? fmtMin(calc.total) : '—'}</strong>
+          <span className={p.dica}>entrada → fim da descarga</span>
+        </div>
+        <div className={s.calc} data-tom={calc.diferencaPrevisao === null ? undefined : calc.diferencaPrevisao > 0 ? 'vermelho' : 'verde'}>
+          <span className="rotulo">Descarga × previsão</span>
+          <strong>
+            {calc.diferencaPrevisao === null
+              ? '—'
+              : calc.diferencaPrevisao > 0
+                ? `+${fmtMin(calc.diferencaPrevisao)}`
+                : calc.diferencaPrevisao < 0
+                  ? `−${fmtMin(-calc.diferencaPrevisao)}`
+                  : 'no previsto'}
+          </strong>
+          <span className={p.dica}>{a.previsaoMin ? `previsão de ${fmtMin(a.previsaoMin)}` : 'agendamento sem previsão'}</span>
+        </div>
       </fieldset>
 
       <fieldset className={`${s.secao} ${s.secaoLeitura}`} style={{ display: 'block' }}>

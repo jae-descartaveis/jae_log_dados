@@ -654,3 +654,111 @@
   grid-column: 1 / -1;
   overflow-x: auto;
 }
+
+/* ---------- Limite de tempo de recebimento do dia (25/11/2026) ---------- */
+.ocupacao {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--jae-teal);
+}
+.ocupacao[data-estourou='true'] {
+  border-left-color: var(--vermelho);
+}
+.ocupacaoTexto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.ocupacaoTexto strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.ocupacao[data-estourou='true'] .ocupacaoTexto strong {
+  color: var(--vermelho);
+}
+.ocupacaoBarra {
+  height: 8px;
+  background: var(--superficie-alt);
+  border: 1px solid var(--borda);
+}
+.ocupacaoBarra span {
+  display: block;
+  height: 100%;
+  background: var(--teal-700);
+}
+.ocupacao[data-estourou='true'] .ocupacaoBarra span {
+  background: var(--vermelho);
+}
+.avisoLimite {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--vermelho);
+  background: var(--vermelho-bg);
+  font-size: 13px;
+}
+.avisoLimite svg {
+  color: var(--vermelho);
+  flex: none;
+  margin-top: 2px;
+}
+.linkSenha {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-family: var(--fonte-mono);
+  color: var(--vermelho);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.tabela tbody tr[data-acima-limite='true'] td:first-child {
+  box-shadow: inset 3px 0 0 var(--vermelho);
+}
+.tagLimite {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--vermelho);
+  background: var(--vermelho-bg);
+  color: var(--vermelho);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- Cálculo do recebimento (25/11/2026) ---------- */
+.calc {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--jae-teal);
+  background: var(--superficie-alt);
+}
+.calc strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.calc[data-tom='vermelho'] {
+  border-left-color: var(--vermelho);
+}
+.calc[data-tom='vermelho'] strong {
+  color: var(--vermelho);
+}
+.calc[data-tom='verde'] {
+  border-left-color: var(--verde);
+}
+.calc[data-tom='verde'] strong {
+  color: var(--verde);
+}
+.tabela td[data-acima] {
+  color: var(--vermelho);
+  font-weight: 600;
+}

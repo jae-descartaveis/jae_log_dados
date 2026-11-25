@@ -1,6 +1,7 @@
 /**
  * Tipos do sistema de Agendamento (recebimento de cargas de fornecedores).
  * Campos levantados das telas do sistema atual (RM Business Solutions, 25/11/2026).
+ * Ficaram de fora, por decisão de 25/11/2026: valor da nota no agendamento; pallets e placa no recebimento.
  * A origem de cada dado (SIG2000, digitação, cálculo) entra no próximo passo.
  */
 
@@ -14,9 +15,6 @@ export type EstadoAgendamento = 'agendado' | 'recebido' | 'cancelado';
 /** Situação da carga no pátio. */
 export type EstadoCarga = 'aguardando' | 'em_descarga' | 'recebida';
 
-/** Quem pediu o agendamento e por qual canal (no sistema atual: "zap/fornec", "zap/jae"). */
-export type Solicitante = 'fornecedor' | 'jae';
-export type Canal = 'whatsapp' | 'email' | 'telefone';
 
 /** Baixa do agendamento: dados lançados quando a carga chega (tela Recebimento do sistema atual). */
 export interface Recebimento {
@@ -25,11 +23,9 @@ export interface Recebimento {
   local: string; // idem
   tipoRecebimento: string;
   conferente: string;
-  placa: string;
   horaEntrada: string; // HH:MM
   horaInicioDescarga: string;
   horaFimDescarga: string;
-  pallets: number | null;
   nfeValorTotal: number | null;
 }
 
@@ -41,7 +37,6 @@ export interface Recebimento {
 export interface Nota {
   ordemCompra: string;
   nfNumero: string | null; // pode ainda não ter NF no momento do agendamento
-  nfValor: number | null;
   tipoProduto: string;
   quantidade: number; // volumes
   pesoKg: number;
@@ -61,13 +56,26 @@ export interface Agendamento {
   local: string;
   previsaoMin: number | null; // previsão de tempo de recebimento
   notas: Nota[]; // pelo menos uma
-  solicitante: Solicitante;
-  canal: Canal;
+  /**
+   * Quem solicitou (lista em Parâmetros, decisão de 25/11/2026): Whatsapp, Whatsapp Fornecedor, Whatsapp JAE,
+   * Whatsapp Transportadora, Fora de Agendamento, Coleta, nome de comprador ou Vazio. Um nome novo digitado
+   * no formulário entra na lista automaticamente.
+   */
+  solicitante: string;
+  /** Texto original do campo "solicita" no sistema antigo (só nos importados). */
+  solicitaOriginal?: string | null;
   estado: EstadoAgendamento;
   estadoCarga: EstadoCarga;
   recebimento: Recebimento | null;
   /** Datas anteriores, a cada reagendamento (a mais antiga primeiro). */
   reagendamentos: string[];
+  /**
+   * Fora de todos os indicadores (decisão de 25/11/2026). Ex.: importados do sistema antigo sem baixa lançada,
+   * considerados recebidos mas sem dados de chegada.
+   */
+  foraIndicadores?: boolean;
+  /** Observação da situação: motivo do cancelamento ou, nos importados sem baixa, por que contam como recebidos. */
+  motivoCancelamento?: string | null;
 }
 
 /** Listas de opção (cadastros da tela Parâmetros). */
@@ -80,6 +88,7 @@ export interface Cadastros {
   conferentes: string[];
   tiposRecebimento: string[];
   fornecedores: string[];
+  solicitantes: string[];
 }
 
 /** Janela de recebimento (Parâmetros → Tempo carregamento). */

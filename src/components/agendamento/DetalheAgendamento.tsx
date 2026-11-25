@@ -3,7 +3,7 @@
 import { Close, DeliveryTruck, Edit, EventSchedule, TrashCan } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { diaSemana, fmtData, fmtMoeda, fmtNum, NOME_CANAL, NOME_CARGA, NOME_SOLICITANTE, totaisNotas } from '@/lib/agendamento/regras';
+import { calculoRecebimento, diaSemana, fmtData, fmtMin, fmtNum, NOME_CARGA, totaisNotas } from '@/lib/agendamento/regras';
 import type { Agendamento, Nota } from '@/lib/agendamento/tipos';
 import { FormReagendar, Situacao } from './Reagendar';
 import s from './agendamento.module.css';
@@ -21,7 +21,6 @@ export function TabelaNotas({ notas }: { notas: Nota[] }) {
             <th>Produto</th>
             <th data-num>Volumes</th>
             <th data-num>Peso (kg)</th>
-            <th data-num>Valor</th>
             <th>XML</th>
           </tr>
         </thead>
@@ -33,7 +32,6 @@ export function TabelaNotas({ notas }: { notas: Nota[] }) {
               <td>{n.tipoProduto || '—'}</td>
               <td data-num>{fmtNum(n.quantidade)}</td>
               <td data-num>{n.pesoKg ? fmtNum(n.pesoKg, 2) : '—'}</td>
-              <td data-num>{n.nfValor !== null ? fmtMoeda(n.nfValor) : '—'}</td>
               <td>{n.xml ? 'Recebido' : 'Não'}</td>
             </tr>
           ))}
@@ -44,7 +42,6 @@ export function TabelaNotas({ notas }: { notas: Nota[] }) {
               <td colSpan={3}>Total</td>
               <td data-num>{fmtNum(t.volumes)}</td>
               <td data-num>{fmtNum(t.pesoKg, 2)}</td>
-              <td data-num>{t.temValor ? fmtMoeda(t.valor) : '—'}</td>
               <td></td>
             </tr>
           </tfoot>
@@ -120,6 +117,7 @@ export function DetalheAgendamento({
             <Item r="Data agendada" v={`${fmtData(a.dataAgenda)}, ${diaSemana(a.dataAgenda)}`} />
             <Item r="Data do contato" v={fmtData(a.dataContato)} />
             {a.reagendamentos.length > 0 && <Item r="Datas anteriores (reagendado)" v={a.reagendamentos.map(fmtData).join(', ')} inteira />}
+            {a.motivoCancelamento && <Item r={a.estado === 'cancelado' ? 'Motivo do cancelamento' : 'Observação'} v={`${a.motivoCancelamento}${a.foraIndicadores ? ' · fora dos indicadores' : ''}`} inteira />}
             <Item r="Portão / local" v={a.local} />
             <Item r="Previsão de descarga" v={a.previsaoMin ? `${a.previsaoMin} min` : null} />
             <Item r="Veículo" v={a.tipoVeiculo} />
@@ -131,7 +129,8 @@ export function DetalheAgendamento({
           <legend className="rotulo">Notas fiscais ({a.notas.length})</legend>
           <TabelaNotas notas={a.notas} />
           <dl className={s.detalhes} style={{ marginTop: 10 }}>
-            <Item r="Solicitado por" v={`${NOME_SOLICITANTE[a.solicitante]} (${NOME_CANAL[a.canal]})`} />
+            <Item r="Solicitado por" v={a.solicitante} />
+            {a.solicitaOriginal && a.solicitaOriginal !== a.solicitante && <Item r="No sistema antigo" v={a.solicitaOriginal} />}
           </dl>
         </fieldset>
 
@@ -141,10 +140,22 @@ export function DetalheAgendamento({
             <dl className={s.detalhes}>
               <Item r="Data" v={fmtData(a.recebimento.data)} />
               <Item r="Conferente" v={a.recebimento.conferente} />
-              <Item r="Placa" v={a.recebimento.placa} mono />
               <Item r="Entrada" v={a.recebimento.horaEntrada} mono />
               <Item r="Descarga" v={`${a.recebimento.horaInicioDescarga || '—'} às ${a.recebimento.horaFimDescarga || '—'}`} mono />
-              <Item r="Pallets" v={a.recebimento.pallets} mono />
+              {(() => {
+                const k = calculoRecebimento(a.recebimento, a.previsaoMin);
+                return (
+                  <>
+                    <Item r="Espera no pátio" v={k.espera !== null ? fmtMin(k.espera) : null} mono />
+                    <Item r="Tempo de descarga" v={k.descarga !== null ? fmtMin(k.descarga) : null} mono />
+                    <Item r="Tempo total" v={k.total !== null ? fmtMin(k.total) : null} mono />
+                    <Item
+                      r="Descarga × previsão"
+                      v={k.diferencaPrevisao === null ? null : k.diferencaPrevisao > 0 ? `${fmtMin(k.diferencaPrevisao)} acima` : k.diferencaPrevisao < 0 ? `${fmtMin(-k.diferencaPrevisao)} abaixo` : 'no previsto'}
+                    />
+                  </>
+                );
+              })()}
             </dl>
           </fieldset>
         )}

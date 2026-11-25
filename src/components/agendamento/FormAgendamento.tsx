@@ -3,8 +3,8 @@
 import { Add, Close, TrashCan, WarningAlt } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { fmtNum, NOME_CANAL, NOME_SOLICITANTE, novaSenha, totaisNotas } from '@/lib/agendamento/regras';
-import type { Agendamento, Cadastros, Canal, Nota, Solicitante } from '@/lib/agendamento/tipos';
+import { fmtNum, novaSenha, totaisNotas } from '@/lib/agendamento/regras';
+import type { Agendamento, Cadastros, Nota } from '@/lib/agendamento/tipos';
 import s from './agendamento.module.css';
 
 /** Nota em edição: campos numéricos como texto (aceita vírgula). */
@@ -12,7 +12,6 @@ interface NotaForm {
   chave: number;
   ordemCompra: string;
   nfNumero: string;
-  nfValor: string;
   tipoProduto: string;
   quantidade: string;
   pesoKg: string;
@@ -31,7 +30,6 @@ const notaVazia = (base?: Partial<NotaForm>): NotaForm => ({
   chave: proximaChave++,
   ordemCompra: '',
   nfNumero: '',
-  nfValor: '',
   tipoProduto: '',
   quantidade: '',
   pesoKg: '',
@@ -42,7 +40,6 @@ const deNota = (n: Nota): NotaForm =>
   notaVazia({
     ordemCompra: n.ordemCompra,
     nfNumero: n.nfNumero ?? '',
-    nfValor: paraTexto(n.nfValor),
     tipoProduto: n.tipoProduto,
     quantidade: paraTexto(n.quantidade),
     pesoKg: n.pesoKg ? paraTexto(n.pesoKg) : '',
@@ -62,6 +59,7 @@ export function FormAgendamento({
   senhasUsadas,
   onFechar,
   onSalvar,
+  avisoLimite,
 }: {
   inicial: Agendamento | null;
   cadastros: Cadastros;
@@ -70,11 +68,17 @@ export function FormAgendamento({
   proximoId: number;
   senhasUsadas: string[];
   onFechar: () => void;
-  onSalvar: (a: Agendamento) => void;
+  onSalvar: (a: Agendamento) => Promise<void>;
+  /** Aviso quando o dia passa (ou já passou) do limite de tempo de recebimento com este agendamento. */
+  avisoLimite?: (dataAgenda: string, previsaoMin: number | null, id: number | null) => string | null;
 }) {
   const a = inicial;
   const [erro, setErro] = useState<string | null>(null);
   const [notas, setNotas] = useState<NotaForm[]>(() => (a ? a.notas.map(deNota) : [notaVazia()]));
+  // Data e previsão acompanhadas para o aviso de limite do dia.
+  const [dataSel, setDataSel] = useState(a?.dataAgenda ?? dataPadrao);
+  const [previsaoSel, setPrevisaoSel] = useState(a?.previsaoMin != null ? String(a.previsaoMin) : '');
+  const aviso = avisoLimite && dataSel ? avisoLimite(dataSel, paraNumero(previsaoSel), a?.id ?? null) : null;
 
   const mudar = (chave: number, campo: keyof NotaForm, valor: string | boolean) => setNotas((ns) => ns.map((n) => (n.chave === chave ? { ...n, [campo]: valor } : n)));
   // Nova nota já vem com a OC da anterior (o comum é várias NFs da mesma compra).
@@ -84,7 +88,6 @@ export function FormAgendamento({
   const convertidas: Nota[] = notas.map((n) => ({
     ordemCompra: n.ordemCompra.trim(),
     nfNumero: n.nfNumero.trim() || null,
-    nfValor: paraNumero(n.nfValor),
     tipoProduto: n.tipoProduto.trim(),
     quantidade: paraNumero(n.quantidade) ?? 0,
     pesoKg: paraNumero(n.pesoKg) ?? 0,
@@ -92,7 +95,8 @@ export function FormAgendamento({
   }));
   const tot = totaisNotas(convertidas);
 
-  const enviar = (e: React.FormEvent<HTMLFormElement>) => {
+  const [salvando, setSalvando] = useState(false);
+  const enviar = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const fornecedor = texto(f.get('fornecedor'));
@@ -106,7 +110,9 @@ export function FormAgendamento({
       setErro(`Nota ${incompleta + 1}: informe a ordem de compra e os volumes.`);
       return;
     }
-    onSalvar({
+    setSalvando(true);
+    try {
+      await onSalvar({
       id: a?.id ?? proximoId,
       senha: a?.senha ?? novaSenha(senhasUsadas),
       dataAgenda,
@@ -118,13 +124,18 @@ export function FormAgendamento({
       local: texto(f.get('local')),
       previsaoMin: paraNumero(texto(f.get('previsaoMin'))),
       notas: convertidas,
-      solicitante: texto(f.get('solicitante')) as Solicitante,
-      canal: texto(f.get('canal')) as Canal,
+      solicitante: texto(f.get('solicitante')) || 'Vazio',
+      solicitaOriginal: a?.solicitaOriginal ?? null,
       estado: a?.estado ?? 'agendado',
       estadoCarga: a?.estadoCarga ?? 'aguardando',
       recebimento: a?.recebimento ?? null,
       reagendamentos: a?.reagendamentos ?? [],
-    });
+      });
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Erro ao salvar.');
+    } finally {
+      setSalvando(false);
+    }
   };
 
   return (
@@ -168,7 +179,7 @@ export function FormAgendamento({
           <legend className="rotulo">Entrega</legend>
           <label>
             <span className={`rotulo ${s.obrigatorio}`}>Data agendada</span>
-            <input name="dataAgenda" type="date" defaultValue={a?.dataAgenda ?? dataPadrao} />
+            <input name="dataAgenda" type="date" defaultValue={a?.dataAgenda ?? dataPadrao} onChange={(e) => setDataSel(e.target.value)} />
           </label>
           <label>
             <span className="rotulo">Data do contato</span>
@@ -184,7 +195,7 @@ export function FormAgendamento({
           </label>
           <label>
             <span className="rotulo">Previsão de descarga (min)</span>
-            <input name="previsaoMin" defaultValue={a?.previsaoMin ?? ''} inputMode="numeric" />
+            <input name="previsaoMin" defaultValue={a?.previsaoMin ?? ''} inputMode="numeric" onChange={(e) => setPrevisaoSel(e.target.value)} />
           </label>
           <label>
             <span className="rotulo">Tipo de veículo</span>
@@ -218,7 +229,6 @@ export function FormAgendamento({
                     Vol.
                   </th>
                   <th data-num>Peso (kg)</th>
-                  <th data-num>Valor (R$)</th>
                   <th title="XML recebido">XML</th>
                   <th aria-label="Remover"></th>
                 </tr>
@@ -242,9 +252,6 @@ export function FormAgendamento({
                     <td style={{ minWidth: 70 }}>
                       <input value={n.pesoKg} onChange={(e) => mudar(n.chave, 'pesoKg', e.target.value)} inputMode="decimal" className="mono" style={{ textAlign: 'right' }} aria-label={`Peso da nota ${i + 1}`} />
                     </td>
-                    <td style={{ minWidth: 76 }}>
-                      <input value={n.nfValor} onChange={(e) => mudar(n.chave, 'nfValor', e.target.value)} inputMode="decimal" className="mono" style={{ textAlign: 'right' }} aria-label={`Valor da nota ${i + 1}`} />
-                    </td>
                     <td style={{ textAlign: 'center' }}>
                       <input type="checkbox" checked={n.xml} onChange={(e) => mudar(n.chave, 'xml', e.target.checked)} aria-label={`XML da nota ${i + 1} recebido`} style={{ accentColor: 'var(--teal-700)' }} />
                     </td>
@@ -262,7 +269,6 @@ export function FormAgendamento({
                     <td colSpan={4}>Total</td>
                     <td data-num>{fmtNum(tot.volumes)}</td>
                     <td data-num>{fmtNum(tot.pesoKg, 2)}</td>
-                    <td data-num>{tot.temValor ? fmtNum(tot.valor, 2) : '—'}</td>
                     <td colSpan={2}></td>
                   </tr>
                 </tfoot>
@@ -281,25 +287,15 @@ export function FormAgendamento({
 
         <fieldset className={s.secao}>
           <legend className="rotulo">Quem solicitou</legend>
-          <label>
+          <datalist id="lista-solicitantes">
+            {cadastros.solicitantes.map((x) => (
+              <option key={x} value={x} />
+            ))}
+          </datalist>
+          <label className={s.inteira}>
             <span className="rotulo">Solicitado por</span>
-            <select name="solicitante" defaultValue={a?.solicitante ?? 'fornecedor'}>
-              {(Object.keys(NOME_SOLICITANTE) as Solicitante[]).map((k) => (
-                <option key={k} value={k}>
-                  {NOME_SOLICITANTE[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="rotulo">Canal</span>
-            <select name="canal" defaultValue={a?.canal ?? 'whatsapp'}>
-              {(Object.keys(NOME_CANAL) as Canal[]).map((k) => (
-                <option key={k} value={k}>
-                  {NOME_CANAL[k]}
-                </option>
-              ))}
-            </select>
+            <input name="solicitante" defaultValue={a?.solicitante ?? ''} list="lista-solicitantes" placeholder="Escolha da lista ou digite um nome novo" />
+            {a?.solicitaOriginal && <span className={p.dica}>No sistema antigo: "{a.solicitaOriginal}"</span>}
           </label>
         </fieldset>
 
@@ -307,6 +303,11 @@ export function FormAgendamento({
       </div>
 
       <footer className={p.rodape}>
+        {aviso && (
+          <div className={p.erro} style={{ background: 'var(--amarelo-bg)', borderColor: 'var(--amarelo)', color: 'var(--texto)' }}>
+            <WarningAlt size={16} style={{ color: 'var(--amarelo)' }} /> {aviso}
+          </div>
+        )}
         {erro && (
           <div className={p.erro}>
             <WarningAlt size={16} /> {erro}
@@ -316,8 +317,8 @@ export function FormAgendamento({
           <button type="button" className={p.botao} onClick={onFechar}>
             Cancelar
           </button>
-          <button type="submit" className={p.botaoPrim}>
-            {a ? 'Salvar alterações' : 'Criar agendamento'}
+          <button type="submit" className={p.botaoPrim} disabled={salvando}>
+            {salvando ? 'Salvando...' : a ? 'Salvar alterações' : 'Criar agendamento'}
           </button>
         </div>
       </footer>

@@ -30,3 +30,8 @@ planilhas carga/
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+
+# Banco do sistema antigo de agendamento (dados reais, nunca versionar)
+*.sqlite
+*.sqlite3
+*.db

@@ -1,28 +1,56 @@
 'use client';
 
 import { createContext, useContext, useState } from 'react';
-import type { Agendamento, Cadastros } from '@/lib/agendamento/tipos';
+import { excluirAgendamento, salvarAgendamento } from '@/app/(agendamento)/agendamento/acoes';
+import type { Agendamento, Cadastros, JanelaRecebimento } from '@/lib/agendamento/tipos';
 
 interface Dados {
   hoje: string;
   lista: Agendamento[];
   cadastros: Cadastros;
-  salvar: (a: Agendamento) => void;
-  excluir: (id: number) => void;
+  janela: JanelaRecebimento;
+  /** Grava no banco; devolve o agendamento como ficou (com o id definitivo) ou lança o erro. */
+  salvar: (a: Agendamento) => Promise<Agendamento>;
+  excluir: (id: number) => Promise<void>;
 }
 
 const Contexto = createContext<Dados | null>(null);
 
 /**
  * Dados do Agendamento compartilhados entre as telas (Agenda, Recebimento, Agendamento diário).
- * PROTÓTIPO: ficam só na memória do navegador enquanto a guia está aberta; trocar de tela dentro do
- * sistema mantém as alterações, atualizar a página volta aos dados de exemplo. Sai quando houver banco.
+ * Vêm do banco (tabelas ag_*, carregadas no layout) e cada alteração é gravada na hora (acoes.ts).
  */
-export function DadosAgendamento({ hoje, inicial, cadastros, children }: { hoje: string; inicial: Agendamento[]; cadastros: Cadastros; children: React.ReactNode }) {
+export function DadosAgendamento({
+  hoje,
+  inicial,
+  cadastros: cadastrosIniciais,
+  janela,
+  children,
+}: {
+  hoje: string;
+  inicial: Agendamento[];
+  cadastros: Cadastros;
+  janela: JanelaRecebimento;
+  children: React.ReactNode;
+}) {
   const [lista, setLista] = useState(inicial);
-  const salvar = (a: Agendamento) => setLista((l) => (l.some((x) => x.id === a.id) ? l.map((x) => (x.id === a.id ? a : x)) : [...l, a]));
-  const excluir = (id: number) => setLista((l) => l.filter((x) => x.id !== id));
-  return <Contexto.Provider value={{ hoje, lista, cadastros, salvar, excluir }}>{children}</Contexto.Provider>;
+  const [cadastros, setCadastros] = useState(cadastrosIniciais);
+  const salvar = async (a: Agendamento) => {
+    const novo = !lista.some((x) => x.id === a.id);
+    const r = await salvarAgendamento(a, novo);
+    if ('erro' in r) throw new Error(r.erro);
+    const gravado = { ...a, id: r.id };
+    setLista((l) => (novo ? [...l, gravado] : l.map((x) => (x.id === a.id ? gravado : x))));
+    // Solicitante novo passa a aparecer na lista na hora.
+    if (a.solicitante && !cadastros.solicitantes.includes(a.solicitante)) setCadastros((c) => ({ ...c, solicitantes: [...c.solicitantes, a.solicitante] }));
+    return gravado;
+  };
+  const excluir = async (id: number) => {
+    const r = await excluirAgendamento(id);
+    if ('erro' in r) throw new Error(r.erro);
+    setLista((l) => l.filter((x) => x.id !== id));
+  };
+  return <Contexto.Provider value={{ hoje, lista, cadastros, janela, salvar, excluir }}>{children}</Contexto.Provider>;
 }
 
 export function useDadosAgendamento(): Dados {

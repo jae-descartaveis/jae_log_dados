@@ -3,9 +3,9 @@
 import { Add, ArrowDown, ArrowUp, ChevronLeft, ChevronRight, DeliveryTruck, Edit, EventSchedule, Information, Printer, Search, View, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { diaSemana, fmtData, fmtMoeda, fmtNum, linhasDeNotas, NOME_ESTADO, resumir, semBaixa, somarDias, textoBusca, type LinhaNota } from '@/lib/agendamento/regras';
+import { consumoMin, diaSemana, fmtData, fmtMin, fmtNum, linhasDeNotas, NOME_ESTADO, ocupacaoDia, resumir, semBaixa, somarDias, textoBusca, type LinhaNota } from '@/lib/agendamento/regras';
 import type { EstadoAgendamento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
 import { DetalheAgendamento } from './DetalheAgendamento';
@@ -14,7 +14,7 @@ import { Situacao } from './Reagendar';
 import s from './agendamento.module.css';
 
 type Visao = 'dia' | 'proximos' | 'todos';
-type Coluna = 'senha' | 'dataAgenda' | 'fornecedor' | 'tipoProduto' | 'ordemCompra' | 'nfNumero' | 'quantidade' | 'pesoKg' | 'nfValor' | 'local' | 'estado';
+type Coluna = 'senha' | 'dataAgenda' | 'fornecedor' | 'tipoProduto' | 'ordemCompra' | 'nfNumero' | 'quantidade' | 'pesoKg' | 'local' | 'estado';
 
 const COLUNAS: { id: Coluna; rotulo: string; num?: boolean }[] = [
   { id: 'senha', rotulo: 'Senha' },
@@ -25,7 +25,6 @@ const COLUNAS: { id: Coluna; rotulo: string; num?: boolean }[] = [
   { id: 'nfNumero', rotulo: 'NF' },
   { id: 'quantidade', rotulo: 'Volumes', num: true },
   { id: 'pesoKg', rotulo: 'Peso (kg)', num: true },
-  { id: 'nfValor', rotulo: 'Valor NF', num: true },
   { id: 'local', rotulo: 'Local' },
   { id: 'estado', rotulo: 'Situação' },
 ];
@@ -36,7 +35,7 @@ const COLUNAS: { id: Coluna; rotulo: string; num?: boolean }[] = [
  * Uma busca única no lugar de "Pesquisar/Filtrar por coluna", indicadores do dia e tabela ordenável.
  */
 export function Agenda({ podeEditar }: { podeEditar: boolean }) {
-  const { hoje, lista, cadastros, salvar, excluir } = useDadosAgendamento();
+  const { hoje, lista, cadastros, janela, salvar, excluir } = useDadosAgendamento();
   const router = useRouter();
   const [data, setData] = useState(hoje);
   const [visao, setVisao] = useState<Visao>('dia');
@@ -49,6 +48,15 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
 
   // Indicadores sempre do dia escolhido, independente da visão da tabela.
   const resumo = resumir(lista.filter((a) => a.dataAgenda === data));
+  // Limite de tempo de recebimento (Parâmetros → janela de recebimento).
+  const ocupacao = ocupacaoDia(lista, data, janela);
+  // Para marcar as linhas de qualquer dia (visões "a partir do dia" e "todos").
+  const acimaPorDia = useMemo(() => {
+    const dias = [...new Set(lista.map((a) => a.dataAgenda))];
+    return new Set(dias.flatMap((d) => [...ocupacaoDia(lista, d, janela).acima]));
+  }, [lista, janela]);
+  const acimaDoDia = lista.filter((a) => ocupacao.acima.has(a.id)).sort((x, y) => x.id - y.id);
+  const pctOcupacao = ocupacao.limite ? ocupacao.total / ocupacao.limite : 0;
 
   const { agendamentos: filtrados, linhas } = useMemo(() => {
     const termo = busca.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -80,9 +88,13 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
   const podeReagendar = marcado !== null && marcado.estado === 'agendado';
 
   /** Salva pelo painel; se a data mudou (reagendamento), a lista acompanha o novo dia para a linha continuar marcada. */
-  const salvarDoPainel = (a: (typeof lista)[number]) => {
-    salvar(a);
-    if (visao === 'dia' && a.dataAgenda !== data) setData(a.dataAgenda);
+  const salvarDoPainel = async (a: (typeof lista)[number]) => {
+    try {
+      await salvar(a);
+      if (visao === 'dia' && a.dataAgenda !== data) setData(a.dataAgenda);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Erro ao salvar.');
+    }
   };
 
   const irParaRecebimento = () => marcado && podeReceber && router.push(`/agendamento/recebimento?agendamento=${marcado.id}`);
@@ -113,9 +125,6 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
         </div>
       </div>
 
-      <div className={s.prototipo}>
-        <Information size={16} /> Protótipo visual com dados fictícios. As alterações valem só enquanto a guia estiver aberta e nada é gravado.
-      </div>
 
       <section className={s.filtros} aria-label="Filtros">
         <label>
@@ -141,9 +150,9 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
           <span className={p.segmentado} style={{ marginTop: 0 }}>
             {(
               [
-                ['dia', 'Só o dia'],
-                ['proximos', 'A partir do dia'],
-                ['todos', 'Todos'],
+                ['dia', 'Diária'],
+                ['proximos', 'Todas as próximas'],
+                ['todos', 'Total'],
               ] as const
             ).map(([v, r]) => (
               <button key={v} aria-pressed={visao === v} onClick={() => setVisao(v)}>
@@ -156,7 +165,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
           <span className="rotulo">Buscar</span>
           <span className={s.buscaCaixa}>
             <Search size={16} />
-            <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Fornecedor, OC, NF, senha, produto, placa..." />
+            <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Fornecedor, OC, NF, senha, produto..." />
           </span>
         </label>
         <label>
@@ -211,11 +220,44 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
           <div className={s.kpiCtx}>kg</div>
         </div>
         <div className={s.kpi}>
-          <span className="rotulo">Valor em NF</span>
-          <div className={s.kpiValor}>{fmtMoeda(resumo.valor).replace(/,\d\d$/, '')}</div>
-          <div className={s.kpiCtx}>só das NFs informadas</div>
+          <span className="rotulo">Descarga média</span>
+          <div className={s.kpiValor}>{resumo.descargaMediaMin !== null ? fmtMin(resumo.descargaMediaMin) : '—'}</div>
+          <div className={s.kpiCtx}>dos recebimentos com início e fim</div>
         </div>
       </section>
+
+      <section className={s.ocupacao} data-estourou={ocupacao.total > ocupacao.limite} aria-label="Tempo de recebimento previsto no dia">
+        <div className={s.ocupacaoTexto}>
+          <span className="rotulo">Tempo de recebimento previsto · {fmtData(data)}</span>
+          <strong>
+            {fmtMin(ocupacao.total)} de {fmtMin(ocupacao.limite)}
+          </strong>
+          <span className={s.kpiCtx}>
+            {Math.round(pctOcupacao * 100)}% da capacidade · previsão de cada carga + {janela.margemSegurancaMin} min de margem · {janela.boxes} box(es) de {janela.horarioInicial} a {janela.horarioFinal}
+          </span>
+        </div>
+        <div className={s.ocupacaoBarra}>
+          <span style={{ width: `${Math.min(100, pctOcupacao * 100)}%` }} />
+        </div>
+      </section>
+
+      {acimaDoDia.length > 0 && (
+        <div className={s.avisoLimite}>
+          <WarningAlt size={16} />
+          <span>
+            <strong>Limite do dia estourado.</strong> {acimaDoDia.length} agendamento(s) entraram depois de o tempo previsto passar de {fmtMin(ocupacao.limite)}: senha(s){' '}
+            {acimaDoDia.map((a, k) => (
+              <Fragment key={a.id}>
+                {k > 0 && ', '}
+                <button className={s.linkSenha} onClick={() => setMarcadoId(a.id)}>
+                  {a.senha}
+                </button>
+              </Fragment>
+            ))}
+            . Avalie reagendar.
+          </span>
+        </div>
+      )}
 
       {pendentes.length > 0 && (
         <div className={s.avisoPendente}>
@@ -294,6 +336,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
                 data-continua={k > 0 && linhas[k - 1].a.id === a.id}
                 data-estado={a.estado}
                 data-sem-baixa={semBaixa(a, hoje)}
+                data-acima-limite={acimaPorDia.has(a.id)}
                 data-selecionado={marcado?.id === a.id}
                 aria-selected={marcado?.id === a.id}
                 onClick={() => setMarcadoId(a.id)}
@@ -324,10 +367,14 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
                 <td className="mono">{nota.nfNumero ?? '—'}</td>
                 <td data-num>{fmtNum(nota.quantidade)}</td>
                 <td data-num>{nota.pesoKg ? fmtNum(nota.pesoKg, 2) : '—'}</td>
-                <td data-num>{nota.nfValor !== null ? fmtNum(nota.nfValor, 2) : '—'}</td>
                 <td className={s.doCarro}>{a.local}</td>
                 <td className={s.doCarro}>
                   <Situacao a={a} hoje={hoje} />
+                  {acimaPorDia.has(a.id) && i === 0 && (
+                    <span className={s.tagLimite} title={`Entrou com o dia já acima do limite de tempo (${fmtMin(consumoMin(a, janela))} previstos)`}>
+                      Acima do limite
+                    </span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -354,10 +401,14 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
                 onEditar={() => setPainel('editar')}
                 onRecebimento={irParaRecebimento}
                 onSalvar={salvarDoPainel}
-                onExcluir={() => {
-                  excluir(marcado.id);
-                  setMarcadoId(null);
-                  setPainel(null);
+                onExcluir={async () => {
+                  try {
+                    await excluir(marcado.id);
+                    setMarcadoId(null);
+                    setPainel(null);
+                  } catch (e) {
+                    alert(e instanceof Error ? e.message : 'Erro ao excluir.');
+                  }
                 }}
               />
             ) : (
@@ -367,13 +418,22 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
                 hoje={hoje}
                 dataPadrao={data}
                 proximoId={Math.max(0, ...lista.map((x) => x.id)) + 1}
+                avisoLimite={(dataAg, previsaoMin, id) => {
+                  const outros = lista.filter((x) => x.id !== id);
+                  const antes = ocupacaoDia(outros, dataAg, janela);
+                  const depois = antes.total + consumoMin({ previsaoMin }, janela);
+                  if (depois <= antes.limite) return null;
+                  return antes.total > antes.limite
+                    ? `O dia ${fmtData(dataAg)} já passou do limite (${fmtMin(antes.total)} de ${fmtMin(antes.limite)}). Este agendamento entra acima do limite.`
+                    : `Com este agendamento o dia ${fmtData(dataAg)} passa do limite: ${fmtMin(depois)} de ${fmtMin(antes.limite)}.`;
+                }}
                 senhasUsadas={lista.map((x) => x.senha)}
                 onFechar={() => setPainel(painel === 'editar' ? 'ver' : null)}
-                onSalvar={(a) => {
-                  salvar(a);
+                onSalvar={async (a) => {
+                  const gravado = await salvar(a);
                   // Novo agendamento fora do dia/visão atual: leva a lista para o dia dele, para aparecer marcado.
-                  if (visao === 'dia' && a.dataAgenda !== data) setData(a.dataAgenda);
-                  setMarcadoId(a.id);
+                  if (visao === 'dia' && gravado.dataAgenda !== data) setData(gravado.dataAgenda);
+                  setMarcadoId(gravado.id);
                   setPainel('ver');
                 }}
               />

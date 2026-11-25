@@ -92,7 +92,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
         ├── supabase/              clientes do Supabase, usuário logado, cookies de sessão
         ├── ui/                    cores.ts (tokens do CSS para o Chart.js)
         ├── monitoramento/         dados/, regras/, importacao/, google/, relatorios/
-        └── agendamento/           tipos, regras, exemplo (dados fictícios)
+        └── agendamento/           tipos, regras, banco (leitura das tabelas ag_*)
 ```
 
 As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
@@ -151,7 +151,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 
 ### Agendamento
 
-**Situação:** protótipo visual com dados fictícios (nada é gravado). Levantamento das telas do sistema atual e de cada campo em [docs/agendamento/TELAS.md](docs/agendamento/TELAS.md).
+**Situação:** ligado ao banco (tabelas `ag_*`, migração 0019) desde 25/11/2026; o histórico do sistema antigo (RM, SQLite) entra pelo script `scripts/agendamento/importar-legado.ts`. Ficaram de fora: valor da nota, pallets e placa. Levantamento das telas do sistema atual e de cada campo em [docs/agendamento/TELAS.md](docs/agendamento/TELAS.md).
 
 | Tela / função | Arquivo |
 |---|---|
@@ -160,12 +160,14 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 | Detalhe, cancelar, reagendar, excluir (painel lateral) | [components/agendamento/DetalheAgendamento.tsx](src/components/agendamento/DetalheAgendamento.tsx) |
 | **Recebimento** (`/agendamento/recebimento`): baixa no dia seguinte; abre com a linha marcada na Agenda (`?agendamento=id`) | [app/(agendamento)/agendamento/recebimento/page.tsx](src/app/(agendamento)/agendamento/recebimento/page.tsx) · [components/agendamento/Recebimento.tsx](src/components/agendamento/Recebimento.tsx) |
 | Reagendar e situação exibida ("Sem baixa", "Reagendado") | [components/agendamento/Reagendar.tsx](src/components/agendamento/Reagendar.tsx) |
-| Dados compartilhados entre as telas (protótipo, em memória) | [components/agendamento/DadosAgendamento.tsx](src/components/agendamento/DadosAgendamento.tsx) · [app/(agendamento)/layout.tsx](src/app/(agendamento)/layout.tsx) |
+| Dados compartilhados entre as telas (carregados do banco no layout) | [components/agendamento/DadosAgendamento.tsx](src/components/agendamento/DadosAgendamento.tsx) · [app/(agendamento)/layout.tsx](src/app/(agendamento)/layout.tsx) |
+| Gravação (salvar, excluir, parâmetros) | [app/(agendamento)/agendamento/acoes.ts](src/app/(agendamento)/agendamento/acoes.ts) |
+| Importação do sistema antigo (uma vez; `--previa` não grava) | [scripts/agendamento/importar-legado.ts](scripts/agendamento/importar-legado.ts) |
 | Agendamento diário para imprimir (`/agendamento/relatorio?data=`) | [app/(agendamento)/agendamento/relatorio/page.tsx](src/app/(agendamento)/agendamento/relatorio/page.tsx) · [components/agendamento/RelatorioDiario.tsx](src/components/agendamento/RelatorioDiario.tsx) |
 | Parâmetros: janela de recebimento e cadastros (`/agendamento/parametros`, só admin) | [app/(agendamento)/agendamento/parametros/page.tsx](src/app/(agendamento)/agendamento/parametros/page.tsx) · [components/agendamento/Parametros.tsx](src/components/agendamento/Parametros.tsx) |
 | Estilos | `agendamento.module.css`, `relatorio.module.css`, `parametros.module.css` (em `components/agendamento/`) |
 
-**Regras e dados** (`src/lib/agendamento/`): `tipos.ts` (Agendamento com várias Notas, Recebimento, cadastros, janela), `regras.ts` (situações, "sem baixa", linhas por nota, totais, senha, busca, formatação), `exemplo.ts` (dados fictícios do protótipo; sai quando houver banco).
+**Regras e dados** (`src/lib/agendamento/`): `tipos.ts` (Agendamento com várias Notas, Recebimento, cadastros, janela), `regras.ts` (situações, "sem baixa", linhas por nota, totais, senha, busca, formatação, limite de tempo do dia, cálculo do recebimento), `banco.ts` (leitura das tabelas `ag_*`).
 
 Ao criar arquivos novos do Agendamento, seguir o mesmo padrão: telas em `src/app/(agendamento)/`, APIs em `src/app/api/agendamento/`, componentes em `src/components/agendamento/`, regras em `src/lib/agendamento/`, scripts em `scripts/agendamento/`, documentação em `docs/agendamento/`. Tabelas novas com RLS por `papel_agendamento_atual()`.
 

@@ -1,4 +1,4 @@
-import type { Agendamento, Canal, EstadoAgendamento, EstadoCarga, Nota, Solicitante } from './tipos';
+import type { Agendamento, EstadoAgendamento, EstadoCarga, JanelaRecebimento, Nota, Recebimento } from './tipos';
 
 export const NOME_ESTADO: Record<EstadoAgendamento, string> = {
   agendado: 'Agendado',
@@ -21,8 +21,6 @@ export const NOME_CARGA: Record<EstadoCarga, string> = {
   recebida: 'Recebida',
 };
 
-export const NOME_SOLICITANTE: Record<Solicitante, string> = { fornecedor: 'Fornecedor', jae: 'JAE' };
-export const NOME_CANAL: Record<Canal, string> = { whatsapp: 'WhatsApp', email: 'E-mail', telefone: 'Telefone' };
 
 /** Tom de cor (DESIGN.md §2.4) de cada situação; sempre acompanhado do texto. */
 export const TOM_ESTADO: Record<EstadoAgendamento, 'neutro' | 'verde' | 'amarelo' | 'vermelho'> = {
@@ -54,8 +52,6 @@ export function totaisNotas(notas: Nota[]) {
   return {
     volumes: notas.reduce((s, n) => s + n.quantidade, 0),
     pesoKg: notas.reduce((s, n) => s + n.pesoKg, 0),
-    valor: notas.reduce((s, n) => s + (n.nfValor ?? 0), 0),
-    temValor: notas.some((n) => n.nfValor !== null),
   };
 }
 
@@ -68,12 +64,19 @@ export interface ResumoDia {
   notasAguardando: number;
   volumes: number;
   pesoKg: number;
-  valor: number;
+  /** Média do tempo de descarga dos recebimentos com início e fim lançados (min); null sem nenhum. */
+  descargaMediaMin: number | null;
 }
+
+/**
+ * Entra nos indicadores? Os marcados "fora dos indicadores" (importados do sistema antigo sem baixa lançada,
+ * considerados recebidos) nunca entram. Todo indicador novo do Agendamento deve filtrar por aqui.
+ */
+export const entraNosIndicadores = (a: Agendamento) => !a.foraIndicadores;
 
 /** Totais de uma lista de agendamentos (faixa de indicadores e relatório diário). Cancelados não entram. */
 export function resumir(lista: Agendamento[]): ResumoDia {
-  const validos = lista.filter((a) => a.estado !== 'cancelado');
+  const validos = lista.filter((a) => a.estado !== 'cancelado' && entraNosIndicadores(a));
   const notas = (f: (a: Agendamento) => boolean) => validos.filter(f).reduce((s, a) => s + a.notas.length, 0);
   const t = totaisNotas(validos.flatMap((a) => a.notas));
   return {
@@ -83,13 +86,16 @@ export function resumir(lista: Agendamento[]): ResumoDia {
     notasAguardando: notas((a) => a.estado === 'agendado'),
     volumes: t.volumes,
     pesoKg: t.pesoKg,
-    valor: t.valor,
+    descargaMediaMin: (() => {
+      const ds = validos.map((a) => (a.recebimento ? calculoRecebimento(a.recebimento, a.previsaoMin).descarga : null)).filter((x): x is number => x !== null);
+      return ds.length ? Math.round(ds.reduce((s, x) => s + x, 0) / ds.length) : null;
+    })(),
   };
 }
 
-/** Texto único para a busca: senha, fornecedor, OCs, NFs, produtos, comprador, local, placa. */
+/** Texto único para a busca: senha, fornecedor, OCs, NFs, produtos, comprador, local. */
 export function textoBusca(a: Agendamento): string {
-  return [a.senha, a.fornecedor, ...a.notas.flatMap((n) => [n.ordemCompra, n.nfNumero ?? '', n.tipoProduto]), a.comprador, a.local, a.recebimento?.placa ?? '']
+  return [a.senha, a.fornecedor, ...a.notas.flatMap((n) => [n.ordemCompra, n.nfNumero ?? '', n.tipoProduto]), a.comprador, a.local]
     .join(' ')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
@@ -119,3 +125,80 @@ export function somarDias(iso: string, dias: number): string {
 
 /** Hoje em São Paulo, AAAA-MM-DD. */
 export const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+// ---------- Limite de tempo do dia (pedido de 25/11/2026) ----------
+
+const emMin = (h: string) => {
+  const [a, b] = h.split(':').map(Number);
+  return (a || 0) * 60 + (b || 0);
+};
+
+/**
+ * Capacidade de recebimento do dia, em minutos de box: (horário final − inicial − almoço) × boxes.
+ * Ex.: 07:00–15:00 com 60 min de almoço e 3 boxes = 420 × 3 = 1.260 min.
+ */
+export const limiteDiaMin = (j: JanelaRecebimento) => Math.max(0, emMin(j.horarioFinal) - emMin(j.horarioInicial) - j.almocoMin) * j.boxes;
+
+/** Tempo que um agendamento ocupa: a previsão informada (ou o tempo padrão por box) + a margem de segurança. */
+export const consumoMin = (a: Pick<Agendamento, 'previsaoMin'>, j: JanelaRecebimento) => (a.previsaoMin ?? j.tempoPorBoxMin) + j.margemSegurancaMin;
+
+export interface OcupacaoDia {
+  limite: number;
+  total: number;
+  /** Agendamentos que entraram depois de o limite já estar estourado (ou que o estouraram), por id. */
+  acima: Set<number>;
+  /** Total acumulado do dia logo depois de cada agendamento, por id. */
+  acumulado: Map<number, number>;
+}
+
+/**
+ * Soma, na ordem em que os agendamentos foram criados (id), o tempo previsto de recebimento do dia.
+ * O agendamento que faz a soma passar do limite e todos os criados depois dele ficam marcados como "acima do limite".
+ * Cancelados não entram.
+ */
+export function ocupacaoDia(lista: Agendamento[], data: string, j: JanelaRecebimento): OcupacaoDia {
+  const limite = limiteDiaMin(j);
+  const doDia = lista.filter((a) => a.dataAgenda === data && a.estado !== 'cancelado').sort((x, y) => x.id - y.id);
+  const acima = new Set<number>();
+  const acumulado = new Map<number, number>();
+  let total = 0;
+  for (const a of doDia) {
+    total += consumoMin(a, j);
+    acumulado.set(a.id, total);
+    if (total > limite) acima.add(a.id);
+  }
+  return { limite, total, acima, acumulado };
+}
+
+/** "8h20" a partir de minutos. */
+export const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m} min`);
+
+// ---------- Cálculo do recebimento (pedido de 25/11/2026) ----------
+
+/** Minutos entre dois horários HH:MM do mesmo dia; null se faltar algum ou se o fim for antes do início. */
+export function minutosEntre(de: string, ate: string): number | null {
+  if (!de || !ate) return null;
+  const d = emMin(ate) - emMin(de);
+  return d >= 0 ? d : null;
+}
+
+export interface CalculoRecebimento {
+  /** Da entrada da NF-e ao início da descarga (espera no pátio). */
+  espera: number | null;
+  /** Do início ao fim da descarga. */
+  descarga: number | null;
+  /** Da entrada ao fim da descarga. */
+  total: number | null;
+  /** Descarga − previsão do agendamento (positivo = passou da previsão). */
+  diferencaPrevisao: number | null;
+}
+
+export function calculoRecebimento(r: Pick<Recebimento, 'horaEntrada' | 'horaInicioDescarga' | 'horaFimDescarga'>, previsaoMin: number | null): CalculoRecebimento {
+  const descarga = minutosEntre(r.horaInicioDescarga, r.horaFimDescarga);
+  return {
+    espera: minutosEntre(r.horaEntrada, r.horaInicioDescarga),
+    descarga,
+    total: minutosEntre(r.horaEntrada, r.horaFimDescarga),
+    diferencaPrevisao: descarga !== null && previsaoMin ? descarga - previsaoMin : null,
+  };
+}

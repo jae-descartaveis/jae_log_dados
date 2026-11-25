@@ -1,5 +1,6 @@
 'use client';
 
+import { salvarParametros } from '@/app/(agendamento)/agendamento/acoes';
 import { Add, Close, Information } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
@@ -16,6 +17,7 @@ const LISTAS: { id: keyof Cadastros; titulo: string; dica?: string }[] = [
   { id: 'conferentes', titulo: 'Conferentes' },
   { id: 'tiposRecebimento', titulo: 'Tipos de recebimento' },
   { id: 'fornecedores', titulo: 'Fornecedores', dica: 'Vão passar a vir do SIG2000.' },
+  { id: 'solicitantes', titulo: 'Quem solicitou', dica: 'Nomes novos digitados no agendamento entram aqui sozinhos.' },
 ];
 
 /** Minutos úteis da janela (fim − início − almoço) × boxes ÷ tempo por box = carros por dia. */
@@ -37,6 +39,14 @@ export function Parametros({ janela, cadastros }: { janela: JanelaRecebimento; c
   const [j, setJ] = useState(janela);
   const [listas, setListas] = useState(cadastros);
   const cap = capacidade(j);
+  const [salvando, setSalvando] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
+  const gravar = async () => {
+    setSalvando(true);
+    const r = await salvarParametros(j, listas);
+    setSalvando(false);
+    setMsg('erro' in r ? { ok: false, texto: r.erro } : { ok: true, texto: 'Parâmetros salvos.' });
+  };
   const campo = (k: keyof JanelaRecebimento, v: string) => setJ((x) => ({ ...x, [k]: typeof x[k] === 'number' ? Number(v) || 0 : v }));
 
   return (
@@ -47,8 +57,11 @@ export function Parametros({ janela, cadastros }: { janela: JanelaRecebimento; c
           <p className={s.sub}>Janela de recebimento e listas usadas no agendamento.</p>
         </div>
       </div>
-      <div className={s.prototipo}>
-        <Information size={16} /> Protótipo visual: as alterações não são gravadas.
+      <div className={s.acoes} style={{ justifyContent: 'flex-end' }}>
+        {msg && <span style={{ color: msg.ok ? 'var(--verde)' : 'var(--vermelho)', fontSize: 13 }}>{msg.texto}</span>}
+        <button className={p.botaoPrim} onClick={gravar} disabled={salvando}>
+          {salvando ? 'Salvando...' : 'Salvar parâmetros'}
+        </button>
       </div>
 
       <section className={c.bloco}>
