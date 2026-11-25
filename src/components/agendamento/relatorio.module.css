@@ -1,4 +1,7 @@
-/* Agendamento diário: folha A4 em paisagem na tela e na impressão. */
+/*
+ * Agendamento diário: folha A4 em paisagem, em PRETO E BRANCO (pedido de 25/11/2026),
+ * na tela e na impressão. As cores da folha ficam nos tokens abaixo, só desta folha.
+ */
 .pagina {
   max-width: 1200px;
   margin: 0 auto;
@@ -18,7 +21,12 @@
   gap: 8px;
 }
 .folha {
-  background: var(--superficie);
+  --pb-tinta: #000;
+  --pb-papel: #fff;
+  --pb-faixa: #e8e8e8; /* cabeçalho e total da tabela */
+  --pb-linha: #9a9a9a; /* divisórias entre linhas */
+  background: var(--pb-papel);
+  color: var(--pb-tinta);
   border: 1px solid var(--borda);
   padding: 24px 28px;
 }
@@ -27,12 +35,13 @@
   align-items: center;
   gap: 24px;
   padding-bottom: 12px;
-  border-bottom: 2px solid var(--teal-900);
+  border-bottom: 2px solid var(--pb-tinta);
   margin-bottom: 12px;
 }
 .logo {
   height: 44px;
   width: auto;
+  filter: grayscale(1) contrast(1.2);
 }
 .tituloBloco {
   flex: 1;
@@ -42,7 +51,6 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--teal-900);
 }
 .data {
   font-size: 15px;
@@ -51,14 +59,16 @@
 .data span {
   margin-left: 8px;
   text-transform: uppercase;
-  color: var(--texto-sec);
 }
 .carros {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  border-left: 1px solid var(--borda);
+  border-left: 1px solid var(--pb-tinta);
   padding-left: 16px;
+}
+.carros :global(.rotulo) {
+  color: var(--pb-tinta);
 }
 .carros strong {
   font-size: 30px;
@@ -69,21 +79,25 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
+  border: 1px solid var(--pb-tinta);
 }
 .tabela th {
-  background: var(--superficie-alt);
-  border-bottom: 1px solid var(--borda-forte);
+  background: var(--pb-faixa);
+  border-bottom: 1px solid var(--pb-tinta);
   padding: 6px 8px;
   text-align: left;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--texto-sec);
 }
 .tabela td {
   padding: 5px 8px;
-  border-bottom: 1px solid var(--borda);
+  border-bottom: 1px solid var(--pb-linha);
+}
+.tabela th + th,
+.tabela td + td {
+  border-left: 1px solid var(--pb-linha);
 }
 .tabela [data-num] {
   text-align: right;
@@ -91,19 +105,17 @@
 }
 .tabela tfoot td {
   font-weight: 700;
-  background: var(--superficie-alt);
-  border-top: 1px solid var(--borda-forte);
+  background: var(--pb-faixa);
+  border-top: 1px solid var(--pb-tinta);
   text-transform: uppercase;
 }
 .vazio {
   text-align: center;
-  color: var(--texto-sec);
   padding: 24px !important;
 }
 .rodape {
   margin-top: 12px;
   font-size: 10px;
-  color: var(--texto-sec);
 }
 
 @media print {
@@ -114,9 +126,6 @@
   .barra {
     display: none !important;
   }
-  .cab {
-    display: flex !important;
-  }
   .pagina {
     padding: 0;
     max-width: none;
@@ -124,6 +133,12 @@
   .folha {
     border: 0;
     padding: 0;
+  }
+  /* Faixas cinza também no papel (o navegador costuma omitir fundos). */
+  .tabela th,
+  .tabela tfoot td {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .tabela tr {
     break-inside: avoid;
