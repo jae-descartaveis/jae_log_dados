@@ -38,10 +38,13 @@
   border-bottom: 2px solid var(--pb-tinta);
   margin-bottom: 12px;
 }
+/* Logo em preto sólido: o PNG tem fundo transparente, então só contorno e letras escurecem (tons de cinza ficavam apagados). */
 .logo {
-  height: 44px;
+  height: 52px;
   width: auto;
-  filter: grayscale(1) contrast(1.2);
+  filter: brightness(0);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 .tituloBloco {
   flex: 1;
