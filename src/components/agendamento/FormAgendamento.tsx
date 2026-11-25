@@ -73,6 +73,7 @@ export function FormAgendamento({
       estado: a?.estado ?? 'agendado',
       estadoCarga: a?.estadoCarga ?? 'aguardando',
       recebimento: a?.recebimento ?? null,
+      reagendamentos: a?.reagendamentos ?? [],
     });
   };
 

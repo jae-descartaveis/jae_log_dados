@@ -4,14 +4,15 @@ import { ChevronLeft, ChevronRight, Printer } from '@carbon/icons-react';
 import Link from 'next/link';
 import p from '@/components/comum/painel.module.css';
 import { diaSemana, fmtData, fmtMoeda, fmtNum, resumir, somarDias } from '@/lib/agendamento/regras';
-import type { Agendamento } from '@/lib/agendamento/tipos';
+import { useDadosAgendamento } from './DadosAgendamento';
 import s from './relatorio.module.css';
 
 /**
  * AGENDAMENTO DIÁRIO: mesmo conteúdo do relatório do sistema atual (fabricante, NF, produto, OC,
  * peso, volumes, valor e totais), no padrão visual do DESIGN.md. Imprime pelo navegador (Ctrl+P ou botão).
  */
-export function RelatorioDiario({ data, agendamentos }: { data: string; agendamentos: Agendamento[] }) {
+export function RelatorioDiario({ data }: { data: string }) {
+  const { lista: agendamentos } = useDadosAgendamento();
   const linhas = agendamentos
     .filter((a) => a.dataAgenda === data && a.estado !== 'cancelado')
     .sort((x, y) => x.fornecedor.localeCompare(y.fornecedor, 'pt-BR'));

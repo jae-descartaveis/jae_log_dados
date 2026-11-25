@@ -1,13 +1,16 @@
 'use client';
 
-import { Add, ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Information, Printer, Search } from '@carbon/icons-react';
+import { Add, ArrowDown, ArrowUp, ChevronLeft, ChevronRight, DeliveryTruck, Edit, EventSchedule, Information, Printer, Search, View, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { diaSemana, fmtData, fmtMoeda, fmtNum, NOME_ESTADO, resumir, somarDias, textoBusca, TOM_ESTADO } from '@/lib/agendamento/regras';
-import type { Agendamento, Cadastros, EstadoAgendamento } from '@/lib/agendamento/tipos';
+import { diaSemana, fmtData, fmtMoeda, fmtNum, NOME_ESTADO, resumir, semBaixa, somarDias, textoBusca } from '@/lib/agendamento/regras';
+import type { EstadoAgendamento } from '@/lib/agendamento/tipos';
+import { useDadosAgendamento } from './DadosAgendamento';
 import { DetalheAgendamento } from './DetalheAgendamento';
 import { FormAgendamento } from './FormAgendamento';
+import { Situacao } from './Reagendar';
 import s from './agendamento.module.css';
 
 type Visao = 'dia' | 'proximos' | 'todos';
@@ -27,39 +30,32 @@ const COLUNAS: { id: Coluna; rotulo: string; num?: boolean }[] = [
   { id: 'estado', rotulo: 'Situação' },
 ];
 
-export function Situacao({ estado }: { estado: EstadoAgendamento }) {
-  return (
-    <span className={s.situacao} data-tom={TOM_ESTADO[estado]}>
-      {NOME_ESTADO[estado]}
-    </span>
-  );
-}
-
 /**
- * Agenda de recebimento: substitui a tela "Agendamento" do sistema atual.
- * Uma busca única no lugar de "Pesquisar/Filtrar por coluna", indicadores do dia,
- * tabela ordenável e painel lateral para criar, ver, editar e dar baixa (recebimento).
+ * Agenda: substitui a tela "Agendamento" do sistema atual.
+ * Como lá, marca-se uma linha e as ações da barra valem para ela (Recebimento, Ver detalhes, Editar).
+ * Uma busca única no lugar de "Pesquisar/Filtrar por coluna", indicadores do dia e tabela ordenável.
  */
-export function Agenda({ hoje, inicial, cadastros, podeEditar }: { hoje: string; inicial: Agendamento[]; cadastros: Cadastros; podeEditar: boolean }) {
-  const [lista, setLista] = useState(inicial);
+export function Agenda({ podeEditar }: { podeEditar: boolean }) {
+  const { hoje, lista, cadastros, salvar, excluir } = useDadosAgendamento();
+  const router = useRouter();
   const [data, setData] = useState(hoje);
   const [visao, setVisao] = useState<Visao>('dia');
   const [busca, setBusca] = useState('');
-  const [estado, setEstado] = useState<'' | EstadoAgendamento>('');
+  const [estado, setEstado] = useState<'' | EstadoAgendamento | 'sem_baixa'>('');
   const [local, setLocal] = useState('');
   const [ordem, setOrdem] = useState<{ col: Coluna; asc: boolean }>({ col: 'dataAgenda', asc: true });
-  const [painel, setPainel] = useState<{ modo: 'novo' } | { modo: 'editar'; id: number } | { modo: 'ver'; id: number } | null>(null);
+  const [marcadoId, setMarcadoId] = useState<number | null>(null);
+  const [painel, setPainel] = useState<'novo' | 'editar' | 'ver' | 'reagendar' | null>(null);
 
   // Indicadores sempre do dia escolhido, independente da visão da tabela.
-  const doDia = useMemo(() => lista.filter((a) => a.dataAgenda === data), [lista, data]);
-  const resumo = resumir(doDia);
+  const resumo = resumir(lista.filter((a) => a.dataAgenda === data));
 
   const linhas = useMemo(() => {
     const termo = busca.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
     const filtradas = lista.filter((a) => {
       if (visao === 'dia' && a.dataAgenda !== data) return false;
       if (visao === 'proximos' && a.dataAgenda < data) return false;
-      if (estado && a.estado !== estado) return false;
+      if (estado === 'sem_baixa' ? !semBaixa(a, hoje) : estado && a.estado !== estado) return false;
       if (local && a.local !== local) return false;
       if (termo && !termo.split(/\s+/).every((t) => textoBusca(a).includes(t))) return false;
       return true;
@@ -71,34 +67,43 @@ export function Agenda({ hoje, inicial, cadastros, podeEditar }: { hoje: string;
       const c = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'pt-BR', { numeric: true });
       return c * dir || x.senha.localeCompare(y.senha);
     });
-  }, [lista, data, visao, busca, estado, local, ordem]);
+  }, [lista, data, visao, busca, estado, local, ordem, hoje]);
 
-  const selecionado = painel && painel.modo !== 'novo' ? lista.find((a) => a.id === painel.id) ?? null : null;
+  // A marcação só vale para uma linha visível na lista.
+  const marcado = linhas.find((a) => a.id === marcadoId) ?? null;
+  const podeReceber = marcado !== null && marcado.estado !== 'cancelado';
 
-  const salvar = (a: Agendamento) => {
-    setLista((l) => (l.some((x) => x.id === a.id) ? l.map((x) => (x.id === a.id ? a : x)) : [...l, a]));
-    setPainel({ modo: 'ver', id: a.id });
+  const pendentes = lista.filter((a) => semBaixa(a, hoje));
+  const podeReagendar = marcado !== null && marcado.estado === 'agendado';
+
+  /** Salva pelo painel; se a data mudou (reagendamento), a lista acompanha o novo dia para a linha continuar marcada. */
+  const salvarDoPainel = (a: (typeof lista)[number]) => {
+    salvar(a);
+    if (visao === 'dia' && a.dataAgenda !== data) setData(a.dataAgenda);
   };
-  const excluir = (id: number) => {
-    setLista((l) => l.filter((x) => x.id !== id));
-    setPainel(null);
-  };
 
+  const irParaRecebimento = () => marcado && podeReceber && router.push(`/agendamento/recebimento?agendamento=${marcado.id}`);
   const ordenar = (col: Coluna) => setOrdem((o) => ({ col, asc: o.col === col ? !o.asc : true }));
 
   return (
     <main className={s.pagina}>
       <div className={s.cabecalho}>
         <div>
-          <h1 className={s.titulo}>Agenda de recebimento</h1>
-          <p className={s.sub}>Cargas de fornecedores agendadas, com baixa no recebimento.</p>
+          <h1 className={s.titulo}>Agenda</h1>
+          <p className={s.sub}>Cargas de fornecedores agendadas. Marque uma linha e use as ações da barra.</p>
         </div>
         <div className={s.acoes}>
           <Link href={`/agendamento/relatorio?data=${data}`} className={p.botao}>
             <Printer size={16} /> Agendamento diário
           </Link>
           {podeEditar && (
-            <button className={p.botaoPrim} onClick={() => setPainel({ modo: 'novo' })}>
+            <button
+              className={p.botaoPrim}
+              onClick={() => {
+                setMarcadoId(null);
+                setPainel('novo');
+              }}
+            >
               <Add size={16} /> Novo agendamento
             </button>
           )}
@@ -106,7 +111,7 @@ export function Agenda({ hoje, inicial, cadastros, podeEditar }: { hoje: string;
       </div>
 
       <div className={s.prototipo}>
-        <Information size={16} /> Protótipo visual com dados fictícios. Nada do que for criado, editado ou excluído aqui é gravado.
+        <Information size={16} /> Protótipo visual com dados fictícios. As alterações valem só enquanto a guia estiver aberta e nada é gravado.
       </div>
 
       <section className={s.filtros} aria-label="Filtros">
@@ -153,13 +158,14 @@ export function Agenda({ hoje, inicial, cadastros, podeEditar }: { hoje: string;
         </label>
         <label>
           <span className="rotulo">Situação</span>
-          <select value={estado} onChange={(e) => setEstado(e.target.value as '' | EstadoAgendamento)}>
+          <select value={estado} onChange={(e) => setEstado(e.target.value as '' | EstadoAgendamento | 'sem_baixa')}>
             <option value="">Todas</option>
             {(Object.keys(NOME_ESTADO) as EstadoAgendamento[]).map((k) => (
               <option key={k} value={k}>
                 {NOME_ESTADO[k]}
               </option>
             ))}
+            <option value="sem_baixa">Sem baixa (dia passado)</option>
           </select>
         </label>
         <label>
@@ -206,6 +212,60 @@ export function Agenda({ hoje, inicial, cadastros, podeEditar }: { hoje: string;
         </div>
       </section>
 
+      {pendentes.length > 0 && (
+        <div className={s.avisoPendente}>
+          <WarningAlt size={16} />
+          <span>
+            <strong>{pendentes.length}</strong> agendamento(s) com o dia já passado e sem baixa. Lance o recebimento (feito no dia seguinte) ou reagende os que não chegaram.
+          </span>
+          <button
+            className={p.botao}
+            onClick={() => {
+              setVisao('todos');
+              setEstado('sem_baixa');
+            }}
+          >
+            Ver pendentes
+          </button>
+        </div>
+      )}
+
+      {/* Barra de ações da linha marcada (no sistema atual: Recebimento, Salvar, Excluir na barra de cima). */}
+      <div className={s.barraLinha} data-ativa={marcado !== null}>
+        <span className={s.marcadoTexto}>
+          {marcado ? (
+            <>
+              Marcado: <span className="mono">{marcado.senha}</span> · {marcado.fornecedor} · OC <span className="mono">{marcado.ordemCompra}</span>
+            </>
+          ) : (
+            'Nenhuma linha marcada. Clique numa linha da tabela.'
+          )}
+        </span>
+        <div className={s.acoes}>
+          <button className={p.botao} disabled={!marcado} onClick={() => setPainel('ver')}>
+            <View size={16} /> Ver detalhes
+          </button>
+          {podeEditar && (
+            <>
+              <button className={p.botao} disabled={!marcado} onClick={() => setPainel('editar')}>
+                <Edit size={16} /> Editar
+              </button>
+              <button className={p.botao} disabled={!podeReagendar} onClick={() => setPainel('reagendar')}>
+                <EventSchedule size={16} /> Reagendar
+              </button>
+              <button
+                className={p.botaoPrim}
+                disabled={!podeReceber}
+                onClick={irParaRecebimento}
+                title={marcado?.estado === 'cancelado' ? 'Agendamento cancelado' : 'Abrir o recebimento com os dados deste agendamento'}
+              >
+                <DeliveryTruck size={16} /> Recebimento
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
       <div className={s.tabelaCaixa}>
         <table className={s.tabela}>
           <thead>
@@ -225,10 +285,25 @@ export function Agenda({ hoje, inicial, cadastros, podeEditar }: { hoje: string;
               <tr
                 key={a.id}
                 data-estado={a.estado}
-                data-selecionado={selecionado?.id === a.id}
-                onClick={() => setPainel({ modo: 'ver', id: a.id })}
+                data-sem-baixa={semBaixa(a, hoje)}
+                data-selecionado={marcado?.id === a.id}
+                aria-selected={marcado?.id === a.id}
+                onClick={() => setMarcadoId(a.id)}
+                onDoubleClick={() => {
+                  setMarcadoId(a.id);
+                  setPainel('ver');
+                }}
                 tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && setPainel({ modo: 'ver', id: a.id })}
+                onKeyDown={(e) => {
+                  if (e.key === ' ') {
+                    e.preventDefault();
+                    setMarcadoId(a.id);
+                  }
+                  if (e.key === 'Enter') {
+                    setMarcadoId(a.id);
+                    setPainel('ver');
+                  }
+                }}
               >
                 <td className="mono">{a.senha}</td>
                 <td>{fmtData(a.dataAgenda)}</td>
@@ -243,7 +318,7 @@ export function Agenda({ hoje, inicial, cadastros, podeEditar }: { hoje: string;
                 <td data-num>{a.nfValor !== null ? fmtNum(a.nfValor, 2) : '—'}</td>
                 <td>{a.local}</td>
                 <td>
-                  <Situacao estado={a.estado} />
+                  <Situacao a={a} hoje={hoje} />
                 </td>
               </tr>
             ))}
@@ -253,34 +328,45 @@ export function Agenda({ hoje, inicial, cadastros, podeEditar }: { hoje: string;
       </div>
       <div className={s.rodapeTabela}>
         {linhas.length} agendamento(s) na lista
-        {visao === 'dia' ? ` em ${fmtData(data)}` : visao === 'proximos' ? ` a partir de ${fmtData(data)}` : ''}. Clique numa linha para ver, editar ou registrar o
-        recebimento.
+        {visao === 'dia' ? ` em ${fmtData(data)}` : visao === 'proximos' ? ` a partir de ${fmtData(data)}` : ''}. Clique para marcar; clique duplo para ver os detalhes.
       </div>
 
       {painel && (
         <div className={p.fundo} onMouseDown={(e) => e.target === e.currentTarget && setPainel(null)}>
           <aside className={`${p.painel} ${s.painelLargo}`} role="dialog" aria-modal="true">
-            {painel.modo === 'ver' && selecionado ? (
+            {(painel === 'ver' || painel === 'reagendar') && marcado ? (
               <DetalheAgendamento
-                a={selecionado}
-                cadastros={cadastros}
-                podeEditar={podeEditar}
+                key={painel}
+                a={marcado}
                 hoje={hoje}
+                iniciarReagendando={painel === 'reagendar'}
+                podeEditar={podeEditar}
                 onFechar={() => setPainel(null)}
-                onEditar={() => setPainel({ modo: 'editar', id: selecionado.id })}
-                onSalvar={salvar}
-                onExcluir={() => excluir(selecionado.id)}
+                onEditar={() => setPainel('editar')}
+                onRecebimento={irParaRecebimento}
+                onSalvar={salvarDoPainel}
+                onExcluir={() => {
+                  excluir(marcado.id);
+                  setMarcadoId(null);
+                  setPainel(null);
+                }}
               />
             ) : (
               <FormAgendamento
-                inicial={painel.modo === 'editar' ? selecionado : null}
+                inicial={painel === 'editar' ? marcado : null}
                 cadastros={cadastros}
                 hoje={hoje}
                 dataPadrao={data}
                 proximoId={Math.max(0, ...lista.map((x) => x.id)) + 1}
                 senhasUsadas={lista.map((x) => x.senha)}
-                onFechar={() => setPainel(painel.modo === 'editar' ? { modo: 'ver', id: painel.id } : null)}
-                onSalvar={salvar}
+                onFechar={() => setPainel(painel === 'editar' ? 'ver' : null)}
+                onSalvar={(a) => {
+                  salvar(a);
+                  // Novo agendamento fora do dia/visão atual: leva a lista para o dia dele, para aparecer marcado.
+                  if (visao === 'dia' && a.dataAgenda !== data) setData(a.dataAgenda);
+                  setMarcadoId(a.id);
+                  setPainel('ver');
+                }}
               />
             )}
           </aside>

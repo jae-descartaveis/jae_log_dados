@@ -420,3 +420,152 @@
     max-height: none;
   }
 }
+
+/* ---------- Barra de ações da linha marcada (Agenda) ---------- */
+.barraLinha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--borda-forte);
+  padding: 8px 12px;
+}
+.barraLinha[data-ativa='true'] {
+  border-left-color: var(--teal-700);
+  background: var(--teal-50);
+}
+.marcadoTexto {
+  font-size: 13px;
+  color: var(--texto-sec);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.barraLinha[data-ativa='true'] .marcadoTexto {
+  color: var(--texto);
+}
+.barraLinha button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.barraLinha button:disabled:hover {
+  background: var(--superficie);
+}
+
+/* ---------- Tela Recebimento ---------- */
+.recebimento {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-top: 3px solid var(--jae-teal);
+  padding: 12px;
+}
+.secao4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.secaoLeitura {
+  background: var(--superficie-alt);
+}
+.detalhes4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rodapeForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.semMarcado {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--amarelo);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+.semMarcado a {
+  color: var(--teal-700);
+}
+@media (max-width: 1000px) {
+  .secao4,
+  .detalhes4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .secao4,
+  .detalhes4 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Reagendamento ---------- */
+.situacaoCelula {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.reagendado {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border: 1px dashed var(--amarelo);
+  color: var(--amarelo);
+}
+.dataCurta {
+  height: 34px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  padding: 0 8px;
+}
+.dataCurta:focus {
+  outline: none;
+  border: 2px solid var(--jae-teal);
+  padding: 0 7px;
+}
+.tabela tbody tr[data-sem-baixa='true'] td:first-child {
+  box-shadow: inset 3px 0 0 var(--amarelo);
+}
+.acaoLinha {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.acaoLinha:hover {
+  background: var(--teal-50);
+}
+.avisoPendente {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-left: 3px solid var(--amarelo);
+  background: var(--amarelo-bg);
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.avisoPendente > span {
+  flex: 1;
+  min-width: 200px;
+}
+.bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

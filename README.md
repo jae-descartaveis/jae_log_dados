@@ -81,13 +81,13 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (auth)/                login, ações de entrar/sair, sem-acesso
     │   ├── (portal)/              fora dos sistemas: inicio (Sistemas), conta, admin/usuarios
     │   ├── (monitoramento)/       dashboard, comparativo, ao-vivo, importar, relatorio (página do PDF)
-    │   ├── (agendamento)/         agendamento (agenda), agendamento/relatorio, agendamento/parametros
+    │   ├── (agendamento)/         layout (dados), agendamento (agenda), /recebimento, /relatorio, /parametros
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
     │   ├── comum/                 Topo, SessaoDaAba, pagina.module.css, painel.module.css
     │   ├── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/
-    │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, RelatorioDiario, Parametros
+    │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, RelatorioDiario, Parametros, DadosAgendamento
     └── lib/
         ├── supabase/              clientes do Supabase, usuário logado, cookies de sessão
         ├── ui/                    cores.ts (tokens do CSS para o Chart.js)
@@ -157,12 +157,15 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 |---|---|
 | Agenda (`/agendamento`): busca, indicadores do dia, tabela | [src/app/(agendamento)/agendamento/page.tsx](src/app/(agendamento)/agendamento/page.tsx) · [components/agendamento/Agenda.tsx](src/components/agendamento/Agenda.tsx) |
 | Novo agendamento / editar (painel lateral) | [components/agendamento/FormAgendamento.tsx](src/components/agendamento/FormAgendamento.tsx) |
-| Detalhe, cancelar, não compareceu, excluir e **registrar recebimento** | [components/agendamento/DetalheAgendamento.tsx](src/components/agendamento/DetalheAgendamento.tsx) |
+| Detalhe, cancelar, reagendar, excluir (painel lateral) | [components/agendamento/DetalheAgendamento.tsx](src/components/agendamento/DetalheAgendamento.tsx) |
+| **Recebimento** (`/agendamento/recebimento`): baixa no dia seguinte; abre com a linha marcada na Agenda (`?agendamento=id`) | [app/(agendamento)/agendamento/recebimento/page.tsx](src/app/(agendamento)/agendamento/recebimento/page.tsx) · [components/agendamento/Recebimento.tsx](src/components/agendamento/Recebimento.tsx) |
+| Reagendar e situação exibida ("Sem baixa", "Reagendado") | [components/agendamento/Reagendar.tsx](src/components/agendamento/Reagendar.tsx) |
+| Dados compartilhados entre as telas (protótipo, em memória) | [components/agendamento/DadosAgendamento.tsx](src/components/agendamento/DadosAgendamento.tsx) · [app/(agendamento)/layout.tsx](src/app/(agendamento)/layout.tsx) |
 | Agendamento diário para imprimir (`/agendamento/relatorio?data=`) | [app/(agendamento)/agendamento/relatorio/page.tsx](src/app/(agendamento)/agendamento/relatorio/page.tsx) · [components/agendamento/RelatorioDiario.tsx](src/components/agendamento/RelatorioDiario.tsx) |
 | Parâmetros: janela de recebimento e cadastros (`/agendamento/parametros`, só admin) | [app/(agendamento)/agendamento/parametros/page.tsx](src/app/(agendamento)/agendamento/parametros/page.tsx) · [components/agendamento/Parametros.tsx](src/components/agendamento/Parametros.tsx) |
 | Estilos | `agendamento.module.css`, `relatorio.module.css`, `parametros.module.css` (em `components/agendamento/`) |
 
-**Regras e dados** (`src/lib/agendamento/`): `tipos.ts` (Agendamento, Recebimento, cadastros, janela), `regras.ts` (nomes e cores das situações, senha, totais do dia, busca, formatação), `exemplo.ts` (dados fictícios do protótipo; sai quando houver banco).
+**Regras e dados** (`src/lib/agendamento/`): `tipos.ts` (Agendamento, Recebimento, cadastros, janela), `regras.ts` (situações, "sem baixa", senha, totais do dia, busca, formatação), `exemplo.ts` (dados fictícios do protótipo; sai quando houver banco).
 
 Ao criar arquivos novos do Agendamento, seguir o mesmo padrão: telas em `src/app/(agendamento)/`, APIs em `src/app/api/agendamento/`, componentes em `src/components/agendamento/`, regras em `src/lib/agendamento/`, scripts em `scripts/agendamento/`, documentação em `docs/agendamento/`. Tabelas novas com RLS por `papel_agendamento_atual()`.
 

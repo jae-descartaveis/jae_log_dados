@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation';
 import { RelatorioDiario } from '@/components/agendamento/RelatorioDiario';
 import { Topo } from '@/components/comum/Topo';
-import { agendamentosExemplo } from '@/lib/agendamento/exemplo';
 import { hojeSP } from '@/lib/agendamento/regras';
 import { usuarioAgendamento } from '@/lib/supabase/servidor';
 
@@ -17,7 +16,7 @@ export default async function PaginaRelatorioDiario({ searchParams }: { searchPa
   return (
     <>
       <Topo usuario={usuario} ativo="relatorio" sistema="agendamento" />
-      <RelatorioDiario data={data} agendamentos={agendamentosExemplo(hoje)} />
+      <RelatorioDiario data={data} />
     </>
   );
 }

@@ -4,8 +4,12 @@
  * A origem de cada dado (SIG2000, digitação, cálculo) entra no próximo passo.
  */
 
-/** Situação do agendamento. */
-export type EstadoAgendamento = 'agendado' | 'recebido' | 'cancelado' | 'nao_compareceu';
+/**
+ * Situação do agendamento. A baixa (recebimento) é lançada no DIA SEGUINTE ao da entrega.
+ * Agendado com data já passada e sem baixa = "sem baixa" (calculado, ver semBaixa em regras.ts):
+ * se a carga não chegou, o agendamento é reagendado (nova data, a anterior fica em `reagendamentos`).
+ */
+export type EstadoAgendamento = 'agendado' | 'recebido' | 'cancelado';
 
 /** Situação da carga no pátio. */
 export type EstadoCarga = 'aguardando' | 'em_descarga' | 'recebida';
@@ -17,6 +21,8 @@ export type Canal = 'whatsapp' | 'email' | 'telefone';
 /** Baixa do agendamento: dados lançados quando a carga chega (tela Recebimento do sistema atual). */
 export interface Recebimento {
   data: string; // AAAA-MM-DD
+  tipoCarga: string; // vem do agendamento, pode ser corrigido na chegada
+  local: string; // idem
   tipoRecebimento: string;
   conferente: string;
   placa: string;
@@ -50,6 +56,8 @@ export interface Agendamento {
   estado: EstadoAgendamento;
   estadoCarga: EstadoCarga;
   recebimento: Recebimento | null;
+  /** Datas anteriores, a cada reagendamento (a mais antiga primeiro). */
+  reagendamentos: string[];
 }
 
 /** Listas de opção (cadastros da tela Parâmetros). */

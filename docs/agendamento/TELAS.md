@@ -10,11 +10,11 @@ Levantamento das telas do sistema atual (programa instalado "Controle de Agendam
 |---|---|---|
 | Agendamento (formulário + lista) | **Agenda** (`/agendamento`): busca, indicadores do dia, tabela e painel lateral | [Agenda.tsx](../../src/components/agendamento/Agenda.tsx) |
 | Salvar / campos do formulário | Painel **Novo agendamento / Editar** | [FormAgendamento.tsx](../../src/components/agendamento/FormAgendamento.tsx) |
-| Recebimento (outra tela) | Painel do agendamento → **Registrar recebimento** | [DetalheAgendamento.tsx](../../src/components/agendamento/DetalheAgendamento.tsx) |
+| Recebimento (tela própria; botão Recebimento com a linha marcada) | **Recebimento** (`/agendamento/recebimento`), tela própria. Na Agenda, marcar a linha e clicar em **Recebimento** abre a tela com o bloco do agendamento preenchido | [Recebimento.tsx](../../src/components/agendamento/Recebimento.tsx) |
 | Pesquisar ("filtre com o número da coluna") e Filtrar | Campo **Buscar** único (fornecedor, OC, NF, senha, produto, placa) + filtros de dia, situação e local + ordenar clicando na coluna | Agenda.tsx |
 | Imprimir → "Deseja imprimir o agendamento diário?" | **Agendamento diário** (`/agendamento/relatorio?data=`), impressão pelo navegador em A4 paisagem | [RelatorioDiario.tsx](../../src/components/agendamento/RelatorioDiario.tsx) |
 | Parâmetros | **Parâmetros** (`/agendamento/parametros`, só administrador do sistema) | [Parametros.tsx](../../src/components/agendamento/Parametros.tsx) |
-| Excluir | Painel do agendamento → Excluir (com confirmação), e também **Cancelar** e **Não compareceu**, que mantêm o histórico | DetalheAgendamento.tsx |
+| Excluir | Painel do agendamento → Excluir (com confirmação), e também **Cancelar** (fica riscado) e **Reagendar** | [DetalheAgendamento.tsx](../../src/components/agendamento/DetalheAgendamento.tsx) |
 | Alterar senha (cadeado) | Minha conta (portal) | já existe |
 | Usuário (em Parâmetros) | Usuários (portal), com papel por sistema | já existe |
 
@@ -39,7 +39,7 @@ Levantamento das telas do sistema atual (programa instalado "Controle de Agendam
 | Tipo Carga | `tipoCarga` | Entrega | cadastro |
 | Local Recebimento | `local` | Entrega | cadastro |
 | Quem Solicitou? (texto livre: "zap/fornec", "zap/jae") | `solicitante` (Fornecedor/JAE) + `canal` (WhatsApp/E-mail/Telefone) | Quem solicitou | digitação |
-| Estado Agendamento | `estado`: Agendado, Recebido, Cancelado, Não compareceu | badge | a confirmar os estados reais |
+| Estado Agendamento | `estado`: Agendado, Recebido, Cancelado; **Sem baixa** é calculado (agendado com o dia já passado) | badge | a confirmar os estados reais |
 | Estado Carga | `estadoCarga`: Aguardando, Em descarga, Recebida | painel | a confirmar os estados reais |
 | Tempo Limite / Tempo Total / Tempo Descarga | ainda não usados (cálculo a partir da janela e do recebimento) | — | a definir |
 | indice_local, controle_tempo (colunas da lista) | ainda não usados | — | a confirmar o significado |
@@ -71,3 +71,10 @@ Levantamento das telas do sistema atual (programa instalado "Controle de Agendam
 ## Relatório "Agendamento diário"
 
 Mesmas colunas do relatório atual (Fabricante, Nº NFS, Tipo do produto, Ordem de compra, Peso, Volumes, Valor), mais o **Local**, com a contagem de **carros agendados** e o **total geral**. Agendamentos cancelados não entram.
+
+## Rotina da baixa e reagendamento (informado em 25/11/2026)
+
+- A **baixa** (tela Recebimento) é lançada **no dia seguinte** ao da entrega, para as cargas agendadas que de fato chegaram. Por isso a tela abre em **ontem** e lista o que daquele dia aguarda baixa (ações por linha: **Dar baixa** e **Reagendar**), seguido das baixas já lançadas.
+- Agendamento com o dia já passado e sem baixa aparece como **Sem baixa** (marca amarela na linha). A Agenda avisa quantos existem e filtra por eles ("Ver pendentes" / situação "Sem baixa").
+- **Cargas sem baixa que passaram do dia são reagendadas:** o Reagendar troca a data, guarda a anterior em `reagendamentos` (aparece como "Reagendado" e no detalhe "Datas anteriores") e volta o agendamento para aguardando. Ainda a confirmar: o reagendamento é sempre manual ou deve ser automático (ex.: virar o dia empurra para o próximo dia útil)?
+- Fluxo pela Agenda: marcar a linha (clique) → **Recebimento** na barra de ações → tela Recebimento com o bloco "Agendamento (somente leitura)" preenchido e os campos da chegada para lançar.

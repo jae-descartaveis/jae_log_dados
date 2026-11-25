@@ -35,23 +35,27 @@ export const JANELA_EXEMPLO: JanelaRecebimento = {
   tempoPorBoxMin: 40,
 };
 
-/** Lista fictícia em torno de hoje: dias anteriores (recebidos), hoje (misto) e próximos (agendados). */
+/**
+ * Lista fictícia em torno de hoje, seguindo a rotina real: a baixa é lançada no dia seguinte.
+ * Há 3 dias: um recebido e um sem baixa (não chegou, precisa reagendar). Anteontem: recebidos.
+ * Ontem: um com baixa já lançada hoje e dois aguardando baixa. Hoje em diante: agendados.
+ */
 export function agendamentosExemplo(hoje: string): Agendamento[] {
   const c = CADASTROS_EXEMPLO;
   const linhas: [number, number, number, number, number, number, number | null, Agendamento['estado']][] = [
     // [dia relativo, fornecedor, produto, volumes, peso, local, valor NF, estado]
+    [-3, 5, 8, 70, 332.5, 2, null, 'agendado'],
+    [-3, 3, 5, 32, 470, 1, 3120, 'recebido'],
     [-2, 0, 0, 920, 2751.8, 0, 18420.5, 'recebido'],
-    [-2, 3, 5, 32, 470, 1, 3120, 'recebido'],
+    [-2, 1, 3, 1007, 10379.62, 1, 29235, 'recebido'],
     [-1, 2, 1, 155, 484.22, 0, 6942, 'recebido'],
-    [-1, 6, 2, 664, 2991.42, 2, 12880.4, 'nao_compareceu'],
-    [-1, 1, 3, 1007, 10379.62, 1, 29235, 'recebido'],
-    [0, 0, 0, 360, 1608, 0, 9810, 'recebido'],
+    [-1, 6, 2, 664, 2991.42, 2, 12880.4, 'agendado'],
+    [-1, 0, 0, 360, 1608, 0, 9810, 'agendado'],
     [0, 1, 4, 255, 1511.02, 1, null, 'agendado'],
     [0, 4, 6, 123, 196.54, 2, 2310.75, 'agendado'],
     [0, 7, 7, 110, 661.37, 0, 4877.2, 'agendado'],
     [0, 3, 5, 12, 127, 1, null, 'cancelado'],
     [1, 2, 1, 22, 68.72, 0, null, 'agendado'],
-    [1, 5, 8, 70, 332.5, 2, null, 'agendado'],
     [1, 6, 2, 640, 13312, 1, null, 'agendado'],
     [2, 4, 9, 11, 96.87, 0, null, 'agendado'],
     [3, 0, 0, 1900, 0, 1, null, 'agendado'],
@@ -85,6 +89,8 @@ export function agendamentosExemplo(hoje: string): Agendamento[] {
       recebimento: recebido
         ? {
             data: dataAgenda,
+            tipoCarga: c.tiposCarga[i % 2],
+            local: c.locais[local],
             tipoRecebimento: c.tiposRecebimento[i % 2],
             conferente: c.conferentes[i % 3],
             placa: `ABC${1000 + i * 7}`.slice(0, 7),
@@ -95,6 +101,8 @@ export function agendamentosExemplo(hoje: string): Agendamento[] {
             nfeValorTotal: valor,
           }
         : null,
+      // Um dos de hoje já foi reagendado uma vez (não chegou há 2 dias).
+      reagendamentos: dia === 0 && f === 1 ? [somarDias(dataAgenda, -2)] : [],
     };
   });
 }

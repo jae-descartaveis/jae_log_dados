@@ -4,8 +4,16 @@ export const NOME_ESTADO: Record<EstadoAgendamento, string> = {
   agendado: 'Agendado',
   recebido: 'Recebido',
   cancelado: 'Cancelado',
-  nao_compareceu: 'Não compareceu',
 };
+
+/** Agendado, data já passou e ainda sem baixa: aguarda baixa (se foi ontem) ou precisa ser reagendado. */
+export const semBaixa = (a: Agendamento, hoje: string) => a.estado === 'agendado' && a.dataAgenda < hoje;
+
+/** Situação exibida: a gravada, ou "Sem baixa" quando o dia já passou sem recebimento. */
+export function situacaoExibida(a: Agendamento, hoje: string): { texto: string; tom: 'neutro' | 'verde' | 'amarelo' | 'vermelho' } {
+  if (semBaixa(a, hoje)) return { texto: 'Sem baixa', tom: 'amarelo' };
+  return { texto: NOME_ESTADO[a.estado], tom: TOM_ESTADO[a.estado] };
+}
 
 export const NOME_CARGA: Record<EstadoCarga, string> = {
   aguardando: 'Aguardando',
@@ -20,7 +28,6 @@ export const NOME_CANAL: Record<Canal, string> = { whatsapp: 'WhatsApp', email: 
 export const TOM_ESTADO: Record<EstadoAgendamento, 'neutro' | 'verde' | 'amarelo' | 'vermelho'> = {
   agendado: 'neutro',
   recebido: 'verde',
-  nao_compareceu: 'amarelo',
   cancelado: 'vermelho',
 };
 
