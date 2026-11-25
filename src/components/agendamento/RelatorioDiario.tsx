@@ -3,13 +3,13 @@
 import { ChevronLeft, ChevronRight, Printer } from '@carbon/icons-react';
 import Link from 'next/link';
 import p from '@/components/comum/painel.module.css';
-import { diaSemana, fmtData, fmtMoeda, fmtNum, resumir, somarDias } from '@/lib/agendamento/regras';
+import { diaSemana, fmtData, fmtNum, resumir, somarDias } from '@/lib/agendamento/regras';
 import { useDadosAgendamento } from './DadosAgendamento';
 import s from './relatorio.module.css';
 
 /**
- * AGENDAMENTO DIÁRIO: mesmo conteúdo do relatório do sistema atual (fabricante, NF, produto, OC,
- * peso, volumes, valor e totais), no padrão visual do DESIGN.md. Imprime pelo navegador (Ctrl+P ou botão).
+ * AGENDAMENTO DIÁRIO: conteúdo do relatório do sistema atual (fabricante, NF, produto, OC,
+ * peso, volumes e totais), sem o valor e com o portão (pedido de 25/11/2026), no padrão do DESIGN.md. Imprime pelo navegador (Ctrl+P ou botão).
  */
 export function RelatorioDiario({ data }: { data: string }) {
   const { lista: agendamentos } = useDadosAgendamento();
@@ -60,10 +60,9 @@ export function RelatorioDiario({ data }: { data: string }) {
               <th>NF</th>
               <th>Tipo do produto</th>
               <th>Ordem de compra</th>
-              <th>Local</th>
               <th data-num>Peso (kg)</th>
               <th data-num>Volumes</th>
-              <th data-num>Valor</th>
+              <th>Portão</th>
             </tr>
           </thead>
           <tbody>
@@ -73,15 +72,14 @@ export function RelatorioDiario({ data }: { data: string }) {
                 <td className="mono">{a.nfNumero ?? ''}</td>
                 <td>{a.tipoProduto}</td>
                 <td className="mono">{a.ordemCompra}</td>
-                <td>{a.local}</td>
                 <td data-num>{fmtNum(a.pesoKg, 2)}</td>
                 <td data-num>{fmtNum(a.quantidade)}</td>
-                <td data-num>{a.nfValor !== null ? fmtNum(a.nfValor, 2) : ''}</td>
+                <td>{a.local}</td>
               </tr>
             ))}
             {linhas.length === 0 && (
               <tr>
-                <td colSpan={8} className={s.vazio}>
+                <td colSpan={7} className={s.vazio}>
                   Nenhum agendamento neste dia.
                 </td>
               </tr>
@@ -89,10 +87,10 @@ export function RelatorioDiario({ data }: { data: string }) {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={5}>Total geral</td>
+              <td colSpan={4}>Total geral</td>
               <td data-num>{fmtNum(r.pesoKg, 2)}</td>
               <td data-num>{fmtNum(r.volumes)}</td>
-              <td data-num>{fmtMoeda(r.valor)}</td>
+              <td></td>
             </tr>
           </tfoot>
         </table>

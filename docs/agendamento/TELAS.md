@@ -70,7 +70,7 @@ Levantamento das telas do sistema atual (programa instalado "Controle de Agendam
 
 ## Relatório "Agendamento diário"
 
-Mesmas colunas do relatório atual (Fabricante, Nº NFS, Tipo do produto, Ordem de compra, Peso, Volumes, Valor), mais o **Local**, com a contagem de **carros agendados** e o **total geral**. Agendamentos cancelados não entram.
+Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e **Portão** (local de recebimento). O **valor saiu** do relatório (pedido de 25/11/2026). Mostra a contagem de **carros agendados** e o **total geral** de peso e volumes. Agendamentos cancelados não entram.
 
 ## Rotina da baixa e reagendamento (informado em 25/11/2026)
 
