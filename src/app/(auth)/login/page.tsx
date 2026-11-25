@@ -41,56 +41,70 @@ function gravarLembrado(email: string | null) {
 export default function Login() {
   const [estado, acao, enviando] = useActionState(entrar, null);
   const [lembrar, setLembrar] = useState(false);
-  const email = useRef<HTMLInputElement>(null);
-  const senha = useRef<HTMLInputElement>(null);
-  // Valores do envio: o React limpa os campos do formulário quando a ação termina.
-  const enviado = useRef({ email: '', senha: '' });
+  // Campos controlados: o React não os limpa quando a ação termina, e os valores ficam à mão para guardar.
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const campoSenha = useRef<HTMLInputElement>(null);
 
   // Ao abrir: com "Lembrar" marcado da última vez, preenche e-mail e (se o navegador tiver guardado) a senha.
   useEffect(() => {
     const lembrado = lerLembrado();
     if (!lembrado) return;
     setLembrar(true);
-    if (email.current && !email.current.value) email.current.value = lembrado;
-    credenciais()
-      ?.get({ password: true, mediation: 'silent' })
-      .then((c) => {
-        if (c?.type === 'password' && c.password && c.id === lembrado && senha.current) senha.current.value = c.password;
-      })
-      .catch(() => {});
-    senha.current?.focus();
+    setEmail((x) => x || lembrado);
+    campoSenha.current?.focus();
+    try {
+      credenciais()
+        ?.get({ password: true, mediation: 'silent' })
+        .then((c) => {
+          if (c?.type === 'password' && c.password && c.id === lembrado) setSenha((x) => x || c.password!);
+        })
+        .catch(() => {});
+    } catch {
+      /* navegador sem suporte: fica só o e-mail */
+    }
   }, []);
 
-  // Senha aceita: guarda (ou esquece) os dados e entra.
+  // Senha aceita: entra SEMPRE. Guardar/esquecer os dados no navegador é tentado antes, mas nunca segura a entrada
+  // (no máximo 1,5 s; erro ou demora do navegador são ignorados).
   useEffect(() => {
     if (!estado || !('ok' in estado)) return;
-    const { email: e, senha: p } = enviado.current;
-    const nav = credenciais();
-    const seguir = () => window.location.replace('/inicio');
-    if (lembrar) {
-      gravarLembrado(e);
-      if (!nav) return seguir();
-      const Cred = (window as unknown as { PasswordCredential: new (d: { id: string; password: string }) => unknown }).PasswordCredential;
-      nav.store(new Cred({ id: e, password: p })).catch(() => {}).finally(seguir);
-    } else {
-      gravarLembrado(null);
-      if (!nav) return seguir();
-      nav.preventSilentAccess().catch(() => {}).finally(seguir);
+    let foi = false;
+    const seguir = () => {
+      if (foi) return;
+      foi = true;
+      window.location.replace('/inicio');
+    };
+    const limite = setTimeout(seguir, 1500);
+    try {
+      const nav = credenciais();
+      const e = email.trim();
+      let tarefa: Promise<unknown> | null = null;
+      if (lembrar && e) {
+        gravarLembrado(e);
+        if (nav && senha) {
+          const Cred = (window as unknown as { PasswordCredential: new (d: { id: string; password: string }) => unknown }).PasswordCredential;
+          tarefa = nav.store(new Cred({ id: e, password: senha }));
+        }
+      } else {
+        gravarLembrado(null);
+        if (nav) tarefa = nav.preventSilentAccess();
+      }
+      if (tarefa) tarefa.catch(() => {}).finally(seguir);
+      else seguir();
+    } catch {
+      seguir();
     }
-  }, [estado, lembrar]);
+    return () => clearTimeout(limite);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estado]);
 
   const erro = estado && 'erro' in estado ? estado.erro : null;
   const entrando = enviando || !!(estado && 'ok' in estado);
 
   return (
     <main className={s.fundo}>
-      <form
-        action={acao}
-        className={s.caixa}
-        onSubmit={() => {
-          enviado.current = { email: email.current?.value.trim() ?? '', senha: senha.current?.value ?? '' };
-        }}
-      >
+      <form action={acao} className={s.caixa}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/marca/logo-provisoria.png" alt="JAE Descartáveis" className={s.logo} />
         <h1 className={s.titulo}>Sistemas de Logística JAE</h1>
@@ -98,11 +112,11 @@ export default function Login() {
 
         <label className={s.campo}>
           <span className="rotulo">E-mail</span>
-          <input ref={email} name="email" type="email" autoComplete="username" required autoFocus />
+          <input name="email" type="email" autoComplete="username" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <label className={s.campo}>
           <span className="rotulo">Senha</span>
-          <input ref={senha} name="senha" type="password" autoComplete="current-password" required />
+          <input ref={campoSenha} name="senha" type="password" autoComplete="current-password" required value={senha} onChange={(e) => setSenha(e.target.value)} />
         </label>
 
         <label className={s.lembrar}>
