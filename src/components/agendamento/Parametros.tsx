@@ -1,0 +1,144 @@
+'use client';
+
+import { Add, Close, Information } from '@carbon/icons-react';
+import { useState } from 'react';
+import p from '@/components/comum/painel.module.css';
+import type { Cadastros, JanelaRecebimento } from '@/lib/agendamento/tipos';
+import s from './agendamento.module.css';
+import c from './parametros.module.css';
+
+const LISTAS: { id: keyof Cadastros; titulo: string; dica?: string }[] = [
+  { id: 'tiposVeiculo', titulo: 'Tipos de veículo' },
+  { id: 'tiposProduto', titulo: 'Tipos de produto' },
+  { id: 'tiposCarga', titulo: 'Tipos de carga' },
+  { id: 'locais', titulo: 'Locais de recebimento' },
+  { id: 'compradores', titulo: 'Compradores' },
+  { id: 'conferentes', titulo: 'Conferentes' },
+  { id: 'tiposRecebimento', titulo: 'Tipos de recebimento' },
+  { id: 'fornecedores', titulo: 'Fornecedores', dica: 'Vão passar a vir do SIG2000.' },
+];
+
+/** Minutos úteis da janela (fim − início − almoço) × boxes ÷ tempo por box = carros por dia. */
+function capacidade(j: JanelaRecebimento) {
+  const min = (h: string) => {
+    const [a, b] = h.split(':').map(Number);
+    return (a || 0) * 60 + (b || 0);
+  };
+  const uteis = Math.max(0, min(j.horarioFinal) - min(j.horarioInicial) - j.almocoMin);
+  const porBox = j.tempoPorBoxMin + j.margemSegurancaMin;
+  return { uteis, carros: porBox > 0 ? Math.floor(uteis / porBox) * j.boxes : 0 };
+}
+
+/**
+ * Parâmetros do Agendamento. Da tela atual ficam a janela de recebimento e os cadastros que alimentam as
+ * listas do formulário. Diretórios, impressora e logo eram do programa instalado e não se aplicam ao sistema web.
+ */
+export function Parametros({ janela, cadastros }: { janela: JanelaRecebimento; cadastros: Cadastros }) {
+  const [j, setJ] = useState(janela);
+  const [listas, setListas] = useState(cadastros);
+  const cap = capacidade(j);
+  const campo = (k: keyof JanelaRecebimento, v: string) => setJ((x) => ({ ...x, [k]: typeof x[k] === 'number' ? Number(v) || 0 : v }));
+
+  return (
+    <main className={s.pagina}>
+      <div className={s.cabecalho}>
+        <div>
+          <h1 className={s.titulo}>Parâmetros</h1>
+          <p className={s.sub}>Janela de recebimento e listas usadas no agendamento.</p>
+        </div>
+      </div>
+      <div className={s.prototipo}>
+        <Information size={16} /> Protótipo visual: as alterações não são gravadas.
+      </div>
+
+      <section className={c.bloco}>
+        <h2 className="rotulo">Janela de recebimento</h2>
+        <div className={c.janela}>
+          <fieldset className={s.secao} style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+            <legend className="rotulo">Horário</legend>
+            <label>
+              <span className="rotulo">Início</span>
+              <input type="time" value={j.horarioInicial} onChange={(e) => campo('horarioInicial', e.target.value)} />
+            </label>
+            <label>
+              <span className="rotulo">Fim</span>
+              <input type="time" value={j.horarioFinal} onChange={(e) => campo('horarioFinal', e.target.value)} />
+            </label>
+            <label>
+              <span className="rotulo">Almoço (min)</span>
+              <input inputMode="numeric" value={j.almocoMin} onChange={(e) => campo('almocoMin', e.target.value)} />
+            </label>
+            <label>
+              <span className="rotulo">Boxes</span>
+              <input inputMode="numeric" value={j.boxes} onChange={(e) => campo('boxes', e.target.value)} />
+            </label>
+            <label>
+              <span className="rotulo">Tempo por carro (min)</span>
+              <input inputMode="numeric" value={j.tempoPorBoxMin} onChange={(e) => campo('tempoPorBoxMin', e.target.value)} />
+            </label>
+            <label>
+              <span className="rotulo">Margem de segurança (min)</span>
+              <input inputMode="numeric" value={j.margemSegurancaMin} onChange={(e) => campo('margemSegurancaMin', e.target.value)} />
+            </label>
+          </fieldset>
+          <div className={c.capacidade}>
+            <span className="rotulo">Capacidade estimada</span>
+            <strong>{cap.carros}</strong>
+            <span className={p.dica}>
+              carros por dia ({Math.floor(cap.uteis / 60)}h{String(cap.uteis % 60).padStart(2, '0')} úteis × {j.boxes} boxes)
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section className={c.bloco}>
+        <h2 className="rotulo">Cadastros</h2>
+        <div className={c.listas}>
+          {LISTAS.map((l) => (
+            <ListaEditavel
+              key={l.id}
+              titulo={l.titulo}
+              dica={l.dica}
+              itens={listas[l.id]}
+              onMudar={(itens) => setListas((x) => ({ ...x, [l.id]: itens }))}
+            />
+          ))}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function ListaEditavel({ titulo, dica, itens, onMudar }: { titulo: string; dica?: string; itens: string[]; onMudar: (i: string[]) => void }) {
+  const [novo, setNovo] = useState('');
+  const incluir = () => {
+    const t = novo.trim();
+    if (t && !itens.some((i) => i.toLowerCase() === t.toLowerCase())) onMudar([...itens, t]);
+    setNovo('');
+  };
+  return (
+    <div className={c.lista}>
+      <div className={c.listaCab}>
+        <span className="rotulo">{titulo}</span>
+        <span className={p.dica}>{itens.length}</span>
+      </div>
+      {dica && <p className={p.dica} style={{ padding: '0 10px 6px' }}>{dica}</p>}
+      <ul>
+        {itens.map((i) => (
+          <li key={i}>
+            {i}
+            <button onClick={() => onMudar(itens.filter((x) => x !== i))} aria-label={`Remover ${i}`} title="Remover">
+              <Close size={16} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className={c.incluir}>
+        <input value={novo} onChange={(e) => setNovo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && incluir()} placeholder="Incluir" />
+        <button onClick={incluir} aria-label={`Incluir em ${titulo}`}>
+          <Add size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-import { Apps, Compare, Dashboard, EventSchedule, Logout, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
+import { Apps, Compare, Dashboard, EventSchedule, Logout, Printer, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
 import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
@@ -10,7 +10,7 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
-type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agendamento';
+type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'relatorio' | 'parametros';
 type Area = Sistema | 'portal';
 
 const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', portal: 'Sistemas de Logística JAE' };
@@ -33,7 +33,12 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'aoVivo', href: '/ao-vivo', rotulo: 'Ao vivo', Icone: MarcaAoVivo as unknown as typeof Dashboard, visivel: true },
       { id: 'importar', href: '/importar', rotulo: 'Importar', Icone: Upload, visivel: papel === 'admin' || papel === 'operador' },
     ];
-  if (area === 'agendamento') return [{ id: 'agendamento', href: '/agendamento', rotulo: 'Agendamentos', Icone: EventSchedule, visivel: true }];
+  if (area === 'agendamento')
+    return [
+      { id: 'agenda', href: '/agendamento', rotulo: 'Agenda', Icone: EventSchedule, visivel: true },
+      { id: 'relatorio', href: '/agendamento/relatorio', rotulo: 'Agendamento diário', Icone: Printer, visivel: true },
+      { id: 'parametros', href: '/agendamento/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' },
+    ];
   return [
     { id: 'sistemas', href: '/inicio', rotulo: 'Sistemas', Icone: Apps, visivel: true },
     { id: 'usuarios', href: '/admin/usuarios', rotulo: 'Usuários', Icone: UserAdmin, visivel: usuario.administrador },
@@ -58,7 +63,7 @@ export function Topo({
   const papel = sistema === 'portal' ? null : usuario.papeis[sistema];
   const legenda = papel ? NOME_PAPEL[papel] : usuario.administrador ? 'Administrador' : 'Usuário';
   return (
-    <header className={s.topo}>
+    <header className={s.topo} data-nao-imprimir>
       <div className={s.marca}>
         <Link href={INICIO[sistema]}>
           {/* eslint-disable-next-line @next/next/no-img-element */}

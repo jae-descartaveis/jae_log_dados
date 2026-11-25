@@ -1,0 +1,422 @@
+/* Telas do Agendamento (DESIGN.md: cantos retos, bordas de 1px, sem sombras decorativas). */
+
+.pagina {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cabecalho {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.titulo {
+  font-size: 19px;
+  font-weight: 600;
+}
+.sub {
+  font-size: 13px;
+  color: var(--texto-sec);
+}
+.acoes {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.prototipo {
+  border-left: 3px solid var(--amarelo);
+  background: var(--amarelo-bg);
+  padding: 6px 12px;
+  font-size: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* ---------- Faixa de filtros ---------- */
+.filtros {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.filtros label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.filtros select,
+.filtros input {
+  height: 34px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  padding: 0 8px;
+}
+.filtros input:focus,
+.filtros select:focus {
+  outline: none;
+  border: 2px solid var(--jae-teal);
+  padding: 0 7px;
+}
+.navData {
+  display: flex;
+  align-items: center;
+}
+.navData input {
+  border-left: 0;
+  border-right: 0;
+}
+.navBotao {
+  height: 34px;
+  width: 34px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.navBotao:hover {
+  background: var(--teal-50);
+}
+.diaSemana {
+  font-size: 11px;
+  color: var(--texto-sec);
+  margin-left: 8px;
+  white-space: nowrap;
+}
+.busca {
+  flex: 1;
+  min-width: 240px;
+}
+.buscaCaixa {
+  position: relative;
+  display: flex;
+}
+.buscaCaixa svg {
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  color: var(--texto-sec);
+  pointer-events: none;
+}
+.buscaCaixa input {
+  width: 100%;
+  padding-left: 32px;
+}
+.buscaCaixa input:focus {
+  padding-left: 31px;
+}
+
+/* ---------- Indicadores (faixa horizontal, DESIGN §6 KPI) ---------- */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+}
+.kpi {
+  padding: 10px 14px 12px;
+  border-top: 3px solid var(--jae-teal);
+}
+.kpi + .kpi {
+  border-left: 1px solid var(--borda);
+}
+.kpi[data-tom='verde'] {
+  border-top-color: var(--verde);
+}
+.kpi[data-tom='amarelo'] {
+  border-top-color: var(--amarelo);
+}
+.kpiValor {
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+.kpiCtx {
+  font-size: 11px;
+  color: var(--texto-sec);
+}
+
+/* ---------- Tabela ---------- */
+.tabelaCaixa {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  overflow: auto;
+  max-height: calc(100vh - 330px);
+  min-height: 240px;
+}
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.tabela th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--superficie-alt);
+  border-bottom: 1px solid var(--borda-forte);
+  padding: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+.tabela th button {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+  cursor: pointer;
+  justify-content: inherit;
+}
+.tabela th[data-num] button {
+  justify-content: flex-end;
+}
+.tabela th button:hover {
+  color: var(--texto);
+}
+.tabela td {
+  height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--borda);
+  white-space: nowrap;
+}
+.tabela td[data-num] {
+  text-align: right;
+  font-family: var(--font-source-code), monospace;
+}
+.tabela tbody tr {
+  cursor: pointer;
+}
+.tabela tbody tr:hover td {
+  background: var(--teal-50);
+}
+.tabela tbody tr[data-selecionado='true'] td {
+  background: var(--teal-50);
+  box-shadow: inset 0 -1px 0 var(--teal-700);
+}
+.tabela tbody tr[data-estado='cancelado'] td {
+  color: var(--texto-desab);
+  text-decoration: line-through;
+}
+.tabela tbody tr[data-estado='cancelado'] td:last-child,
+.tabela tbody tr[data-estado='cancelado'] td .situacao {
+  text-decoration: none;
+}
+.fornecedor {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vazio {
+  padding: 32px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--texto-sec);
+}
+.rodapeTabela {
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+
+/* Situação: badge retangular + texto (cor nunca é a única informação). */
+.situacao {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border: 1px solid var(--borda-forte);
+  color: var(--texto-sec);
+  background: var(--superficie);
+}
+.situacao[data-tom='verde'] {
+  color: var(--verde);
+  border-color: var(--verde);
+  background: var(--verde-bg);
+}
+.situacao[data-tom='amarelo'] {
+  color: var(--amarelo);
+  border-color: var(--amarelo);
+  background: var(--amarelo-bg);
+}
+.situacao[data-tom='vermelho'] {
+  color: var(--vermelho);
+  border-color: var(--vermelho);
+  background: var(--vermelho-bg);
+}
+.situacao[data-tom='neutro'] {
+  color: var(--teal-700);
+  border-color: var(--teal-700);
+}
+
+/* ---------- Painel lateral (formulário e detalhe) ---------- */
+.painelLargo {
+  width: 620px;
+}
+.secao {
+  border: 1px solid var(--borda);
+  padding: 8px 12px 12px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+.secao legend {
+  padding: 0 4px;
+}
+.secao label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.secao input:not([type='checkbox']),
+.secao select {
+  height: 34px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  padding: 0 8px;
+  width: 100%;
+}
+.secao input:focus,
+.secao select:focus {
+  outline: none;
+  border: 2px solid var(--jae-teal);
+  padding: 0 7px;
+}
+.secao input[readonly] {
+  background: var(--superficie-alt);
+  color: var(--texto-sec);
+}
+.inteira {
+  grid-column: 1 / -1;
+}
+.obrigatorio::after {
+  content: ' *';
+  color: var(--vermelho);
+}
+
+/* Lista de detalhes (rótulo / valor) */
+.detalhes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+  margin: 0;
+}
+.detalhes div {
+  min-width: 0;
+}
+.detalhes dt {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+}
+.detalhes dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.cabDetalhe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.senhaGrande {
+  font-family: var(--font-source-code), monospace;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+.ok {
+  border-left: 3px solid var(--verde);
+  background: var(--verde-bg);
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.confirmar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.botaoPerigo {
+  height: 34px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  background: var(--superficie);
+  border: 1px solid var(--vermelho);
+  color: var(--vermelho);
+}
+.botaoPerigo:hover {
+  background: var(--vermelho-bg);
+}
+.botoesEsq {
+  display: flex;
+  gap: 8px;
+  margin-right: auto;
+}
+
+/* ---------- Responsivo ---------- */
+@media (max-width: 1100px) {
+  .kpis {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .kpi:nth-child(4) {
+    border-left: 0;
+  }
+  .kpi:nth-child(n + 4) {
+    border-top-width: 3px;
+    box-shadow: inset 0 1px 0 var(--borda);
+  }
+}
+@media (max-width: 700px) {
+  .pagina {
+    padding: 12px 16px 32px;
+  }
+  .kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .kpi:nth-child(odd) {
+    border-left: 0;
+  }
+  .kpi:nth-child(even) {
+    border-left: 1px solid var(--borda);
+  }
+  .secao,
+  .detalhes {
+    grid-template-columns: 1fr;
+  }
+  .tabelaCaixa {
+    max-height: none;
+  }
+}

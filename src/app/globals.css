@@ -82,3 +82,10 @@ select {
     overflow-x: clip;
   }
 }
+
+/* Impressão: elementos marcados com data-nao-imprimir (ex.: barra superior) somem do papel. */
+@media print {
+  [data-nao-imprimir] {
+    display: none !important;
+  }
+}

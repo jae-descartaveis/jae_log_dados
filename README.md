@@ -5,7 +5,7 @@ Portal web da **JAE Descartáveis** com um login único e dois sistemas:
 | Sistema | Situação | O que faz |
 |---|---|---|
 | **Monitoramento** | Em produção (Vercel) | Indicadores de entregas e devoluções: dashboard, comparativo, ao vivo, importação de planilhas, relatórios em PDF. |
-| **Agendamento** | Em construção, **só local** | Agendamento de entregas a partir das ordens de compra (SIG2000). |
+| **Agendamento** | Protótipo visual, **só local** | Agendamento de entregas a partir das ordens de compra (SIG2000). |
 
 Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas liberados para ele. Se só tiver um, entra direto nele. A tela **Usuários** fica fora dos dois sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
 
@@ -66,7 +66,8 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 ├── docs/
 │   ├── O_QUE_TEMOS_PARA_HOJE.md   pendências
 │   ├── SUPABASE.md · GOOGLE_SHEETS.md · VERCEL.md   infraestrutura comum
-│   └── monitoramento/             regras de negócio e decisões do Monitoramento
+│   ├── monitoramento/             regras de negócio e decisões do Monitoramento
+│   └── agendamento/               telas e campos do Agendamento (TELAS.md)
 ├── public/
 │   ├── marca/                     logo (provisória + referências)
 │   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp)
@@ -80,16 +81,18 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (auth)/                login, ações de entrar/sair, sem-acesso
     │   ├── (portal)/              fora dos sistemas: inicio (Sistemas), conta, admin/usuarios
     │   ├── (monitoramento)/       dashboard, comparativo, ao-vivo, importar, relatorio (página do PDF)
-    │   ├── (agendamento)/         agendamento
+    │   ├── (agendamento)/         agendamento (agenda), agendamento/relatorio, agendamento/parametros
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
     │   ├── comum/                 Topo, SessaoDaAba, pagina.module.css, painel.module.css
-    │   └── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/
+    │   ├── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/
+    │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, RelatorioDiario, Parametros
     └── lib/
         ├── supabase/              clientes do Supabase, usuário logado, cookies de sessão
         ├── ui/                    cores.ts (tokens do CSS para o Chart.js)
-        └── monitoramento/         dados/, regras/, importacao/, google/, relatorios/
+        ├── monitoramento/         dados/, regras/, importacao/, google/, relatorios/
+        └── agendamento/           tipos, regras, exemplo (dados fictícios)
 ```
 
 As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
@@ -148,9 +151,18 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 
 ### Agendamento
 
+**Situação:** protótipo visual com dados fictícios (nada é gravado). Levantamento das telas do sistema atual e de cada campo em [docs/agendamento/TELAS.md](docs/agendamento/TELAS.md).
+
 | Tela / função | Arquivo |
 |---|---|
-| Página inicial (em construção) | [src/app/(agendamento)/agendamento/page.tsx](src/app/(agendamento)/agendamento/page.tsx) |
+| Agenda (`/agendamento`): busca, indicadores do dia, tabela | [src/app/(agendamento)/agendamento/page.tsx](src/app/(agendamento)/agendamento/page.tsx) · [components/agendamento/Agenda.tsx](src/components/agendamento/Agenda.tsx) |
+| Novo agendamento / editar (painel lateral) | [components/agendamento/FormAgendamento.tsx](src/components/agendamento/FormAgendamento.tsx) |
+| Detalhe, cancelar, não compareceu, excluir e **registrar recebimento** | [components/agendamento/DetalheAgendamento.tsx](src/components/agendamento/DetalheAgendamento.tsx) |
+| Agendamento diário para imprimir (`/agendamento/relatorio?data=`) | [app/(agendamento)/agendamento/relatorio/page.tsx](src/app/(agendamento)/agendamento/relatorio/page.tsx) · [components/agendamento/RelatorioDiario.tsx](src/components/agendamento/RelatorioDiario.tsx) |
+| Parâmetros: janela de recebimento e cadastros (`/agendamento/parametros`, só admin) | [app/(agendamento)/agendamento/parametros/page.tsx](src/app/(agendamento)/agendamento/parametros/page.tsx) · [components/agendamento/Parametros.tsx](src/components/agendamento/Parametros.tsx) |
+| Estilos | `agendamento.module.css`, `relatorio.module.css`, `parametros.module.css` (em `components/agendamento/`) |
+
+**Regras e dados** (`src/lib/agendamento/`): `tipos.ts` (Agendamento, Recebimento, cadastros, janela), `regras.ts` (nomes e cores das situações, senha, totais do dia, busca, formatação), `exemplo.ts` (dados fictícios do protótipo; sai quando houver banco).
 
 Ao criar arquivos novos do Agendamento, seguir o mesmo padrão: telas em `src/app/(agendamento)/`, APIs em `src/app/api/agendamento/`, componentes em `src/components/agendamento/`, regras em `src/lib/agendamento/`, scripts em `scripts/agendamento/`, documentação em `docs/agendamento/`. Tabelas novas com RLS por `papel_agendamento_atual()`.
 

@@ -1,0 +1,131 @@
+/* Agendamento diário: folha A4 em paisagem na tela e na impressão. */
+.pagina {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.barra {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.navData {
+  display: flex;
+  gap: 8px;
+}
+.folha {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  padding: 24px 28px;
+}
+.cab {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--teal-900);
+  margin-bottom: 12px;
+}
+.logo {
+  height: 44px;
+  width: auto;
+}
+.tituloBloco {
+  flex: 1;
+}
+.titulo {
+  font-size: 22px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--teal-900);
+}
+.data {
+  font-size: 15px;
+  font-weight: 600;
+}
+.data span {
+  margin-left: 8px;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+}
+.carros {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  border-left: 1px solid var(--borda);
+  padding-left: 16px;
+}
+.carros strong {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.tabela th {
+  background: var(--superficie-alt);
+  border-bottom: 1px solid var(--borda-forte);
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+}
+.tabela td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--borda);
+}
+.tabela [data-num] {
+  text-align: right;
+  font-family: var(--font-source-code), monospace;
+}
+.tabela tfoot td {
+  font-weight: 700;
+  background: var(--superficie-alt);
+  border-top: 1px solid var(--borda-forte);
+  text-transform: uppercase;
+}
+.vazio {
+  text-align: center;
+  color: var(--texto-sec);
+  padding: 24px !important;
+}
+.rodape {
+  margin-top: 12px;
+  font-size: 10px;
+  color: var(--texto-sec);
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  .barra {
+    display: none !important;
+  }
+  .cab {
+    display: flex !important;
+  }
+  .pagina {
+    padding: 0;
+    max-width: none;
+  }
+  .folha {
+    border: 0;
+    padding: 0;
+  }
+  .tabela tr {
+    break-inside: avoid;
+  }
+}

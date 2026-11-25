@@ -1,21 +1,21 @@
 import { redirect } from 'next/navigation';
+import { Agenda } from '@/components/agendamento/Agenda';
 import { Topo } from '@/components/comum/Topo';
+import { agendamentosExemplo, CADASTROS_EXEMPLO } from '@/lib/agendamento/exemplo';
+import { hojeSP } from '@/lib/agendamento/regras';
 import { usuarioAgendamento } from '@/lib/supabase/servidor';
-import s from '@/components/comum/pagina.module.css';
 
 export const dynamic = 'force-dynamic';
 
-/** Sistema de Agendamento: em construção (primeira versão só local, fora da Vercel). */
+/** Agenda de recebimento (protótipo visual: dados fictícios, nada é gravado). */
 export default async function PaginaAgendamento() {
   const usuario = await usuarioAgendamento();
   if (!usuario) redirect('/inicio');
+  const hoje = hojeSP();
   return (
     <>
-      <Topo usuario={usuario} ativo="agendamento" sistema="agendamento" />
-      <main className={s.pagina}>
-        <h1 className={s.titulo}>Agendamento</h1>
-        <p className={s.sub}>Sistema em construção. As telas de agendamento entram aqui.</p>
-      </main>
+      <Topo usuario={usuario} ativo="agenda" sistema="agendamento" />
+      <Agenda hoje={hoje} inicial={agendamentosExemplo(hoje)} cadastros={CADASTROS_EXEMPLO} podeEditar={usuario.papel !== 'leitor'} />
     </>
   );
 }

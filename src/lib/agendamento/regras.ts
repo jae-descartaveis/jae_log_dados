@@ -1,0 +1,89 @@
+import type { Agendamento, Canal, EstadoAgendamento, EstadoCarga, Solicitante } from './tipos';
+
+export const NOME_ESTADO: Record<EstadoAgendamento, string> = {
+  agendado: 'Agendado',
+  recebido: 'Recebido',
+  cancelado: 'Cancelado',
+  nao_compareceu: 'Não compareceu',
+};
+
+export const NOME_CARGA: Record<EstadoCarga, string> = {
+  aguardando: 'Aguardando',
+  em_descarga: 'Em descarga',
+  recebida: 'Recebida',
+};
+
+export const NOME_SOLICITANTE: Record<Solicitante, string> = { fornecedor: 'Fornecedor', jae: 'JAE' };
+export const NOME_CANAL: Record<Canal, string> = { whatsapp: 'WhatsApp', email: 'E-mail', telefone: 'Telefone' };
+
+/** Tom de cor (DESIGN.md §2.4) de cada situação; sempre acompanhado do texto. */
+export const TOM_ESTADO: Record<EstadoAgendamento, 'neutro' | 'verde' | 'amarelo' | 'vermelho'> = {
+  agendado: 'neutro',
+  recebido: 'verde',
+  nao_compareceu: 'amarelo',
+  cancelado: 'vermelho',
+};
+
+/** Senha de 5 dígitos que não se repete entre os agendamentos existentes. */
+export function novaSenha(existentes: Iterable<string>): string {
+  const usadas = new Set(existentes);
+  for (;;) {
+    const s = String(10000 + Math.floor(Math.random() * 90000));
+    if (!usadas.has(s)) return s;
+  }
+}
+
+export interface ResumoDia {
+  carros: number;
+  recebidos: number;
+  pendentes: number;
+  volumes: number;
+  pesoKg: number;
+  valor: number;
+}
+
+/** Totais de uma lista de agendamentos (faixa de indicadores e relatório diário). Cancelados não entram. */
+export function resumir(lista: Agendamento[]): ResumoDia {
+  const validos = lista.filter((a) => a.estado !== 'cancelado');
+  return {
+    carros: validos.length,
+    recebidos: validos.filter((a) => a.estado === 'recebido').length,
+    pendentes: validos.filter((a) => a.estado === 'agendado').length,
+    volumes: validos.reduce((s, a) => s + a.quantidade, 0),
+    pesoKg: validos.reduce((s, a) => s + a.pesoKg, 0),
+    valor: validos.reduce((s, a) => s + (a.nfValor ?? 0), 0),
+  };
+}
+
+/** Texto único para a busca: senha, fornecedor, OC, NF, produto, comprador, local. */
+export function textoBusca(a: Agendamento): string {
+  return [a.senha, a.fornecedor, a.ordemCompra, a.nfNumero ?? '', a.tipoProduto, a.comprador, a.local, a.recebimento?.placa ?? '']
+    .join(' ')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+}
+
+// ---------- Formatação ----------
+
+export const fmtNum = (n: number, casas = 0) => n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+export const fmtMoeda = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/** AAAA-MM-DD → DD/MM/AAAA */
+export const fmtData = (iso: string) => {
+  const [a, m, d] = iso.split('-');
+  return `${d}/${m}/${a}`;
+};
+
+const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+export const diaSemana = (iso: string) => DIAS[new Date(`${iso}T12:00:00`).getDay()];
+
+/** Soma dias a uma data AAAA-MM-DD. */
+export function somarDias(iso: string, dias: number): string {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Hoje em São Paulo, AAAA-MM-DD. */
+export const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
