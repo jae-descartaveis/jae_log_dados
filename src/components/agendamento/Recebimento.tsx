@@ -187,6 +187,13 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
     setDesfazer((d) => ({ ...d, [x.id]: { antes: x, texto: 'Cancelado' } }));
     setOpcoesId(null);
   };
+  // Marcado como recebido por engano (a carga não veio): volta a não entregue, apaga horários e baixa
+  // (não houve recebimento) e abre reagendar ou cancelar. Desfazer devolve tudo como estava.
+  const naoVeio = async (x: Agendamento) => {
+    if (!(await gravar({ ...x, estado: 'nao_entregue', recebimento: null }))) return;
+    setDesfazer((d) => ({ ...d, [x.id]: { antes: x, texto: 'Não entregue' } }));
+    setOpcoesId(x.id);
+  };
   // Desfazer: volta ao que era antes do reagendamento/cancelamento (não entregue) e reabre as opções.
   const desfazerAqui = async (id: number) => {
     const d = desfazer[id];
@@ -398,6 +405,11 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                           {podeEditar && x.estado === 'recebido' && !baixaLancada(x) && (
                             <button className={s.acaoLinha} onClick={() => abrir(x.id)} title="A carga chegou; lance a baixa (normalmente no dia seguinte)">
                               <Checkmark size={16} /> Dar baixa
+                            </button>
+                          )}
+                          {podeEditar && !desf && x.estado === 'recebido' && (
+                            <button className={s.acaoLinha} data-tom="vermelho" onClick={() => naoVeio(x)} title="Corrigir: foi marcado como recebido, mas a carga não veio (apaga horários e baixa; dá para desfazer)">
+                              Não veio
                             </button>
                           )}
                         </span>
