@@ -375,7 +375,7 @@ function Resultado({ dados, carregando, enviar }: { dados: DadosComparativo; car
                 <th data-num>B · {nomeB}</th>
                 <th data-num>
                   Proporcional A → B
-                  <Ajuda texto="Total dividido pelos dias de operação, ou a cada 100 pedidos. Serve para comparar períodos de tamanhos diferentes." />
+                  <Ajuda texto="Total dividido pelos dias de operação (dias em que houve entrega, não dias corridos), ou a cada 100 pedidos. Serve para comparar períodos de tamanhos diferentes: o total pode subir e o proporcional cair quando um lado teve mais dias de operação. Passe o mouse no valor para ver a conta." />
                 </th>
               </tr>
             </thead>
@@ -389,7 +389,7 @@ function Resultado({ dados, carregando, enviar }: { dados: DadosComparativo; car
                     .filter((l) => l.ind.grupo === grupo)
                     .map(({ ind, c }) => (
                       <Fragment key={ind.id}>
-                        <Linha ind={ind} c={c} aberto={aberto === ind.id} alternar={() => setAberto(aberto === ind.id ? null : ind.id)} />
+                        <Linha ind={ind} c={c} ma={resA} mb={resB} aberto={aberto === ind.id} alternar={() => setAberto(aberto === ind.id ? null : ind.id)} />
                         {aberto === ind.id && (
                           <tr className={s.expansao}>
                             <td colSpan={4}>
@@ -411,7 +411,14 @@ function Resultado({ dados, carregando, enviar }: { dados: DadosComparativo; car
   );
 }
 
-function Linha({ ind, c, aberto, alternar }: { ind: Indicador; c: Comparacao; aberto: boolean; alternar: () => void }) {
+/** Conta do proporcional, para o title: "8.200 ÷ 15 dias de operação" ou "120 ÷ 8.200 pedidos × 100". */
+function contaProp(ind: Indicador, v: number | null, m: { diasOperacao: number; pedidos: number }) {
+  if (v === null) return '—';
+  const total = ind.formato === 'moeda' ? fmtMoeda(v) : fmtNum(v);
+  return ind.proporcao === 'cem_pedidos' ? `${total} ÷ ${fmtNum(m.pedidos)} pedidos × 100` : `${total} ÷ ${m.diasOperacao} dias de operação`;
+}
+
+function Linha({ ind, c, ma, mb, aberto, alternar }: { ind: Indicador; c: Comparacao; ma: { diasOperacao: number; pedidos: number }; mb: { diasOperacao: number; pedidos: number }; aberto: boolean; alternar: () => void }) {
   return (
     <tr className={s.linha} data-aberto={aberto} onClick={alternar}>
       <td>
@@ -435,7 +442,8 @@ function Linha({ ind, c, aberto, alternar }: { ind: Indicador; c: Comparacao; ab
       </td>
       <td data-num>
         {ind.proporcao ? (
-          <span className={s.prop}>
+          <span className={s.prop} title={ind.formato === 'pct' ? undefined : `A: ${contaProp(ind, c.a, ma)}
+B: ${contaProp(ind, c.b, mb)}`}>
             {fmtProp(ind, c.propA)} → {fmtProp(ind, c.propB)}
             {c.variacaoProp !== null && (
               <span className={s.dif} data-sentido={c.sentidoProp}>
