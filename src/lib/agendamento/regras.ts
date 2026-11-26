@@ -70,7 +70,7 @@ export interface ResumoDia {
   notasNaoEntregues: number;
   volumes: number;
   pesoKg: number;
-  /** Média do tempo de descarga (entrada para descarga → saída) dos recebimentos com os dois horários (min); null sem nenhum. */
+  /** Média, por NF, do tempo de descarga (entrada para descarga → saída), entre as que têm os dois horários (min); null sem nenhuma. */
   descargaMediaMin: number | null;
 }
 
@@ -95,7 +95,8 @@ export function resumir(lista: Agendamento[]): ResumoDia {
     volumes: t.volumes,
     pesoKg: t.pesoKg,
     descargaMediaMin: (() => {
-      const ds = validos.map((a) => (a.recebimento ? calculoRecebimento(a.recebimento, a.previsaoMin).descarga : null)).filter((x): x is number => x !== null);
+      // Por NF (26/11/2026): cada NF conta uma vez.
+      const ds = temposPorNF(validos).map((t) => t.calc.descarga).filter((x): x is number => x !== null);
       return ds.length ? Math.round(ds.reduce((s, x) => s + x, 0) / ds.length) : null;
     })(),
   };
@@ -206,8 +207,12 @@ export interface CalculoRecebimento {
   espera: number | null;
   /** Entrada para descarga → saída (tempo de descarga, com a contagem). */
   descarga: number | null;
+  /** Entrada para descarga → início da contagem. */
+  ateContagem: number | null;
   /** Início → fim da contagem. */
   contagem: number | null;
+  /** Fim da contagem → saída. */
+  aposContagem: number | null;
   /** Chegada → saída (tempo de operação). */
   total: number | null;
   /** Descarga − previsão do agendamento (positivo = passou da previsão). */
@@ -219,7 +224,9 @@ export function calculoRecebimento(r: Horarios, previsaoMin: number | null): Cal
   return {
     espera: minutosEntre(r.horaChegada, r.horaEntradaDescarga),
     descarga,
+    ateContagem: minutosEntre(r.horaEntradaDescarga, r.horaInicioContagem),
     contagem: minutosEntre(r.horaInicioContagem, r.horaFimContagem),
+    aposContagem: minutosEntre(r.horaFimContagem, r.horaSaida),
     total: minutosEntre(r.horaChegada, r.horaSaida),
     diferencaPrevisao: descarga !== null && previsaoMin ? descarga - previsaoMin : null,
   };
@@ -341,3 +348,50 @@ export function opcoesDigitadas(a: Agendamento): [keyof Cadastros, string][] {
     .map(([k, v]): [keyof Cadastros, string] => [k, v.trim()])
     .filter(([k, v]) => v && v !== 'Vazio' && !vistos.has(`${k}|${v}`) && vistos.add(`${k}|${v}`));
 }
+
+// ---------- Tempos por NF (pedido de 26/11/2026) ----------
+
+/**
+ * Uma NF com os tempos dela: chegada, entrada para descarga e saída são do carro (recebimento); início e fim
+ * da contagem são da própria NF (WMS). Os indicadores de tempo do Dashboard são calculados por NF: cada NF
+ * conta uma vez, com os seus volumes.
+ */
+export interface TempoNF {
+  a: Agendamento;
+  nota: Nota;
+  volumes: number;
+  calc: CalculoRecebimento;
+}
+
+export function temposPorNF(lista: Agendamento[]): TempoNF[] {
+  return lista.flatMap((a) =>
+    a.recebimento
+      ? a.notas.map((nota) => ({
+          a,
+          nota,
+          volumes: nota.quantidade,
+          calc: calculoRecebimento(
+            { ...a.recebimento!, horaInicioContagem: nota.horaInicioContagem ?? '', horaFimContagem: nota.horaFimContagem ?? '' },
+            a.previsaoMin,
+          ),
+        }))
+      : [],
+  );
+}
+
+/** Etapas do recebimento na ordem do dia, para os indicadores de tempo. */
+export const ETAPAS_TEMPO: { campo: 'espera' | 'ateContagem' | 'contagem' | 'aposContagem'; rotulo: string; de: string }[] = [
+  { campo: 'espera', rotulo: 'Espera no pátio', de: 'chegada → entrada para descarga' },
+  { campo: 'ateContagem', rotulo: 'Até a contagem', de: 'entrada para descarga → início da contagem' },
+  { campo: 'contagem', rotulo: 'Contagem', de: 'início → fim da contagem (WMS)' },
+  { campo: 'aposContagem', rotulo: 'Após a contagem', de: 'fim da contagem → saída' },
+];
+
+/** Faixas de volumes por NF, para mostrar como o volume pesa no tempo. */
+export const FAIXAS_VOLUME: { rotulo: string; ate: number }[] = [
+  { rotulo: 'Até 50', ate: 50 },
+  { rotulo: '51 a 200', ate: 200 },
+  { rotulo: '201 a 500', ate: 500 },
+  { rotulo: '501 a 1.000', ate: 1000 },
+  { rotulo: 'Acima de 1.000', ate: Infinity },
+];

@@ -97,3 +97,11 @@ Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e *
 - **Horários da baixa:** chegada, entrada para descarga, início da contagem, fim da contagem, saída. Tempos calculados: espera no pátio (chegada → entrada para descarga), tempo de descarga (entrada para descarga → saída), contagem, operação (chegada → saída) e descarga × previsão.
 - **Ao vivo** (`/agendamento/ao-vivo`): cargas de hoje por etapa, pelo último horário lançado: aguardando chegada, no pátio, descarregando, em contagem, entrega finalizada. Atualiza a cada minuto.
 - **Dashboard** (`/agendamento/dashboard`): pedidos (notas) por dia separados em entregues, não entregues e agendados; % entregue; tempo de operação por dia; tempos médios por etapa; notas por portão; fornecedores com mais notas. Período no padrão do Monitoramento: visão diária, semanal ou mensal e os períodos marcados (nenhum = todo o histórico); abre no mês atual e inclui os dias futuros já agendados. Barras: entregues, não entregues e agendados.
+
+## WMS (26/11/2026)
+
+- **Fonte:** WMS Nexus, que por trás é a API REST do TOTVS Protheus (`conferencia_nf_entrada/status`, empresa 31, filial 0101, por data). Só leitura, login por token (usuário em `WMS_USUARIO` / `WMS_SENHA`).
+- **Regra:** a conferência é por NF. Início da contagem = primeiro produto lançado; fim = último produto lançado, quando todos foram lançados ou a conferência foi salva (até como parcial). A NF do WMS vem com zeros à esquerda; a comparação ignora os zeros.
+- **Onde grava:** em cada nota (`ag_notas.hora_inicio_contagem` / `hora_fim_contagem`) e, no carro, o primeiro início e o último fim das NFs (`ag_recebimentos`). Esses campos vêm só do WMS: ficam travados na tela e o salvar nunca os sobrescreve.
+- **Quando:** a cada minuto com o Ao vivo ou o Recebimento aberto (o servidor consulta no máximo uma vez por minuto por dia) e a cada 10 minutos, das 07h às 18h50, de segunda a sábado, pelo robô do GitHub (`wms-agendamento.yml`).
+- **Dashboard:** tempos calculados POR NF (cada NF conta uma vez; chegada, entrada e saída do carro, contagem da NF). Tempo por etapa (espera no pátio, até a contagem, contagem, após a contagem, operação) e, em seção própria, tempo por volume (faixas pelos volumes da NF; contagem e descarga por 100 volumes).

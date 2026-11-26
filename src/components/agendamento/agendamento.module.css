@@ -1044,3 +1044,51 @@
   color: var(--texto);
   cursor: default;
 }
+
+/* Status da sincronização com o WMS (26/11/2026). */
+.statusWms {
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.statusWms[data-erro] {
+  color: var(--vermelho);
+}
+
+/* Dashboard: síntese das etapas e tempo por volume (26/11/2026). */
+.linhaEtapas {
+  display: flex;
+  height: 28px;
+  gap: 2px;
+}
+.linhaEtapas span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  font-family: var(--fonte-mono);
+}
+.marcaSerie {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.resumoVolume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 32px;
+}
+.resumoVolume > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.resumoVolume strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}

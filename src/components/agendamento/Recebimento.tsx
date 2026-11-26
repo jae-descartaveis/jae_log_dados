@@ -23,6 +23,7 @@ import {
 } from '@/lib/agendamento/regras';
 import type { Agendamento, Recebimento as TRecebimento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
+import { StatusWms, useSincronizacaoWms } from './SincronizacaoWms';
 import { Item, TabelaNotas } from './DetalheAgendamento';
 import { FormReagendar } from './Reagendar';
 import s from './agendamento.module.css';
@@ -115,6 +116,8 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   // Vindo da Agenda, abre no dia daquele agendamento; senão, no dia atual.
   const [dia, setDia] = useState(a?.dataAgenda ?? hoje);
   const [acao, setAcao] = useState<{ id: number; tipo: 'reagendar' | 'cancelar' } | null>(null);
+  // Início e fim da contagem chegam do WMS a cada minuto enquanto a tela está aberta.
+  const wms = useSincronizacaoWms(dia);
 
   const doDia = lista
     .filter((x) => x.dataAgenda === dia)
@@ -250,7 +253,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                   <button tabIndex={-1}>Portão</button>
                 </th>
                 {HORARIOS.map((h) => (
-                  <th key={h.campo} className={s.colHora} title={h.wms ? `${h.rotulo}: vai passar a vir do WMS` : h.rotulo}>
+                  <th key={h.campo} className={s.colHora} title={h.wms ? `${h.rotulo}: vem do WMS (não é digitado)` : h.rotulo}>
                     <button tabIndex={-1}>
                       {h.curto}
                       {h.wms && <span className={s.wms}>WMS</span>}
@@ -286,7 +289,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                           <CelulaHora
                             valor={x.recebimento?.[h.campo] ?? ''}
                             rotulo={`${h.rotulo} de ${x.senha}`}
-                            disabled={!podeEditar || fechado}
+                            disabled={!podeEditar || fechado || !!h.wms}
                             onSalvar={(v) => gravarHora(x, h.campo, v)}
                           />
                         </td>
@@ -370,7 +373,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           {doDia.length === 0 && <div className={s.vazio}>Nenhuma carga agendada para este dia.</div>}
         </div>
         <p className={s.rodapeTabela} style={{ marginTop: 0 }}>
-          Os horários gravam ao sair do campo. Início e fim da contagem vão passar a vir do WMS. Não entregue sem reagendar nem cancelar continua como não entregue.
+          Os horários gravam ao sair do campo. Não entregue sem reagendar nem cancelar continua como não entregue. <StatusWms res={wms} />
         </p>
       </section>
 
@@ -472,7 +475,7 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
               {h.rotulo}
               {h.wms && <span className={s.wms}>WMS</span>}
             </span>
-            <input type="time" value={horas[h.campo]} onChange={(e) => setHoras((x) => ({ ...x, [h.campo]: e.target.value }))} />
+            <input type="time" value={horas[h.campo]} disabled={!!h.wms} title={h.wms ? 'Vem do WMS (não é digitado)' : undefined} onChange={(e) => setHoras((x) => ({ ...x, [h.campo]: e.target.value }))} />
           </label>
         ))}
       </fieldset>

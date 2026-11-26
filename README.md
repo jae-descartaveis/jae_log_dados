@@ -61,7 +61,8 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 ├── .env.example                   nomes das variáveis de ambiente
 ├── .github/workflows/             robôs agendados no GitHub (Monitoramento)
 │   ├── corte-22h.yml              22h: grava o dia (planilha diária, custos, vales, devoluções)
-│   └── fusion-diario.yml          robô do Fusion (romaneios/pedidos) + devoluções
+│   ├── fusion-diario.yml          robô do Fusion (romaneios/pedidos) + devoluções
+│   └── wms-agendamento.yml        robô do WMS (contagem das NFs do Agendamento, a cada 10 min)
 ├── docs/
 │   ├── O_QUE_TEMOS_PARA_HOJE.md   pendências
 │   ├── SUPABASE.md · GOOGLE_SHEETS.md · VERCEL.md   infraestrutura comum
@@ -164,6 +165,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 | Dados compartilhados entre as telas (carregados do banco no layout) | [components/agendamento/DadosAgendamento.tsx](src/components/agendamento/DadosAgendamento.tsx) · [app/(agendamento)/layout.tsx](src/app/(agendamento)/layout.tsx) |
 | Gravação (salvar, excluir, parâmetros) | [app/(agendamento)/agendamento/acoes.ts](src/app/(agendamento)/agendamento/acoes.ts) |
 | Importação do sistema antigo (uma vez; `--previa` não grava) | [scripts/agendamento/importar-legado.ts](scripts/agendamento/importar-legado.ts) |
+| **WMS → Agendamento** (só leitura): início e fim da contagem POR NF (primeiro e último produto lançados), a cada minuto com o Ao vivo ou o Recebimento aberto e a cada 10 min pelo robô do GitHub | [lib/agendamento/wms.ts](src/lib/agendamento/wms.ts) · [api/agendamento/wms/route.ts](src/app/api/agendamento/wms/route.ts) · [components/agendamento/SincronizacaoWms.tsx](src/components/agendamento/SincronizacaoWms.tsx) · [scripts/agendamento/wms-sincronizar.ts](scripts/agendamento/wms-sincronizar.ts) · [.github/workflows/wms-agendamento.yml](.github/workflows/wms-agendamento.yml) |
 | WMS (Protheus, só leitura): reconhecimento da tela e sondagem da API de conferência de entrada (resultado em `dados-locais/wms/`) | [scripts/agendamento/wms-reconhecimento.ts](scripts/agendamento/wms-reconhecimento.ts) · [scripts/agendamento/wms-sondar.ts](scripts/agendamento/wms-sondar.ts) |
 | Agendamento diário para imprimir (`/agendamento/relatorio?data=`) | [app/(agendamento)/agendamento/relatorio/page.tsx](src/app/(agendamento)/agendamento/relatorio/page.tsx) · [components/agendamento/RelatorioDiario.tsx](src/components/agendamento/RelatorioDiario.tsx) |
 | Parâmetros: janela de recebimento e cadastros (`/agendamento/parametros`, só admin) | [app/(agendamento)/agendamento/parametros/page.tsx](src/app/(agendamento)/agendamento/parametros/page.tsx) · [components/agendamento/Parametros.tsx](src/components/agendamento/Parametros.tsx) |

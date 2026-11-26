@@ -4,9 +4,9 @@ import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, LineE
 import { useMemo, useState } from 'react';
 import { Bar, Line } from 'react-chartjs-2';
 import p from '@/components/comum/painel.module.css';
-import { calculoRecebimento, entraNosIndicadores, fmtMin, fmtNum, portoesDe } from '@/lib/agendamento/regras';
+import { entraNosIndicadores, ETAPAS_TEMPO, FAIXAS_VOLUME, fmtMin, fmtNum, portoesDe, temposPorNF, type TempoNF } from '@/lib/agendamento/regras';
 import type { Agendamento } from '@/lib/agendamento/tipos';
-import { COR } from '@/lib/ui/cores';
+import { COR, SERIES } from '@/lib/ui/cores';
 import { SelecaoPeriodo } from '@/components/comum/SelecaoPeriodo';
 import { chaveDoPeriodo, chavesPeriodo, FMT_PERIODO, fmtPeriodo, juntarPeriodo, type Visao } from '@/lib/monitoramento/dados/agregacoes';
 import { useDadosAgendamento } from './DadosAgendamento';
@@ -72,26 +72,50 @@ export function PainelAgendamento() {
     const dias = [...new Set(validos.map((a) => a.dataAgenda))].sort();
     const porDia = dias.map((dia) => {
       const l = validos.filter((a) => a.dataAgenda === dia);
-      const calc = l.map((a) => (a.recebimento ? calculoRecebimento(a.recebimento, a.previsaoMin) : null));
       return {
         dia,
         entregues: notas(l.filter((a) => a.estado === 'recebido')),
         naoEntregues: notas(l.filter((a) => a.estado === 'nao_entregue')),
         agendados: notas(l.filter((a) => a.estado === 'agendado')),
-        operacao: media(calc.map((c) => c?.total ?? null)),
+        operacao: media(temposPorNF(l).map((t) => t.calc.total)),
       };
     });
 
-    const calcs = validos.flatMap((a) => (a.recebimento ? [{ a, c: calculoRecebimento(a.recebimento, a.previsaoMin) }] : []));
+    // Tempos POR NF (26/11/2026): cada NF conta uma vez; chegada, entrada e saída são do carro, a contagem é da NF.
+    const nfs = temposPorNF(validos);
     const tempos = {
-      espera: media(calcs.map((x) => x.c.espera)),
-      descarga: media(calcs.map((x) => x.c.descarga)),
-      contagem: media(calcs.map((x) => x.c.contagem)),
-      operacao: media(calcs.map((x) => x.c.total)),
-      comOperacao: calcs.filter((x) => x.c.total !== null).length,
-      acimaPrevisao: calcs.filter((x) => x.c.diferencaPrevisao !== null && x.c.diferencaPrevisao > 0).length,
-      comPrevisao: calcs.filter((x) => x.c.diferencaPrevisao !== null).length,
+      descarga: media(nfs.map((x) => x.calc.descarga)),
+      operacao: media(nfs.map((x) => x.calc.total)),
+      comOperacao: nfs.filter((x) => x.calc.total !== null).length,
+      acimaPrevisao: nfs.filter((x) => x.calc.diferencaPrevisao !== null && x.calc.diferencaPrevisao > 0).length,
+      comPrevisao: nfs.filter((x) => x.calc.diferencaPrevisao !== null).length,
     };
+    // Cada etapa: média, quantas NFs têm os dois horários e o peso da etapa no tempo de operação.
+    const etapas = ETAPAS_TEMPO.map((e) => {
+      const v = nfs.map((x) => x.calc[e.campo]);
+      return { ...e, media: media(v), nfs: v.filter((x) => x !== null).length, maior: Math.max(0, ...v.filter((x): x is number => x !== null)) };
+    });
+    // Tempo por volume: faixas pelos volumes da NF; contagem em minutos por 100 volumes (soma dos tempos ÷ soma dos volumes).
+    const porMinuto = (l: TempoNF[], campo: 'contagem' | 'descarga') => {
+      const c = l.filter((x) => x.calc[campo] !== null && x.volumes > 0);
+      const vol = c.reduce((s, x) => s + x.volumes, 0);
+      return vol ? (c.reduce((s, x) => s + (x.calc[campo] ?? 0), 0) / vol) * 100 : null;
+    };
+    let de = 0;
+    const faixas = FAIXAS_VOLUME.map((f) => {
+      const l = nfs.filter((x) => x.volumes > de && x.volumes <= f.ate);
+      de = f.ate;
+      return {
+        rotulo: f.rotulo,
+        nfs: l.length,
+        volumesMedios: l.length ? Math.round(l.reduce((s, x) => s + x.volumes, 0) / l.length) : null,
+        contagem: media(l.map((x) => x.calc.contagem)),
+        descarga: media(l.map((x) => x.calc.descarga)),
+        operacao: media(l.map((x) => x.calc.total)),
+        contagemPor100: porMinuto(l, 'contagem'),
+      };
+    });
+    const geralPor100 = { contagem: porMinuto(nfs, 'contagem'), descarga: porMinuto(nfs, 'descarga') };
 
     const portoes = new Map<string, number>();
     for (const a of validos) for (const pt of portoesDe(a.local)) portoes.set(pt, (portoes.get(pt) ?? 0) + a.notas.length);
@@ -104,7 +128,7 @@ export function PainelAgendamento() {
         notas: notas(l),
         entregues: notas(l.filter((a) => a.estado === 'recebido')),
         naoEntregues: notas(l.filter((a) => a.estado === 'nao_entregue')),
-        descarga: media(l.map((a) => (a.recebimento ? calculoRecebimento(a.recebimento, a.previsaoMin).descarga : null))),
+        descarga: media(temposPorNF(l).map((t) => t.calc.descarga)),
       }))
       .sort((x, y) => y.notas - x.notas || x.nome.localeCompare(y.nome, 'pt-BR'))
       .slice(0, 12);
@@ -120,6 +144,9 @@ export function PainelAgendamento() {
       reagendados: validos.filter((a) => a.reagendamentos.length > 0).length,
       porDia,
       tempos,
+      etapas,
+      faixas,
+      geralPor100,
       portoes: [...portoes.entries()].sort((x, y) => x[0].localeCompare(y[0], 'pt-BR', { numeric: true })),
       fornecedores,
     };
@@ -237,33 +264,45 @@ export function PainelAgendamento() {
             <div className={s.vazio}>Ainda sem horários de chegada e saída lançados no período. Eles entram pela tela Recebimento.</div>
           )}
         </section>
-
         <section className={s.painelGrafico}>
-          <h2 className="rotulo">Tempos médios por etapa</h2>
+          <h2 className="rotulo">Tempo por etapa (média por NF)</h2>
+          {/* Síntese: as etapas em sequência, cada uma com a largura da sua média. */}
+          {(() => {
+            const total = d.etapas.reduce((t, e) => t + (e.media ?? 0), 0);
+            return total ? (
+              <div className={s.linhaEtapas} role="img" aria-label={d.etapas.map((e) => `${e.rotulo}: ${e.media !== null ? fmtMin(e.media) : 'sem dado'}`).join('; ')}>
+                {d.etapas.map((e, i) =>
+                  e.media ? (
+                    <span key={e.campo} style={{ flexGrow: e.media, background: SERIES[i], color: i >= 2 ? COR.texto : '#fff' }} title={`${e.rotulo}: ${fmtMin(e.media)}`}>
+                      {e.media / total > 0.12 ? fmtMin(e.media) : ''}
+                    </span>
+                  ) : null,
+                )}
+              </div>
+            ) : null;
+          })()}
           <table className={s.notas}>
             <thead>
               <tr>
                 <th>Etapa</th>
                 <th>Do horário ao horário</th>
                 <th data-num>Média</th>
+                <th data-num>Maior</th>
+                <th data-num>NFs</th>
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>Espera no pátio</td>
-                <td>chegada → entrada para descarga</td>
-                <td data-num>{d.tempos.espera !== null ? fmtMin(d.tempos.espera) : '—'}</td>
-              </tr>
-              <tr>
-                <td>Descarga</td>
-                <td>entrada para descarga → saída</td>
-                <td data-num>{d.tempos.descarga !== null ? fmtMin(d.tempos.descarga) : '—'}</td>
-              </tr>
-              <tr>
-                <td>Contagem</td>
-                <td>início → fim da contagem (WMS)</td>
-                <td data-num>{d.tempos.contagem !== null ? fmtMin(d.tempos.contagem) : '—'}</td>
-              </tr>
+              {d.etapas.map((e, i) => (
+                <tr key={e.campo}>
+                  <td>
+                    <span className={s.marcaSerie} style={{ background: SERIES[i] }} /> {e.rotulo}
+                  </td>
+                  <td>{e.de}</td>
+                  <td data-num>{e.media !== null ? fmtMin(e.media) : '—'}</td>
+                  <td data-num>{e.nfs ? fmtMin(e.maior) : '—'}</td>
+                  <td data-num>{fmtNum(e.nfs)}</td>
+                </tr>
+              ))}
               <tr>
                 <td>
                   <strong>Operação</strong>
@@ -272,14 +311,73 @@ export function PainelAgendamento() {
                 <td data-num>
                   <strong>{d.tempos.operacao !== null ? fmtMin(d.tempos.operacao) : '—'}</strong>
                 </td>
+                <td data-num></td>
+                <td data-num>{fmtNum(d.tempos.comOperacao)}</td>
               </tr>
             </tbody>
           </table>
           <p className={p.dica} style={{ marginTop: 8 }}>
-            Médias das baixas que têm os dois horários de cada etapa. Recebimentos do sistema antigo não tinham contagem.
+            Cada NF conta uma vez: chegada, entrada e saída são do carro; a contagem é da própria NF (WMS). Cada etapa usa só as NFs com os dois horários. Recebimentos do sistema antigo não tinham contagem.
           </p>
         </section>
       </div>
+
+      {/* Tempo por volume (26/11/2026): o volume da NF pesa muito no tempo, por isso fica separado das médias gerais. */}
+      <section className={s.painelGrafico}>
+        <h2 className="rotulo">Tempo por volume (por NF)</h2>
+        <div className={s.resumoVolume}>
+          <div>
+            <span className="rotulo">Contagem por 100 volumes</span>
+            <strong>{d.geralPor100.contagem !== null ? fmtMin(Math.round(d.geralPor100.contagem)) : '—'}</strong>
+          </div>
+          <div>
+            <span className="rotulo">Descarga por 100 volumes</span>
+            <strong>{d.geralPor100.descarga !== null ? fmtMin(Math.round(d.geralPor100.descarga)) : '—'}</strong>
+          </div>
+          <p className={p.dica}>Soma dos tempos ÷ soma dos volumes das NFs com os dois horários, × 100. Faixas pelos volumes de cada NF.</p>
+        </div>
+        <div className={s.duasColunas}>
+          <div className={s.grafico}>
+            {d.faixas.some((f) => f.contagem !== null) ? (
+              <Bar
+                options={opcoes(false, 'min') as ChartOptions<'bar'>}
+                data={{
+                  labels: d.faixas.map((f) => `${f.rotulo} vol.`),
+                  datasets: [{ label: 'Contagem média', data: d.faixas.map((f) => f.contagem), backgroundColor: COR.teal700, borderRadius: 0, maxBarThickness: 48 }],
+                }}
+              />
+            ) : (
+              <div className={s.vazio}>Ainda sem contagens do WMS no período.</div>
+            )}
+          </div>
+          <table className={s.notas}>
+            <thead>
+              <tr>
+                <th>Volumes da NF</th>
+                <th data-num>NFs</th>
+                <th data-num>Vol. médio</th>
+                <th data-num>Contagem</th>
+                <th data-num>Por 100 vol.</th>
+                <th data-num>Descarga</th>
+                <th data-num>Operação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.faixas.map((f) => (
+                <tr key={f.rotulo}>
+                  <td>{f.rotulo}</td>
+                  <td data-num>{fmtNum(f.nfs)}</td>
+                  <td data-num>{f.volumesMedios !== null ? fmtNum(f.volumesMedios) : '—'}</td>
+                  <td data-num>{f.contagem !== null ? fmtMin(f.contagem) : '—'}</td>
+                  <td data-num>{f.contagemPor100 !== null ? fmtMin(Math.round(f.contagemPor100)) : '—'}</td>
+                  <td data-num>{f.descarga !== null ? fmtMin(f.descarga) : '—'}</td>
+                  <td data-num>{f.operacao !== null ? fmtMin(f.operacao) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <div className={s.duasColunas}>
         <section className={s.painelGrafico}>

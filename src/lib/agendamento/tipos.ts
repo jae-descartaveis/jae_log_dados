@@ -49,6 +49,9 @@ export interface Nota {
   quantidade: number; // volumes
   pesoKg: number;
   xml: boolean; // XML da NF recebido
+  /** Contagem desta NF, vinda do WMS (26/11/2026): primeiro e último produto lançados. Vazio = sem dado. */
+  horaInicioContagem?: string;
+  horaFimContagem?: string;
 }
 
 /** Agendamento = uma entrega (um carro) de um fornecedor, com uma ou mais notas. */

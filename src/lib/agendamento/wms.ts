@@ -1,0 +1,187 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+/**
+ * Integração com o WMS Nexus (API REST do TOTVS Protheus), SÓ LEITURA. Regras combinadas em 26/11/2026:
+ *  - a conferência do WMS é POR NF (uma linha por nota fiscal), e cada produto traz o horário em que foi lançado;
+ *  - os conferentes lançam conforme contam: INÍCIO da contagem = primeiro produto lançado;
+ *    FIM = último produto lançado, quando todos foram lançados ou a conferência foi salva (até como parcial);
+ *  - a NF do WMS tem zeros à esquerda ("000217414"); a nossa, não ("217414");
+ *  - no carro (recebimento), a contagem vai do primeiro início ao último fim das suas NFs; o fim só aparece
+ *    quando todas as NFs que começaram já terminaram;
+ *  - os campos de contagem vêm só do WMS (travados para digitação).
+ * Sem import de Next: usado pela rota /api/agendamento/wms e pelo robô do GitHub (scripts/agendamento).
+ */
+
+const API = 'https://nexustecnologia222840.protheus.cloudtotvs.com.br:10857/rest31';
+const EMPRESA = '31';
+const FILIAL = '0101';
+/** Intervalo mínimo entre duas consultas do mesmo dia (várias telas abertas = uma consulta por minuto). */
+export const INTERVALO_MIN_MS = 55_000;
+
+interface ProdutoWms {
+  horaConf?: string;
+  userFinaliz?: string;
+}
+interface NfWms {
+  NotaFiscal: string;
+  Serie: string;
+  produtos?: ProdutoWms[];
+}
+
+export interface ContagemNF {
+  nf: string;
+  serie: string;
+  inicio: string;
+  fim: string;
+  produtos: number;
+  lancados: number;
+}
+
+/** Número da NF só com dígitos e sem zeros à esquerda, para comparar WMS × agendamento. */
+export const normalizarNF = (s: string | null | undefined) => String(s ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+
+/** Início e fim da contagem de cada NF, pela regra acima. */
+export function contagensDoWms(lista: NfWms[]): ContagemNF[] {
+  return lista.map((n) => {
+    const p = n.produtos ?? [];
+    const horas = p.map((x) => (x.horaConf ?? '').trim().slice(0, 5)).filter((h) => /^\d{2}:\d{2}$/.test(h)).sort();
+    const salva = p.some((x) => (x.userFinaliz ?? '').trim());
+    const todos = p.length > 0 && horas.length === p.length;
+    return {
+      nf: normalizarNF(n.NotaFiscal),
+      serie: n.Serie,
+      inicio: horas[0] ?? '',
+      fim: horas.length && (todos || salva) ? horas[horas.length - 1] : '',
+      produtos: p.length,
+      lancados: horas.length,
+    };
+  });
+}
+
+/** Token do WMS (vale 1 hora), reaproveitado entre execuções pela tabela ag_wms_token. */
+async function token(sb: SupabaseClient, renovar = false): Promise<string> {
+  if (!renovar) {
+    const { data } = await sb.from('ag_wms_token').select('token, expira_em').eq('id', 1).maybeSingle();
+    if (data && new Date(data.expira_em).getTime() - Date.now() > 120_000) return data.token as string;
+  }
+  const usuario = process.env.WMS_USUARIO;
+  const senha = process.env.WMS_SENHA;
+  if (!usuario || !senha) throw new Error('WMS_USUARIO / WMS_SENHA não configurados.');
+  const r = await fetch(`${API}/api/oauth2/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ username: usuario, password: senha }),
+  });
+  const j = (await r.json().catch(() => ({}))) as { access_token?: string; expires_in?: number };
+  if (!r.ok || !j.access_token) throw new Error(`Login no WMS recusado (${r.status}).`);
+  await sb.from('ag_wms_token').upsert({ id: 1, token: j.access_token, expira_em: new Date(Date.now() + (j.expires_in ?? 3600) * 1000).toISOString() });
+  return j.access_token;
+}
+
+/** Conferências de NF de entrada de um dia (AAAA-MM-DD). */
+export async function consultarWms(sb: SupabaseClient, dia: string): Promise<NfWms[]> {
+  const d = dia.replace(/-/g, '');
+  const url = `${API}/conferencia_nf_entrada/status?empresa=${EMPRESA}&filial=${FILIAL}&dataIni=${d}&dataFim=${d}`;
+  for (const renovar of [false, true]) {
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${await token(sb, renovar)}` }, cache: 'no-store' });
+    if (r.status === 401 && !renovar) continue;
+    if (!r.ok) throw new Error(`WMS respondeu ${r.status}.`);
+    const j = await r.json().catch(() => []);
+    return Array.isArray(j) ? (j as NfWms[]) : [];
+  }
+  return [];
+}
+
+export interface ResultadoSincronizacao {
+  dia: string;
+  executadoEm: string;
+  /** true = não consultou agora (houve consulta há menos de um minuto); os números são da última. */
+  pulado: boolean;
+  ok: boolean;
+  nfsWms: number;
+  nfsCasadas: number;
+  /** Notas e recebimentos alterados nesta execução (0 = nada mudou). */
+  atualizadas: number;
+  erro: string | null;
+}
+
+interface NotaBanco {
+  id: number;
+  agendamento_id: number;
+  nf_numero: string | null;
+  hora_inicio_contagem: string;
+  hora_fim_contagem: string;
+}
+
+/**
+ * Consulta o WMS e grava início/fim da contagem nas notas do dia e no recebimento de cada carro.
+ * `sb` precisa da chave secreta (grava nas tabelas ag_* sem passar pelo papel do usuário).
+ */
+export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { forcar?: boolean } = {}): Promise<ResultadoSincronizacao> {
+  const { data: ultima } = await sb.from('ag_wms_sincronizacao').select('*').eq('dia', dia).maybeSingle();
+  if (!opcoes.forcar && ultima && Date.now() - new Date(ultima.executado_em).getTime() < INTERVALO_MIN_MS) {
+    return { dia, executadoEm: ultima.executado_em, pulado: true, ok: ultima.ok, nfsWms: ultima.nfs_wms, nfsCasadas: ultima.nfs_casadas, atualizadas: 0, erro: ultima.erro };
+  }
+  const agora = new Date().toISOString();
+  // Marca antes de consultar: outra tela que chegar junto já pula.
+  await sb.from('ag_wms_sincronizacao').upsert({ dia, executado_em: agora, ok: ultima?.ok ?? true, nfs_wms: ultima?.nfs_wms ?? 0, nfs_casadas: ultima?.nfs_casadas ?? 0, erro: ultima?.erro ?? null });
+
+  try {
+    const contagens = contagensDoWms(await consultarWms(sb, dia));
+    const porNF = new Map(contagens.filter((c) => c.nf).map((c) => [c.nf, c]));
+
+    const { data: ags, error: e1 } = await sb.from('ag_agendamentos').select('id, data_agenda, tipo_carga, local, estado').eq('data_agenda', dia).neq('estado', 'cancelado');
+    if (e1) throw new Error(e1.message);
+    const ids = (ags ?? []).map((a) => Number(a.id));
+    const [{ data: notas, error: e2 }, { data: recs, error: e3 }] = ids.length
+      ? await Promise.all([
+          sb.from('ag_notas').select('id, agendamento_id, nf_numero, hora_inicio_contagem, hora_fim_contagem').in('agendamento_id', ids),
+          sb.from('ag_recebimentos').select('agendamento_id, hora_inicio_contagem, hora_fim_contagem').in('agendamento_id', ids),
+        ])
+      : [{ data: [], error: null }, { data: [], error: null }];
+    if (e2) throw new Error(e2.message);
+    if (e3) throw new Error(e3.message);
+
+    let atualizadas = 0;
+    const casadas = new Set<string>();
+    const notasPor = new Map<number, NotaBanco[]>();
+    for (const n of (notas ?? []) as NotaBanco[]) {
+      const c = porNF.get(normalizarNF(n.nf_numero));
+      if (c) {
+        casadas.add(c.nf);
+        if (c.inicio !== n.hora_inicio_contagem || c.fim !== n.hora_fim_contagem) {
+          const { error } = await sb.from('ag_notas').update({ hora_inicio_contagem: c.inicio, hora_fim_contagem: c.fim, wms_em: agora }).eq('id', n.id);
+          if (error) throw new Error(error.message);
+          n.hora_inicio_contagem = c.inicio;
+          n.hora_fim_contagem = c.fim;
+          atualizadas++;
+        }
+      }
+      notasPor.set(n.agendamento_id, [...(notasPor.get(n.agendamento_id) ?? []), n]);
+    }
+
+    // Carro: primeiro início e último fim das NFs (fim só quando todas as que começaram terminaram).
+    const recPor = new Map((recs ?? []).map((r) => [Number(r.agendamento_id), r]));
+    for (const a of ags ?? []) {
+      const ns = (notasPor.get(Number(a.id)) ?? []).filter((n) => n.hora_inicio_contagem);
+      if (!ns.length) continue;
+      const inicio = ns.map((n) => n.hora_inicio_contagem).sort()[0];
+      const fim = ns.every((n) => n.hora_fim_contagem) ? ns.map((n) => n.hora_fim_contagem).sort().at(-1)! : '';
+      const r = recPor.get(Number(a.id));
+      if (r && r.hora_inicio_contagem === inicio && r.hora_fim_contagem === fim) continue;
+      const { error } = r
+        ? await sb.from('ag_recebimentos').update({ hora_inicio_contagem: inicio, hora_fim_contagem: fim }).eq('agendamento_id', a.id)
+        : await sb.from('ag_recebimentos').insert({ agendamento_id: a.id, data: a.data_agenda, tipo_carga: a.tipo_carga, local: a.local, hora_inicio_contagem: inicio, hora_fim_contagem: fim });
+      if (error) throw new Error(error.message);
+      atualizadas++;
+    }
+
+    const res = { dia, executado_em: agora, ok: true, nfs_wms: porNF.size, nfs_casadas: casadas.size, erro: null };
+    await sb.from('ag_wms_sincronizacao').upsert(res);
+    return { dia, executadoEm: agora, pulado: false, ok: true, nfsWms: porNF.size, nfsCasadas: casadas.size, atualizadas, erro: null };
+  } catch (e) {
+    const erro = e instanceof Error ? e.message : 'Erro ao consultar o WMS.';
+    await sb.from('ag_wms_sincronizacao').upsert({ dia, executado_em: agora, ok: false, nfs_wms: ultima?.nfs_wms ?? 0, nfs_casadas: ultima?.nfs_casadas ?? 0, erro });
+    return { dia, executadoEm: agora, pulado: false, ok: false, nfsWms: ultima?.nfs_wms ?? 0, nfsCasadas: ultima?.nfs_casadas ?? 0, atualizadas: 0, erro };
+  }
+}

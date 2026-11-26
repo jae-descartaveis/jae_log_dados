@@ -1,0 +1,44 @@
+# WMS → Agendamento (26/11/2026): a cada 10 minutos, das 07h às 18h50 (São Paulo), de segunda a sábado,
+# puxa do WMS o início e o fim da contagem das NFs do dia. Garante o dado mesmo sem ninguém com o
+# Ao vivo ou o Recebimento aberto (essas telas também sincronizam a cada minuto).
+# Segredos: SUPABASE_URL, SUPABASE_SECRET_KEY, WMS_USUARIO, WMS_SENHA.
+name: WMS do Agendamento
+
+on:
+  schedule:
+    - cron: '*/10 10-21 * * 1-6' # 07:00 a 18:50 em São Paulo (UTC-3)
+  workflow_dispatch:
+    inputs:
+      data:
+        description: 'Dia (AAAA-MM-DD). Vazio = hoje.'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wms-agendamento
+  cancel-in-progress: false
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Sincronizar com o WMS
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          WMS_USUARIO: ${{ secrets.WMS_USUARIO }}
+          WMS_SENHA: ${{ secrets.WMS_SENHA }}
+        run: npx tsx scripts/agendamento/wms-sincronizar.ts ${{ github.event.inputs.data }}

@@ -22,6 +22,7 @@ export function TabelaNotas({ notas }: { notas: Nota[] }) {
             <th data-num>Volumes</th>
             <th data-num>Peso (kg)</th>
             <th>XML</th>
+            <th title="Do WMS: primeiro e último produto lançados">Contagem (WMS)</th>
           </tr>
         </thead>
         <tbody>
@@ -33,6 +34,9 @@ export function TabelaNotas({ notas }: { notas: Nota[] }) {
               <td data-num>{fmtNum(n.quantidade)}</td>
               <td data-num>{n.pesoKg ? fmtNum(n.pesoKg, 2) : '—'}</td>
               <td>{n.xml ? 'Recebido' : 'Não'}</td>
+              <td className="mono">
+                {n.horaInicioContagem ? `${n.horaInicioContagem} – ${n.horaFimContagem || 'em contagem'}` : '—'}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -42,6 +46,7 @@ export function TabelaNotas({ notas }: { notas: Nota[] }) {
               <td colSpan={3}>Total</td>
               <td data-num>{fmtNum(t.volumes)}</td>
               <td data-num>{fmtNum(t.pesoKg, 2)}</td>
+              <td></td>
               <td></td>
             </tr>
           </tfoot>

@@ -8,6 +8,7 @@ import p from '@/components/comum/painel.module.css';
 import { diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, inicioEtapa, minutosEntre, NOME_ETAPA, totaisNotas, type Etapa } from '@/lib/agendamento/regras';
 import type { Agendamento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
+import { StatusWms, useSincronizacaoWms } from './SincronizacaoWms';
 import s from './agendamento.module.css';
 
 /** Colunas do quadro, na ordem do dia da carga. */
@@ -25,6 +26,8 @@ export function AoVivo() {
   const router = useRouter();
   const [agora, setAgora] = useState(agoraHHMM);
   const [atualizado, setAtualizado] = useState(agoraHHMM);
+  // Início e fim da contagem chegam do WMS a cada minuto.
+  const wms = useSincronizacaoWms(hoje);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -79,6 +82,9 @@ export function AoVivo() {
           </div>
         ))}
       </section>
+      <p className={s.rodapeTabela} style={{ margin: 0 }}>
+        <StatusWms res={wms} />
+      </p>
       {(naoEntregues > 0 || cancelados > 0) && (
         <p className={s.rodapeTabela} style={{ margin: 0 }}>
           Fora do quadro: {naoEntregues} não entregue(s) e {cancelados} cancelado(s) hoje.

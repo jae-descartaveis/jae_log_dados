@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { TIPOS_CADASTRO } from '@/lib/agendamento/banco';
 import { estadoCargaDe, opcoesDigitadas } from '@/lib/agendamento/regras';
+import { normalizarNF } from '@/lib/agendamento/wms';
 import type { Agendamento, Cadastros, JanelaRecebimento } from '@/lib/agendamento/tipos';
 import { supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
 
@@ -39,6 +40,13 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
       motivo_cancelamento: a.motivoCancelamento ?? null,
       reagendamentos: a.reagendamentos,
     };
+    // Contagem de cada NF vem só do WMS (26/11/2026): guarda o que já está no banco, pela NF, para regravar
+    // igual depois de recriar as notas (a cópia da tela pode estar desatualizada).
+    const wmsPorNF = new Map<string, { hora_inicio_contagem: string; hora_fim_contagem: string; wms_em: string | null }>();
+    if (!novo) {
+      const { data: atuais } = await sb.from('ag_notas').select('nf_numero, hora_inicio_contagem, hora_fim_contagem, wms_em').eq('agendamento_id', a.id);
+      for (const n of atuais ?? []) if (n.wms_em) wmsPorNF.set(normalizarNF(n.nf_numero), { hora_inicio_contagem: n.hora_inicio_contagem, hora_fim_contagem: n.hora_fim_contagem, wms_em: n.wms_em });
+    }
     let id = a.id;
     if (novo) {
       const { data, error } = await sb.from('ag_agendamentos').insert(linha).select('id').single();
@@ -60,11 +68,13 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
         quantidade: n.quantidade,
         peso_kg: n.pesoKg,
         xml: n.xml,
+        ...(wmsPorNF.get(normalizarNF(n.nfNumero)) ?? {}),
       })),
     );
     if (e3) throw new Error(e3.message);
     if (a.recebimento) {
       const r = a.recebimento;
+      // Sem hora_inicio_contagem / hora_fim_contagem: esses dois vêm só do WMS (sincronização), nunca da tela.
       const { error } = await sb.from('ag_recebimentos').upsert({
         agendamento_id: id,
         data: r.data,
@@ -74,8 +84,6 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
         conferente: r.conferente,
         hora_chegada: r.horaChegada,
         hora_entrada_descarga: r.horaEntradaDescarga,
-        hora_inicio_contagem: r.horaInicioContagem,
-        hora_fim_contagem: r.horaFimContagem,
         hora_saida: r.horaSaida,
         baixa_em: r.baixaEm,
         nfe_valor_total: r.nfeValorTotal,
