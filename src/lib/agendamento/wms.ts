@@ -47,6 +47,63 @@ export interface ContagemNF {
 /** Número da NF só com dígitos e sem zeros à esquerda, para comparar WMS × agendamento. */
 export const normalizarNF = (s: string | null | undefined) => String(s ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '');
 
+/** Primeira palavra significativa do fornecedor ("GOEDERT LTDA" → "goedert"), para casar WMS × agendamento. */
+const chaveFornecedor = (s: string) =>
+  (s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .find((p) => p.length >= 3) ?? '');
+
+interface NotaParaCasar {
+  id: number;
+  nf_numero: string | null;
+  fornecedor: string;
+}
+
+/**
+ * Casa as notas do dia com as NFs do WMS (revisão de 26/11/2026: NFs sem número ou digitadas errado ficavam
+ * sem contagem). Em ordem, sem usar a mesma NF do WMS duas vezes:
+ *  1) mesmo número de NF;
+ *  2) mesmo fornecedor e um número termina com o outro (ex.: digitado 172334, no WMS 1172334);
+ *  3) mesmo fornecedor e sobrou exatamente uma nota sem par de cada lado (ex.: NF não preenchida).
+ * Devolve id da nota → NF do WMS.
+ */
+export function casarNotas(notas: NotaParaCasar[], contagens: ContagemNF[]): Map<number, ContagemNF> {
+  const par = new Map<number, ContagemNF>();
+  const usadas = new Set<string>();
+  const porNF = new Map(contagens.filter((c) => c.nf).map((c) => [c.nf, c]));
+  for (const n of notas) {
+    const c = porNF.get(normalizarNF(n.nf_numero));
+    if (c && !usadas.has(c.nf)) {
+      par.set(n.id, c);
+      usadas.add(c.nf);
+    }
+  }
+  const sobra = () => ({ ns: notas.filter((n) => !par.has(n.id)), cs: contagens.filter((c) => c.nf && !usadas.has(c.nf)) });
+  const casar = (n: NotaParaCasar, c: ContagemNF) => {
+    par.set(n.id, c);
+    usadas.add(c.nf);
+  };
+  // 2) sufixo, dentro do mesmo fornecedor, só quando há um único candidato
+  for (const n of sobra().ns) {
+    const nf = normalizarNF(n.nf_numero);
+    if (nf.length < 4) continue;
+    const k = chaveFornecedor(n.fornecedor);
+    const cand = sobra().cs.filter((c) => chaveFornecedor(c.fornecedor) === k && (c.nf.endsWith(nf) || nf.endsWith(c.nf)));
+    if (cand.length === 1) casar(n, cand[0]);
+  }
+  // 3) uma nota e uma NF sobrando do mesmo fornecedor
+  const { ns, cs } = sobra();
+  for (const k of new Set(ns.map((n) => chaveFornecedor(n.fornecedor)).filter(Boolean))) {
+    const nk = ns.filter((n) => chaveFornecedor(n.fornecedor) === k);
+    const ck = cs.filter((c) => chaveFornecedor(c.fornecedor) === k);
+    if (nk.length === 1 && ck.length === 1) casar(nk[0], ck[0]);
+  }
+  return par;
+}
+
 /** Início e fim da contagem de cada NF, pela regra acima. */
 export function contagensDoWms(lista: NfWms[]): ContagemNF[] {
   return lista.map((n) => {
@@ -154,12 +211,25 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
     let atualizadas = 0;
     const casadas = new Set<string>();
     const notasPor = new Map<number, NotaBanco[]>();
+    const fornecedorAg = new Map((ags ?? []).map((a) => [Number(a.id), a.fornecedor as string]));
+    const pares = casarNotas(
+      ((notas ?? []) as NotaBanco[]).map((n) => ({ id: n.id, nf_numero: n.nf_numero, fornecedor: fornecedorAg.get(n.agendamento_id) ?? '' })),
+      contagens,
+    );
+    // NF do WMS → agendamento do dia (para a equipe saber em qual recebimento cada conferente está).
+    const agDaNF = new Map<string, number>();
     for (const n of (notas ?? []) as NotaBanco[]) {
-      const c = porNF.get(normalizarNF(n.nf_numero));
+      const c = pares.get(n.id);
       if (c) {
         casadas.add(c.nf);
-        if (c.inicio !== n.hora_inicio_contagem || c.fim !== n.hora_fim_contagem) {
-          const { error } = await sb.from('ag_notas').update({ hora_inicio_contagem: c.inicio, hora_fim_contagem: c.fim, wms_em: agora }).eq('id', n.id);
+        agDaNF.set(c.nf, n.agendamento_id);
+        // NF não preenchida no agendamento: grava o número que está no WMS.
+        const nfVazia = !normalizarNF(n.nf_numero);
+        if (nfVazia || c.inicio !== n.hora_inicio_contagem || c.fim !== n.hora_fim_contagem) {
+          const { error } = await sb
+            .from('ag_notas')
+            .update({ hora_inicio_contagem: c.inicio, hora_fim_contagem: c.fim, wms_em: agora, ...(nfVazia ? { nf_numero: c.nf } : {}) })
+            .eq('id', n.id);
           if (error) throw new Error(error.message);
           n.hora_inicio_contagem = c.inicio;
           n.hora_fim_contagem = c.fim;
@@ -168,10 +238,6 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
       }
       notasPor.set(n.agendamento_id, [...(notasPor.get(n.agendamento_id) ?? []), n]);
     }
-
-    // NF do WMS → agendamento do dia (para a equipe saber em qual recebimento cada conferente está).
-    const agDaNF = new Map<string, number>();
-    for (const n of (notas ?? []) as NotaBanco[]) if (porNF.has(normalizarNF(n.nf_numero))) agDaNF.set(normalizarNF(n.nf_numero), n.agendamento_id);
     const contagemTerminada = new Map<number, boolean>();
 
     // Carro: primeiro início e último fim das NFs (fim só quando todas as que começaram terminaram).
@@ -193,7 +259,6 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
 
     // Equipe (26/11/2026): só no dia de hoje, quem está numa conferência iniciada passa a "conferindo".
     if (dia === new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })) {
-      const fornecedorAg = new Map((ags ?? []).map((a) => [Number(a.id), a.fornecedor as string]));
       atualizadas += await atualizarEquipePeloWms(
         sb,
         dia,
