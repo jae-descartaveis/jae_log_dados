@@ -213,6 +213,19 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
         <h2 className="rotulo">Cargas de {fmtData(dia)}</h2>
         <div className={s.tabelaCaixa} style={{ minHeight: 0 }}>
           <table className={`${s.tabela} ${s.tabelaRecebimento}`}>
+            {/* Larguras fixas: a tabela cabe na tela sem rolar para o lado; o fornecedor fica com o resto. */}
+            <colgroup>
+              <col style={{ width: 60 }} />
+              <col />
+              <col style={{ width: 84 }} />
+              <col style={{ width: 52 }} />
+              <col style={{ width: 92 }} />
+              {HORARIOS.map((h) => (
+                <col key={h.campo} style={{ width: 68 }} />
+              ))}
+              <col style={{ width: 106 }} />
+              <col style={{ width: 190 }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>

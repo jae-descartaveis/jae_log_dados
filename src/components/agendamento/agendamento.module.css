@@ -282,7 +282,7 @@
   gap: 4px;
   min-width: 0;
 }
-.secao input:not([type='checkbox']),
+.secao input:not([type='checkbox']):not([type='radio']),
 .secao select {
   height: 34px;
   border: 1px solid var(--borda-forte);
@@ -290,7 +290,7 @@
   padding: 0 8px;
   width: 100%;
 }
-.secao input:focus,
+.secao input:not([type='checkbox']):not([type='radio']):focus,
 .secao select:focus {
   outline: none;
   border: 2px solid var(--jae-teal);
@@ -803,14 +803,34 @@
 .secao5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
+/* Cabe na largura da tela: larguras fixas por coluna (colgroup), texto quebra em linhas, ações em 2 linhas se preciso. */
+.tabelaRecebimento {
+  table-layout: fixed;
+}
+.tabelaRecebimento th {
+  white-space: normal;
+}
+.tabelaRecebimento th button {
+  height: auto;
+  min-height: 32px;
+  padding: 4px 6px;
+  flex-wrap: wrap;
+  text-align: left;
+}
 .tabelaRecebimento td {
   vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 4px 6px;
+  height: auto;
+  min-height: 36px;
 }
-.colHora {
-  width: 92px;
+.tabelaRecebimento .fornecedor {
+  max-width: none;
 }
 .horaLinha {
-  width: 86px;
+  width: 100%;
+  min-width: 0;
   height: 26px;
   padding: 0 4px;
   border: 1px solid var(--borda-forte);
@@ -840,7 +860,7 @@
   display: inline-flex;
   gap: 4px;
   justify-content: flex-end;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 .acaoLinha[data-tom='verde'] {
   color: var(--verde);
@@ -873,6 +893,8 @@
 }
 .entregaEscolha label {
   display: inline-flex;
+  flex-direction: row;
+  white-space: nowrap;
   align-items: center;
   gap: 6px;
   cursor: pointer;
@@ -1006,4 +1028,8 @@
 }
 .kpisVivo .kpiCtx {
   font-size: 13px;
+}
+/* Horário na linha sem o ícone de relógio (cabe em 68px); o campo continua aceitando digitação e setas. */
+.horaLinha::-webkit-calendar-picker-indicator {
+  display: none;
 }
