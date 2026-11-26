@@ -232,7 +232,6 @@ add('tipo_produto', tipoProduto.values());
 add('tipo_carga', tipoCarga.values());
 add('local', local.values());
 add('comprador', compradores);
-add('conferente', conferente.values());
 add('tipo_recebimento', tipoRecebimento.values());
 add('fornecedor', fornecedor.values());
 add('solicitante', [...SOLICITANTES_BASE, ...compradores, ...agendamentos.map((x) => x.ag.solicitante)]);
@@ -256,6 +255,92 @@ if (previa) {
   process.exit(0);
 }
 
+/**
+ * --comparar (26/11/2026, migração oficial): compara o arquivo com o banco, SEM GRAVAR. Mostra o que é novo no
+ * arquivo, o que mudou nos já importados, o que saiu do arquivo e o que existe só no sistema novo (e se parece
+ * ser o mesmo agendamento de uma linha do arquivo: mesma data, fornecedor e NF/OC).
+ */
+async function comparar() {
+  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
+  const todas = async <T,>(tabela: string, colunas: string): Promise<T[]> => {
+    const r: T[] = [];
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await sb.from(tabela).select(colunas).order('id').range(de, de + 999);
+      if (error) throw new Error(error.message);
+      r.push(...((data ?? []) as T[]));
+      if ((data ?? []).length < 1000) return r;
+    }
+  };
+  type AgB = { id: number; legado_indice: number | null; senha: string; data_agenda: string; fornecedor: string; estado: string; local: string; previsao_min: number | null; criado_em: string };
+  const banco = await todas<AgB>('ag_agendamentos', 'id, legado_indice, senha, data_agenda, fornecedor, estado, local, previsao_min, criado_em');
+  const notasB = await todas<{ id: number; agendamento_id: number; nf_numero: string | null; ordem_compra: string; hora_inicio_contagem: string }>('ag_notas', 'id, agendamento_id, nf_numero, ordem_compra, hora_inicio_contagem');
+  const recsB = new Set<number>();
+  for (let de = 0; ; de += 1000) {
+    const { data } = await sb.from('ag_recebimentos').select('agendamento_id, baixa_em').order('agendamento_id').range(de, de + 999);
+    for (const r of data ?? []) recsB.add(Number(r.agendamento_id));
+    if ((data ?? []).length < 1000) break;
+  }
+  const notasPor = new Map<number, typeof notasB>();
+  for (const n of notasB) notasPor.set(n.agendamento_id, [...(notasPor.get(n.agendamento_id) ?? []), n]);
+  const porLegado = new Map(banco.filter((b) => b.legado_indice !== null).map((b) => [Number(b.legado_indice), b]));
+  const doArquivo = new Map(agendamentos.map((x) => [x.ag.legado_indice, x]));
+
+  const novos = agendamentos.filter((x) => !porLegado.has(x.ag.legado_indice));
+  const sairam = [...porLegado.values()].filter((b) => !doArquivo.has(Number(b.legado_indice)));
+  const mudou: Record<string, number> = {};
+  const exemplos: string[] = [];
+  let comTrabalhoNovo = 0;
+  for (const x of agendamentos) {
+    const b = porLegado.get(x.ag.legado_indice);
+    if (!b) continue;
+    const ns = notasPor.get(b.id) ?? [];
+    const dif: string[] = [];
+    if (b.data_agenda !== x.ag.data_agenda) dif.push('data');
+    if (b.fornecedor !== x.ag.fornecedor) dif.push('fornecedor');
+    if (b.estado !== x.ag.estado) dif.push(`estado ${b.estado}→${x.ag.estado}`);
+    if (b.local !== x.ag.local) dif.push('portão');
+    if ((b.previsao_min ?? null) !== x.ag.previsao_min) dif.push('previsão');
+    if ((ns[0]?.nf_numero ?? null) !== x.nota.nf_numero) dif.push('NF');
+    if (recsB.has(b.id) !== !!x.rec) dif.push(x.rec ? 'baixa nova no antigo' : 'baixa só no novo');
+    if (ns.some((n) => n.hora_inicio_contagem)) comTrabalhoNovo++;
+    for (const d of dif) mudou[d.startsWith('estado') ? d : d] = (mudou[d] ?? 0) + 1;
+    if (dif.length && exemplos.length < 12) exemplos.push(`  legado ${x.ag.legado_indice} (${x.ag.data_agenda}, ${x.ag.fornecedor.slice(0, 30)}): ${dif.join(', ')}`);
+  }
+
+  // Só no sistema novo: criados direto aqui. Procura a mesma carga no arquivo (data + fornecedor + NF ou OC).
+  const chave = (d: string, f: string, k: string | null | undefined) => `${d}|${sem(f)}|${String(k ?? '').replace(/^0+/, '')}`;
+  const noArquivo = new Map<string, number>();
+  for (const x of agendamentos) {
+    if (x.nota.nf_numero) noArquivo.set(chave(x.ag.data_agenda, x.ag.fornecedor, x.nota.nf_numero), x.ag.legado_indice);
+    if (x.nota.ordem_compra) noArquivo.set(chave(x.ag.data_agenda, x.ag.fornecedor, `oc${x.nota.ordem_compra}`), x.ag.legado_indice);
+  }
+  const soNovo = banco.filter((b) => b.legado_indice === null);
+  const duplicados = soNovo.flatMap((b) => {
+    const ns = notasPor.get(b.id) ?? [];
+    const achou = ns.map((n) => noArquivo.get(chave(b.data_agenda, b.fornecedor, n.nf_numero)) ?? noArquivo.get(chave(b.data_agenda, b.fornecedor, `oc${n.ordem_compra}`))).find(Boolean);
+    return achou ? [{ b, legado: achou }] : [];
+  });
+
+  console.log('\n===== COMPARAÇÃO arquivo × banco (nada foi gravado) =====');
+  console.log(`Novos no arquivo (não importados ainda): ${novos.length}${novos.length ? ` · datas ${novos.map((x) => x.ag.data_agenda).sort()[0]} a ${novos.map((x) => x.ag.data_agenda).sort().at(-1)}` : ''}`);
+  console.log(`Já importados com diferença: ${Object.keys(mudou).length ? Object.entries(mudou).map(([k, n]) => `${k}: ${n}`).join(' · ') : 'nenhuma'}`);
+  if (exemplos.length) console.log(exemplos.join('\n'));
+  console.log(`Já importados com contagem do WMS (preservar): ${comTrabalhoNovo}`);
+  console.log(`Importados que saíram do arquivo (excluídos no sistema antigo?): ${sairam.length}${sairam.length ? ' · ' + sairam.slice(0, 10).map((b) => `legado ${b.legado_indice} (${b.data_agenda})`).join(', ') : ''}`);
+  console.log(`Criados só no sistema novo: ${soNovo.length}${soNovo.length ? ` (datas ${soNovo.map((b) => b.data_agenda).sort()[0]} a ${soNovo.map((b) => b.data_agenda).sort().at(-1)})` : ''}`);
+  console.log(`  desses, parecem a MESMA carga de uma linha do arquivo (data + fornecedor + NF/OC): ${duplicados.length}`);
+  for (const d of duplicados.slice(0, 15)) console.log(`    novo id ${d.b.id} senha ${d.b.senha} (${d.b.data_agenda}, ${d.b.fornecedor.slice(0, 30)}, ${d.b.estado}) = legado ${d.legado}`);
+}
+
+if (args.includes('--comparar')) {
+  comparar()
+    .then(() => process.exit(0))
+    .catch((e) => {
+      console.error(e.message);
+      process.exit(1);
+    });
+} else {
+
 // ---------- gravação
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
 const falhar = (onde: string, e: { message: string } | null) => {
@@ -263,30 +348,77 @@ const falhar = (onde: string, e: { message: string } | null) => {
 };
 
 async function main() {
+  // Cadastros novos do arquivo (os que já existem ficam como estão). Conferentes têm tabela própria (ag_conferentes).
   for (let i = 0; i < cadastros.length; i += 500) {
     const { error } = await sb.from('ag_cadastros').upsert(cadastros.slice(i, i + 500), { onConflict: 'tipo,valor', ignoreDuplicates: true });
     falhar('cadastros', error);
   }
-  // Janela do sistema antigo: 07:00–15:00, 3 boxes (almoço, margem e tempo por box estavam vazios: ficam os padrões).
-  falhar('parametros', (await sb.from('ag_parametros').update({ horario_inicial: '07:00', horario_final: '15:00', boxes: 3 }).eq('id', 1)).error);
+  // A janela de recebimento NÃO é mais reescrita: vale a dos Parâmetros.
+
+  // Regra da migração oficial (26/11/2026): o arquivo vence em tudo o que ele sabe (datas, fornecedor, NF, portão,
+  // previsão, baixa, recebido). Quando o arquivo só diz "agendado" e o sistema novo já avançou (recebido, não
+  // entregue, cancelado, reagendado), fica o sistema novo. O que o arquivo não tem (contagem do WMS, horários
+  // lançados, tempo por nota) é preservado: as notas são atualizadas no lugar, nunca recriadas.
+  type Atual = { id: number; legado_indice: number; estado: string; estado_carga: string; motivo_cancelamento: string | null; data_agenda: string; reagendamentos: string[] | null };
+  const atuais = new Map<number, Atual>();
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.from('ag_agendamentos').select('id, legado_indice, estado, estado_carga, motivo_cancelamento, data_agenda, reagendamentos').not('legado_indice', 'is', null).order('id').range(de, de + 999);
+    falhar('ler agendamentos', error);
+    for (const a of (data ?? []) as Atual[]) atuais.set(Number(a.legado_indice), a);
+    if ((data ?? []).length < 1000) break;
+  }
+  let mantidos = 0;
+  const payload = agendamentos.map((x) => {
+    const b = atuais.get(x.ag.legado_indice);
+    if (!b || x.ag.estado !== 'agendado') return x.ag;
+    const avancou = b.estado !== 'agendado' || (b.reagendamentos ?? []).length > 0;
+    if (!avancou) return x.ag;
+    mantidos++;
+    return { ...x.ag, estado: b.estado, estado_carga: b.estado_carga, motivo_cancelamento: b.motivo_cancelamento, data_agenda: b.data_agenda, fora_indicadores: false };
+  });
 
   let feitos = 0;
-  for (let i = 0; i < agendamentos.length; i += 500) {
-    const lote = agendamentos.slice(i, i + 500);
-    const { data, error } = await sb.from('ag_agendamentos').upsert(lote.map((x) => x.ag), { onConflict: 'legado_indice' }).select('id, legado_indice');
+  let notasMudadas = 0;
+  for (let i = 0; i < payload.length; i += 500) {
+    const lote = payload.slice(i, i + 500);
+    const origem = agendamentos.slice(i, i + 500);
+    const { data, error } = await sb.from('ag_agendamentos').upsert(lote, { onConflict: 'legado_indice' }).select('id, legado_indice');
     falhar('agendamentos', error);
     const idDe = new Map((data ?? []).map((x) => [Number(x.legado_indice), Number(x.id)]));
     const ids = [...idDe.values()];
-    falhar('limpar notas', (await sb.from('ag_notas').delete().in('agendamento_id', ids)).error);
-    falhar('notas', (await sb.from('ag_notas').insert(lote.map((x) => ({ ...x.nota, agendamento_id: idDe.get(x.ag.legado_indice)! })))).error);
-    const recLote = lote.filter((x) => x.rec).map((x) => ({ ...x.rec!, agendamento_id: idDe.get(x.ag.legado_indice)! }));
+
+    // Notas: a primeira nota de cada agendamento é atualizada no lugar (só se mudou); sem nota, é criada.
+    const { data: ns, error: en } = await sb.from('ag_notas').select('id, agendamento_id, ordem, ordem_compra, nf_numero, tipo_produto, quantidade, peso_kg, xml, previsao_min').in('agendamento_id', ids);
+    falhar('ler notas', en);
+    const primeira = new Map<number, Record<string, unknown>>();
+    for (const n of (ns ?? []).sort((a, b) => a.ordem - b.ordem)) if (!primeira.has(n.agendamento_id)) primeira.set(n.agendamento_id, n);
+    const inserir: Record<string, unknown>[] = [];
+    for (const x of origem) {
+      const id = idDe.get(x.ag.legado_indice)!;
+      const nova = { ...x.nota, previsao_min: x.ag.previsao_min };
+      const n = primeira.get(id);
+      if (!n) {
+        inserir.push({ ...nova, agendamento_id: id });
+        continue;
+      }
+      const igual = n.ordem_compra === nova.ordem_compra && (n.nf_numero ?? null) === nova.nf_numero && n.tipo_produto === nova.tipo_produto && Number(n.quantidade) === Number(nova.quantidade) && Number(n.peso_kg) === Number(nova.peso_kg) && n.xml === nova.xml && (n.previsao_min ?? null) === (nova.previsao_min ?? null);
+      if (igual) continue;
+      const { ordem: _o, ...campos } = nova;
+      falhar('nota', (await sb.from('ag_notas').update(campos).eq('id', n.id as number)).error);
+      notasMudadas++;
+    }
+    if (inserir.length) falhar('notas novas', (await sb.from('ag_notas').insert(inserir)).error);
+
+    // Baixa do arquivo: grava os campos do sistema antigo e marca como baixa lançada (contagem do WMS é preservada).
+    const recLote = origem.filter((x) => x.rec).map((x) => ({ ...x.rec!, agendamento_id: idDe.get(x.ag.legado_indice)!, baixa_em: x.rec!.data }));
     if (recLote.length) falhar('recebimentos', (await sb.from('ag_recebimentos').upsert(recLote, { onConflict: 'agendamento_id' })).error);
     feitos += lote.length;
-    console.log(`  ${feitos} de ${agendamentos.length}`);
+    console.log(`  ${feitos} de ${payload.length}`);
   }
-  console.log('Importação concluída.');
+  console.log(`Importação concluída. ${mantidos} agendamento(s) mantidos como no sistema novo (já tinham avançado); ${notasMudadas} nota(s) atualizada(s).`);
 }
 main().catch((e) => {
   console.error(e.message);
   process.exit(1);
 });
+}
