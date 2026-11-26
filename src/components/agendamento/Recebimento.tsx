@@ -266,7 +266,8 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
 
       <section className={s.bloco}>
         <h2 className="rotulo">Cargas de {fmtData(dia)}</h2>
-        <div className={s.tabelaCaixa} style={{ minHeight: 0 }}>
+        {/* Sem rolagem interna: todas as cargas do dia aparecem direto na página (26/11/2026). */}
+        <div className={s.tabelaCaixa} style={{ minHeight: 0, maxHeight: 'none' }}>
           <table className={`${s.tabela} ${s.tabelaRecebimento}`}>
             {/* Larguras fixas: a tabela cabe na tela sem rolar para o lado; o fornecedor fica com o resto. */}
             <colgroup>
