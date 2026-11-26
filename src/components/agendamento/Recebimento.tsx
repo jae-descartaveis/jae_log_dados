@@ -26,14 +26,12 @@ import { useDadosAgendamento } from './DadosAgendamento';
 import { StatusWms, useSincronizacaoWms } from './SincronizacaoWms';
 import { EquipeConferencia } from './EquipeConferencia';
 import { Item, TabelaNotas } from './DetalheAgendamento';
-import { FormReagendar } from './Reagendar';
+import { reagendar } from './Reagendar';
 import s from './agendamento.module.css';
 
 const URL = '/agendamento/recebimento';
 
 const nfs = (a: Agendamento) => a.notas.map((n) => n.nfNumero).filter(Boolean).join(', ') || '—';
-/** Ordem das linhas do dia: o que falta resolver primeiro. */
-const ORDEM_ESTADO: Record<Agendamento['estado'], number> = { agendado: 0, nao_entregue: 1, recebido: 2, cancelado: 3 };
 
 /** Entrega: entregue (recebido), não entregue, aguardando baixa ou cancelado. */
 function Entrega({ a, hoje }: { a: Agendamento; hoje: string }) {
@@ -84,20 +82,47 @@ function CelulaHora({ valor, rotulo, disabled, onSalvar }: { valor: string; rotu
   );
 }
 
-/** Cancelar na linha (carga não entregue): motivo opcional e confirmação. */
-function FormCancelar({ a, onConfirmar, onVoltar }: { a: Agendamento; onConfirmar: (motivo: string) => void; onVoltar: () => void }) {
+/**
+ * Opções da carga não entregue (abrem na hora, na própria linha): reagendar (nova data) ou cancelar o
+ * agendamento. Fechar sem escolher deixa como não entregue.
+ */
+function OpcoesNaoEntregue({
+  a,
+  hoje,
+  onReagendar,
+  onCancelar,
+  onFechar,
+}: {
+  a: Agendamento;
+  hoje: string;
+  onReagendar: (data: string) => void;
+  onCancelar: (motivo: string) => void;
+  onFechar: () => void;
+}) {
+  const [data, setData] = useState(a.dataAgenda >= hoje ? somarDias(a.dataAgenda, 1) : hoje);
   const [motivo, setMotivo] = useState('');
+  const valida = data >= hoje && data !== a.dataAgenda;
   return (
-    <span className={s.confirmar}>
-      Cancelar {a.senha}?
-      <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (opcional)" style={{ width: 240 }} aria-label="Motivo do cancelamento" />
-      <button type="button" className={s.botaoPerigo} onClick={() => onConfirmar(motivo.trim())}>
-        Confirmar
+    <div className={s.opcoesNaoEntregue}>
+      <strong>{a.senha} não entregue. O que fazer?</strong>
+      <span className={s.confirmar}>
+        Reagendar para
+        <input type="date" value={data} min={hoje} onChange={(e) => setData(e.target.value)} className={s.dataCurta} aria-label="Nova data" />
+        <button type="button" className={p.botaoPrim} disabled={!valida} onClick={() => onReagendar(data)}>
+          <EventSchedule size={16} /> Reagendar
+        </button>
+      </span>
+      <span className={s.confirmar}>
+        ou
+        <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (opcional)" style={{ width: 200 }} aria-label="Motivo do cancelamento" />
+        <button type="button" className={s.botaoPerigo} onClick={() => onCancelar(motivo.trim())}>
+          Cancelar agendamento
+        </button>
+      </span>
+      <button type="button" className={p.botao} onClick={onFechar} title="Fica como não entregue">
+        Fechar
       </button>
-      <button type="button" className={p.botao} onClick={onVoltar}>
-        Voltar
-      </button>
-    </span>
+    </div>
   );
 }
 
@@ -116,16 +141,23 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   const ontem = somarDias(hoje, -1);
   // Vindo da Agenda, abre no dia daquele agendamento; senão, no dia atual.
   const [dia, setDia] = useState(a?.dataAgenda ?? hoje);
-  const [acao, setAcao] = useState<{ id: number; tipo: 'reagendar' | 'cancelar' } | null>(null);
+  // Linha com as opções de não entregue abertas.
+  const [opcoesId, setOpcoesId] = useState<number | null>(null);
+  // Reagendamentos e cancelamentos feitos nesta tela, para Desfazer (volta a não entregue). Ficam até sair da tela.
+  const [desfazer, setDesfazer] = useState<Record<number, { antes: Agendamento; texto: string }>>({});
   // Início e fim da contagem chegam do WMS a cada minuto enquanto a tela está aberta.
   const { res: wms, recarregar } = useSincronizacaoWms(dia);
   // A equipe é sempre a de hoje: vendo outro dia, consulta hoje também.
   const { res: wmsHoje, recarregar: recarregarHoje } = useSincronizacaoWms(hoje, dia !== hoje);
   const equipe = (dia === hoje ? wms : wmsHoje)?.equipe ?? null;
 
-  const doDia = lista
-    .filter((x) => x.dataAgenda === dia)
-    .sort((x, y) => ORDEM_ESTADO[x.estado] - ORDEM_ESTADO[y.estado] || x.fornecedor.localeCompare(y.fornecedor, 'pt-BR'));
+  const doDia = lista.filter((x) => x.dataAgenda === dia);
+  // Ordem fixa (fornecedor, depois ordem de criação): a linha não muda de lugar quando muda a situação (26/11/2026).
+  // O reagendado nesta tela continua no mesmo lugar, com Desfazer, até sair da tela.
+  const fantasmas = Object.values(desfazer)
+    .map((d) => d.antes)
+    .filter((x) => x.dataAgenda === dia && !doDia.some((y) => y.id === x.id));
+  const linhas = [...doDia, ...fantasmas].sort((x, y) => x.fornecedor.localeCompare(y.fornecedor, 'pt-BR') || x.id - y.id);
   const r = resumir(doDia);
   const abrir = (id: number) => router.push(`${URL}?agendamento=${id}`);
 
@@ -141,7 +173,31 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   const gravarHora = (x: Agendamento, campo: keyof Horarios, valor: string) =>
     salvar({ ...x, recebimento: { ...(x.recebimento ?? recebimentoBase(x)), [campo]: valor } }).then(() => undefined);
   const recebido = (x: Agendamento) => gravar({ ...x, estado: 'recebido', recebimento: x.recebimento ?? recebimentoBase(x) });
-  const naoEntregue = (x: Agendamento) => gravar({ ...x, estado: 'nao_entregue' });
+  // Não entregue: grava na hora (sem escolher nada, fica assim) e já abre as opções de reagendar ou cancelar.
+  const naoEntregue = async (x: Agendamento) => {
+    if (await gravar({ ...x, estado: 'nao_entregue' })) setOpcoesId(x.id);
+  };
+  const reagendarAqui = async (x: Agendamento, data: string) => {
+    if (!(await gravar(reagendar(x, data)))) return;
+    setDesfazer((d) => ({ ...d, [x.id]: { antes: x, texto: `Reagendado p/ ${fmtData(data).slice(0, 5)}` } }));
+    setOpcoesId(null);
+  };
+  const cancelarAqui = async (x: Agendamento, motivo: string) => {
+    if (!(await gravar({ ...x, estado: 'cancelado', motivoCancelamento: motivo || 'Não entregue' }))) return;
+    setDesfazer((d) => ({ ...d, [x.id]: { antes: x, texto: 'Cancelado' } }));
+    setOpcoesId(null);
+  };
+  // Desfazer: volta ao que era antes do reagendamento/cancelamento (não entregue) e reabre as opções.
+  const desfazerAqui = async (id: number) => {
+    const d = desfazer[id];
+    if (!d || !(await gravar(d.antes))) return;
+    setDesfazer((x) => {
+      const n = { ...x };
+      delete n[id];
+      return n;
+    });
+    setOpcoesId(id);
+  };
 
   return (
     <main className={s.pagina}>
@@ -257,12 +313,15 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
               </tr>
             </thead>
             <tbody>
-              {doDia.map((x) => {
-                const fechado = x.estado === 'cancelado';
-                const aberta = acao?.id === x.id;
+              {linhas.map((x) => {
+                const desf = desfazer[x.id];
+                // Fantasma: reagendado nesta tela para outro dia; fica no lugar só para poder desfazer.
+                const fantasma = !doDia.some((y) => y.id === x.id);
+                const fechado = fantasma || x.estado === 'cancelado';
+                const aberta = opcoesId === x.id && x.estado === 'nao_entregue' && !fantasma;
                 return (
                   <Fragment key={x.id}>
-                    <tr data-selecionado={x.id === a?.id} data-estado={x.estado} data-sem-baixa={semBaixa(x, hoje)}>
+                    <tr data-selecionado={x.id === a?.id} data-estado={fantasma ? 'reagendado' : x.estado} data-sem-baixa={!fantasma && semBaixa(x, hoje)}>
                       <td className="mono">{x.senha}</td>
                       <td className={s.fornecedor} title={x.fornecedor}>
                         {x.fornecedor}
@@ -285,11 +344,23 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                         </td>
                       ))}
                       <td>
-                        <Entrega a={x} hoje={hoje} />
+                        {desf ? (
+                          <span className={s.situacao} data-tom={desf.texto === 'Cancelado' ? 'vermelho' : 'neutro'}>
+                            {desf.texto}
+                          </span>
+                        ) : (
+                          <Entrega a={x} hoje={hoje} />
+                        )}
                       </td>
                       <td className={s.celAcoes} style={{ textAlign: 'right' }}>
                         <span className={s.acoesLinha}>
-                          {podeEditar && x.estado === 'agendado' && (
+                          {/* Desfaz o reagendamento ou o cancelamento feito agora (não cancela a nota). */}
+                          {podeEditar && desf && (
+                            <button className={s.acaoLinha} onClick={() => desfazerAqui(x.id)} title="Desfaz esta operação: volta a não entregue">
+                              Desfazer
+                            </button>
+                          )}
+                          {podeEditar && !desf && x.estado === 'agendado' && (
                             <>
                               <button className={s.acaoLinha} onClick={() => abrir(x.id)} title="Abrir o formulário completo da baixa">
                                 <Checkmark size={16} /> Dar baixa
@@ -302,13 +373,10 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                               </button>
                             </>
                           )}
-                          {podeEditar && x.estado === 'nao_entregue' && (
+                          {podeEditar && !desf && x.estado === 'nao_entregue' && (
                             <>
-                              <button className={s.acaoLinha} onClick={() => setAcao(aberta && acao.tipo === 'reagendar' ? null : { id: x.id, tipo: 'reagendar' })}>
-                                <EventSchedule size={16} /> Reagendar
-                              </button>
-                              <button className={s.acaoLinha} onClick={() => setAcao(aberta && acao.tipo === 'cancelar' ? null : { id: x.id, tipo: 'cancelar' })}>
-                                <Close size={16} /> Cancelar
+                              <button className={s.acaoLinha} onClick={() => setOpcoesId(aberta ? null : x.id)}>
+                                <EventSchedule size={16} /> Reagendar ou cancelar
                               </button>
                               <button className={s.acaoLinha} data-tom="verde" onClick={() => recebido(x)} title="Corrigir: a carga foi entregue">
                                 Recebido
@@ -331,27 +399,8 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                     </tr>
                     {aberta && (
                       <tr data-linha-acao>
-                        <td colSpan={7 + HORARIOS.length} style={{ padding: '6px 10px', background: acao.tipo === 'cancelar' ? 'var(--vermelho-bg)' : 'var(--amarelo-bg)' }}>
-                          {acao.tipo === 'reagendar' ? (
-                            <FormReagendar
-                              a={x}
-                              hoje={hoje}
-                              onConfirmar={async (novo) => {
-                                if (!(await gravar(novo))) return;
-                                setAcao(null);
-                                if (agendamentoId === x.id) router.push(URL);
-                              }}
-                              onVoltar={() => setAcao(null)}
-                            />
-                          ) : (
-                            <FormCancelar
-                              a={x}
-                              onConfirmar={async (motivo) => {
-                                if (await gravar({ ...x, estado: 'cancelado', motivoCancelamento: motivo || 'Não entregue' })) setAcao(null);
-                              }}
-                              onVoltar={() => setAcao(null)}
-                            />
-                          )}
+                        <td colSpan={7 + HORARIOS.length} style={{ padding: '6px 10px', background: 'var(--amarelo-bg)' }}>
+                          <OpcoesNaoEntregue a={x} hoje={hoje} onReagendar={(d) => reagendarAqui(x, d)} onCancelar={(m) => cancelarAqui(x, m)} onFechar={() => setOpcoesId(null)} />
                         </td>
                       </tr>
                     )}
@@ -360,19 +409,12 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
               })}
             </tbody>
           </table>
-          {doDia.length === 0 && <div className={s.vazio}>Nenhuma carga agendada para este dia.</div>}
+          {linhas.length === 0 && <div className={s.vazio}>Nenhuma carga agendada para este dia.</div>}
         </div>
         <p className={s.rodapeTabela} style={{ marginTop: 0 }}>
           Os horários gravam ao sair do campo. Não entregue sem reagendar nem cancelar continua como não entregue. <StatusWms res={wms} />
         </p>
       </section>
-
-      <EquipeConferencia
-        equipe={equipe}
-        recebimentos={lista.filter((x) => x.dataAgenda === hoje && (x.estado === 'agendado' || x.estado === 'recebido'))}
-        podeEditar={podeEditar}
-        onMudou={dia === hoje ? recarregar : recarregarHoje}
-      />
 
       {agendamentoId !== null && !a && (
         <div className={p.erro}>
@@ -390,6 +432,14 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           </p>
         )
       )}
+
+      <EquipeConferencia
+        equipe={equipe}
+        recebimentos={lista.filter((x) => x.dataAgenda === hoje && (x.estado === 'agendado' || x.estado === 'recebido'))}
+        podeEditar={podeEditar}
+        onMudou={dia === hoje ? recarregar : recarregarHoje}
+      />
+
     </main>
   );
 }

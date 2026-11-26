@@ -114,3 +114,10 @@ Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e *
 - **Situações** (`ag_equipe_dia`; sem linha = livre): **Livre**; **Conferindo** (alocado num recebimento de hoje, à mão pelo botão Alocar ou pelo WMS); **Ocupado** (outra demanda: fica assim até alguém mudar, o WMS não mexe); **Faltou** (ausente no dia, o WMS não mexe).
 - **Pelo WMS** (a cada sincronização do dia de hoje): quem lançou produto numa conferência iniciada (com início e sem fim) passa a Conferindo naquele fornecedor/NF; quando a conferência termina, volta a Livre. Alocação feita à mão volta a Livre quando a contagem do recebimento alocado termina.
 - **Alertas:** os avisos em faixa do Agendamento (limite do dia estourado, cargas sem baixa, baixa antes do dia seguinte, aviso de limite no formulário) foram retirados a pedido (26/11/2026). Continuam a barra de tempo do dia, o tempo por portão e a marca "Acima do limite" na tabela.
+
+## Recebimento: ordem fixa e Desfazer (26/11/2026)
+
+- A tabela do dia fica em **ordem fixa** (fornecedor, depois ordem de criação): marcar Recebido, Não entregue ou cancelar não muda a linha de lugar.
+- **Não entregue** grava na hora e já abre, na própria linha, as opções **Reagendar** (nova data) e **Cancelar agendamento** (motivo opcional). Fechar sem escolher deixa como não entregue.
+- Depois de reagendar ou cancelar, a linha mostra **Desfazer**, que desfaz essa operação (volta a não entregue e reabre as opções); não é cancelar a nota. O reagendado continua no mesmo lugar ("Reagendado p/ dd/mm") até sair da tela.
+- O formulário do **Dar baixa** abre logo abaixo da tabela, acima da equipe de conferência.

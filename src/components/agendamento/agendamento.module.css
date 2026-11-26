@@ -1110,3 +1110,15 @@
   border: 1px solid var(--borda-forte);
   background: var(--superficie);
 }
+
+/* Recebimento: opções da carga não entregue, na própria linha (26/11/2026). */
+.opcoesNaoEntregue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  font-size: 13px;
+}
+.tabela tbody tr[data-estado='reagendado'] td {
+  color: var(--texto-sec);
+}
