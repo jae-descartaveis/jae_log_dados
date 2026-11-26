@@ -22,6 +22,8 @@ interface Item {
   rotulo: string;
   Icone: typeof Dashboard;
   visivel: boolean;
+  /** Fica do lado direito da barra, ao lado do perfil (Dashboard e Ao vivo do Agendamento, 26/11/2026). */
+  direita?: boolean;
 }
 
 function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
@@ -35,9 +37,9 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
     ];
   if (area === 'agendamento')
     return [
-      { id: 'agDashboard', href: '/agendamento/dashboard', rotulo: 'Dashboard', Icone: Dashboard, visivel: true },
+      { id: 'agDashboard', href: '/agendamento/dashboard', rotulo: 'Dashboard', Icone: Dashboard, visivel: true, direita: true },
       { id: 'agenda', href: '/agendamento', rotulo: 'Agenda', Icone: EventSchedule, visivel: true },
-      { id: 'agAoVivo', href: '/agendamento/ao-vivo', rotulo: 'Ao vivo', Icone: MarcaAoVivo as unknown as typeof Dashboard, visivel: true },
+      { id: 'agAoVivo', href: '/agendamento/ao-vivo', rotulo: 'Ao vivo', Icone: MarcaAoVivo as unknown as typeof Dashboard, visivel: true, direita: true },
       { id: 'recebimento', href: '/agendamento/recebimento', rotulo: 'Recebimento', Icone: DeliveryTruck, visivel: true },
       { id: 'relatorio', href: '/agendamento/relatorio', rotulo: 'Agendamento diário', Icone: Printer, visivel: true },
       { id: 'parametros', href: '/agendamento/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' },
@@ -78,7 +80,7 @@ export function Topo({
         </div>
         <nav className={s.nav}>
           {itensDe(sistema, usuario)
-            .filter((i) => i.visivel)
+            .filter((i) => i.visivel && !i.direita)
             .map((i) => (
               <Link key={i.id} href={i.href} className={s.link} aria-current={ativo === i.id ? 'page' : undefined}>
                 <i.Icone size={16} /> {i.rotulo}
@@ -87,6 +89,17 @@ export function Topo({
         </nav>
       </div>
       <div className={s.dir}>
+        {itensDe(sistema, usuario).some((i) => i.visivel && i.direita) && (
+          <nav className={s.navDir}>
+            {itensDe(sistema, usuario)
+              .filter((i) => i.visivel && i.direita)
+              .map((i) => (
+                <Link key={i.id} href={i.href} className={s.link} aria-current={ativo === i.id ? 'page' : undefined} title={i.rotulo}>
+                  <i.Icone size={16} /> <span className={s.sairTexto}>{i.rotulo}</span>
+                </Link>
+              ))}
+          </nav>
+        )}
         {sistema === 'monitoramento' && <Notificacoes usuarioId={usuario.id} />}
         <Link href="/conta" className={s.usuario} aria-current={ativo === 'conta' ? 'page' : undefined} title="Minha conta">
           <UserAvatar size={20} />

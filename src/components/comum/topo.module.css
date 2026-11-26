@@ -64,6 +64,14 @@
   align-items: center;
   gap: 12px;
 }
+/* Links do lado direito, ao lado do perfil (Dashboard e Ao vivo do Agendamento). */
+.navDir {
+  display: flex;
+  align-self: stretch;
+}
+.dir:has(.navDir) {
+  align-self: stretch;
+}
 .usuario {
   display: inline-flex;
   align-items: center;
