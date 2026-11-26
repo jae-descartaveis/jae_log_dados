@@ -62,13 +62,34 @@ interface NotaParaCasar {
   fornecedor: string;
 }
 
+/** Distância de edição (inserções, remoções, trocas e dígitos invertidos) entre dois números de NF. */
+export function distanciaNF(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  return d[a.length][b.length];
+}
+
+/** Fornecedores iguais pela primeira palavra, aceitando uma letra de diferença (erro de digitação no nome). */
+const mesmoFornecedor = (a: string, b: string) => {
+  const [x, y] = [chaveFornecedor(a), chaveFornecedor(b)];
+  return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 5 && distanciaNF(x, y) <= 1));
+};
+
+/** NF digitada parecida com a do WMS: 0 quando um número termina com o outro; senão, a distância de edição. */
+const nfProxima = (digitada: string, wms: string) => (digitada.length >= 4 && (wms.endsWith(digitada) || digitada.endsWith(wms)) ? 0 : distanciaNF(digitada, wms));
+
 /**
- * Casa as notas do dia com as NFs do WMS (revisão de 26/11/2026: NFs sem número ou digitadas errado ficavam
- * sem contagem). Em ordem, sem usar a mesma NF do WMS duas vezes:
+ * Casa as notas do dia com as NFs do WMS (26/11/2026: NFs sem número ou digitadas errado ficavam sem
+ * contagem). Sempre dentro do mesmo fornecedor da agenda e sem usar a mesma NF do WMS duas vezes:
  *  1) mesmo número de NF;
- *  2) mesmo fornecedor e um número termina com o outro (ex.: digitado 172334, no WMS 1172334);
- *  3) mesmo fornecedor e sobrou exatamente uma nota sem par de cada lado (ex.: NF não preenchida).
- * Devolve id da nota → NF do WMS.
+ *  2) NF digitada errado: a NF do WMS mais próxima do mesmo fornecedor (um número termina com o outro, ex.:
+ *     172334 × 1172334, ou até 2 dígitos trocados/faltando/invertidos), só se houver uma única mais próxima;
+ *  3) NF não preenchida: sobrou exatamente uma NF do WMS do fornecedor e uma nota sem número dele.
+ * Devolve id da nota → NF do WMS. Quem chama grava o número do WMS na nota quando ele difere (corrige a digitação).
  */
 export function casarNotas(notas: NotaParaCasar[], contagens: ContagemNF[]): Map<number, ContagemNF> {
   const par = new Map<number, ContagemNF>();
@@ -86,20 +107,25 @@ export function casarNotas(notas: NotaParaCasar[], contagens: ContagemNF[]): Map
     par.set(n.id, c);
     usadas.add(c.nf);
   };
-  // 2) sufixo, dentro do mesmo fornecedor, só quando há um único candidato
+  // 2) digitação: a mais próxima do mesmo fornecedor, com até 2 de distância e sem empate
   for (const n of sobra().ns) {
     const nf = normalizarNF(n.nf_numero);
-    if (nf.length < 4) continue;
-    const k = chaveFornecedor(n.fornecedor);
-    const cand = sobra().cs.filter((c) => chaveFornecedor(c.fornecedor) === k && (c.nf.endsWith(nf) || nf.endsWith(c.nf)));
-    if (cand.length === 1) casar(n, cand[0]);
+    if (nf.length < 3) continue;
+    const cand = sobra()
+      .cs.filter((c) => mesmoFornecedor(n.fornecedor, c.fornecedor))
+      .map((c) => ({ c, d: nfProxima(nf, c.nf) }))
+      // NF curta (até 5 dígitos) aceita só 1 de diferença, para não confundir notas vizinhas.
+      .filter((x) => x.d <= (nf.length >= 6 ? 2 : 1))
+      .sort((x, y) => x.d - y.d);
+    if (cand.length && (cand.length === 1 || cand[1].d > cand[0].d)) casar(n, cand[0].c);
   }
-  // 3) uma nota e uma NF sobrando do mesmo fornecedor
+  // 3) NF não preenchida: uma nota sem número e uma NF do WMS sobrando do mesmo fornecedor
   const { ns, cs } = sobra();
-  for (const k of new Set(ns.map((n) => chaveFornecedor(n.fornecedor)).filter(Boolean))) {
-    const nk = ns.filter((n) => chaveFornecedor(n.fornecedor) === k);
-    const ck = cs.filter((c) => chaveFornecedor(c.fornecedor) === k);
-    if (nk.length === 1 && ck.length === 1) casar(nk[0], ck[0]);
+  const vazias = ns.filter((n) => !normalizarNF(n.nf_numero));
+  for (const n of vazias) {
+    const nk = vazias.filter((x) => mesmoFornecedor(x.fornecedor, n.fornecedor));
+    const ck = cs.filter((c) => !usadas.has(c.nf) && mesmoFornecedor(c.fornecedor, n.fornecedor));
+    if (nk.length === 1 && ck.length === 1) casar(n, ck[0]);
   }
   return par;
 }
@@ -223,12 +249,12 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
       if (c) {
         casadas.add(c.nf);
         agDaNF.set(c.nf, n.agendamento_id);
-        // NF não preenchida no agendamento: grava o número que está no WMS.
-        const nfVazia = !normalizarNF(n.nf_numero);
-        if (nfVazia || c.inicio !== n.hora_inicio_contagem || c.fim !== n.hora_fim_contagem) {
+        // NF não preenchida ou digitada errado no agendamento: grava o número que está no WMS.
+        const corrigirNF = normalizarNF(n.nf_numero) !== c.nf;
+        if (corrigirNF || c.inicio !== n.hora_inicio_contagem || c.fim !== n.hora_fim_contagem) {
           const { error } = await sb
             .from('ag_notas')
-            .update({ hora_inicio_contagem: c.inicio, hora_fim_contagem: c.fim, wms_em: agora, ...(nfVazia ? { nf_numero: c.nf } : {}) })
+            .update({ hora_inicio_contagem: c.inicio, hora_fim_contagem: c.fim, wms_em: agora, ...(corrigirNF ? { nf_numero: c.nf } : {}) })
             .eq('id', n.id);
           if (error) throw new Error(error.message);
           n.hora_inicio_contagem = c.inicio;
