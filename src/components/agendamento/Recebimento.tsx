@@ -216,16 +216,16 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           <table className={`${s.tabela} ${s.tabelaRecebimento}`}>
             {/* Larguras fixas: a tabela cabe na tela sem rolar para o lado; o fornecedor fica com o resto. */}
             <colgroup>
-              <col style={{ width: 60 }} />
+              <col style={{ width: 56 }} />
               <col />
-              <col style={{ width: 84 }} />
-              <col style={{ width: 52 }} />
               <col style={{ width: 92 }} />
+              <col style={{ width: 48 }} />
+              <col style={{ width: 104 }} />
               {HORARIOS.map((h) => (
-                <col key={h.campo} style={{ width: 68 }} />
+                <col key={h.campo} style={{ width: 66 }} />
               ))}
-              <col style={{ width: 106 }} />
-              <col style={{ width: 190 }} />
+              <col style={{ width: 136 }} />
+              <col style={{ width: 284 }} />
             </colgroup>
             <thead>
               <tr>
@@ -268,11 +268,14 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                       <td className="mono">{x.senha}</td>
                       <td className={s.fornecedor} title={x.fornecedor}>
                         {x.fornecedor}
-                        {x.notas.length > 1 && <span className={s.qtdNotas}>{x.notas.length} NFs</span>}
                       </td>
-                      <td className="mono">{nfs(x)}</td>
+                      {/* Uma linha só: a primeira NF e "+N" para as demais; todas no title. */}
+                      <td className="mono" title={nfs(x)}>
+                        {x.notas[0]?.nfNumero ?? '—'}
+                        {x.notas.length > 1 && <span className={s.qtdNotas}>+{x.notas.length - 1}</span>}
+                      </td>
                       <td data-num>{fmtNum(totaisNotas(x.notas).volumes)}</td>
-                      <td>{x.local}</td>
+                      <td title={x.local}>{x.local}</td>
                       {HORARIOS.map((h) => (
                         <td key={h.campo} className={s.colHora}>
                           <CelulaHora
@@ -286,7 +289,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                       <td>
                         <Entrega a={x} hoje={hoje} />
                       </td>
-                      <td style={{ textAlign: 'right' }}>
+                      <td className={s.celAcoes} style={{ textAlign: 'right' }}>
                         <span className={s.acoesLinha}>
                           {podeEditar && x.estado === 'agendado' && (
                             <>

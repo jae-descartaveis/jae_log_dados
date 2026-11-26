@@ -803,7 +803,7 @@
 .secao5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-/* Cabe na largura da tela: larguras fixas por coluna (colgroup), texto quebra em linhas, ações em 2 linhas se preciso. */
+/* Cabe na largura da tela: larguras fixas por coluna (colgroup); linhas de uma linha só: textos longos cortam com "..." (texto inteiro no title) e os botões ficam lado a lado. */
 .tabelaRecebimento {
   table-layout: fixed;
 }
@@ -819,14 +819,18 @@
 }
 .tabelaRecebimento td {
   vertical-align: middle;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  padding: 4px 6px;
-  height: auto;
-  min-height: 36px;
+  padding: 0 6px;
+  height: 38px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tabelaRecebimento .fornecedor {
   max-width: none;
+}
+/* A célula de ações não corta: os botões ficam sempre lado a lado. */
+.tabelaRecebimento td.celAcoes {
+  overflow: visible;
 }
 .horaLinha {
   width: 100%;
@@ -860,7 +864,7 @@
   display: inline-flex;
   gap: 4px;
   justify-content: flex-end;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .acaoLinha[data-tom='verde'] {
   color: var(--verde);
