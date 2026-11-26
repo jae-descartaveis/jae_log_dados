@@ -132,7 +132,8 @@ export function Parametros({ janela, cadastros, conferentes: confIniciais }: { j
       <section className={c.bloco}>
         <h2 className="rotulo">Conferentes</h2>
         <p className={p.dica}>
-          Equipe que aparece no Recebimento. O usuário no WMS liga o conferente às conferências do WMS (quem está conferindo o quê); sai do nome, ex.: Jorge Henrique = jorge.henrique.
+          Equipe do Recebimento. A equipe padrão aparece todo dia; os extras só entram quando alguém os adiciona no dia (ou quando o WMS mostra que estão conferindo). No horário de
+          almoço o conferente aparece como Ocupado · Almoçando. O usuário no WMS liga o conferente às conferências do WMS; sai do nome, ex.: Jorge Henrique = jorge.henrique.
         </p>
         <Conferentes itens={conferentes} onMudar={setConferentes} />
       </section>
@@ -195,31 +196,54 @@ function Conferentes({ itens, onMudar }: { itens: Conferente[]; onMudar: (i: Con
   const [novo, setNovo] = useState('');
   const incluir = () => {
     const nome = novo.trim();
-    if (nome && !itens.some((i) => i.nome.toLowerCase() === nome.toLowerCase())) onMudar([...itens, { nome, usuarioWms: usuarioWmsDoNome(nome), ativo: true }]);
+    if (nome && !itens.some((i) => i.nome.toLowerCase() === nome.toLowerCase()))
+      onMudar([...itens, { nome, usuarioWms: usuarioWmsDoNome(nome), ativo: true, padrao: true, almocoInicio: '', almocoFim: '' }]);
     setNovo('');
   };
+  const mudar = (nome: string, campo: Partial<Conferente>) => onMudar(itens.map((i) => (i.nome === nome ? { ...i, ...campo } : i)));
+  const campo = { height: 28, border: '1px solid var(--borda-forte)', padding: '0 6px' };
+  // Equipe padrão primeiro, depois os extras.
+  const ordenados = [...itens].sort((a, b) => Number(b.padrao) - Number(a.padrao) || a.nome.localeCompare(b.nome, 'pt-BR'));
   return (
-    <div className={c.lista} style={{ maxWidth: 560 }}>
+    <div className={c.lista} style={{ maxWidth: 820 }}>
       <table className={s.notas}>
         <thead>
           <tr>
             <th>Nome</th>
             <th>Usuário no WMS</th>
+            <th>Equipe padrão</th>
+            <th>Almoço (início)</th>
+            <th>Almoço (fim)</th>
             <th aria-label="Remover"></th>
           </tr>
         </thead>
         <tbody>
-          {itens.map((x) => (
+          {ordenados.map((x) => (
             <tr key={x.nome}>
-              <td>{x.nome}</td>
+              <td>
+                {x.nome}
+                {!x.padrao && <span className={s.qtdNotas}>extra</span>}
+              </td>
               <td>
                 <input
                   className="mono"
                   value={x.usuarioWms}
-                  onChange={(e) => onMudar(itens.map((i) => (i.nome === x.nome ? { ...i, usuarioWms: e.target.value } : i)))}
+                  onChange={(e) => mudar(x.nome, { usuarioWms: e.target.value })}
                   aria-label={`Usuário no WMS de ${x.nome}`}
-                  style={{ width: '100%', height: 28, border: '1px solid var(--borda-forte)', padding: '0 6px' }}
+                  style={{ ...campo, width: '100%' }}
                 />
+              </td>
+              <td>
+                <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                  <input type="checkbox" checked={x.padrao} onChange={(e) => mudar(x.nome, { padrao: e.target.checked })} />
+                  {x.padrao ? 'Sim' : 'Não (extra)'}
+                </label>
+              </td>
+              <td>
+                <input type="time" className="mono" value={x.almocoInicio} onChange={(e) => mudar(x.nome, { almocoInicio: e.target.value })} aria-label={`Início do almoço de ${x.nome}`} style={campo} />
+              </td>
+              <td>
+                <input type="time" className="mono" value={x.almocoFim} onChange={(e) => mudar(x.nome, { almocoFim: e.target.value })} aria-label={`Fim do almoço de ${x.nome}`} style={campo} />
               </td>
               <td style={{ width: 36 }}>
                 <button className={s.removerNota} onClick={() => onMudar(itens.filter((i) => i.nome !== x.nome))} aria-label={`Remover ${x.nome}`} title="Remover">

@@ -158,10 +158,18 @@ export async function salvarParametros(janela: JanelaRecebimento, cadastros: Cad
         if (e3) throw new Error(e3.message);
       }
     }
-    // Conferentes (tabela própria, migração 0024): nome + usuário no WMS. Tirados da lista ficam inativos.
+    // Conferentes (tabela própria, migrações 0024 e 0026): nome, usuário no WMS, equipe padrão e almoço. Tirados da lista ficam inativos.
     const ativos = conferentes.filter((c) => c.nome.trim());
+    const hhmm = (v: string) => (/^\d{2}:\d{2}$/.test(v.trim()) ? v.trim() : '');
+    for (const c of ativos) {
+      const [ini, fim] = [hhmm(c.almocoInicio), hhmm(c.almocoFim)];
+      if ((ini || fim) && !(ini && fim && ini < fim)) throw new Error(`Almoço de ${c.nome}: informe início e fim, com o início antes do fim.`);
+    }
     if (ativos.length) {
-      const { error: e4 } = await sb.from('ag_conferentes').upsert(ativos.map((c) => ({ nome: c.nome.trim(), usuario_wms: c.usuarioWms.trim().toLowerCase(), ativo: true })), { onConflict: 'nome' });
+      const { error: e4 } = await sb.from('ag_conferentes').upsert(
+        ativos.map((c) => ({ nome: c.nome.trim(), usuario_wms: c.usuarioWms.trim().toLowerCase(), ativo: true, padrao: c.padrao, almoco_inicio: hhmm(c.almocoInicio), almoco_fim: hhmm(c.almocoFim) })),
+        { onConflict: 'nome' },
+      );
       if (e4) throw new Error(e4.message);
     }
     const { data: todos } = await sb.from('ag_conferentes').select('nome').eq('ativo', true);
@@ -174,6 +182,30 @@ export async function salvarParametros(janela: JanelaRecebimento, cadastros: Cad
     return { ok: true };
   } catch (e) {
     return { erro: e instanceof Error ? e.message : 'Erro ao salvar os parâmetros.' };
+  }
+}
+
+/**
+ * Extra na equipe de hoje (26/11/2026): adicionar cria a linha do dia (livre); retirar apaga a linha.
+ * Só para quem não é da equipe padrão (o padrão aparece sempre).
+ */
+export async function equipeExtra(conferente: string, adicionar: boolean): Promise<{ ok: true } | { erro: string }> {
+  try {
+    await podeGravar();
+    const sb = await supabaseServidor();
+    const dia = hojeSP();
+    if (adicionar) {
+      const { error } = await sb.from('ag_equipe_dia').upsert({ dia, conferente, status: 'livre', agendamento_id: null, fornecedor: '', nf: '', origem: 'manual', atualizado_em: new Date().toISOString() });
+      if (error) throw new Error(error.message);
+    } else {
+      const { data: c } = await sb.from('ag_conferentes').select('padrao').eq('nome', conferente).maybeSingle();
+      if (c?.padrao !== false) throw new Error(`${conferente} é da equipe padrão. Para tirar, desmarque em Parâmetros → Conferentes.`);
+      const { error } = await sb.from('ag_equipe_dia').delete().eq('dia', dia).eq('conferente', conferente);
+      if (error) throw new Error(error.message);
+    }
+    return { ok: true };
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : 'Erro ao salvar a equipe.' };
   }
 }
 

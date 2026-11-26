@@ -1137,3 +1137,18 @@
 .mensagemPronta p:last-child {
   margin-bottom: 0;
 }
+
+/* Botão pouco chamativo (texto sublinhado, sem caixa): ex. adicionar conferente extra à equipe do dia. */
+.linkDiscreto {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--texto-sec);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.linkDiscreto:hover {
+  color: var(--texto);
+}

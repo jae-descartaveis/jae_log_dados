@@ -89,7 +89,7 @@ export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: 
     todas<LinhaRec>(sb, 'ag_recebimentos', 'agendamento_id,data,tipo_carga,local,tipo_recebimento,conferente,hora_chegada,hora_entrada_descarga,hora_inicio_contagem,hora_fim_contagem,hora_saida,baixa_em,nfe_valor_total', 'agendamento_id'),
     todas<{ tipo: string; valor: string; ativo: boolean }>(sb, 'ag_cadastros', 'tipo,valor,ativo', 'valor').then((l) => l.filter((x) => x.ativo)),
     sb.from('ag_parametros').select('*').eq('id', 1).maybeSingle(),
-    sb.from('ag_conferentes').select('nome, usuario_wms, ativo').order('nome'),
+    sb.from('ag_conferentes').select('nome, usuario_wms, ativo, padrao, almoco_inicio, almoco_fim').order('nome'),
   ]);
 
   const notasPor = new Map<number, Nota[]>();
@@ -146,7 +146,14 @@ export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: 
     if (k) cadastros[k].push(c.valor);
   }
   for (const k of Object.keys(cadastros) as (keyof Cadastros)[]) cadastros[k].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  const conferentes: Conferente[] = (confs.data ?? []).map((c) => ({ nome: c.nome as string, usuarioWms: c.usuario_wms as string, ativo: c.ativo as boolean }));
+  const conferentes: Conferente[] = (confs.data ?? []).map((c) => ({
+    nome: c.nome as string,
+    usuarioWms: c.usuario_wms as string,
+    ativo: c.ativo as boolean,
+    padrao: c.padrao !== false,
+    almocoInicio: (c.almoco_inicio as string) ?? '',
+    almocoFim: (c.almoco_fim as string) ?? '',
+  }));
   cadastros.conferentes = conferentes.filter((c) => c.ativo).map((c) => c.nome);
   // Solicitantes: as opções fixas primeiro, na ordem combinada; depois compradores e os digitados.
   cadastros.solicitantes = [...SOLICITANTES_BASE, ...cadastros.solicitantes.filter((x) => !SOLICITANTES_BASE.includes(x))];

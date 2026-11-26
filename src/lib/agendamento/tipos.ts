@@ -122,6 +122,11 @@ export interface Conferente {
   nome: string;
   usuarioWms: string;
   ativo: boolean;
+  /** Equipe padrão: aparece sempre na equipe do dia. Os demais são extras, adicionados no dia (migração 0026). */
+  padrao: boolean;
+  /** Horário de almoço 'HH:MM' (vazio = sem horário): nele aparece como Ocupado · Almoçando. */
+  almocoInicio: string;
+  almocoFim: string;
 }
 
 /**
@@ -139,4 +144,10 @@ export interface LinhaEquipe {
   origem: 'manual' | 'wms';
   /** Quando a situação mudou pela última vez (ISO); null = livre desde o início do dia. */
   atualizadoEm: string | null;
+  /** Da equipe padrão? */
+  padrao: boolean;
+  /** Está na equipe do dia: padrão, ou extra adicionado (ou que o WMS mostrou conferindo). */
+  naEquipe: boolean;
+  almocoInicio: string;
+  almocoFim: string;
 }

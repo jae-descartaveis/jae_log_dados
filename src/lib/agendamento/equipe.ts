@@ -30,10 +30,13 @@ export const usuarioWmsDoNome = (nome: string) =>
     .toLowerCase()
     .replace(/\s+/g, '.');
 
-/** Situação de todos os conferentes ativos no dia (os sem linha aparecem livres). */
+/**
+ * Situação de todos os conferentes ativos no dia (os sem linha aparecem livres). naEquipe: padrão, ou extra
+ * com linha no dia (adicionado à mão ou pelo WMS); os extras fora da equipe vêm para o botão de adicionar.
+ */
 export async function lerEquipe(sb: SupabaseClient, dia: string): Promise<LinhaEquipe[]> {
   const [{ data: confs }, { data: linhas }] = await Promise.all([
-    sb.from('ag_conferentes').select('nome').eq('ativo', true).order('nome'),
+    sb.from('ag_conferentes').select('nome, padrao, almoco_inicio, almoco_fim').eq('ativo', true).order('nome'),
     sb.from('ag_equipe_dia').select('conferente, status, agendamento_id, fornecedor, nf, origem, atualizado_em').eq('dia', dia),
   ]);
   const por = new Map(((linhas ?? []) as LinhaBanco[]).map((l) => [l.conferente, l]));
@@ -47,6 +50,10 @@ export async function lerEquipe(sb: SupabaseClient, dia: string): Promise<LinhaE
       nf: l?.nf ?? '',
       origem: l?.origem ?? 'manual',
       atualizadoEm: l?.atualizado_em ?? null,
+      padrao: c.padrao !== false,
+      naEquipe: c.padrao !== false || !!l,
+      almocoInicio: (c.almoco_inicio as string) ?? '',
+      almocoFim: (c.almoco_fim as string) ?? '',
     };
   });
 }
