@@ -1,11 +1,12 @@
 'use client';
 
-import { ArrowLeft, Checkmark, ChevronLeft, ChevronRight, Close, EventSchedule, Information, View, WarningAlt } from '@carbon/icons-react';
+import { ArrowLeft, Checkmark, ChevronLeft, ChevronRight, Close, Edit, EventSchedule, Information, View, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
 import {
+  baixaLancada,
   calculoRecebimento,
   diaSemana,
   fmtData,
@@ -36,7 +37,7 @@ const ORDEM_ESTADO: Record<Agendamento['estado'], number> = { agendado: 0, nao_e
 function Entrega({ a, hoje }: { a: Agendamento; hoje: string }) {
   const [texto, tom] =
     a.estado === 'recebido'
-      ? ['Entregue', 'verde']
+      ? [baixaLancada(a) ? 'Entregue' : 'Entregue · sem baixa', 'verde']
       : a.estado === 'nao_entregue'
         ? ['Não entregue', 'vermelho']
         : a.estado === 'cancelado'
@@ -183,7 +184,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
         <div className={s.kpi} data-tom="amarelo">
           <span className="rotulo">Notas aguardando baixa</span>
           <div className={s.kpiValor}>{r.notasAguardando}</div>
-          <div className={s.kpiCtx}>em {doDia.filter((x) => x.estado === 'agendado').length} agendamento(s)</div>
+          <div className={s.kpiCtx}>em {doDia.filter((x) => x.estado === 'agendado' || (x.estado === 'recebido' && !baixaLancada(x))).length} agendamento(s) · inclui os recebidos sem baixa</div>
         </div>
         <div className={s.kpi} data-tom="vermelho">
           <span className="rotulo">Notas não entregues</span>
@@ -313,9 +314,15 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                               </button>
                             </>
                           )}
-                          {x.estado === 'recebido' && (
+                          {x.estado === 'recebido' && baixaLancada(x) && (
                             <button className={s.acaoLinha} onClick={() => abrir(x.id)}>
                               <View size={16} /> Ver baixa
+                            </button>
+                          )}
+                          {/* Recebido no dia, baixa só no dia seguinte: continua com Dar baixa. */}
+                          {podeEditar && x.estado === 'recebido' && !baixaLancada(x) && (
+                            <button className={s.acaoLinha} onClick={() => abrir(x.id)} title="A carga chegou; lance a baixa (normalmente no dia seguinte)">
+                              <Checkmark size={16} /> Dar baixa
                             </button>
                           )}
                         </span>
@@ -379,7 +386,10 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   );
 }
 
-/** Formulário completo da baixa (Dar baixa / Ver baixa), já preenchido a partir da linha escolhida. */
+/**
+ * Formulário completo da baixa (Dar baixa / Ver baixa), já preenchido a partir da linha escolhida.
+ * Depois de salva (baixaEm gravado), abre só para visualizar; "Editar baixa" libera para corrigir.
+ */
 function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolean }) {
   const { hoje, cadastros, salvar } = useDadosAgendamento();
   const [erro, setErro] = useState<string | null>(null);
@@ -394,6 +404,10 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gravados]);
   const [entregue, setEntregue] = useState(a.estado !== 'nao_entregue');
+  // Baixa já lançada: o formulário abre só para visualizar; "Editar baixa" libera os campos.
+  const lancada = Boolean(r?.baixaEm);
+  const [editando, setEditando] = useState(false);
+  const bloqueado = !podeEditar || (lancada && !editando);
   const calc = calculoRecebimento(horas, a.previsaoMin);
 
   const enviar = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -408,6 +422,7 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
       tipoRecebimento: t('tipoRecebimento'),
       conferente: t('conferente'),
       nfeValorTotal: n('nfeValorTotal'),
+      baixaEm: r?.baixaEm ?? new Date().toISOString(),
       ...horas,
     };
     try {
@@ -418,6 +433,7 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
       return;
     }
     setErro(null);
+    setEditando(false);
     setOk(entregue ? `Baixa lançada. Agendamento ${a.senha} entregue.` : `Agendamento ${a.senha} marcado como não entregue. Reagende ou cancele na tabela acima.`);
   };
 
@@ -440,7 +456,7 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
           <span>Este agendamento é para {a.dataAgenda === hoje ? 'hoje' : fmtData(a.dataAgenda)}. A baixa normalmente é lançada no dia seguinte à entrega.</span>
         </div>
       )}
-      <fieldset className={`${s.secao} ${s.secao5}`} disabled={!podeEditar}>
+      <fieldset className={`${s.secao} ${s.secao5}`} disabled={bloqueado}>
         <legend className="rotulo">Horários · {a.senha}</legend>
         {HORARIOS.map((h) => (
           <label key={h.campo}>
@@ -453,7 +469,7 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
         ))}
       </fieldset>
 
-      <fieldset className={`${s.secao} ${s.secao4}`} disabled={!podeEditar}>
+      <fieldset className={`${s.secao} ${s.secao4}`} disabled={bloqueado}>
         <legend className="rotulo">Dados do recebimento</legend>
         <label>
           <span className="rotulo">Data do recebimento</span>
@@ -553,14 +569,24 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
             </div>
           )}
           {ok && <div className={s.ok}>{ok}</div>}
-          <span className={p.dica}>Entregue: o agendamento passa a Recebido. Não entregue: reagende ou cancele na tabela; sem isso, fica como não entregue.</span>
+          <span className={p.dica}>
+            {lancada && !editando
+              ? `Baixa lançada em ${new Date(r!.baixaEm!).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}. Você está visualizando a baixa.`
+              : 'Entregue: o agendamento passa a Recebido. Não entregue: reagende ou cancele na tabela; sem isso, fica como não entregue.'}
+          </span>
           <div className={p.botoes}>
             <Link href={URL} className={p.botao}>
               Fechar
             </Link>
-            <button type="submit" className={p.botaoPrim}>
-              <Checkmark size={16} /> Salvar baixa
-            </button>
+            {lancada && !editando ? (
+              <button type="button" className={p.botao} onClick={() => { setEditando(true); setOk(null); }}>
+                <Edit size={16} /> Editar baixa
+              </button>
+            ) : (
+              <button type="submit" className={p.botaoPrim}>
+                <Checkmark size={16} /> Salvar baixa
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -1033,3 +1033,10 @@
 .horaLinha::-webkit-calendar-picker-indicator {
   display: none;
 }
+/* Formulário da baixa travado (baixa já lançada, só visualização). */
+.secao:disabled input:not([type='radio']),
+.secao:disabled select {
+  background: var(--superficie-alt);
+  color: var(--texto);
+  cursor: default;
+}

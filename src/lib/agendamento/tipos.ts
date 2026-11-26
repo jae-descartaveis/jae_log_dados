@@ -33,6 +33,8 @@ export interface Recebimento {
   horaFimContagem: string;
   horaSaida: string;
   nfeValorTotal: number | null;
+  /** Quando a baixa foi lançada pelo formulário (26/11/2026). null = carga marcada como recebida, baixa ainda pendente. */
+  baixaEm: string | null;
 }
 
 /**

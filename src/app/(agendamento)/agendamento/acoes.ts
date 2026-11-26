@@ -77,6 +77,7 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
         hora_inicio_contagem: r.horaInicioContagem,
         hora_fim_contagem: r.horaFimContagem,
         hora_saida: r.horaSaida,
+        baixa_em: r.baixaEm,
         nfe_valor_total: r.nfeValorTotal,
       });
       if (error) throw new Error(error.message);

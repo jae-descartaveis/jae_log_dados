@@ -10,6 +10,9 @@ export const NOME_ESTADO: Record<EstadoAgendamento, string> = {
 /** Agendado, data já passou e ainda sem baixa: aguarda baixa (se foi ontem) ou precisa ser reagendado. */
 export const semBaixa = (a: Agendamento, hoje: string) => a.estado === 'agendado' && a.dataAgenda < hoje;
 
+/** Baixa lançada pelo formulário (26/11/2026). Recebido sem ela = carga entregue, baixa ainda pendente. */
+export const baixaLancada = (a: Agendamento) => Boolean(a.recebimento?.baixaEm);
+
 /** Situação exibida: a gravada, ou "Sem baixa" quando o dia já passou sem recebimento. */
 export function situacaoExibida(a: Agendamento, hoje: string): { texto: string; tom: 'neutro' | 'verde' | 'amarelo' | 'vermelho' } {
   if (semBaixa(a, hoje)) return { texto: 'Sem baixa', tom: 'amarelo' };
@@ -86,7 +89,8 @@ export function resumir(lista: Agendamento[]): ResumoDia {
     notas: notas(() => true),
     carros: validos.length,
     notasRecebidas: notas((a) => a.estado === 'recebido'),
-    notasAguardando: notas((a) => a.estado === 'agendado'),
+    // Aguardando baixa: agendado ou recebido (marcado no dia) sem a baixa lançada ainda.
+    notasAguardando: notas((a) => a.estado === 'agendado' || (a.estado === 'recebido' && !baixaLancada(a))),
     notasNaoEntregues: notas((a) => a.estado === 'nao_entregue'),
     volumes: t.volumes,
     pesoKg: t.pesoKg,
@@ -229,6 +233,7 @@ export const recebimentoBase = (a: Agendamento, data = a.dataAgenda): Recebiment
   tipoRecebimento: '',
   conferente: '',
   nfeValorTotal: null,
+  baixaEm: null,
   ...HORARIOS_VAZIOS,
 });
 
