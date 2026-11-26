@@ -73,7 +73,7 @@ export function AoVivo() {
         </div>
       </div>
 
-      <section className={s.kpis} style={{ '--n': COLUNAS.length } as React.CSSProperties} aria-label="Cargas por etapa">
+      <section className={`${s.kpis} ${s.kpisVivo}`} style={{ '--n': COLUNAS.length } as React.CSSProperties} aria-label="Cargas por etapa">
         {COLUNAS.map((e) => (
           <div key={e} className={s.kpi} data-tom={e === 'finalizada' ? 'verde' : e === 'aguardando' ? undefined : 'amarelo'}>
             <span className="rotulo">{NOME_ETAPA[e]}</span>

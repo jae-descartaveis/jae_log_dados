@@ -999,3 +999,11 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Ao vivo: textos dos indicadores um pouco maiores (pedido de 26/11/2026). */
+.kpisVivo :global(.rotulo) {
+  font-size: 13px;
+}
+.kpisVivo .kpiCtx {
+  font-size: 13px;
+}
