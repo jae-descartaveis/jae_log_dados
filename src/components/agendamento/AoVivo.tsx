@@ -67,9 +67,6 @@ export function AoVivo() {
           >
             <Renew size={16} /> Atualizar
           </button>
-          <Link href="/agendamento/recebimento" className={p.botao}>
-            Lançar horários
-          </Link>
         </div>
       </div>
 
