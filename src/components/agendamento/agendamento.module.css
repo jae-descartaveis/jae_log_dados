@@ -1122,3 +1122,18 @@
 .tabela tbody tr[data-estado='reagendado'] td {
   color: var(--texto-sec);
 }
+
+/* Mensagem pronta para o fornecedor, no detalhe do agendamento (26/11/2026). */
+.mensagemPronta {
+  background: var(--superficie-alt);
+  border-left: 3px solid var(--jae-teal);
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.mensagemPronta p {
+  margin: 0 0 4px;
+}
+.mensagemPronta p:last-child {
+  margin-bottom: 0;
+}

@@ -1,6 +1,6 @@
 'use client';
 
-import { Close, DeliveryTruck, Edit, EventSchedule, TrashCan } from '@carbon/icons-react';
+import { Close, Copy, DeliveryTruck, Edit, EventSchedule, TrashCan } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
 import { calculoRecebimento, diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, HORARIOS, NOME_ETAPA, totaisNotas } from '@/lib/agendamento/regras';
@@ -143,6 +143,8 @@ export function DetalheAgendamento({
           </dl>
         </fieldset>
 
+        {a.estado !== 'cancelado' && <MensagemFornecedor a={a} />}
+
         {a.recebimento && (
           <fieldset className={s.secao} style={{ display: 'block' }}>
             <legend className="rotulo">Recebimento</legend>
@@ -232,5 +234,58 @@ export function DetalheAgendamento({
         </footer>
       )}
     </div>
+  );
+}
+
+/**
+ * Mensagem pronta de confirmação para o fornecedor (26/11/2026), com a data agendada e a senha do agendamento.
+ * Os trechos entre * são negrito no WhatsApp: o texto copiado mantém os asteriscos; na tela aparecem em negrito.
+ */
+export const mensagemConfirmacao = (a: Pick<Agendamento, 'dataAgenda' | 'senha'>) =>
+  `*Confirmando agendamento para o dia ${fmtData(a.dataAgenda)}*, segue senha ${a.senha} para ser apresentada no ato da entrega da NF.\n` +
+  'Lembrando que nosso horário de recebimento é de *07 as 13hs* por ordem de chegada.\n' +
+  '*Motorista e ajudantes precisam estar de calça comprida e bota.*';
+
+/** Texto com *negrito* do WhatsApp mostrado em negrito. */
+function ComNegrito({ texto }: { texto: string }) {
+  return (
+    <>
+      {texto.split(/(\*[^*]+\*)/g).map((t, i) => (t.startsWith('*') && t.endsWith('*') && t.length > 2 ? <strong key={i}>{t.slice(1, -1)}</strong> : <span key={i}>{t}</span>))}
+    </>
+  );
+}
+
+function MensagemFornecedor({ a }: { a: Agendamento }) {
+  const texto = mensagemConfirmacao(a);
+  const [copiada, setCopiada] = useState(false);
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(texto);
+    } catch {
+      // Navegador sem permissão de área de transferência: copia pelo método antigo.
+      const t = document.createElement('textarea');
+      t.value = texto;
+      document.body.appendChild(t);
+      t.select();
+      document.execCommand('copy');
+      t.remove();
+    }
+    setCopiada(true);
+    setTimeout(() => setCopiada(false), 2500);
+  };
+  return (
+    <fieldset className={s.secao} style={{ display: 'block' }}>
+      <legend className="rotulo">Mensagem para o fornecedor</legend>
+      <div className={s.mensagemPronta}>
+        {texto.split('\n').map((linha, i) => (
+          <p key={i}>
+            <ComNegrito texto={linha} />
+          </p>
+        ))}
+      </div>
+      <button type="button" className={p.botao} onClick={copiar} style={{ marginTop: 8 }}>
+        <Copy size={16} /> {copiada ? 'Mensagem copiada' : 'Copiar mensagem'}
+      </button>
+    </fieldset>
   );
 }
