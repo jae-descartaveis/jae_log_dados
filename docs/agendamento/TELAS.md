@@ -121,3 +121,8 @@ Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e *
 - **Não entregue** grava na hora e já abre, na própria linha, as opções **Reagendar** (nova data) e **Cancelar agendamento** (motivo opcional). Fechar sem escolher deixa como não entregue.
 - Depois de reagendar ou cancelar, a linha mostra **Desfazer**, que desfaz essa operação (volta a não entregue e reabre as opções); não é cancelar a nota. O reagendado continua no mesmo lugar ("Reagendado p/ dd/mm") até sair da tela.
 - O formulário do **Dar baixa** abre logo abaixo da tabela, acima da equipe de conferência.
+
+## Migração oficial e extração da base (26/11/2026)
+
+- **Migração oficial:** a base foi atualizada pelo arquivo final do sistema antigo (`AgendamentoRM.sqlite`) com `importar-legado.ts`. Regra: o arquivo vence em tudo o que sabe (datas, fornecedor, NF, portão, previsão, baixa, recebido); quando o arquivo só diz "agendado" e o sistema novo já avançou (recebido, não entregue, cancelado, reagendado), fica o sistema novo; contagem do WMS, horários lançados e tempo por nota são preservados (notas atualizadas no lugar). Baixas vindas do antigo ficam como lançadas. `--comparar` mostra as diferenças sem gravar.
+- **Extração da base completa:** Parâmetros → "Exportar base completa (.xlsx)" (só admin). O arquivo é montado no navegador (passa de 7 MB, acima do limite de resposta da Vercel). Abas: **Notas** (uma linha por nota com agendamento, baixa e contagem do WMS: para filtros e tabela dinâmica) e uma aba por tabela do banco com os nomes originais das colunas (cópia de segurança). No computador: `npx tsx --env-file=.env.local scripts/agendamento/exportar-base.ts` (grava em `dados-locais/`).

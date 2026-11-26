@@ -1,7 +1,7 @@
 'use client';
 
 import { salvarParametros } from '@/app/(agendamento)/agendamento/acoes';
-import { Add, Close, Information } from '@carbon/icons-react';
+import { Add, Close, Download, Information } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
 import { usuarioWmsDoNome } from '@/lib/agendamento/equipe';
@@ -49,6 +49,25 @@ export function Parametros({ janela, cadastros, conferentes: confIniciais }: { j
     setSalvando(false);
     setMsg('erro' in r ? { ok: false, texto: r.erro } : { ok: true, texto: 'Parâmetros salvos.' });
   };
+  // Montada no navegador (o arquivo passa do limite de resposta do servidor); a biblioteca só carrega ao clicar.
+  const [exportando, setExportando] = useState(false);
+  const exportar = async () => {
+    setExportando(true);
+    try {
+      const [{ planilhaBaseCompleta }, { supabaseNavegador }] = await Promise.all([import('@/lib/agendamento/exportar'), import('@/lib/supabase/navegador')]);
+      const bytes = await planilhaBaseCompleta(supabaseNavegador());
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `agendamento-base-completa-${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setMsg({ ok: false, texto: `Não foi possível exportar: ${e instanceof Error ? e.message : e}` });
+    } finally {
+      setExportando(false);
+    }
+  };
   const campo = (k: keyof JanelaRecebimento, v: string) => setJ((x) => ({ ...x, [k]: typeof x[k] === 'number' ? Number(v) || 0 : v }));
 
   return (
@@ -60,6 +79,10 @@ export function Parametros({ janela, cadastros, conferentes: confIniciais }: { j
         </div>
       </div>
       <div className={s.acoes} style={{ justifyContent: 'flex-end' }}>
+        {/* Extração da base completa (26/11/2026): .xlsx com a aba de análise (uma linha por nota) e uma aba por tabela. */}
+        <button className={p.botao} onClick={exportar} disabled={exportando} title="Planilha com todos os agendamentos, notas, baixas, equipe e cadastros">
+          <Download size={16} /> {exportando ? 'Gerando a planilha...' : 'Exportar base completa (.xlsx)'}
+        </button>
         {msg && <span style={{ color: msg.ok ? 'var(--verde)' : 'var(--vermelho)', fontSize: 13 }}>{msg.texto}</span>}
         <button className={p.botaoPrim} onClick={gravar} disabled={salvando}>
           {salvando ? 'Salvando...' : 'Salvar parâmetros'}
