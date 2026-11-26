@@ -1,10 +1,10 @@
 'use client';
 
-import { Add, Close, Copy, Edit, Password, UserFollow, WarningAlt } from '@carbon/icons-react';
+import { Add, Close, Edit, Password, UserFollow, WarningAlt } from '@carbon/icons-react';
 import { useActionState, useEffect, useMemo, useState } from 'react';
 import m from '@/components/comum/painel.module.css';
 import type { Papel } from '@/lib/supabase/servidor';
-import { alterarPapel, atualizarUsuario, criarUsuario, gerarNovaSenha, type Resposta } from './acoes';
+import { alterarPapel, atualizarUsuario, criarUsuario, definirSenha, type Resposta } from './acoes';
 import s from './usuarios.module.css';
 
 export interface LinhaUsuario {
@@ -204,28 +204,28 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaU
   );
 }
 
-function SenhaGerada({ senha }: { senha: string }) {
-  const [copiado, setCopiado] = useState(false);
+/**
+ * Senha escolhida pelo administrador (26/11/2026: não há mais senha provisória de primeiro acesso).
+ * `form` liga os campos a outro formulário (na edição, a senha tem formulário próprio).
+ */
+function CamposSenha({ form, rotulo }: { form?: string; rotulo: string }) {
+  const [ver, setVer] = useState(false);
   return (
-    <div className={s.senha}>
-      <span className="rotulo">Senha provisória</span>
-      <div className={s.senhaLinha}>
-        <code className="mono">{senha}</code>
-        <button
-          type="button"
-          className={m.botao}
-          onClick={() => {
-            navigator.clipboard.writeText(senha);
-            setCopiado(true);
-          }}
-        >
-          <Copy size={16} /> {copiado ? 'Copiada' : 'Copiar'}
-        </button>
-      </div>
-      <p className={m.dica}>
-        Anote agora: ela não será mostrada de novo. Envie ao usuário por um canal privado e peça para trocar em <strong>Minha conta</strong> no primeiro acesso.
-      </p>
-    </div>
+    <fieldset className={s.acessos} style={{ alignSelf: 'stretch' }}>
+      <legend className="rotulo">{rotulo}</legend>
+      <label>
+        <span className="rotulo">Senha (mínimo 8 caracteres)</span>
+        <input name="senha" type={ver ? 'text' : 'password'} form={form} minLength={8} autoComplete="new-password" />
+      </label>
+      <label>
+        <span className="rotulo">Repetir a senha</span>
+        <input name="confirmar" type={ver ? 'text' : 'password'} form={form} minLength={8} autoComplete="new-password" />
+      </label>
+      <label className={m.check}>
+        <input type="checkbox" checked={ver} onChange={(e) => setVer(e.target.checked)} />
+        Mostrar a senha
+      </label>
+    </fieldset>
   );
 }
 
@@ -240,7 +240,6 @@ function Retorno({ r }: { r: Resposta | null }) {
   return (
     <>
       <div className={s.ok}>{r.mensagem}</div>
-      {r.senha && <SenhaGerada senha={r.senha} />}
     </>
   );
 }
@@ -303,7 +302,8 @@ function FormNovo() {
               <input name="email" type="email" required />
             </label>
             <CamposAcesso />
-            <p className={m.dica}>O sistema gera uma senha provisória, que aparece uma única vez depois de criar.</p>
+            <CamposSenha rotulo="Senha de acesso" />
+            <p className={m.dica}>A pessoa já entra com esta senha; pode trocar depois em Minha conta.</p>
           </>
         )}
         <Retorno r={r} />
@@ -323,9 +323,7 @@ function FormNovo() {
 
 function FormEditar({ u, eu }: { u: LinhaUsuario; eu: boolean }) {
   const [r, acao, enviando] = useActionState(atualizarUsuario, null);
-  const [rs, acaoSenha, gerando] = useActionState(gerarNovaSenha, null);
-  const [confirmarSenha, setConfirmarSenha] = useState(false);
-  useEffect(() => setConfirmarSenha(false), [rs]);
+  const [rs, acaoSenha, definindo] = useActionState(definirSenha, null);
 
   return (
     <div className={s.form}>
@@ -348,23 +346,11 @@ function FormEditar({ u, eu }: { u: LinhaUsuario; eu: boolean }) {
 
         {u.ativo !== null && (
           <section className={s.secaoSenha}>
-            <span className="rotulo">Senha</span>
-            <p className={m.dica}>Gera uma nova senha provisória; a atual deixa de funcionar na hora.</p>
-            {!confirmarSenha ? (
-              <button type="button" className={m.botao} onClick={() => setConfirmarSenha(true)}>
-                <Password size={16} /> Gerar nova senha
-              </button>
-            ) : (
-              <span className={s.confirmar}>
-                Confirmar troca da senha de {u.nome ?? u.email}?
-                <button type="submit" form="form-senha" className={m.botaoPrim} disabled={gerando}>
-                  {gerando ? 'Gerando...' : 'Sim, gerar'}
-                </button>
-                <button type="button" className={m.botao} onClick={() => setConfirmarSenha(false)}>
-                  Cancelar
-                </button>
-              </span>
-            )}
+            <CamposSenha form="form-senha" rotulo="Nova senha" />
+            <p className={m.dica}>Define uma nova senha para {u.nome ?? u.email}; a atual deixa de funcionar na hora.</p>
+            <button type="submit" form="form-senha" className={m.botao} disabled={definindo}>
+              <Password size={16} /> {definindo ? 'Definindo...' : 'Definir nova senha'}
+            </button>
             <Retorno r={rs} />
           </section>
         )}

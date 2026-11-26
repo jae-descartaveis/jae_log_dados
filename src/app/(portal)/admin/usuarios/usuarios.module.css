@@ -129,23 +129,6 @@
   padding: 8px 10px;
   font-size: 13px;
 }
-.senha {
-  border: 1px solid var(--borda-forte);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.senhaLinha {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.senhaLinha code {
-  font-size: 18px;
-  letter-spacing: 0.08em;
-}
 .secaoSenha {
   border-top: 1px solid var(--borda);
   padding-top: 12px;

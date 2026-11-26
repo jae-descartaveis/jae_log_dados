@@ -19,9 +19,13 @@ export async function entrar(_: ResultadoLogin, form: FormData): Promise<Resulta
   return { ok: true };
 }
 
+/**
+ * Sair: encerra só a sessão DESTE navegador (scope local). A mesma conta pode estar aberta em vários
+ * aparelhos ao mesmo tempo (26/11/2026); sair num não derruba os outros.
+ */
 export async function sair() {
   const sb = await supabaseServidor();
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' });
   redirect('/login');
 }
 

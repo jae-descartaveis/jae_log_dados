@@ -1,17 +1,22 @@
 'use server';
 
-import { randomInt } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { exigirAdmin, supabaseAdmin, type Papel } from '@/lib/supabase/servidor';
 
-export type Resposta = { ok: true; mensagem: string; senha?: string } | { ok: false; erro: string };
+export type Resposta = { ok: true; mensagem: string } | { ok: false; erro: string };
 
 const PAPEIS: Papel[] = ['admin', 'operador', 'leitor'];
-const CARACTERES = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 
-/** Senha provisória de 12 caracteres, sem letras ambíguas (0/O, 1/l/I). */
-function senhaProvisoria() {
-  return Array.from({ length: 12 }, () => CARACTERES[randomInt(CARACTERES.length)]).join('');
+/**
+ * Senha escolhida pelo administrador (26/11/2026: não há mais senha provisória de primeiro acesso).
+ * Mesma regra da troca em Minha conta: pelo menos 8 caracteres, digitada duas vezes igual.
+ */
+function lerSenha(form: FormData): { senha: string } | { erro: string } {
+  const senha = String(form.get('senha') ?? '');
+  const confirmar = String(form.get('confirmar') ?? '');
+  if (senha.length < 8) return { erro: 'A senha precisa ter pelo menos 8 caracteres.' };
+  if (senha !== confirmar) return { erro: 'A confirmação não confere com a senha.' };
+  return { senha };
 }
 
 /** Papel num sistema; vazio = sem acesso a ele. */
@@ -43,8 +48,10 @@ export async function criarUsuario(_: Resposta | null, form: FormData): Promise<
     if (nome.length < 2) return { ok: false, erro: 'Informe o nome.' };
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, erro: 'E-mail inválido.' };
 
+    const s = lerSenha(form);
+    if ('erro' in s) return { ok: false, erro: s.erro };
+    const senha = s.senha;
     const adm = supabaseAdmin();
-    const senha = senhaProvisoria();
     const { data, error } = await adm.auth.admin.createUser({ email, password: senha, email_confirm: true, user_metadata: { nome } });
     if (error) return { ok: false, erro: /already|registered|exists/i.test(error.message) ? 'Já existe um usuário com esse e-mail.' : error.message };
 
@@ -54,7 +61,7 @@ export async function criarUsuario(_: Resposta | null, form: FormData): Promise<
       return { ok: false, erro: `Erro ao criar o perfil: ${ep.message}` };
     }
     revalidatePath('/admin/usuarios');
-    return { ok: true, mensagem: `Usuário ${email} criado.`, senha };
+    return { ok: true, mensagem: `Usuário ${email} criado com a senha definida. Passe a senha à pessoa por um canal privado.` };
   } catch (e) {
     return falha(e);
   }
@@ -98,15 +105,17 @@ export async function alterarPapel(id: string, sistema: 'monitoramento' | 'agend
   }
 }
 
-export async function gerarNovaSenha(_: Resposta | null, form: FormData): Promise<Resposta> {
+/** Administrador define uma nova senha para o usuário; a anterior deixa de funcionar na hora. */
+export async function definirSenha(_: Resposta | null, form: FormData): Promise<Resposta> {
   try {
     await exigirAdmin();
     const id = String(form.get('id') ?? '');
     if (!id) return { ok: false, erro: 'Usuário não informado.' };
-    const senha = senhaProvisoria();
-    const { error } = await supabaseAdmin().auth.admin.updateUserById(id, { password: senha });
+    const s = lerSenha(form);
+    if ('erro' in s) return { ok: false, erro: s.erro };
+    const { error } = await supabaseAdmin().auth.admin.updateUserById(id, { password: s.senha });
     if (error) return { ok: false, erro: error.message };
-    return { ok: true, mensagem: 'Nova senha provisória gerada.', senha };
+    return { ok: true, mensagem: 'Nova senha definida. Passe à pessoa por um canal privado.' };
   } catch (e) {
     return falha(e);
   }

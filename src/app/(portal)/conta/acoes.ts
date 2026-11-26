@@ -1,11 +1,12 @@
 'use server';
 
-import { supabaseServidor, usuarioAtual } from '@/lib/supabase/servidor';
+import { supabaseServidor, usuarioPortal } from '@/lib/supabase/servidor';
 
 export type RespostaSenha = { ok: boolean; mensagem: string } | null;
 
 export async function trocarSenha(_: RespostaSenha, form: FormData): Promise<RespostaSenha> {
-  const u = await usuarioAtual();
+  // Qualquer perfil ativo troca a própria senha (antes só quem tinha o Monitoramento).
+  const u = await usuarioPortal();
   if (!u) return { ok: false, mensagem: 'Sessão expirada. Entre novamente.' };
   const atual = String(form.get('atual') ?? '');
   const nova = String(form.get('nova') ?? '');
