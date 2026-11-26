@@ -28,16 +28,6 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.prototipo {
-  border-left: 3px solid var(--amarelo);
-  background: var(--amarelo-bg);
-  padding: 6px 12px;
-  font-size: 12px;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
 /* ---------- Faixa de filtros ---------- */
 .filtros {
   background: var(--superficie);
@@ -119,7 +109,8 @@
 /* ---------- Indicadores (faixa horizontal, DESIGN §6 KPI) ---------- */
 .kpis {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  /* Quantidade de indicadores da faixa: style={{ "--n": 4 }} (padrão 6). */
+  grid-template-columns: repeat(var(--n, 6), 1fr);
   background: var(--superficie);
   border: 1px solid var(--borda);
 }
@@ -761,4 +752,250 @@
 .tabela td[data-acima] {
   color: var(--vermelho);
   font-weight: 600;
+}
+
+/* ---------- Tempo por portão, abaixo da tabela da Agenda (26/11/2026) ---------- */
+.portoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+.portao {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--jae-teal);
+}
+.portao[data-estourou='true'] {
+  border-left-color: var(--vermelho);
+}
+.portao[data-estourou='true'] .ocupacaoBarra span {
+  background: var(--vermelho);
+}
+.portao[data-estourou='true'] .portaoCab .mono {
+  color: var(--vermelho);
+  font-weight: 600;
+}
+.portaoCab {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+.portaoSenhas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 12px;
+}
+.portaoSenhas .linkSenha {
+  color: var(--teal-700);
+}
+
+/* ---------- Recebimento: horários na linha, entregue / não entregue (26/11/2026) ---------- */
+.kpi[data-tom='vermelho'] {
+  border-top-color: var(--vermelho);
+}
+.secao5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.tabelaRecebimento td {
+  vertical-align: middle;
+}
+.colHora {
+  width: 92px;
+}
+.horaLinha {
+  width: 86px;
+  height: 26px;
+  padding: 0 4px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  font-family: var(--fonte-mono);
+  font-size: 12px;
+}
+.horaLinha:focus {
+  outline: none;
+  border: 2px solid var(--jae-teal);
+  padding: 0 3px;
+}
+.horaLinha[data-gravando] {
+  opacity: 0.5;
+}
+.wms {
+  margin-left: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0 3px;
+  border: 1px solid var(--borda-forte);
+  color: var(--texto-sec);
+  vertical-align: middle;
+}
+.acoesLinha {
+  display: inline-flex;
+  gap: 4px;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+.acaoLinha[data-tom='verde'] {
+  color: var(--verde);
+  border-color: var(--verde);
+}
+.acaoLinha[data-tom='verde']:hover {
+  background: var(--verde-bg);
+}
+.acaoLinha[data-tom='vermelho'] {
+  color: var(--vermelho);
+  border-color: var(--vermelho);
+}
+.acaoLinha[data-tom='vermelho']:hover {
+  background: var(--vermelho-bg);
+}
+.tabela tbody tr[data-estado='nao_entregue'] td:first-child {
+  box-shadow: inset 3px 0 0 var(--vermelho);
+}
+.entregaEscolha {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.entregaEscolha > span:last-child {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  height: 34px;
+  font-size: 13px;
+}
+.entregaEscolha label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.entregaEscolha input {
+  accent-color: var(--teal-700);
+  margin: 0;
+}
+@media (max-width: 1000px) {
+  .secao5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Ao vivo: quadro do dia por etapa (26/11/2026) ---------- */
+.quadro {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+.quadroColuna {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 120px;
+  padding: 8px;
+  background: var(--superficie-alt);
+  border: 1px solid var(--borda);
+  border-top: 3px solid var(--borda-forte);
+}
+.quadroColuna[data-etapa='chegou'],
+.quadroColuna[data-etapa='descarregando'],
+.quadroColuna[data-etapa='contagem'] {
+  border-top-color: var(--amarelo);
+}
+.quadroColuna[data-etapa='finalizada'] {
+  border-top-color: var(--verde);
+}
+.quadroTitulo {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+  margin: 0 0 2px;
+}
+.quadroTitulo span {
+  font-family: var(--fonte-mono);
+  color: var(--texto);
+}
+.quadroVazio {
+  font-size: 12px;
+  color: var(--texto-desab);
+}
+.cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  color: var(--texto);
+  text-decoration: none;
+  font-size: 12px;
+}
+.cartao:hover {
+  border-color: var(--jae-teal);
+}
+.cartao strong {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cartaoCab {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--texto-sec);
+}
+.cartaoInfo {
+  color: var(--texto-sec);
+}
+.cartaoHora {
+  font-family: var(--fonte-mono);
+  font-size: 11px;
+  color: var(--teal-700);
+}
+@media (max-width: 1100px) {
+  .quadro {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .quadro {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Dashboard do Agendamento (26/11/2026) ---------- */
+.painelGrafico {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  min-width: 0;
+}
+.grafico {
+  position: relative;
+  height: 260px;
+}
+.duasColunas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 1000px) {
+  .duasColunas {
+    grid-template-columns: 1fr;
+  }
 }

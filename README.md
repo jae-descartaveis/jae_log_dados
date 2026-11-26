@@ -5,7 +5,7 @@ Portal web da **JAE Descartáveis** com um login único e dois sistemas:
 | Sistema | Situação | O que faz |
 |---|---|---|
 | **Monitoramento** | Em produção (Vercel) | Indicadores de entregas e devoluções: dashboard, comparativo, ao vivo, importação de planilhas, relatórios em PDF. |
-| **Agendamento** | Em produção (Vercel), primeira versão | Agendamento de entregas a partir das ordens de compra (SIG2000). |
+| **Agendamento** | Em produção (Vercel), primeira versão | Agendamento e recebimento de cargas de fornecedores: agenda, recebimento (baixa), ao vivo, dashboard, agendamento diário. |
 
 Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas liberados para ele. Se só tiver um, entra direto nele. A tela **Usuários** fica fora dos dois sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
 
@@ -80,13 +80,13 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (auth)/                login, ações de entrar/sair, sem-acesso
     │   ├── (portal)/              fora dos sistemas: inicio (Sistemas), conta, admin/usuarios
     │   ├── (monitoramento)/       dashboard, comparativo, ao-vivo, importar, relatorio (página do PDF)
-    │   ├── (agendamento)/         layout (dados), agendamento (agenda), /recebimento, /relatorio, /parametros
+    │   ├── (agendamento)/         layout (dados), agendamento (agenda), /dashboard, /ao-vivo, /recebimento, /relatorio, /parametros
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
     │   ├── comum/                 Topo, SessaoDaAba, pagina.module.css, painel.module.css
     │   ├── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/
-    │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, RelatorioDiario, Parametros, DadosAgendamento
+    │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, AoVivo, PainelAgendamento, RelatorioDiario, Parametros, DadosAgendamento
     └── lib/
         ├── supabase/              clientes do Supabase, usuário logado, cookies de sessão
         ├── ui/                    cores.ts (tokens do CSS para o Chart.js)
@@ -150,15 +150,17 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 
 ### Agendamento
 
-**Situação:** ligado ao banco (tabelas `ag_*`, migração 0019) desde 25/11/2026; o histórico do sistema antigo (RM, SQLite) entra pelo script `scripts/agendamento/importar-legado.ts`. Ficaram de fora: valor da nota, pallets e placa. Levantamento das telas do sistema atual e de cada campo em [docs/agendamento/TELAS.md](docs/agendamento/TELAS.md).
+**Situação:** ligado ao banco (tabelas `ag_*`, migração 0019) desde 25/11/2026; 5 horários da baixa e situação "Não entregue" na migração 0021 (26/11/2026); a busca de dados da OC no SIG2000 foi cancelada (tudo é digitado); o histórico do sistema antigo (RM, SQLite) entra pelo script `scripts/agendamento/importar-legado.ts`. Ficaram de fora: valor da nota, pallets e placa. Levantamento das telas do sistema atual e de cada campo em [docs/agendamento/TELAS.md](docs/agendamento/TELAS.md).
 
 | Tela / função | Arquivo |
 |---|---|
-| Agenda (`/agendamento`): busca, indicadores do dia, tabela | [src/app/(agendamento)/agendamento/page.tsx](src/app/(agendamento)/agendamento/page.tsx) · [components/agendamento/Agenda.tsx](src/components/agendamento/Agenda.tsx) |
-| Novo agendamento / editar (painel lateral) | [components/agendamento/FormAgendamento.tsx](src/components/agendamento/FormAgendamento.tsx) |
+| Agenda (`/agendamento`): busca, indicadores do dia, tabela e, abaixo dela, o tempo de recebimento por portão | [src/app/(agendamento)/agendamento/page.tsx](src/app/(agendamento)/agendamento/page.tsx) · [components/agendamento/Agenda.tsx](src/components/agendamento/Agenda.tsx) |
+| Novo agendamento / editar (painel lateral): campos digitáveis com sugestões dos Parâmetros; valor novo vira opção sozinho | [components/agendamento/FormAgendamento.tsx](src/components/agendamento/FormAgendamento.tsx) |
 | Detalhe, cancelar, reagendar, excluir (painel lateral) | [components/agendamento/DetalheAgendamento.tsx](src/components/agendamento/DetalheAgendamento.tsx) |
-| **Recebimento** (`/agendamento/recebimento`): baixa no dia seguinte; abre com a linha marcada na Agenda (`?agendamento=id`) | [app/(agendamento)/agendamento/recebimento/page.tsx](src/app/(agendamento)/agendamento/recebimento/page.tsx) · [components/agendamento/Recebimento.tsx](src/components/agendamento/Recebimento.tsx) |
+| **Recebimento** (`/agendamento/recebimento`): baixa no dia seguinte; indicadores (notas recebidas/totais, aguardando baixa, não entregues); 5 horários editáveis na linha; Recebido / Não entregue (→ reagendar ou cancelar); abre com a linha marcada na Agenda (`?agendamento=id`) | [app/(agendamento)/agendamento/recebimento/page.tsx](src/app/(agendamento)/agendamento/recebimento/page.tsx) · [components/agendamento/Recebimento.tsx](src/components/agendamento/Recebimento.tsx) |
 | Reagendar e situação exibida ("Sem baixa", "Reagendado") | [components/agendamento/Reagendar.tsx](src/components/agendamento/Reagendar.tsx) |
+| **Dashboard** (`/agendamento/dashboard`): pedidos (notas) por dia, entregues, tempos de operação, por portão e por fornecedor | [app/(agendamento)/agendamento/dashboard/page.tsx](src/app/(agendamento)/agendamento/dashboard/page.tsx) · [components/agendamento/PainelAgendamento.tsx](src/components/agendamento/PainelAgendamento.tsx) |
+| **Ao vivo** (`/agendamento/ao-vivo`): cargas de hoje por etapa (aguardando, no pátio, descarregando, contagem, finalizada), atualiza a cada minuto | [app/(agendamento)/agendamento/ao-vivo/page.tsx](src/app/(agendamento)/agendamento/ao-vivo/page.tsx) · [components/agendamento/AoVivo.tsx](src/components/agendamento/AoVivo.tsx) |
 | Dados compartilhados entre as telas (carregados do banco no layout) | [components/agendamento/DadosAgendamento.tsx](src/components/agendamento/DadosAgendamento.tsx) · [app/(agendamento)/layout.tsx](src/app/(agendamento)/layout.tsx) |
 | Gravação (salvar, excluir, parâmetros) | [app/(agendamento)/agendamento/acoes.ts](src/app/(agendamento)/agendamento/acoes.ts) |
 | Importação do sistema antigo (uma vez; `--previa` não grava) | [scripts/agendamento/importar-legado.ts](scripts/agendamento/importar-legado.ts) |
@@ -166,7 +168,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 | Parâmetros: janela de recebimento e cadastros (`/agendamento/parametros`, só admin) | [app/(agendamento)/agendamento/parametros/page.tsx](src/app/(agendamento)/agendamento/parametros/page.tsx) · [components/agendamento/Parametros.tsx](src/components/agendamento/Parametros.tsx) |
 | Estilos | `agendamento.module.css`, `relatorio.module.css`, `parametros.module.css` (em `components/agendamento/`) |
 
-**Regras e dados** (`src/lib/agendamento/`): `tipos.ts` (Agendamento com várias Notas, Recebimento, cadastros, janela), `regras.ts` (situações, "sem baixa", linhas por nota, totais, senha, busca, formatação, limite de tempo do dia, cálculo do recebimento), `banco.ts` (leitura das tabelas `ag_*`).
+**Regras e dados** (`src/lib/agendamento/`): `tipos.ts` (Agendamento com várias Notas, Recebimento, cadastros, janela), `regras.ts` (situações, "sem baixa", linhas por nota, totais, senha, busca, formatação, limite de tempo do dia e por portão, 5 horários e cálculo do recebimento, etapas do Ao vivo, opções digitadas), `banco.ts` (leitura das tabelas `ag_*`).
 
 Ao criar arquivos novos do Agendamento, seguir o mesmo padrão: telas em `src/app/(agendamento)/`, APIs em `src/app/api/agendamento/`, componentes em `src/components/agendamento/`, regras em `src/lib/agendamento/`, scripts em `scripts/agendamento/`, documentação em `docs/agendamento/`. Tabelas novas com RLS por `papel_agendamento_atual()`.
 

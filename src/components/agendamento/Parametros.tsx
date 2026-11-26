@@ -16,8 +16,8 @@ const LISTAS: { id: keyof Cadastros; titulo: string; dica?: string }[] = [
   { id: 'compradores', titulo: 'Compradores' },
   { id: 'conferentes', titulo: 'Conferentes' },
   { id: 'tiposRecebimento', titulo: 'Tipos de recebimento' },
-  { id: 'fornecedores', titulo: 'Fornecedores', dica: 'Vão passar a vir do SIG2000.' },
-  { id: 'solicitantes', titulo: 'Quem solicitou', dica: 'Nomes novos digitados no agendamento entram aqui sozinhos.' },
+  { id: 'fornecedores', titulo: 'Fornecedores' },
+  { id: 'solicitantes', titulo: 'Quem solicitou' },
 ];
 
 /** Minutos úteis da janela (fim − início − almoço) × boxes ÷ tempo por box = carros por dia. */
@@ -106,6 +106,7 @@ export function Parametros({ janela, cadastros }: { janela: JanelaRecebimento; c
 
       <section className={c.bloco}>
         <h2 className="rotulo">Cadastros</h2>
+        <p className={p.dica}>Valores novos digitados no agendamento (fornecedor, comprador, portão, veículo, carga, produto, quem solicitou) entram nestas listas sozinhos.</p>
         <div className={c.listas}>
           {LISTAS.map((l) => (
             <ListaEditavel

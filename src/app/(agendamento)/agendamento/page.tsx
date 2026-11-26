@@ -5,7 +5,7 @@ import { usuarioAgendamento } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
 
-/** Agenda (protótipo visual: dados fictícios do layout do Agendamento, nada é gravado). */
+/** Agenda: agendamentos do banco (carregados no layout do Agendamento). */
 export default async function PaginaAgendamento() {
   const usuario = await usuarioAgendamento();
   if (!usuario) redirect('/inicio');

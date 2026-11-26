@@ -1,6 +1,6 @@
 # Agendamento: telas e campos
 
-Levantamento das telas do sistema atual (programa instalado "Controle de Agendamento de Cargas", RM Business Solutions, prints de 25/11/2026) e onde cada campo fica no sistema novo. A **origem de cada dado** (SIG2000, digitação, cálculo) é o próximo passo e vai preencher a coluna "Origem".
+Levantamento das telas do sistema atual (programa instalado "Controle de Agendamento de Cargas", RM Business Solutions, prints de 25/11/2026) e onde cada campo fica no sistema novo. Tudo é digitado no próprio sistema: a busca de dados da OC no SIG2000 foi **cancelada** (26/11/2026). Início e fim da contagem vão passar a vir do WMS (a definir).
 
 > **Situação:** protótipo visual. As telas usam dados fictícios ([src/lib/agendamento/exemplo.ts](../../src/lib/agendamento/exemplo.ts)) e nada é gravado.
 
@@ -25,8 +25,8 @@ Levantamento das telas do sistema atual (programa instalado "Controle de Agendam
 | Senha | `senha` (5 dígitos, gerada ao salvar) | cabeçalho do painel | cálculo |
 | Data Agenda | `dataAgenda` | Entrega | a definir |
 | Data Contato | `dataContato` | Entrega | a definir |
-| Ordem Compra | `notas[].ordemCompra` | Notas fiscais (por nota) | a definir (SIG2000: pedidos de compra) |
-| Fornecedor | `fornecedor` | Pedido | a definir (SIG2000: fornecedores) |
+| Ordem Compra | `notas[].ordemCompra` | Notas fiscais (por nota) | digitação |
+| Fornecedor | `fornecedor` | Pedido | digitação (sugestões dos Parâmetros; nome novo vira opção) |
 | Comprador | `comprador` | Pedido | a definir |
 | Tipo Produto | `notas[].tipoProduto` | Notas fiscais (por nota) | a definir |
 | Quantidade | `notas[].quantidade` (volumes) | Notas fiscais (por nota) | a definir |
@@ -52,8 +52,10 @@ Levantamento das telas do sistema atual (programa instalado "Controle de Agendam
 | Tipo Recebimento (Próprio...) | `tipoRecebimento` |
 | Conferente | `conferente` |
 | Placa | `placa` |
-| NFE Hora Entrada | `horaEntrada` |
-| Hora Início Desc. / Hora Fim Desc. | `horaInicioDescarga` / `horaFimDescarga` |
+| NFE Hora Entrada | `horaChegada` (horário de chegada) |
+| Hora Início Desc. | `horaEntradaDescarga` (entrada para descarga) |
+| (não existia) | `horaInicioContagem` / `horaFimContagem` (virão do WMS) |
+| Hora Fim Desc. | `horaSaida` (horário de saída; no histórico, o fim da descarga) |
 | Qtde pallet | `pallets` |
 | NFE Valor Total | `nfeValorTotal` |
 | Tipo Carga, Local Recebimento | já estão no agendamento (não repetidos) |
@@ -74,7 +76,7 @@ Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e *
 
 ## Rotina da baixa e reagendamento (informado em 25/11/2026)
 
-- A **baixa** (tela Recebimento) é lançada **no dia seguinte** ao da entrega, para as cargas agendadas que de fato chegaram. Por isso a tela abre em **ontem** e lista o que daquele dia aguarda baixa (ações por linha: **Dar baixa** e **Reagendar**), seguido das baixas já lançadas.
+- A **baixa** (tela Recebimento) é lançada **no dia seguinte** ao da entrega, para as cargas agendadas que de fato chegaram. Por isso a tela abre em **ontem** e lista o que daquele dia aguarda baixa (revisão de 26/11/2026): uma tabela só com as cargas do dia, os **5 horários sempre à mostra e editáveis na linha** (gravam ao sair do campo) e a coluna **Entrega**. Ações: **Dar baixa** (formulário completo), **Recebido** (entregue, sem abrir o formulário) e **Não entregue**; a não entregue ganha **Reagendar** e **Cancelar** e, sem nenhum dos dois, continua como não entregue (situação `nao_entregue`, migração 0021). Indicadores no topo: notas recebidas/totais, notas aguardando baixa, não entregues, tempo médio na doca.
 - Agendamento com o dia já passado e sem baixa aparece como **Sem baixa** (marca amarela na linha). A Agenda avisa quantos existem e filtra por eles ("Ver pendentes" / situação "Sem baixa").
 - **Cargas sem baixa que passaram do dia são reagendadas:** o Reagendar troca a data, guarda a anterior em `reagendamentos` (aparece como "Reagendado" e no detalhe "Datas anteriores") e volta o agendamento para aguardando. Ainda a confirmar: o reagendamento é sempre manual ou deve ser automático (ex.: virar o dia empurra para o próximo dia útil)?
 - Fluxo pela Agenda: marcar a linha (clique) → **Recebimento** na barra de ações → tela Recebimento com o bloco "Agendamento (somente leitura)" preenchido e os campos da chegada para lançar.
@@ -87,3 +89,11 @@ Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e *
 - **Agenda:** uma linha por nota. As notas seguintes do mesmo agendamento mostram os dados do carro em cinza, e a primeira mostra "N NFs". Marcar qualquer linha marca o agendamento inteiro. Indicadores: notas agendadas (em N agendamentos), notas recebidas, notas aguardando.
 - **Agendamento diário:** uma linha por nota; "Notas agendadas" no cabeçalho.
 - **Recebimento:** a baixa é por agendamento (o carro chega uma vez); o valor total da NF-e já vem com a soma das notas, e o bloco somente leitura lista as notas.
+
+## Revisão de 26/11/2026
+
+- **Agenda:** os indicadores "Notas recebidas" e "Notas aguardando" foram para o Recebimento. Abaixo da tabela, o **tempo de recebimento por portão**: cada portão tem a janela útil do dia (fim − início − almoço); local com dois portões (ex.: "PORTÕES 85/89") ocupa o tempo previsto inteiro nos dois. O cálculo geral do dia continua no topo.
+- **Novo agendamento:** fornecedor, comprador, portão, veículo, carga, produto e quem solicitou são campos digitáveis com sugestões dos Parâmetros; um valor novo é gravado como opção ao salvar.
+- **Horários da baixa:** chegada, entrada para descarga, início da contagem, fim da contagem, saída. Tempos calculados: espera no pátio (chegada → entrada para descarga), na doca (entrada para descarga → saída), contagem, operação (chegada → saída) e doca × previsão.
+- **Ao vivo** (`/agendamento/ao-vivo`): cargas de hoje por etapa, pelo último horário lançado: aguardando chegada, no pátio, descarregando, em contagem, entrega finalizada. Atualiza a cada minuto.
+- **Dashboard** (`/agendamento/dashboard`): pedidos (notas) por dia separados em entregues, aguardando baixa e não entregues; % entregue; tempo de operação por dia; tempos médios por etapa; notas por portão; fornecedores com mais notas. Períodos: 7, 30, 90 dias ou mês atual.

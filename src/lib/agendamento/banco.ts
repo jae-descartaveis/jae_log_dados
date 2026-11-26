@@ -71,9 +71,11 @@ interface LinhaRec {
   local: string;
   tipo_recebimento: string;
   conferente: string;
-  hora_entrada: string;
-  hora_inicio_descarga: string;
-  hora_fim_descarga: string;
+  hora_chegada: string;
+  hora_entrada_descarga: string;
+  hora_inicio_contagem: string;
+  hora_fim_contagem: string;
+  hora_saida: string;
   nfe_valor_total: number | null;
 }
 
@@ -81,7 +83,7 @@ export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: 
   const [ags, notas, recs, cads, par] = await Promise.all([
     todas<LinhaAg>(sb, 'ag_agendamentos', 'id,senha,data_agenda,data_contato,fornecedor,comprador,tipo_veiculo,tipo_carga,local,previsao_min,solicitante,solicita_original,estado,estado_carga,reagendamentos,fora_indicadores,motivo_cancelamento', 'id'),
     todas<LinhaNota>(sb, 'ag_notas', 'agendamento_id,ordem,ordem_compra,nf_numero,tipo_produto,quantidade,peso_kg,xml', 'id'),
-    todas<LinhaRec>(sb, 'ag_recebimentos', 'agendamento_id,data,tipo_carga,local,tipo_recebimento,conferente,hora_entrada,hora_inicio_descarga,hora_fim_descarga,nfe_valor_total', 'agendamento_id'),
+    todas<LinhaRec>(sb, 'ag_recebimentos', 'agendamento_id,data,tipo_carga,local,tipo_recebimento,conferente,hora_chegada,hora_entrada_descarga,hora_inicio_contagem,hora_fim_contagem,hora_saida,nfe_valor_total', 'agendamento_id'),
     todas<{ tipo: string; valor: string; ativo: boolean }>(sb, 'ag_cadastros', 'tipo,valor,ativo', 'valor').then((l) => l.filter((x) => x.ativo)),
     sb.from('ag_parametros').select('*').eq('id', 1).maybeSingle(),
   ]);
@@ -101,9 +103,11 @@ export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: 
         local: r.local,
         tipoRecebimento: r.tipo_recebimento,
         conferente: r.conferente,
-        horaEntrada: r.hora_entrada,
-        horaInicioDescarga: r.hora_inicio_descarga,
-        horaFimDescarga: r.hora_fim_descarga,
+        horaChegada: r.hora_chegada,
+        horaEntradaDescarga: r.hora_entrada_descarga,
+        horaInicioContagem: r.hora_inicio_contagem,
+        horaFimContagem: r.hora_fim_contagem,
+        horaSaida: r.hora_saida,
         nfeValorTotal: r.nfe_valor_total === null ? null : Number(r.nfe_valor_total),
       },
     ]),

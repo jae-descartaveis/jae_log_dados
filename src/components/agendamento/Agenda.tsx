@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useMemo, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { consumoMin, diaSemana, fmtData, fmtMin, fmtNum, linhasDeNotas, NOME_ESTADO, ocupacaoDia, resumir, semBaixa, somarDias, textoBusca, type LinhaNota } from '@/lib/agendamento/regras';
+import { consumoMin, diaSemana, fmtData, fmtMin, fmtNum, linhasDeNotas, NOME_ESTADO, ocupacaoDia, ocupacaoPortoes, resumir, semBaixa, somarDias, textoBusca, type LinhaNota } from '@/lib/agendamento/regras';
 import type { EstadoAgendamento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
 import { DetalheAgendamento } from './DetalheAgendamento';
@@ -57,6 +57,8 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
   }, [lista, janela]);
   const acimaDoDia = lista.filter((a) => ocupacao.acima.has(a.id)).sort((x, y) => x.id - y.id);
   const pctOcupacao = ocupacao.limite ? ocupacao.total / ocupacao.limite : 0;
+  // Mesmo cálculo separado por portão (local "85/89" ocupa os dois), mostrado abaixo da tabela.
+  const porPortao = ocupacaoPortoes(lista, data, janela, cadastros.locais);
 
   const { agendamentos: filtrados, linhas } = useMemo(() => {
     const termo = busca.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -85,7 +87,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
   const podeReceber = marcado !== null && marcado.estado !== 'cancelado';
 
   const pendentes = lista.filter((a) => semBaixa(a, hoje));
-  const podeReagendar = marcado !== null && marcado.estado === 'agendado';
+  const podeReagendar = marcado !== null && (marcado.estado === 'agendado' || marcado.estado === 'nao_entregue');
 
   /** Salva pelo painel; se a data mudou (reagendamento), a lista acompanha o novo dia para a linha continuar marcada. */
   const salvarDoPainel = async (a: (typeof lista)[number]) => {
@@ -191,23 +193,13 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
         </label>
       </section>
 
-      <section className={s.kpis} aria-label={`Indicadores de ${fmtData(data)}`}>
+      <section className={s.kpis} style={{ '--n': 4 } as React.CSSProperties} aria-label={`Indicadores de ${fmtData(data)}`}>
         <div className={s.kpi}>
           <span className="rotulo">Notas agendadas</span>
           <div className={s.kpiValor}>{resumo.notas}</div>
           <div className={s.kpiCtx}>
             em {resumo.carros} agendamento(s) · {fmtData(data)}
           </div>
-        </div>
-        <div className={s.kpi} data-tom="verde">
-          <span className="rotulo">Notas recebidas</span>
-          <div className={s.kpiValor}>{resumo.notasRecebidas}</div>
-          <div className={s.kpiCtx}>{resumo.notas ? `${Math.round((resumo.notasRecebidas / resumo.notas) * 100)}% do dia` : 'sem agendamentos'}</div>
-        </div>
-        <div className={s.kpi} data-tom="amarelo">
-          <span className="rotulo">Notas aguardando</span>
-          <div className={s.kpiValor}>{resumo.notasAguardando}</div>
-          <div className={s.kpiCtx}>sem baixa ainda</div>
         </div>
         <div className={s.kpi}>
           <span className="rotulo">Volumes</span>
@@ -220,9 +212,9 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
           <div className={s.kpiCtx}>kg</div>
         </div>
         <div className={s.kpi}>
-          <span className="rotulo">Descarga média</span>
-          <div className={s.kpiValor}>{resumo.descargaMediaMin !== null ? fmtMin(resumo.descargaMediaMin) : '—'}</div>
-          <div className={s.kpiCtx}>dos recebimentos com início e fim</div>
+          <span className="rotulo">Tempo médio na doca</span>
+          <div className={s.kpiValor}>{resumo.docaMediaMin !== null ? fmtMin(resumo.docaMediaMin) : '—'}</div>
+          <div className={s.kpiCtx}>entrada para descarga → saída</div>
         </div>
       </section>
 
@@ -386,6 +378,45 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
         {linhas.length} nota(s) em {filtrados.length} agendamento(s)
         {visao === 'dia' ? ` em ${fmtData(data)}` : visao === 'proximos' ? ` a partir de ${fmtData(data)}` : ''}. Clique para marcar; clique duplo para ver os detalhes.
       </div>
+
+      <section className={s.bloco} aria-label={`Tempo por portão em ${fmtData(data)}`}>
+        <h2 className="rotulo">Tempo de recebimento por portão · {fmtData(data)}</h2>
+        <p className={s.rodapeTabela} style={{ marginTop: 0 }}>
+          Cada portão tem a janela útil do dia ({fmtMin(porPortao[0]?.limite ?? 0)}). Agendamento com dois portões no local (ex.: 85/89) ocupa o tempo previsto nos dois.
+        </p>
+        <div className={s.portoes}>
+          {porPortao.map((o) => {
+            const pct = o.limite ? o.total / o.limite : 0;
+            return (
+              <div key={o.portao} className={s.portao} data-estourou={o.total > o.limite}>
+                <div className={s.portaoCab}>
+                  <strong>{/^\d+$/.test(o.portao) ? `Portão ${o.portao}` : o.portao}</strong>
+                  <span className="mono">
+                    {fmtMin(o.total)} de {fmtMin(o.limite)}
+                  </span>
+                </div>
+                <div className={s.ocupacaoBarra}>
+                  <span style={{ width: `${Math.min(100, pct * 100)}%` }} />
+                </div>
+                <span className={s.kpiCtx}>
+                  {Math.round(pct * 100)}% · {o.agendamentos.length} agendamento(s)
+                  {o.compartilhados > 0 && ` · ${o.compartilhados} dividido(s) com outro portão`}
+                  {o.total > o.limite && ` · ${fmtMin(o.total - o.limite)} acima do limite`}
+                </span>
+                {o.agendamentos.length > 0 && (
+                  <span className={s.portaoSenhas}>
+                    {o.agendamentos.map((a) => (
+                      <button key={a.id} className={s.linkSenha} onClick={() => setMarcadoId(a.id)} title={`${a.fornecedor} · ${fmtMin(consumoMin(a, janela))} previstos`}>
+                        {a.senha}
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {painel && (
         <div className={p.fundo} onMouseDown={(e) => e.target === e.currentTarget && setPainel(null)}>

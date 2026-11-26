@@ -209,9 +209,11 @@ const agendamentos = antigos.flatMap((a) => {
             local: local.get(Number(rec.Indice_Local_Recebimento)) ?? '',
             tipo_recebimento: tipoRecebimento.get(Number(rec.Indice_Tipo_Recebimento)) ?? '',
             conferente: conferente.get(Number(rec.Indice_Conferente)) ?? '',
-            hora_entrada: hora(rec.NFE_Hora_Entrada),
-            hora_inicio_descarga: hora(rec.Hora_Inicio_Descarga),
-            hora_fim_descarga: hora(rec.Hora_Final_Descarga),
+            // Horários antigos nos campos novos (migração 0021): entrada da NF-e = chegada, início da descarga =
+            // entrada para descarga, fim da descarga = saída. O sistema antigo não tinha contagem.
+            hora_chegada: hora(rec.NFE_Hora_Entrada),
+            hora_entrada_descarga: hora(rec.Hora_Inicio_Descarga),
+            hora_saida: hora(rec.Hora_Final_Descarga),
             nfe_valor_total: num(rec.NFE_Valor_Total),
             legado_indice: Number(rec.Indice),
           }

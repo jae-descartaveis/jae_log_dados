@@ -1,0 +1,128 @@
+'use client';
+
+import { Renew } from '@carbon/icons-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import p from '@/components/comum/painel.module.css';
+import { diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, inicioEtapa, minutosEntre, NOME_ETAPA, totaisNotas, type Etapa } from '@/lib/agendamento/regras';
+import type { Agendamento } from '@/lib/agendamento/tipos';
+import { useDadosAgendamento } from './DadosAgendamento';
+import s from './agendamento.module.css';
+
+/** Colunas do quadro, na ordem do dia da carga. */
+const COLUNAS: Etapa[] = ['aguardando', 'chegou', 'descarregando', 'contagem', 'finalizada'];
+const ATUALIZA_MS = 60_000;
+const agoraHHMM = () => new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * AO VIVO (26/11/2026): a lista do dia resumida por etapa, pelo último horário lançado na baixa:
+ * aguardando chegada, no pátio (chegou), descarregando, em contagem e entrega finalizada.
+ * Atualiza sozinho a cada minuto. Os horários são lançados na tela Recebimento.
+ */
+export function AoVivo() {
+  const { hoje, lista } = useDadosAgendamento();
+  const router = useRouter();
+  const [agora, setAgora] = useState(agoraHHMM);
+  const [atualizado, setAtualizado] = useState(agoraHHMM);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      router.refresh();
+      setAtualizado(agoraHHMM());
+    }, ATUALIZA_MS);
+    const r = setInterval(() => setAgora(agoraHHMM()), 15_000);
+    return () => {
+      clearInterval(t);
+      clearInterval(r);
+    };
+  }, [router]);
+
+  const doDia = lista.filter((a) => a.dataAgenda === hoje);
+  const por = new Map<Etapa, Agendamento[]>();
+  for (const a of doDia) {
+    const e = etapaCarga(a);
+    por.set(e, [...(por.get(e) ?? []), a]);
+  }
+  const ativos = doDia.filter((a) => a.estado !== 'cancelado').length;
+  const naoEntregues = por.get('nao_entregue')?.length ?? 0;
+  const cancelados = por.get('cancelado')?.length ?? 0;
+
+  return (
+    <main className={s.pagina}>
+      <div className={s.cabecalho}>
+        <div>
+          <h1 className={s.titulo}>Ao vivo</h1>
+          <p className={s.sub}>
+            Cargas de hoje, {fmtData(hoje)} ({diaSemana(hoje)}), pela etapa em que estão. Atualizado às {atualizado}; atualiza sozinho a cada minuto.
+          </p>
+        </div>
+        <div className={s.acoes}>
+          <button
+            className={p.botao}
+            onClick={() => {
+              router.refresh();
+              setAtualizado(agoraHHMM());
+            }}
+          >
+            <Renew size={16} /> Atualizar
+          </button>
+          <Link href="/agendamento/recebimento" className={p.botao}>
+            Lançar horários
+          </Link>
+        </div>
+      </div>
+
+      <section className={s.kpis} style={{ '--n': COLUNAS.length } as React.CSSProperties} aria-label="Cargas por etapa">
+        {COLUNAS.map((e) => (
+          <div key={e} className={s.kpi} data-tom={e === 'finalizada' ? 'verde' : e === 'aguardando' ? undefined : 'amarelo'}>
+            <span className="rotulo">{NOME_ETAPA[e]}</span>
+            <div className={s.kpiValor}>{por.get(e)?.length ?? 0}</div>
+            <div className={s.kpiCtx}>{ativos ? `${Math.round(((por.get(e)?.length ?? 0) / ativos) * 100)}% das ${ativos} cargas` : 'sem cargas hoje'}</div>
+          </div>
+        ))}
+      </section>
+      {(naoEntregues > 0 || cancelados > 0) && (
+        <p className={s.rodapeTabela} style={{ margin: 0 }}>
+          Fora do quadro: {naoEntregues} não entregue(s) e {cancelados} cancelado(s) hoje.
+        </p>
+      )}
+
+      <section className={s.quadro} aria-label="Quadro do dia">
+        {COLUNAS.map((e) => {
+          const cargas = (por.get(e) ?? []).sort((x, y) => (inicioEtapa(x) ?? '').localeCompare(inicioEtapa(y) ?? '') || x.id - y.id);
+          return (
+            <div key={e} className={s.quadroColuna} data-etapa={e}>
+              <h2 className={s.quadroTitulo}>
+                {NOME_ETAPA[e]} <span>{cargas.length}</span>
+              </h2>
+              {cargas.map((a) => {
+                const desde = inicioEtapa(a);
+                const ha = desde && e !== 'finalizada' ? minutosEntre(desde, agora) : null;
+                return (
+                  <Link key={a.id} href={`/agendamento/recebimento?agendamento=${a.id}`} className={s.cartao}>
+                    <span className={s.cartaoCab}>
+                      <span className="mono">{a.senha}</span>
+                      <span>{a.local || 'sem portão'}</span>
+                    </span>
+                    <strong title={a.fornecedor}>{a.fornecedor}</strong>
+                    <span className={s.cartaoInfo}>
+                      {a.notas.length} nota(s) · {fmtNum(totaisNotas(a.notas).volumes)} vol.
+                      {a.previsaoMin ? ` · previsão ${fmtMin(a.previsaoMin)}` : ''}
+                    </span>
+                    {desde && (
+                      <span className={s.cartaoHora}>
+                        {e === 'finalizada' ? `finalizada às ${desde}` : `desde ${desde}${ha !== null ? ` · há ${fmtMin(ha)}` : ''}`}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+              {cargas.length === 0 && <span className={s.quadroVazio}>Nenhuma</span>}
+            </div>
+          );
+        })}
+      </section>
+    </main>
+  );
+}

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { TIPOS_CADASTRO } from '@/lib/agendamento/banco';
+import { estadoCargaDe, opcoesDigitadas } from '@/lib/agendamento/regras';
 import type { Agendamento, Cadastros, JanelaRecebimento } from '@/lib/agendamento/tipos';
 import { supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
 
@@ -34,7 +35,8 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
       previsao_min: a.previsaoMin,
       solicitante: a.solicitante || 'Vazio',
       estado: a.estado,
-      estado_carga: a.estadoCarga,
+      estado_carga: estadoCargaDe(a),
+      motivo_cancelamento: a.motivoCancelamento ?? null,
       reagendamentos: a.reagendamentos,
     };
     let id = a.id;
@@ -70,17 +72,29 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
         local: r.local,
         tipo_recebimento: r.tipoRecebimento,
         conferente: r.conferente,
-        hora_entrada: r.horaEntrada,
-        hora_inicio_descarga: r.horaInicioDescarga,
-        hora_fim_descarga: r.horaFimDescarga,
+        hora_chegada: r.horaChegada,
+        hora_entrada_descarga: r.horaEntradaDescarga,
+        hora_inicio_contagem: r.horaInicioContagem,
+        hora_fim_contagem: r.horaFimContagem,
+        hora_saida: r.horaSaida,
         nfe_valor_total: r.nfeValorTotal,
       });
       if (error) throw new Error(error.message);
     } else if (!novo) {
       await sb.from('ag_recebimentos').delete().eq('agendamento_id', id);
     }
-    // Solicitante novo digitado no formulário entra automaticamente na lista de opções.
-    if (a.solicitante) await sb.from('ag_cadastros').upsert({ tipo: 'solicitante', valor: a.solicitante }, { onConflict: 'tipo,valor', ignoreDuplicates: true });
+    // Valor novo digitado no formulário (fornecedor, comprador, portão, veículo, carga, produto, solicitante)
+    // entra sozinho nos Parâmetros (26/11/2026). Um valor que tinha sido tirado da lista volta a aparecer.
+    const digitados = opcoesDigitadas(a);
+    const { data: existentes } = digitados.length
+      ? await sb.from('ag_cadastros').select('tipo,valor').eq('ativo', true).in('valor', digitados.map(([, v]) => v))
+      : { data: [] };
+    const ja = new Set((existentes ?? []).map((x) => `${x.tipo}|${x.valor}`));
+    const novos = digitados.filter(([campo, valor]) => !ja.has(`${TIPOS_CADASTRO[campo]}|${valor}`));
+    if (novos.length) {
+      const { error: e4 } = await sb.from('ag_cadastros').upsert(novos.map(([campo, valor]) => ({ tipo: TIPOS_CADASTRO[campo], valor, ativo: true })), { onConflict: 'tipo,valor' });
+      if (e4) throw new Error(e4.message);
+    }
     revalidatePath('/agendamento', 'layout');
     return { id };
   } catch (e) {

@@ -1,28 +1,109 @@
 'use client';
 
-import { ArrowLeft, Checkmark, ChevronLeft, ChevronRight, EventSchedule, Information, WarningAlt } from '@carbon/icons-react';
+import { ArrowLeft, Checkmark, ChevronLeft, ChevronRight, Close, EventSchedule, Information, View, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { calculoRecebimento, diaSemana, fmtData, fmtMin, fmtNum, semBaixa, somarDias, totaisNotas } from '@/lib/agendamento/regras';
+import {
+  calculoRecebimento,
+  diaSemana,
+  fmtData,
+  fmtMin,
+  fmtNum,
+  HORARIOS,
+  HORARIOS_VAZIOS,
+  recebimentoBase,
+  resumir,
+  semBaixa,
+  somarDias,
+  totaisNotas,
+  type Horarios,
+} from '@/lib/agendamento/regras';
 import type { Agendamento, Recebimento as TRecebimento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
 import { Item, TabelaNotas } from './DetalheAgendamento';
-import { FormReagendar, Situacao } from './Reagendar';
+import { FormReagendar } from './Reagendar';
 import s from './agendamento.module.css';
 
 const URL = '/agendamento/recebimento';
 
-/** OCs e NFs das notas, sem repetir (as notas de um carro costumam ter a mesma OC). */
-const ocs = (a: Agendamento) => [...new Set(a.notas.map((n) => n.ordemCompra))].join(', ');
 const nfs = (a: Agendamento) => a.notas.map((n) => n.nfNumero).filter(Boolean).join(', ') || '—';
+/** Ordem das linhas do dia: o que falta resolver primeiro. */
+const ORDEM_ESTADO: Record<Agendamento['estado'], number> = { agendado: 0, nao_entregue: 1, recebido: 2, cancelado: 3 };
+
+/** Entrega: entregue (recebido), não entregue, aguardando baixa ou cancelado. */
+function Entrega({ a, hoje }: { a: Agendamento; hoje: string }) {
+  const [texto, tom] =
+    a.estado === 'recebido'
+      ? ['Entregue', 'verde']
+      : a.estado === 'nao_entregue'
+        ? ['Não entregue', 'vermelho']
+        : a.estado === 'cancelado'
+          ? ['Cancelado', 'vermelho']
+          : semBaixa(a, hoje)
+            ? ['Aguardando baixa', 'amarelo']
+            : ['Agendado', 'neutro'];
+  return (
+    <span className={s.situacao} data-tom={tom}>
+      {texto}
+    </span>
+  );
+}
+
+/** Horário editável na própria linha; grava ao sair do campo, se mudou. */
+function CelulaHora({ valor, rotulo, disabled, onSalvar }: { valor: string; rotulo: string; disabled: boolean; onSalvar: (v: string) => Promise<void> }) {
+  const [v, setV] = useState(valor);
+  const [gravando, setGravando] = useState(false);
+  useEffect(() => setV(valor), [valor]);
+  if (disabled) return <span className="mono">{valor || '—'}</span>;
+  return (
+    <input
+      type="time"
+      className={s.horaLinha}
+      value={v}
+      aria-label={rotulo}
+      data-gravando={gravando || undefined}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={async () => {
+        if (v === valor) return;
+        setGravando(true);
+        try {
+          await onSalvar(v);
+        } catch (e) {
+          alert(e instanceof Error ? e.message : 'Erro ao gravar o horário.');
+          setV(valor);
+        } finally {
+          setGravando(false);
+        }
+      }}
+    />
+  );
+}
+
+/** Cancelar na linha (carga não entregue): motivo opcional e confirmação. */
+function FormCancelar({ a, onConfirmar, onVoltar }: { a: Agendamento; onConfirmar: (motivo: string) => void; onVoltar: () => void }) {
+  const [motivo, setMotivo] = useState('');
+  return (
+    <span className={s.confirmar}>
+      Cancelar {a.senha}?
+      <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (opcional)" style={{ width: 240 }} aria-label="Motivo do cancelamento" />
+      <button type="button" className={s.botaoPerigo} onClick={() => onConfirmar(motivo.trim())}>
+        Confirmar
+      </button>
+      <button type="button" className={p.botao} onClick={onVoltar}>
+        Voltar
+      </button>
+    </span>
+  );
+}
 
 /**
- * RECEBIMENTO (baixa): tela própria, como no sistema atual. A baixa é lançada NO DIA SEGUINTE ao da
- * entrega, por isso a tela abre em "ontem" e lista o que daquele dia ainda aguarda baixa.
- * Chega-se aqui também marcando uma linha na Agenda e clicando em Recebimento: o bloco do agendamento
- * vem preenchido. Carga que não chegou é reagendada (nova data).
+ * RECEBIMENTO (baixa): a baixa é lançada NO DIA SEGUINTE ao da entrega, por isso a tela abre em "ontem".
+ * Revisão de 26/11/2026: uma tabela só com as cargas do dia e os 5 horários sempre à mostra (são os campos
+ * preenchidos antes de finalizar), editáveis na linha. Cada carga é marcada como entregue (Recebido) ou não
+ * entregue; a não entregue é reagendada ou cancelada e, sem nenhum dos dois, continua como não entregue.
+ * Dar baixa abre o formulário completo abaixo da tabela.
  */
 export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: number | null; podeEditar: boolean }) {
   const { hoje, lista, salvar } = useDadosAgendamento();
@@ -31,32 +112,42 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   const ontem = somarDias(hoje, -1);
   // Vindo da Agenda, abre no dia daquele agendamento; senão, em ontem (a baixa é do dia anterior).
   const [dia, setDia] = useState(a?.dataAgenda ?? ontem);
-  const [reagendandoId, setReagendandoId] = useState<number | null>(null);
+  const [acao, setAcao] = useState<{ id: number; tipo: 'reagendar' | 'cancelar' } | null>(null);
 
-  const aguardando = lista.filter((x) => x.dataAgenda === dia && x.estado === 'agendado').sort((x, y) => x.fornecedor.localeCompare(y.fornecedor, 'pt-BR'));
-  const baixas = lista
-    .filter((x) => x.recebimento?.data === dia)
-    .sort((x, y) => (x.recebimento!.horaEntrada || '').localeCompare(y.recebimento!.horaEntrada || ''));
+  const doDia = lista
+    .filter((x) => x.dataAgenda === dia)
+    .sort((x, y) => ORDEM_ESTADO[x.estado] - ORDEM_ESTADO[y.estado] || x.fornecedor.localeCompare(y.fornecedor, 'pt-BR'));
+  const r = resumir(doDia);
   const anteriores = lista.filter((x) => semBaixa(x, hoje) && x.dataAgenda < dia);
   const maisAntigo = anteriores.reduce<string | null>((m, x) => (m === null || x.dataAgenda < m ? x.dataAgenda : m), null);
   const abrir = (id: number) => router.push(`${URL}?agendamento=${id}`);
+
+  const gravar = async (novo: Agendamento) => {
+    try {
+      await salvar(novo);
+      return true;
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Erro ao salvar.');
+      return false;
+    }
+  };
+  const gravarHora = (x: Agendamento, campo: keyof Horarios, valor: string) =>
+    salvar({ ...x, recebimento: { ...(x.recebimento ?? recebimentoBase(x)), [campo]: valor } }).then(() => undefined);
+  const recebido = (x: Agendamento) => gravar({ ...x, estado: 'recebido', recebimento: x.recebimento ?? recebimentoBase(x) });
+  const naoEntregue = (x: Agendamento) => gravar({ ...x, estado: 'nao_entregue' });
 
   return (
     <main className={s.pagina}>
       <div className={s.cabecalho}>
         <div>
           <h1 className={s.titulo}>Recebimento</h1>
-          <p className={s.sub}>Baixa, no dia seguinte, das cargas agendadas que de fato chegaram. As que não chegaram são reagendadas.</p>
+          <p className={s.sub}>Baixa, no dia seguinte, das cargas agendadas: horários, entregue ou não entregue. As não entregues são reagendadas ou canceladas.</p>
         </div>
         <div className={s.acoes}>
           <Link href="/agendamento" className={p.botao}>
             <ArrowLeft size={16} /> Voltar à agenda
           </Link>
         </div>
-      </div>
-
-      <div className={s.prototipo}>
-        <Information size={16} /> Protótipo visual com dados fictícios. As alterações valem só enquanto a guia estiver aberta e nada é gravado.
       </div>
 
       <section className={s.filtros} aria-label="Dia da entrega">
@@ -78,9 +169,32 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
             <span className={s.diaSemana}>{diaSemana(dia)}</span>
           </span>
         </label>
-        <span className={s.rodapeTabela} style={{ marginLeft: 'auto', alignSelf: 'center' }}>
-          {aguardando.length} aguardando baixa · {baixas.length} baixa(s) lançada(s)
-        </span>
+      </section>
+
+      {/* Indicadores que saíram da Agenda (26/11/2026). */}
+      <section className={s.kpis} style={{ '--n': 4 } as React.CSSProperties} aria-label={`Indicadores de ${fmtData(dia)}`}>
+        <div className={s.kpi} data-tom="verde">
+          <span className="rotulo">Notas recebidas</span>
+          <div className={s.kpiValor}>
+            {r.notasRecebidas}/{r.notas}
+          </div>
+          <div className={s.kpiCtx}>{r.notas ? `${Math.round((r.notasRecebidas / r.notas) * 100)}% das notas do dia` : 'sem agendamentos'}</div>
+        </div>
+        <div className={s.kpi} data-tom="amarelo">
+          <span className="rotulo">Notas aguardando baixa</span>
+          <div className={s.kpiValor}>{r.notasAguardando}</div>
+          <div className={s.kpiCtx}>em {doDia.filter((x) => x.estado === 'agendado').length} agendamento(s)</div>
+        </div>
+        <div className={s.kpi} data-tom="vermelho">
+          <span className="rotulo">Notas não entregues</span>
+          <div className={s.kpiValor}>{r.notasNaoEntregues}</div>
+          <div className={s.kpiCtx}>aguardando reagendar ou cancelar</div>
+        </div>
+        <div className={s.kpi}>
+          <span className="rotulo">Tempo médio na doca</span>
+          <div className={s.kpiValor}>{r.docaMediaMin !== null ? fmtMin(r.docaMediaMin) : '—'}</div>
+          <div className={s.kpiCtx}>entrada para descarga → saída</div>
+        </div>
       </section>
 
       {anteriores.length > 0 && maisAntigo && (
@@ -96,74 +210,140 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
       )}
 
       <section className={s.bloco}>
-        <h2 className="rotulo">Aguardando baixa em {fmtData(dia)}</h2>
-        <div className={s.tabelaCaixa} style={{ minHeight: 0, maxHeight: 300 }}>
-          <table className={s.tabela}>
+        <h2 className="rotulo">Cargas de {fmtData(dia)}</h2>
+        <div className={s.tabelaCaixa} style={{ minHeight: 0 }}>
+          <table className={`${s.tabela} ${s.tabelaRecebimento}`}>
             <thead>
               <tr>
-                {['Senha', 'Fornecedor', 'Notas', 'OC', 'NF', 'Volumes', 'Portão', 'Situação', ''].map((c, i) => (
-                  <th key={i} data-num={c === 'Volumes' || c === 'Notas' || undefined}>
-                    <button tabIndex={-1}>{c}</button>
+                <th>
+                  <button tabIndex={-1}>Senha</button>
+                </th>
+                <th>
+                  <button tabIndex={-1}>Fornecedor</button>
+                </th>
+                <th>
+                  <button tabIndex={-1}>NF</button>
+                </th>
+                <th data-num>
+                  <button tabIndex={-1}>Vol.</button>
+                </th>
+                <th>
+                  <button tabIndex={-1}>Portão</button>
+                </th>
+                {HORARIOS.map((h) => (
+                  <th key={h.campo} className={s.colHora} title={h.wms ? `${h.rotulo}: vai passar a vir do WMS` : h.rotulo}>
+                    <button tabIndex={-1}>
+                      {h.curto}
+                      {h.wms && <span className={s.wms}>WMS</span>}
+                    </button>
                   </th>
                 ))}
+                <th>
+                  <button tabIndex={-1}>Entrega</button>
+                </th>
+                <th aria-label="Ações"></th>
               </tr>
             </thead>
             <tbody>
-              {aguardando.map((x) => (
-                <Fragment key={x.id}>
-                  <tr data-selecionado={x.id === a?.id} data-sem-baixa={semBaixa(x, hoje)} onClick={() => abrir(x.id)}>
-                    <td className="mono">{x.senha}</td>
-                    <td className={s.fornecedor} title={x.fornecedor}>
-                      {x.fornecedor}
-                    </td>
-                    <td data-num>{x.notas.length}</td>
-                    <td className="mono">{ocs(x)}</td>
-                    <td className="mono">{nfs(x)}</td>
-                    <td data-num>{fmtNum(totaisNotas(x.notas).volumes)}</td>
-                    <td>{x.local}</td>
-                    <td>
-                      <Situacao a={x} hoje={hoje} />
-                    </td>
-                    <td onClick={(e) => e.stopPropagation()} style={{ textAlign: 'right' }}>
-                      {podeEditar && (
-                        <span style={{ display: 'inline-flex', gap: 4 }}>
-                          <button className={s.acaoLinha} onClick={() => abrir(x.id)}>
-                            <Checkmark size={16} /> Dar baixa
-                          </button>
-                          <button className={s.acaoLinha} onClick={() => setReagendandoId(reagendandoId === x.id ? null : x.id)}>
-                            <EventSchedule size={16} /> Reagendar
-                          </button>
+              {doDia.map((x) => {
+                const fechado = x.estado === 'cancelado';
+                const aberta = acao?.id === x.id;
+                return (
+                  <Fragment key={x.id}>
+                    <tr data-selecionado={x.id === a?.id} data-estado={x.estado} data-sem-baixa={semBaixa(x, hoje)}>
+                      <td className="mono">{x.senha}</td>
+                      <td className={s.fornecedor} title={x.fornecedor}>
+                        {x.fornecedor}
+                        {x.notas.length > 1 && <span className={s.qtdNotas}>{x.notas.length} NFs</span>}
+                      </td>
+                      <td className="mono">{nfs(x)}</td>
+                      <td data-num>{fmtNum(totaisNotas(x.notas).volumes)}</td>
+                      <td>{x.local}</td>
+                      {HORARIOS.map((h) => (
+                        <td key={h.campo} className={s.colHora}>
+                          <CelulaHora
+                            valor={x.recebimento?.[h.campo] ?? ''}
+                            rotulo={`${h.rotulo} de ${x.senha}`}
+                            disabled={!podeEditar || fechado}
+                            onSalvar={(v) => gravarHora(x, h.campo, v)}
+                          />
+                        </td>
+                      ))}
+                      <td>
+                        <Entrega a={x} hoje={hoje} />
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <span className={s.acoesLinha}>
+                          {podeEditar && x.estado === 'agendado' && (
+                            <>
+                              <button className={s.acaoLinha} onClick={() => abrir(x.id)} title="Abrir o formulário completo da baixa">
+                                <Checkmark size={16} /> Dar baixa
+                              </button>
+                              <button className={s.acaoLinha} data-tom="verde" onClick={() => recebido(x)} title="Marcar como entregue, sem abrir o formulário">
+                                Recebido
+                              </button>
+                              <button className={s.acaoLinha} data-tom="vermelho" onClick={() => naoEntregue(x)} title="A carga não veio: depois reagende ou cancele">
+                                Não entregue
+                              </button>
+                            </>
+                          )}
+                          {podeEditar && x.estado === 'nao_entregue' && (
+                            <>
+                              <button className={s.acaoLinha} onClick={() => setAcao(aberta && acao.tipo === 'reagendar' ? null : { id: x.id, tipo: 'reagendar' })}>
+                                <EventSchedule size={16} /> Reagendar
+                              </button>
+                              <button className={s.acaoLinha} onClick={() => setAcao(aberta && acao.tipo === 'cancelar' ? null : { id: x.id, tipo: 'cancelar' })}>
+                                <Close size={16} /> Cancelar
+                              </button>
+                              <button className={s.acaoLinha} data-tom="verde" onClick={() => recebido(x)} title="Corrigir: a carga foi entregue">
+                                Recebido
+                              </button>
+                            </>
+                          )}
+                          {x.estado === 'recebido' && (
+                            <button className={s.acaoLinha} onClick={() => abrir(x.id)}>
+                              <View size={16} /> Ver baixa
+                            </button>
+                          )}
                         </span>
-                      )}
-                    </td>
-                  </tr>
-                  {reagendandoId === x.id && (
-                    <tr data-linha-acao>
-                      <td colSpan={9} style={{ padding: '6px 10px', background: 'var(--amarelo-bg)' }}>
-                        <FormReagendar
-                          a={x}
-                          hoje={hoje}
-                          onConfirmar={async (novo) => {
-                            try {
-                              await salvar(novo);
-                            } catch (e) {
-                              alert(e instanceof Error ? e.message : 'Erro ao reagendar.');
-                              return;
-                            }
-                            setReagendandoId(null);
-                            if (agendamentoId === x.id) router.push(URL);
-                          }}
-                          onVoltar={() => setReagendandoId(null)}
-                        />
                       </td>
                     </tr>
-                  )}
-                </Fragment>
-              ))}
+                    {aberta && (
+                      <tr data-linha-acao>
+                        <td colSpan={7 + HORARIOS.length} style={{ padding: '6px 10px', background: acao.tipo === 'cancelar' ? 'var(--vermelho-bg)' : 'var(--amarelo-bg)' }}>
+                          {acao.tipo === 'reagendar' ? (
+                            <FormReagendar
+                              a={x}
+                              hoje={hoje}
+                              onConfirmar={async (novo) => {
+                                if (!(await gravar(novo))) return;
+                                setAcao(null);
+                                if (agendamentoId === x.id) router.push(URL);
+                              }}
+                              onVoltar={() => setAcao(null)}
+                            />
+                          ) : (
+                            <FormCancelar
+                              a={x}
+                              onConfirmar={async (motivo) => {
+                                if (await gravar({ ...x, estado: 'cancelado', motivoCancelamento: motivo || 'Não entregue' })) setAcao(null);
+                              }}
+                              onVoltar={() => setAcao(null)}
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
-          {aguardando.length === 0 && <div className={s.vazio}>Nada aguardando baixa neste dia.</div>}
+          {doDia.length === 0 && <div className={s.vazio}>Nenhuma carga agendada para este dia.</div>}
         </div>
+        <p className={s.rodapeTabela} style={{ marginTop: 0 }}>
+          Os horários gravam ao sair do campo. Início e fim da contagem vão passar a vir do WMS. Não entregue sem reagendar nem cancelar continua como não entregue.
+        </p>
       </section>
 
       {agendamentoId !== null && !a && (
@@ -177,67 +357,30 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
       ) : (
         agendamentoId === null && (
           <p className={s.rodapeTabela}>
-            Clique em <strong>Dar baixa</strong> numa linha acima (ou marque a linha na <Link href="/agendamento">Agenda</Link> e clique em Recebimento) para lançar
-            o recebimento.
+            Clique em <strong>Dar baixa</strong> numa linha acima (ou marque a linha na <Link href="/agendamento">Agenda</Link> e clique em Recebimento) para abrir o
+            formulário completo da baixa.
           </p>
         )
       )}
-
-      <section className={s.bloco}>
-        <h2 className="rotulo">Baixas lançadas em {fmtData(dia)}</h2>
-        <div className={s.tabelaCaixa} style={{ minHeight: 0 }}>
-          <table className={s.tabela}>
-            <thead>
-              <tr>
-                {['Senha', 'Fornecedor', 'NF', 'Valor NF-e', 'Entrada', 'Início desc.', 'Fim desc.', 'Espera', 'Descarga', 'Total', 'Conferente'].map((c) => (
-                  <th key={c} data-num={['Valor NF-e', 'Espera', 'Descarga', 'Total'].includes(c) || undefined}>
-                    <button tabIndex={-1}>{c}</button>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {baixas.map((x) => {
-                const r = x.recebimento!;
-                const k = calculoRecebimento(r, x.previsaoMin);
-                return (
-                  <tr key={x.id} data-selecionado={x.id === a?.id} onClick={() => abrir(x.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && abrir(x.id)}>
-                    <td className="mono">{x.senha}</td>
-                    <td className={s.fornecedor} title={x.fornecedor}>
-                      {x.fornecedor}
-                    </td>
-                    <td className="mono">{nfs(x)}</td>
-                    <td data-num>{r.nfeValorTotal !== null ? fmtNum(r.nfeValorTotal, 2) : '—'}</td>
-                    <td className="mono">{r.horaEntrada || '—'}</td>
-                    <td className="mono">{r.horaInicioDescarga || '—'}</td>
-                    <td className="mono">{r.horaFimDescarga || '—'}</td>
-                    <td data-num>{k.espera !== null ? fmtMin(k.espera) : '—'}</td>
-                    <td data-num data-acima={k.diferencaPrevisao !== null && k.diferencaPrevisao > 0 ? true : undefined} title={k.diferencaPrevisao !== null ? `Previsão: ${fmtMin(x.previsaoMin!)}` : undefined}>
-                      {k.descarga !== null ? fmtMin(k.descarga) : '—'}
-                    </td>
-                    <td data-num>{k.total !== null ? fmtMin(k.total) : '—'}</td>
-                    <td>{r.conferente}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {baixas.length === 0 && <div className={s.vazio}>Nenhuma baixa lançada para este dia.</div>}
-        </div>
-      </section>
     </main>
   );
 }
 
-/** Campos da chegada da carga + bloco do agendamento (somente leitura), já preenchidos a partir da linha escolhida. */
+/** Formulário completo da baixa (Dar baixa / Ver baixa), já preenchido a partir da linha escolhida. */
 function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolean }) {
   const { hoje, cadastros, salvar } = useDadosAgendamento();
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const r = a.recebimento;
   const futuro = a.dataAgenda >= hoje && !r;
-  // Cálculo do recebimento (25/11/2026): espera, descarga, total e comparação com a previsão, ao vivo.
-  const [horas, setHoras] = useState({ horaEntrada: r?.horaEntrada ?? '', horaInicioDescarga: r?.horaInicioDescarga ?? '', horaFimDescarga: r?.horaFimDescarga ?? '' });
+  const [horas, setHoras] = useState<Horarios>(() => (r ? { horaChegada: r.horaChegada, horaEntradaDescarga: r.horaEntradaDescarga, horaInicioContagem: r.horaInicioContagem, horaFimContagem: r.horaFimContagem, horaSaida: r.horaSaida } : HORARIOS_VAZIOS));
+  // Os horários também podem ser lançados na tabela acima: acompanha quando os gravados mudam.
+  const gravados = r ? HORARIOS.map((h) => r[h.campo]).join('|') : '';
+  useEffect(() => {
+    if (r) setHoras({ horaChegada: r.horaChegada, horaEntradaDescarga: r.horaEntradaDescarga, horaInicioContagem: r.horaInicioContagem, horaFimContagem: r.horaFimContagem, horaSaida: r.horaSaida });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gravados]);
+  const [entregue, setEntregue] = useState(a.estado !== 'nao_entregue');
   const calc = calculoRecebimento(horas, a.previsaoMin);
 
   const enviar = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -245,33 +388,36 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
     const f = new FormData(e.currentTarget);
     const t = (k: string) => String(f.get(k) ?? '').trim();
     const n = (k: string) => (t(k) === '' ? null : Number(t(k).replace(/\./g, '').replace(',', '.')));
-    if (!t('horaEntrada') || !t('conferente')) {
-      setErro('Informe ao menos a hora de entrada e o conferente.');
-      setOk(null);
-      return;
-    }
     const novo: TRecebimento = {
       data: t('data') || a.dataAgenda,
       tipoCarga: t('tipoCarga'),
       local: t('local'),
       tipoRecebimento: t('tipoRecebimento'),
       conferente: t('conferente'),
-      horaEntrada: t('horaEntrada'),
-      horaInicioDescarga: t('horaInicioDescarga'),
-      horaFimDescarga: t('horaFimDescarga'),
       nfeValorTotal: n('nfeValorTotal'),
+      ...horas,
     };
-    const terminou = Boolean(novo.horaFimDescarga);
     try {
-      await salvar({ ...a, recebimento: novo, estado: terminou ? 'recebido' : 'agendado', estadoCarga: terminou ? 'recebida' : 'em_descarga' });
+      await salvar({ ...a, recebimento: novo, estado: entregue ? 'recebido' : 'nao_entregue' });
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Erro ao salvar a baixa.');
       setOk(null);
       return;
     }
     setErro(null);
-    setOk(terminou ? `Baixa lançada. Agendamento ${a.senha} passou a Recebido.` : `Recebimento salvo sem o fim da descarga: a carga do agendamento ${a.senha} fica "Em descarga".`);
+    setOk(entregue ? `Baixa lançada. Agendamento ${a.senha} entregue.` : `Agendamento ${a.senha} marcado como não entregue. Reagende ou cancele na tabela acima.`);
   };
+
+  const lista = (nome: string, valor: string, opcoes: string[]) => (
+    <>
+      <input name={nome} defaultValue={valor} list={`rec-${nome}`} autoComplete="off" />
+      <datalist id={`rec-${nome}`}>
+        {opcoes.map((x) => (
+          <option key={x} value={x} />
+        ))}
+      </datalist>
+    </>
+  );
 
   return (
     <form onSubmit={enviar} className={s.recebimento} noValidate>
@@ -281,6 +427,19 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
           <span>Este agendamento é para {a.dataAgenda === hoje ? 'hoje' : fmtData(a.dataAgenda)}. A baixa normalmente é lançada no dia seguinte à entrega.</span>
         </div>
       )}
+      <fieldset className={`${s.secao} ${s.secao5}`} disabled={!podeEditar}>
+        <legend className="rotulo">Horários · {a.senha}</legend>
+        {HORARIOS.map((h) => (
+          <label key={h.campo}>
+            <span className="rotulo">
+              {h.rotulo}
+              {h.wms && <span className={s.wms}>WMS</span>}
+            </span>
+            <input type="time" value={horas[h.campo]} onChange={(e) => setHoras((x) => ({ ...x, [h.campo]: e.target.value }))} />
+          </label>
+        ))}
+      </fieldset>
+
       <fieldset className={`${s.secao} ${s.secao4}`} disabled={!podeEditar}>
         <legend className="rotulo">Dados do recebimento</legend>
         <label>
@@ -289,74 +448,61 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
         </label>
         <label>
           <span className="rotulo">Tipo de carga</span>
-          <select name="tipoCarga" defaultValue={r?.tipoCarga ?? a.tipoCarga}>
-            {cadastros.tiposCarga.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
+          {lista('tipoCarga', r?.tipoCarga ?? a.tipoCarga, cadastros.tiposCarga)}
         </label>
         <label>
           <span className="rotulo">Local de recebimento</span>
-          <select name="local" defaultValue={r?.local ?? a.local}>
-            {cadastros.locais.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
+          {lista('local', r?.local ?? a.local, cadastros.locais)}
         </label>
         <label>
           <span className="rotulo">Tipo de recebimento</span>
-          <select name="tipoRecebimento" defaultValue={r?.tipoRecebimento ?? cadastros.tiposRecebimento[0]}>
-            {cadastros.tiposRecebimento.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
+          {lista('tipoRecebimento', r?.tipoRecebimento ?? '', cadastros.tiposRecebimento)}
         </label>
         <label>
           <span className="rotulo">Valor total da NF-e (R$)</span>
           <input name="nfeValorTotal" defaultValue={r?.nfeValorTotal != null ? String(r.nfeValorTotal).replace('.', ',') : ''} inputMode="decimal" className="mono" />
         </label>
         <label>
-          <span className={`rotulo ${s.obrigatorio}`}>Hora de entrada da NF-e</span>
-          <input name="horaEntrada" type="time" defaultValue={r?.horaEntrada} autoFocus onChange={(e) => setHoras((h) => ({ ...h, horaEntrada: e.target.value }))} />
+          <span className="rotulo">Conferente</span>
+          {lista('conferente', r?.conferente ?? '', cadastros.conferentes)}
         </label>
-        <label>
-          <span className="rotulo">Início da descarga</span>
-          <input name="horaInicioDescarga" type="time" defaultValue={r?.horaInicioDescarga} onChange={(e) => setHoras((h) => ({ ...h, horaInicioDescarga: e.target.value }))} />
-        </label>
-        <label>
-          <span className="rotulo">Fim da descarga</span>
-          <input name="horaFimDescarga" type="time" defaultValue={r?.horaFimDescarga} onChange={(e) => setHoras((h) => ({ ...h, horaFimDescarga: e.target.value }))} />
-        </label>
-        <label>
-          <span className={`rotulo ${s.obrigatorio}`}>Conferente</span>
-          <select name="conferente" defaultValue={r?.conferente ?? ''}>
-            <option value="">Escolha</option>
-            {cadastros.conferentes.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </label>
+        <div className={s.entregaEscolha} role="radiogroup" aria-label="Entrega">
+          <span className="rotulo">Entrega</span>
+          <span>
+            <label>
+              <input type="radio" name="entrega" checked={entregue} onChange={() => setEntregue(true)} /> Entregue
+            </label>
+            <label>
+              <input type="radio" name="entrega" checked={!entregue} onChange={() => setEntregue(false)} /> Não entregue
+            </label>
+          </span>
+        </div>
       </fieldset>
 
-      <fieldset className={`${s.secao} ${s.secao4}`} style={{ display: 'grid' }}>
+      <fieldset className={`${s.secao} ${s.secao5}`} style={{ display: 'grid' }}>
         <legend className="rotulo">Cálculo do recebimento</legend>
         <div className={s.calc}>
           <span className="rotulo">Espera no pátio</span>
           <strong>{calc.espera !== null ? fmtMin(calc.espera) : '—'}</strong>
-          <span className={p.dica}>entrada → início da descarga</span>
+          <span className={p.dica}>chegada → entrada para descarga</span>
         </div>
         <div className={s.calc}>
-          <span className="rotulo">Tempo de descarga</span>
-          <strong>{calc.descarga !== null ? fmtMin(calc.descarga) : '—'}</strong>
-          <span className={p.dica}>início → fim da descarga</span>
+          <span className="rotulo">Tempo na doca</span>
+          <strong>{calc.doca !== null ? fmtMin(calc.doca) : '—'}</strong>
+          <span className={p.dica}>entrada para descarga → saída</span>
         </div>
         <div className={s.calc}>
-          <span className="rotulo">Tempo total</span>
+          <span className="rotulo">Contagem</span>
+          <strong>{calc.contagem !== null ? fmtMin(calc.contagem) : '—'}</strong>
+          <span className={p.dica}>início → fim da contagem</span>
+        </div>
+        <div className={s.calc}>
+          <span className="rotulo">Tempo de operação</span>
           <strong>{calc.total !== null ? fmtMin(calc.total) : '—'}</strong>
-          <span className={p.dica}>entrada → fim da descarga</span>
+          <span className={p.dica}>chegada → saída</span>
         </div>
         <div className={s.calc} data-tom={calc.diferencaPrevisao === null ? undefined : calc.diferencaPrevisao > 0 ? 'vermelho' : 'verde'}>
-          <span className="rotulo">Descarga × previsão</span>
+          <span className="rotulo">Doca × previsão</span>
           <strong>
             {calc.diferencaPrevisao === null
               ? '—'
@@ -378,7 +524,7 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
           <Item r="Tipo de veículo" v={a.tipoVeiculo} />
           <Item r="Data do contato" v={fmtData(a.dataContato)} />
           <Item r="Data agendada" v={fmtData(a.dataAgenda)} />
-          <Item r="Situação" v={<Situacao a={a} hoje={hoje} />} />
+          <Item r="Entrega" v={<Entrega a={a} hoje={hoje} />} />
         </dl>
         <div style={{ marginTop: 10 }}>
           <span className="rotulo">Notas fiscais ({a.notas.length})</span>
@@ -394,10 +540,10 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
             </div>
           )}
           {ok && <div className={s.ok}>{ok}</div>}
-          <span className={p.dica}>Sem o fim da descarga, a carga fica "Em descarga". Com ele, o agendamento passa a Recebido.</span>
+          <span className={p.dica}>Entregue: o agendamento passa a Recebido. Não entregue: reagende ou cancele na tabela; sem isso, fica como não entregue.</span>
           <div className={p.botoes}>
             <Link href={URL} className={p.botao}>
-              Limpar
+              Fechar
             </Link>
             <button type="submit" className={p.botaoPrim}>
               <Checkmark size={16} /> Salvar baixa

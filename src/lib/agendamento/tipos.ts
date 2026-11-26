@@ -2,15 +2,18 @@
  * Tipos do sistema de Agendamento (recebimento de cargas de fornecedores).
  * Campos levantados das telas do sistema atual (RM Business Solutions, 25/11/2026).
  * Ficaram de fora, por decisão de 25/11/2026: valor da nota no agendamento; pallets e placa no recebimento.
- * A origem de cada dado (SIG2000, digitação, cálculo) entra no próximo passo.
+ * Tudo é digitado no próprio sistema: a busca de dados da OC no SIG2000 foi cancelada (26/11/2026).
+ * Início e fim da contagem vão passar a vir do WMS (a definir).
  */
 
 /**
  * Situação do agendamento. A baixa (recebimento) é lançada no DIA SEGUINTE ao da entrega.
- * Agendado com data já passada e sem baixa = "sem baixa" (calculado, ver semBaixa em regras.ts):
- * se a carga não chegou, o agendamento é reagendado (nova data, a anterior fica em `reagendamentos`).
+ * Agendado com data já passada e sem baixa = "sem baixa" (calculado, ver semBaixa em regras.ts).
+ * Na baixa a carga é marcada como entregue (recebido) ou não entregue (26/11/2026). A não entregue é
+ * reagendada (volta a agendado com nova data, a anterior fica em `reagendamentos`) ou cancelada; sem
+ * nenhum dos dois, fica como não entregue.
  */
-export type EstadoAgendamento = 'agendado' | 'recebido' | 'cancelado';
+export type EstadoAgendamento = 'agendado' | 'recebido' | 'nao_entregue' | 'cancelado';
 
 /** Situação da carga no pátio. */
 export type EstadoCarga = 'aguardando' | 'em_descarga' | 'recebida';
@@ -23,9 +26,12 @@ export interface Recebimento {
   local: string; // idem
   tipoRecebimento: string;
   conferente: string;
-  horaEntrada: string; // HH:MM
-  horaInicioDescarga: string;
-  horaFimDescarga: string;
+  // Os 5 horários da baixa (26/11/2026), HH:MM ou vazio. Início e fim da contagem virão do WMS.
+  horaChegada: string;
+  horaEntradaDescarga: string;
+  horaInicioContagem: string;
+  horaFimContagem: string;
+  horaSaida: string;
   nfeValorTotal: number | null;
 }
 

@@ -3,7 +3,7 @@
 import { Close, DeliveryTruck, Edit, EventSchedule, TrashCan } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { calculoRecebimento, diaSemana, fmtData, fmtMin, fmtNum, NOME_CARGA, totaisNotas } from '@/lib/agendamento/regras';
+import { calculoRecebimento, diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, HORARIOS, NOME_ETAPA, totaisNotas } from '@/lib/agendamento/regras';
 import type { Agendamento, Nota } from '@/lib/agendamento/tipos';
 import { FormReagendar, Situacao } from './Reagendar';
 import s from './agendamento.module.css';
@@ -84,7 +84,8 @@ export function DetalheAgendamento({
   onExcluir: () => void;
 }) {
   const [confirmar, setConfirmar] = useState<'excluir' | 'cancelar' | 'reagendar' | null>(iniciarReagendando ? 'reagendar' : null);
-  const aberto = a.estado === 'agendado';
+  // Agendado ou não entregue: ainda pode ser reagendado ou cancelado.
+  const aberto = a.estado === 'agendado' || a.estado === 'nao_entregue';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
@@ -104,7 +105,7 @@ export function DetalheAgendamento({
           <div style={{ textAlign: 'right' }}>
             <Situacao a={a} hoje={hoje} />
             <div className={p.dica} style={{ marginTop: 4 }}>
-              Carga: {NOME_CARGA[a.estadoCarga]}
+              Carga: {NOME_ETAPA[etapaCarga(a)]}
             </div>
           </div>
         </div>
@@ -140,17 +141,19 @@ export function DetalheAgendamento({
             <dl className={s.detalhes}>
               <Item r="Data" v={fmtData(a.recebimento.data)} />
               <Item r="Conferente" v={a.recebimento.conferente} />
-              <Item r="Entrada" v={a.recebimento.horaEntrada} mono />
-              <Item r="Descarga" v={`${a.recebimento.horaInicioDescarga || '—'} às ${a.recebimento.horaFimDescarga || '—'}`} mono />
+              {HORARIOS.map((h) => (
+                <Item key={h.campo} r={h.rotulo} v={a.recebimento![h.campo]} mono />
+              ))}
               {(() => {
                 const k = calculoRecebimento(a.recebimento, a.previsaoMin);
                 return (
                   <>
                     <Item r="Espera no pátio" v={k.espera !== null ? fmtMin(k.espera) : null} mono />
-                    <Item r="Tempo de descarga" v={k.descarga !== null ? fmtMin(k.descarga) : null} mono />
-                    <Item r="Tempo total" v={k.total !== null ? fmtMin(k.total) : null} mono />
+                    <Item r="Tempo na doca" v={k.doca !== null ? fmtMin(k.doca) : null} mono />
+                    <Item r="Contagem" v={k.contagem !== null ? fmtMin(k.contagem) : null} mono />
+                    <Item r="Tempo de operação" v={k.total !== null ? fmtMin(k.total) : null} mono />
                     <Item
-                      r="Descarga × previsão"
+                      r="Doca × previsão"
                       v={k.diferencaPrevisao === null ? null : k.diferencaPrevisao > 0 ? `${fmtMin(k.diferencaPrevisao)} acima` : k.diferencaPrevisao < 0 ? `${fmtMin(-k.diferencaPrevisao)} abaixo` : 'no previsto'}
                     />
                   </>

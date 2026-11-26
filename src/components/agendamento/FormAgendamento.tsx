@@ -47,6 +47,24 @@ const deNota = (n: Nota): NotaForm =>
   });
 
 /**
+ * Campo digitável com sugestões das opções salvas nos Parâmetros (26/11/2026). Um valor novo digitado
+ * é gravado como opção ao salvar o agendamento.
+ */
+function CampoLista({ nome, valor, opcoes }: { nome: string; valor?: string; opcoes: string[] }) {
+  const id = `lista-${nome}`;
+  return (
+    <>
+      <input name={nome} defaultValue={valor ?? ''} list={id} autoComplete="off" placeholder="Escolha ou digite" />
+      <datalist id={id}>
+        {opcoes.map((x) => (
+          <option key={x} value={x} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
+/**
  * Novo agendamento / edição. O agendamento é a entrega (um carro de um fornecedor); as NOTAS ficam
  * numa lista própria, porque um carro pode trazer várias (cada nota = uma linha no Agendamento diário).
  */
@@ -167,11 +185,7 @@ export function FormAgendamento({
           </label>
           <label>
             <span className="rotulo">Comprador</span>
-            <select name="comprador" defaultValue={a?.comprador ?? cadastros.compradores[0]}>
-              {cadastros.compradores.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
+            <CampoLista nome="comprador" valor={a?.comprador} opcoes={cadastros.compradores} />
           </label>
         </fieldset>
 
@@ -187,11 +201,7 @@ export function FormAgendamento({
           </label>
           <label>
             <span className="rotulo">Portão / local de recebimento</span>
-            <select name="local" defaultValue={a?.local ?? cadastros.locais[0]}>
-              {cadastros.locais.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
+            <CampoLista nome="local" valor={a?.local} opcoes={cadastros.locais} />
           </label>
           <label>
             <span className="rotulo">Previsão de descarga (min)</span>
@@ -199,19 +209,11 @@ export function FormAgendamento({
           </label>
           <label>
             <span className="rotulo">Tipo de veículo</span>
-            <select name="tipoVeiculo" defaultValue={a?.tipoVeiculo ?? cadastros.tiposVeiculo[0]}>
-              {cadastros.tiposVeiculo.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
+            <CampoLista nome="tipoVeiculo" valor={a?.tipoVeiculo} opcoes={cadastros.tiposVeiculo} />
           </label>
           <label>
             <span className="rotulo">Tipo de carga</span>
-            <select name="tipoCarga" defaultValue={a?.tipoCarga ?? cadastros.tiposCarga[0]}>
-              {cadastros.tiposCarga.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
+            <CampoLista nome="tipoCarga" valor={a?.tipoCarga} opcoes={cadastros.tiposCarga} />
           </label>
         </fieldset>
 
@@ -299,7 +301,9 @@ export function FormAgendamento({
           </label>
         </fieldset>
 
-        {!a && <p className={p.dica}>A senha de 5 dígitos para o fornecedor é gerada ao salvar.</p>}
+        <p className={p.dica}>
+          Os campos sugerem as opções dos Parâmetros; um valor novo digitado entra na lista sozinho ao salvar.{!a && ' A senha de 5 dígitos para o fornecedor é gerada ao salvar.'}
+        </p>
       </div>
 
       <footer className={p.rodape}>

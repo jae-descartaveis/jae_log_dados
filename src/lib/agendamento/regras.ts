@@ -1,8 +1,9 @@
-import type { Agendamento, EstadoAgendamento, EstadoCarga, JanelaRecebimento, Nota, Recebimento } from './tipos';
+import type { Agendamento, Cadastros, EstadoAgendamento, EstadoCarga, JanelaRecebimento, Nota, Recebimento } from './tipos';
 
 export const NOME_ESTADO: Record<EstadoAgendamento, string> = {
   agendado: 'Agendado',
   recebido: 'Recebido',
+  nao_entregue: 'Não entregue',
   cancelado: 'Cancelado',
 };
 
@@ -26,6 +27,7 @@ export const NOME_CARGA: Record<EstadoCarga, string> = {
 export const TOM_ESTADO: Record<EstadoAgendamento, 'neutro' | 'verde' | 'amarelo' | 'vermelho'> = {
   agendado: 'neutro',
   recebido: 'verde',
+  nao_entregue: 'vermelho',
   cancelado: 'vermelho',
 };
 
@@ -62,10 +64,11 @@ export interface ResumoDia {
   carros: number;
   notasRecebidas: number;
   notasAguardando: number;
+  notasNaoEntregues: number;
   volumes: number;
   pesoKg: number;
-  /** Média do tempo de descarga dos recebimentos com início e fim lançados (min); null sem nenhum. */
-  descargaMediaMin: number | null;
+  /** Média do tempo na doca (entrada para descarga → saída) dos recebimentos com os dois horários (min); null sem nenhum. */
+  docaMediaMin: number | null;
 }
 
 /**
@@ -84,10 +87,11 @@ export function resumir(lista: Agendamento[]): ResumoDia {
     carros: validos.length,
     notasRecebidas: notas((a) => a.estado === 'recebido'),
     notasAguardando: notas((a) => a.estado === 'agendado'),
+    notasNaoEntregues: notas((a) => a.estado === 'nao_entregue'),
     volumes: t.volumes,
     pesoKg: t.pesoKg,
-    descargaMediaMin: (() => {
-      const ds = validos.map((a) => (a.recebimento ? calculoRecebimento(a.recebimento, a.previsaoMin).descarga : null)).filter((x): x is number => x !== null);
+    docaMediaMin: (() => {
+      const ds = validos.map((a) => (a.recebimento ? calculoRecebimento(a.recebimento, a.previsaoMin).doca : null)).filter((x): x is number => x !== null);
       return ds.length ? Math.round(ds.reduce((s, x) => s + x, 0) / ds.length) : null;
     })(),
   };
@@ -154,11 +158,11 @@ export interface OcupacaoDia {
 /**
  * Soma, na ordem em que os agendamentos foram criados (id), o tempo previsto de recebimento do dia.
  * O agendamento que faz a soma passar do limite e todos os criados depois dele ficam marcados como "acima do limite".
- * Cancelados não entram.
+ * Cancelados e não entregues não entram.
  */
 export function ocupacaoDia(lista: Agendamento[], data: string, j: JanelaRecebimento): OcupacaoDia {
   const limite = limiteDiaMin(j);
-  const doDia = lista.filter((a) => a.dataAgenda === data && a.estado !== 'cancelado').sort((x, y) => x.id - y.id);
+  const doDia = lista.filter((a) => a.dataAgenda === data && a.estado !== 'cancelado' && a.estado !== 'nao_entregue').sort((x, y) => x.id - y.id);
   const acima = new Set<number>();
   const acumulado = new Map<number, number>();
   let total = 0;
@@ -182,23 +186,149 @@ export function minutosEntre(de: string, ate: string): number | null {
   return d >= 0 ? d : null;
 }
 
+/** Os 5 horários da baixa, na ordem do dia (26/11/2026). Início e fim da contagem virão do WMS. */
+export const HORARIOS: { campo: keyof Pick<Recebimento, 'horaChegada' | 'horaEntradaDescarga' | 'horaInicioContagem' | 'horaFimContagem' | 'horaSaida'>; rotulo: string; curto: string; wms?: boolean }[] = [
+  { campo: 'horaChegada', rotulo: 'Horário de chegada', curto: 'Chegada' },
+  { campo: 'horaEntradaDescarga', rotulo: 'Entrada para descarga', curto: 'Entrada desc.' },
+  { campo: 'horaInicioContagem', rotulo: 'Início da contagem', curto: 'Início cont.', wms: true },
+  { campo: 'horaFimContagem', rotulo: 'Fim da contagem', curto: 'Fim cont.', wms: true },
+  { campo: 'horaSaida', rotulo: 'Horário de saída', curto: 'Saída' },
+];
+export type Horarios = Pick<Recebimento, (typeof HORARIOS)[number]['campo']>;
+export const HORARIOS_VAZIOS: Horarios = { horaChegada: '', horaEntradaDescarga: '', horaInicioContagem: '', horaFimContagem: '', horaSaida: '' };
+
 export interface CalculoRecebimento {
-  /** Da entrada da NF-e ao início da descarga (espera no pátio). */
+  /** Chegada → entrada para descarga (espera no pátio). */
   espera: number | null;
-  /** Do início ao fim da descarga. */
-  descarga: number | null;
-  /** Da entrada ao fim da descarga. */
+  /** Entrada para descarga → saída (tempo na doca: descarga + contagem). */
+  doca: number | null;
+  /** Início → fim da contagem. */
+  contagem: number | null;
+  /** Chegada → saída (tempo de operação). */
   total: number | null;
-  /** Descarga − previsão do agendamento (positivo = passou da previsão). */
+  /** Doca − previsão do agendamento (positivo = passou da previsão). */
   diferencaPrevisao: number | null;
 }
 
-export function calculoRecebimento(r: Pick<Recebimento, 'horaEntrada' | 'horaInicioDescarga' | 'horaFimDescarga'>, previsaoMin: number | null): CalculoRecebimento {
-  const descarga = minutosEntre(r.horaInicioDescarga, r.horaFimDescarga);
+export function calculoRecebimento(r: Horarios, previsaoMin: number | null): CalculoRecebimento {
+  const doca = minutosEntre(r.horaEntradaDescarga, r.horaSaida);
   return {
-    espera: minutosEntre(r.horaEntrada, r.horaInicioDescarga),
-    descarga,
-    total: minutosEntre(r.horaEntrada, r.horaFimDescarga),
-    diferencaPrevisao: descarga !== null && previsaoMin ? descarga - previsaoMin : null,
+    espera: minutosEntre(r.horaChegada, r.horaEntradaDescarga),
+    doca,
+    contagem: minutosEntre(r.horaInicioContagem, r.horaFimContagem),
+    total: minutosEntre(r.horaChegada, r.horaSaida),
+    diferencaPrevisao: doca !== null && previsaoMin ? doca - previsaoMin : null,
   };
+}
+
+/** Recebimento novo, só com o que vem do agendamento (para lançar horários ou marcar recebido direto). */
+export const recebimentoBase = (a: Agendamento, data = a.dataAgenda): Recebimento => ({
+  data,
+  tipoCarga: a.tipoCarga,
+  local: a.local,
+  tipoRecebimento: '',
+  conferente: '',
+  nfeValorTotal: null,
+  ...HORARIOS_VAZIOS,
+});
+
+// ---------- Etapa da carga no dia (Ao vivo, 26/11/2026) ----------
+
+export type Etapa = 'aguardando' | 'chegou' | 'descarregando' | 'contagem' | 'finalizada' | 'nao_entregue' | 'cancelado';
+export const NOME_ETAPA: Record<Etapa, string> = {
+  aguardando: 'Aguardando chegada',
+  chegou: 'No pátio',
+  descarregando: 'Descarregando',
+  contagem: 'Em contagem',
+  finalizada: 'Entrega finalizada',
+  nao_entregue: 'Não entregue',
+  cancelado: 'Cancelado',
+};
+
+/** Etapa pelo último horário lançado; recebido sem horários conta como finalizada. */
+export function etapaCarga(a: Agendamento): Etapa {
+  if (a.estado === 'cancelado') return 'cancelado';
+  if (a.estado === 'nao_entregue') return 'nao_entregue';
+  const r = a.recebimento;
+  if (a.estado === 'recebido' || r?.horaSaida || r?.horaFimContagem) return 'finalizada';
+  if (r?.horaInicioContagem) return 'contagem';
+  if (r?.horaEntradaDescarga) return 'descarregando';
+  if (r?.horaChegada) return 'chegou';
+  return 'aguardando';
+}
+
+/** Horário em que a carga entrou na etapa atual (para "há quanto tempo"). */
+export function inicioEtapa(a: Agendamento): string | null {
+  const r = a.recebimento;
+  if (!r) return null;
+  return { chegou: r.horaChegada, descarregando: r.horaEntradaDescarga, contagem: r.horaInicioContagem, finalizada: r.horaSaida || r.horaFimContagem }[etapaCarga(a) as 'chegou'] || null;
+}
+
+/** Situação da carga gravada no banco (estado_carga), a partir da etapa. */
+export function estadoCargaDe(a: Agendamento): EstadoCarga {
+  const e = etapaCarga(a);
+  return e === 'finalizada' ? 'recebida' : e === 'chegou' || e === 'descarregando' || e === 'contagem' ? 'em_descarga' : 'aguardando';
+}
+
+// ---------- Tempo por portão (pedido de 26/11/2026) ----------
+
+/** Portões de um local: "PORTÕES 85/89" → ["85", "89"]. Local sem número fica como está. */
+export const portoesDe = (local: string): string[] => {
+  const n = local.match(/\d+/g);
+  return n ? [...new Set(n)] : local.trim() ? [local.trim()] : [];
+};
+
+export interface OcupacaoPortao {
+  portao: string;
+  limite: number;
+  total: number;
+  agendamentos: Agendamento[];
+  /** Quantos dos agendamentos dividem o tempo com outro portão (local "85/89"). */
+  compartilhados: number;
+}
+
+/**
+ * Tempo previsto em cada portão no dia. Cada portão é um box: o limite é a janela útil do dia
+ * (fim − início − almoço). Local com dois portões ("85/89") ocupa o tempo inteiro nos dois.
+ * `locais` traz os portões cadastrados, para aparecerem mesmo sem agendamento no dia.
+ */
+export function ocupacaoPortoes(lista: Agendamento[], data: string, j: JanelaRecebimento, locais: string[]): OcupacaoPortao[] {
+  const limite = Math.max(0, emMin(j.horarioFinal) - emMin(j.horarioInicial) - j.almocoMin);
+  const por = new Map<string, OcupacaoPortao>();
+  const pegar = (p: string) => {
+    if (!por.has(p)) por.set(p, { portao: p, limite, total: 0, agendamentos: [], compartilhados: 0 });
+    return por.get(p)!;
+  };
+  for (const l of locais) for (const p of portoesDe(l)) pegar(p);
+  for (const a of lista) {
+    if (a.dataAgenda !== data || a.estado === 'cancelado' || a.estado === 'nao_entregue') continue;
+    const ps = portoesDe(a.local);
+    for (const p of ps) {
+      const o = pegar(p);
+      o.total += consumoMin(a, j);
+      o.agendamentos.push(a);
+      if (ps.length > 1) o.compartilhados++;
+    }
+  }
+  return [...por.values()].sort((x, y) => x.portao.localeCompare(y.portao, 'pt-BR', { numeric: true }));
+}
+
+/**
+ * Valores digitados no formulário do agendamento que viram opção nos Parâmetros (26/11/2026):
+ * fornecedor, comprador, portão, veículo, carga, produto de cada nota e quem solicitou.
+ */
+export function opcoesDigitadas(a: Agendamento): [keyof Cadastros, string][] {
+  const pares: [keyof Cadastros, string][] = [
+    ['fornecedores', a.fornecedor],
+    ['compradores', a.comprador],
+    ['locais', a.local],
+    ['tiposVeiculo', a.tipoVeiculo],
+    ['tiposCarga', a.tipoCarga],
+    ['solicitantes', a.solicitante],
+    ...a.notas.map((n): [keyof Cadastros, string] => ['tiposProduto', n.tipoProduto]),
+  ];
+  const vistos = new Set<string>();
+  return pares
+    .map(([k, v]): [keyof Cadastros, string] => [k, v.trim()])
+    .filter(([k, v]) => v && v !== 'Vazio' && !vistos.has(`${k}|${v}`) && vistos.add(`${k}|${v}`));
 }
