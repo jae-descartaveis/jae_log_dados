@@ -100,7 +100,8 @@ function FormCancelar({ a, onConfirmar, onVoltar }: { a: Agendamento; onConfirma
 }
 
 /**
- * RECEBIMENTO (baixa): a baixa é lançada NO DIA SEGUINTE ao da entrega, por isso a tela abre em "ontem".
+ * RECEBIMENTO (baixa): a tela abre no dia atual (decisão de 26/11/2026); a baixa é lançada no dia seguinte
+ * ao da entrega, então quem dá baixa clica em "Ontem" ou ajusta a data.
  * Revisão de 26/11/2026: uma tabela só com as cargas do dia e os 5 horários sempre à mostra (são os campos
  * preenchidos antes de finalizar), editáveis na linha. Cada carga é marcada como entregue (Recebido) ou não
  * entregue; a não entregue é reagendada ou cancelada e, sem nenhum dos dois, continua como não entregue.
@@ -111,8 +112,8 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   const router = useRouter();
   const a = agendamentoId !== null ? lista.find((x) => x.id === agendamentoId) ?? null : null;
   const ontem = somarDias(hoje, -1);
-  // Vindo da Agenda, abre no dia daquele agendamento; senão, em ontem (a baixa é do dia anterior).
-  const [dia, setDia] = useState(a?.dataAgenda ?? ontem);
+  // Vindo da Agenda, abre no dia daquele agendamento; senão, no dia atual.
+  const [dia, setDia] = useState(a?.dataAgenda ?? hoje);
   const [acao, setAcao] = useState<{ id: number; tipo: 'reagendar' | 'cancelar' } | null>(null);
 
   const doDia = lista
@@ -162,11 +163,15 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
             <button className={s.navBotao} onClick={() => setDia(somarDias(dia, 1))} aria-label="Próximo dia">
               <ChevronRight size={16} />
             </button>
-            {dia !== ontem && (
-              <button className={p.botao} style={{ marginLeft: 8 }} onClick={() => setDia(ontem)}>
+            {/* Atalhos: Hoje (padrão) e Ontem (quem lança a baixa do dia anterior). */}
+            <span className={p.segmentado} style={{ marginTop: 0, marginLeft: 8 }}>
+              <button aria-pressed={dia === hoje} onClick={() => setDia(hoje)}>
+                Hoje
+              </button>
+              <button aria-pressed={dia === ontem} onClick={() => setDia(ontem)}>
                 Ontem
               </button>
-            )}
+            </span>
             <span className={s.diaSemana}>{diaSemana(dia)}</span>
           </span>
         </label>
