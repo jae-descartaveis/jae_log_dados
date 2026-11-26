@@ -902,7 +902,7 @@
 /* ---------- Ao vivo: quadro do dia por etapa (26/11/2026) ---------- */
 .quadro {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
   align-items: start;
 }
@@ -923,6 +923,10 @@
 }
 .quadroColuna[data-etapa='finalizada'] {
   border-top-color: var(--verde);
+}
+/* Não entregue (confirmado que a carga não vem mais): vermelho. */
+.quadroColuna[data-etapa='nao_entregue'] {
+  border-top-color: var(--vermelho);
 }
 .quadroTitulo {
   display: flex;

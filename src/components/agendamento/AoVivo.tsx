@@ -12,7 +12,8 @@ import { StatusWms, useSincronizacaoWms } from './SincronizacaoWms';
 import s from './agendamento.module.css';
 
 /** Colunas do quadro, na ordem do dia da carga. */
-const COLUNAS: Etapa[] = ['aguardando', 'chegou', 'descarregando', 'contagem', 'finalizada'];
+// Não entregue (26/11/2026): só quando confirmado que a carga não vem mais; enquanto não há confirmação, fica em Aguardando chegada.
+const COLUNAS: Etapa[] = ['aguardando', 'chegou', 'descarregando', 'contagem', 'finalizada', 'nao_entregue'];
 const ATUALIZA_MS = 60_000;
 const agoraHHMM = () => new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
 
@@ -48,7 +49,6 @@ export function AoVivo() {
     por.set(e, [...(por.get(e) ?? []), a]);
   }
   const ativos = doDia.filter((a) => a.estado !== 'cancelado').length;
-  const naoEntregues = por.get('nao_entregue')?.length ?? 0;
   const cancelados = por.get('cancelado')?.length ?? 0;
 
   return (
@@ -75,7 +75,7 @@ export function AoVivo() {
 
       <section className={`${s.kpis} ${s.kpisVivo}`} style={{ '--n': COLUNAS.length } as React.CSSProperties} aria-label="Cargas por etapa">
         {COLUNAS.map((e) => (
-          <div key={e} className={s.kpi} data-tom={e === 'finalizada' ? 'verde' : e === 'aguardando' ? undefined : 'amarelo'}>
+          <div key={e} className={s.kpi} data-tom={e === 'finalizada' ? 'verde' : e === 'nao_entregue' ? 'vermelho' : e === 'aguardando' ? undefined : 'amarelo'}>
             <span className="rotulo">{NOME_ETAPA[e]}</span>
             <div className={s.kpiValor}>{por.get(e)?.length ?? 0}</div>
             <div className={s.kpiCtx}>{ativos ? `${Math.round(((por.get(e)?.length ?? 0) / ativos) * 100)}% das ${ativos} cargas` : 'sem cargas hoje'}</div>
@@ -85,9 +85,9 @@ export function AoVivo() {
       <p className={s.rodapeTabela} style={{ margin: 0 }}>
         <StatusWms res={wms} />
       </p>
-      {(naoEntregues > 0 || cancelados > 0) && (
+      {cancelados > 0 && (
         <p className={s.rodapeTabela} style={{ margin: 0 }}>
-          Fora do quadro: {naoEntregues} não entregue(s) e {cancelados} cancelado(s) hoje.
+          Fora do quadro: {cancelados} cancelado(s) hoje.
         </p>
       )}
 
@@ -101,7 +101,7 @@ export function AoVivo() {
               </h2>
               {cargas.map((a) => {
                 const desde = inicioEtapa(a);
-                const ha = desde && e !== 'finalizada' ? minutosEntre(desde, agora) : null;
+                const ha = desde && e !== 'finalizada' && e !== 'nao_entregue' ? minutosEntre(desde, agora) : null;
                 return (
                   <Link key={a.id} href={`/agendamento/recebimento?agendamento=${a.id}`} className={s.cartao}>
                     <span className={s.cartaoCab}>
@@ -113,7 +113,7 @@ export function AoVivo() {
                       {a.notas.length} nota(s) · {fmtNum(totaisNotas(a.notas).volumes)} vol.
                       {a.previsaoMin ? ` · previsão ${fmtMin(a.previsaoMin)}` : ''}
                     </span>
-                    {desde && (
+                    {desde && e !== 'nao_entregue' && (
                       <span className={s.cartaoHora}>
                         {e === 'finalizada' ? `finalizada às ${desde}` : `desde ${desde}${ha !== null ? ` · há ${fmtMin(ha)}` : ''}`}
                       </span>
