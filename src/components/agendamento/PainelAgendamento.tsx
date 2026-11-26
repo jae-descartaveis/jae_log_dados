@@ -72,7 +72,7 @@ export function PainelAgendamento() {
     const calcs = validos.flatMap((a) => (a.recebimento ? [{ a, c: calculoRecebimento(a.recebimento, a.previsaoMin) }] : []));
     const tempos = {
       espera: media(calcs.map((x) => x.c.espera)),
-      doca: media(calcs.map((x) => x.c.doca)),
+      descarga: media(calcs.map((x) => x.c.descarga)),
       contagem: media(calcs.map((x) => x.c.contagem)),
       operacao: media(calcs.map((x) => x.c.total)),
       comOperacao: calcs.filter((x) => x.c.total !== null).length,
@@ -91,7 +91,7 @@ export function PainelAgendamento() {
         notas: notas(l),
         entregues: notas(l.filter((a) => a.estado === 'recebido')),
         naoEntregues: notas(l.filter((a) => a.estado === 'nao_entregue')),
-        doca: media(l.map((a) => (a.recebimento ? calculoRecebimento(a.recebimento, a.previsaoMin).doca : null))),
+        descarga: media(l.map((a) => (a.recebimento ? calculoRecebimento(a.recebimento, a.previsaoMin).descarga : null))),
       }))
       .sort((x, y) => y.notas - x.notas || x.nome.localeCompare(y.nome, 'pt-BR'))
       .slice(0, 12);
@@ -168,8 +168,8 @@ export function PainelAgendamento() {
           <div className={s.kpiCtx}>média chegada → saída · {fmtNum(d.tempos.comOperacao)} baixa(s)</div>
         </div>
         <div className={s.kpi}>
-          <span className="rotulo">Tempo na doca</span>
-          <div className={s.kpiValor}>{d.tempos.doca !== null ? fmtMin(d.tempos.doca) : '—'}</div>
+          <span className="rotulo">Tempo de descarga</span>
+          <div className={s.kpiValor}>{d.tempos.descarga !== null ? fmtMin(d.tempos.descarga) : '—'}</div>
           <div className={s.kpiCtx}>
             {d.tempos.comPrevisao ? `${pct(d.tempos.acimaPrevisao, d.tempos.comPrevisao)} acima da previsão` : 'entrada para descarga → saída'}
           </div>
@@ -232,9 +232,9 @@ export function PainelAgendamento() {
                 <td data-num>{d.tempos.espera !== null ? fmtMin(d.tempos.espera) : '—'}</td>
               </tr>
               <tr>
-                <td>Na doca</td>
+                <td>Descarga</td>
                 <td>entrada para descarga → saída</td>
-                <td data-num>{d.tempos.doca !== null ? fmtMin(d.tempos.doca) : '—'}</td>
+                <td data-num>{d.tempos.descarga !== null ? fmtMin(d.tempos.descarga) : '—'}</td>
               </tr>
               <tr>
                 <td>Contagem</td>
@@ -289,7 +289,7 @@ export function PainelAgendamento() {
                   <th data-num>Notas</th>
                   <th data-num>Entregues</th>
                   <th data-num>Não entr.</th>
-                  <th data-num>Doca</th>
+                  <th data-num>Descarga</th>
                 </tr>
               </thead>
               <tbody>
@@ -301,7 +301,7 @@ export function PainelAgendamento() {
                     <td data-num>{fmtNum(f.notas)}</td>
                     <td data-num>{fmtNum(f.entregues)}</td>
                     <td data-num>{f.naoEntregues ? fmtNum(f.naoEntregues) : '—'}</td>
-                    <td data-num>{f.doca !== null ? fmtMin(f.doca) : '—'}</td>
+                    <td data-num>{f.descarga !== null ? fmtMin(f.descarga) : '—'}</td>
                   </tr>
                 ))}
               </tbody>

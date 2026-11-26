@@ -149,11 +149,11 @@ export function DetalheAgendamento({
                 return (
                   <>
                     <Item r="Espera no pátio" v={k.espera !== null ? fmtMin(k.espera) : null} mono />
-                    <Item r="Tempo na doca" v={k.doca !== null ? fmtMin(k.doca) : null} mono />
+                    <Item r="Tempo de descarga" v={k.descarga !== null ? fmtMin(k.descarga) : null} mono />
                     <Item r="Contagem" v={k.contagem !== null ? fmtMin(k.contagem) : null} mono />
                     <Item r="Tempo de operação" v={k.total !== null ? fmtMin(k.total) : null} mono />
                     <Item
-                      r="Doca × previsão"
+                      r="Descarga × previsão"
                       v={k.diferencaPrevisao === null ? null : k.diferencaPrevisao > 0 ? `${fmtMin(k.diferencaPrevisao)} acima` : k.diferencaPrevisao < 0 ? `${fmtMin(-k.diferencaPrevisao)} abaixo` : 'no previsto'}
                     />
                   </>

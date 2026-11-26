@@ -67,8 +67,8 @@ export interface ResumoDia {
   notasNaoEntregues: number;
   volumes: number;
   pesoKg: number;
-  /** Média do tempo na doca (entrada para descarga → saída) dos recebimentos com os dois horários (min); null sem nenhum. */
-  docaMediaMin: number | null;
+  /** Média do tempo de descarga (entrada para descarga → saída) dos recebimentos com os dois horários (min); null sem nenhum. */
+  descargaMediaMin: number | null;
 }
 
 /**
@@ -90,8 +90,8 @@ export function resumir(lista: Agendamento[]): ResumoDia {
     notasNaoEntregues: notas((a) => a.estado === 'nao_entregue'),
     volumes: t.volumes,
     pesoKg: t.pesoKg,
-    docaMediaMin: (() => {
-      const ds = validos.map((a) => (a.recebimento ? calculoRecebimento(a.recebimento, a.previsaoMin).doca : null)).filter((x): x is number => x !== null);
+    descargaMediaMin: (() => {
+      const ds = validos.map((a) => (a.recebimento ? calculoRecebimento(a.recebimento, a.previsaoMin).descarga : null)).filter((x): x is number => x !== null);
       return ds.length ? Math.round(ds.reduce((s, x) => s + x, 0) / ds.length) : null;
     })(),
   };
@@ -200,24 +200,24 @@ export const HORARIOS_VAZIOS: Horarios = { horaChegada: '', horaEntradaDescarga:
 export interface CalculoRecebimento {
   /** Chegada → entrada para descarga (espera no pátio). */
   espera: number | null;
-  /** Entrada para descarga → saída (tempo na doca: descarga + contagem). */
-  doca: number | null;
+  /** Entrada para descarga → saída (tempo de descarga, com a contagem). */
+  descarga: number | null;
   /** Início → fim da contagem. */
   contagem: number | null;
   /** Chegada → saída (tempo de operação). */
   total: number | null;
-  /** Doca − previsão do agendamento (positivo = passou da previsão). */
+  /** Descarga − previsão do agendamento (positivo = passou da previsão). */
   diferencaPrevisao: number | null;
 }
 
 export function calculoRecebimento(r: Horarios, previsaoMin: number | null): CalculoRecebimento {
-  const doca = minutosEntre(r.horaEntradaDescarga, r.horaSaida);
+  const descarga = minutosEntre(r.horaEntradaDescarga, r.horaSaida);
   return {
     espera: minutosEntre(r.horaChegada, r.horaEntradaDescarga),
-    doca,
+    descarga,
     contagem: minutosEntre(r.horaInicioContagem, r.horaFimContagem),
     total: minutosEntre(r.horaChegada, r.horaSaida),
-    diferencaPrevisao: doca !== null && previsaoMin ? doca - previsaoMin : null,
+    diferencaPrevisao: descarga !== null && previsaoMin ? descarga - previsaoMin : null,
   };
 }
 
@@ -285,18 +285,21 @@ export interface OcupacaoPortao {
   agendamentos: Agendamento[];
   /** Quantos dos agendamentos dividem o tempo com outro portão (local "85/89"). */
   compartilhados: number;
+  /** Agendamentos sem previsão de tempo (contam 0). */
+  semPrevisao: number;
 }
 
 /**
- * Tempo previsto em cada portão no dia. Cada portão é um box: o limite é a janela útil do dia
- * (fim − início − almoço). Local com dois portões ("85/89") ocupa o tempo inteiro nos dois.
+ * Tempo previsto em cada portão no dia: soma SÓ da previsão informada em cada agendamento (decisão de
+ * 26/11/2026: sem margem de segurança e sem o tempo padrão; sem previsão conta 0). Cada portão é um box: o
+ * limite é a janela útil do dia (fim − início − almoço). Local com dois portões ("85/89") ocupa o tempo inteiro nos dois.
  * `locais` traz os portões cadastrados, para aparecerem mesmo sem agendamento no dia.
  */
 export function ocupacaoPortoes(lista: Agendamento[], data: string, j: JanelaRecebimento, locais: string[]): OcupacaoPortao[] {
   const limite = Math.max(0, emMin(j.horarioFinal) - emMin(j.horarioInicial) - j.almocoMin);
   const por = new Map<string, OcupacaoPortao>();
   const pegar = (p: string) => {
-    if (!por.has(p)) por.set(p, { portao: p, limite, total: 0, agendamentos: [], compartilhados: 0 });
+    if (!por.has(p)) por.set(p, { portao: p, limite, total: 0, agendamentos: [], compartilhados: 0, semPrevisao: 0 });
     return por.get(p)!;
   };
   for (const l of locais) for (const p of portoesDe(l)) pegar(p);
@@ -305,7 +308,8 @@ export function ocupacaoPortoes(lista: Agendamento[], data: string, j: JanelaRec
     const ps = portoesDe(a.local);
     for (const p of ps) {
       const o = pegar(p);
-      o.total += consumoMin(a, j);
+      o.total += a.previsaoMin ?? 0;
+      if (!a.previsaoMin) o.semPrevisao++;
       o.agendamentos.push(a);
       if (ps.length > 1) o.compartilhados++;
     }

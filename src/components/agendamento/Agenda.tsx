@@ -212,8 +212,8 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
           <div className={s.kpiCtx}>kg</div>
         </div>
         <div className={s.kpi}>
-          <span className="rotulo">Tempo médio na doca</span>
-          <div className={s.kpiValor}>{resumo.docaMediaMin !== null ? fmtMin(resumo.docaMediaMin) : '—'}</div>
+          <span className="rotulo">Tempo médio de descarga</span>
+          <div className={s.kpiValor}>{resumo.descargaMediaMin !== null ? fmtMin(resumo.descargaMediaMin) : '—'}</div>
           <div className={s.kpiCtx}>entrada para descarga → saída</div>
         </div>
       </section>
@@ -382,7 +382,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
       <section className={s.bloco} aria-label={`Tempo por portão em ${fmtData(data)}`}>
         <h2 className="rotulo">Tempo de recebimento por portão · {fmtData(data)}</h2>
         <p className={s.rodapeTabela} style={{ marginTop: 0 }}>
-          Cada portão tem a janela útil do dia ({fmtMin(porPortao[0]?.limite ?? 0)}). Agendamento com dois portões no local (ex.: 85/89) ocupa o tempo previsto nos dois.
+          Soma só da previsão informada em cada agendamento, contra a janela útil do dia de cada portão ({fmtMin(porPortao[0]?.limite ?? 0)}). Agendamento com dois portões no local (ex.: 85/89) ocupa o tempo nos dois.
         </p>
         <div className={s.portoes}>
           {porPortao.map((o) => {
@@ -401,12 +401,13 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
                 <span className={s.kpiCtx}>
                   {Math.round(pct * 100)}% · {o.agendamentos.length} agendamento(s)
                   {o.compartilhados > 0 && ` · ${o.compartilhados} dividido(s) com outro portão`}
+                  {o.semPrevisao > 0 && ` · ${o.semPrevisao} sem previsão`}
                   {o.total > o.limite && ` · ${fmtMin(o.total - o.limite)} acima do limite`}
                 </span>
                 {o.agendamentos.length > 0 && (
                   <span className={s.portaoSenhas}>
                     {o.agendamentos.map((a) => (
-                      <button key={a.id} className={s.linkSenha} onClick={() => setMarcadoId(a.id)} title={`${a.fornecedor} · ${fmtMin(consumoMin(a, janela))} previstos`}>
+                      <button key={a.id} className={s.linkSenha} onClick={() => setMarcadoId(a.id)} title={`${a.fornecedor} · ${a.previsaoMin ? `${fmtMin(a.previsaoMin)} previstos` : 'sem previsão'}`}>
                         {a.senha}
                       </button>
                     ))}
