@@ -22,7 +22,7 @@ const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
 
 /** Eixos e grade discretos, sem cantos arredondados (DESIGN.md), tooltip no índice do dia. */
-function opcoes(legenda: boolean, sufixo = ''): ChartOptions<'bar' | 'line'> {
+function opcoes(legenda: boolean, sufixo = '', empilhar = legenda): ChartOptions<'bar' | 'line'> {
   return {
     responsive: true,
     maintainAspectRatio: false,
@@ -33,8 +33,8 @@ function opcoes(legenda: boolean, sufixo = ''): ChartOptions<'bar' | 'line'> {
       tooltip: { cornerRadius: 0, callbacks: sufixo ? { label: (c) => `${c.dataset.label}: ${c.raw === null ? '—' : fmtMin(Number(c.raw))}` } : undefined },
     },
     scales: {
-      x: { stacked: legenda, grid: { display: false }, border: { color: COR.borda }, ticks: { color: COR.textoSec } },
-      y: { stacked: legenda, beginAtZero: true, grid: { color: COR.borda }, border: { display: false }, ticks: { color: COR.textoSec, precision: 0, callback: sufixo ? (v) => fmtMin(Number(v)) : undefined } },
+      x: { stacked: empilhar, grid: { display: false }, border: { color: COR.borda }, ticks: { color: COR.textoSec } },
+      y: { stacked: empilhar, beginAtZero: true, grid: { color: COR.borda }, border: { display: false }, ticks: { color: COR.textoSec, precision: 0, callback: sufixo ? (v) => fmtMin(Number(v)) : undefined } },
     },
   };
 }
@@ -97,6 +97,43 @@ export function PainelAgendamento() {
       horas.set(h, o);
     }
     const esperaPorHora = [...horas.entries()].sort((x, y) => x[0] - y[0]).map(([h, o]) => ({ hora: h, carros: o.carros, espera: media(o.esperas) }));
+
+    // Previsto × realizado (26/11/2026). Realizado = Tempo em Recebimento (entrada para descarga → saída),
+    // que é do carro; previsto = previsão do agendamento (soma das notas). Quase todo agendamento tem uma nota
+    // só; com mais de uma, as notas aparecem juntas ("NF 1 +1"), porque o tempo real não se divide por nota.
+    const comparaveis = validos
+      .filter((a) => a.recebimento)
+      .map((a) => {
+        const calc = calculoRecebimento(a.recebimento!, a.previsaoMin);
+        const nf = a.notas[0]?.nfNumero ?? 's/ NF';
+        return {
+          a,
+          rotulo: `${nf}${a.notas.length > 1 ? ` +${a.notas.length - 1}` : ''}`,
+          previsto: a.previsaoMin ?? null,
+          real: calc.descarga,
+          ordem: `${a.dataAgenda} ${a.recebimento!.horaEntradaDescarga || a.recebimento!.horaChegada || '99:99'}`,
+        };
+      })
+      .filter((x) => x.previsto !== null || x.real !== null)
+      .sort((x, y) => x.ordem.localeCompare(y.ordem));
+    // Semanal e mensal: por portão, a soma do dia (previsto × realizado) só dos carros com os dois tempos,
+    // para comparar o mesmo conjunto. Local com dois portões (85/89) conta nos dois.
+    const porPortaoDia = new Map<string, Map<string, { previsto: number; real: number; carros: number }>>();
+    for (const x of comparaveis) {
+      if (x.previsto === null || x.real === null) continue;
+      for (const pt of portoesDe(x.a.local)) {
+        const m = porPortaoDia.get(pt) ?? new Map();
+        const o = m.get(x.a.dataAgenda) ?? { previsto: 0, real: 0, carros: 0 };
+        o.previsto += x.previsto;
+        o.real += x.real;
+        o.carros++;
+        m.set(x.a.dataAgenda, o);
+        porPortaoDia.set(pt, m);
+      }
+    }
+    const previstoPortao = [...porPortaoDia.entries()]
+      .sort((x, y) => x[0].localeCompare(y[0], 'pt-BR', { numeric: true }))
+      .map(([portao, m]) => ({ portao, dias: [...m.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([dia, o]) => ({ dia, ...o })) }));
 
     // Tempos POR NF (26/11/2026): cada NF conta uma vez; chegada, entrada e saída são do carro, a contagem é da NF.
     const nfs = temposPorNF(validos);
@@ -168,6 +205,8 @@ export function PainelAgendamento() {
       somaEtapas,
       gargalo,
       esperaPorHora,
+      comparaveis,
+      previstoPortao,
       faixas,
       geralPor100,
       portoes: [...portoes.entries()].sort((x, y) => x[0].localeCompare(y[0], 'pt-BR', { numeric: true })),
@@ -258,7 +297,7 @@ export function PainelAgendamento() {
             </div>
           ))}
           <div className={s.kpi}>
-            <span className="rotulo">Descarga</span>
+            <span className="rotulo">Tempo em Recebimento</span>
             <div className={s.kpiValor}>{d.tempos.descarga !== null ? fmtMin(d.tempos.descarga) : '—'}</div>
             <div className={s.kpiCtx}>
               entrada → saída{d.tempos.comPrevisao ? ` · ${pct(d.tempos.acimaPrevisao, d.tempos.comPrevisao)} acima da previsão` : ''}
@@ -266,6 +305,99 @@ export function PainelAgendamento() {
           </div>
         </div>
       </section>
+
+      {/* Previsto × realizado (26/11/2026): na visão diária, por nota; na semanal e mensal, por portão e dia. */}
+      {visao === 'dia' ? (
+        <section className={s.painelGrafico}>
+          <h2 className="rotulo">Tempo previsto × Tempo em Recebimento, por nota</h2>
+          {d.comparaveis.length ? (
+            <div className={s.grafico} style={{ height: 300 }}>
+              <Bar
+                options={
+                  {
+                    ...opcoes(true, 'min', false),
+                    plugins: {
+                      ...opcoes(true, 'min', false).plugins,
+                      tooltip: {
+                        cornerRadius: 0,
+                        callbacks: {
+                          title: (c) => {
+                            const x = d.comparaveis[c[0].dataIndex];
+                            return `NF ${x.rotulo} · ${x.a.fornecedor} · ${ddmm(x.a.dataAgenda)}`;
+                          },
+                          label: (c) => `${c.dataset.label}: ${c.raw === null ? 'sem dado' : fmtMin(Number(c.raw))}`,
+                          footer: (c) => {
+                            const x = d.comparaveis[c[0].dataIndex];
+                            return x.previsto !== null && x.real !== null ? `Diferença: ${x.real >= x.previsto ? '+' : '−'}${fmtMin(Math.abs(x.real - x.previsto))}` : '';
+                          },
+                        },
+                      },
+                    },
+                  } as ChartOptions<'bar'>
+                }
+                data={{
+                  labels: d.comparaveis.map((x) => x.rotulo),
+                  datasets: [
+                    { label: 'Previsto', data: d.comparaveis.map((x) => x.previsto), backgroundColor: COR.cinza, borderRadius: 0, maxBarThickness: 18 },
+                    { label: 'Tempo em Recebimento', data: d.comparaveis.map((x) => x.real), backgroundColor: COR.teal700, borderRadius: 0, maxBarThickness: 18 },
+                  ],
+                }}
+              />
+            </div>
+          ) : (
+            <div className={s.vazio}>Nenhum recebimento com previsão ou horários no período.</div>
+          )}
+          <p className={p.dica}>
+            Uma dupla de barras por nota, na ordem de entrada. Previsto = previsão do agendamento; realizado = entrada para descarga → saída. Com mais de uma nota no carro, elas aparecem
+            juntas (ex.: 217414 +1), porque o tempo real é do carro.
+          </p>
+        </section>
+      ) : (
+        <section className={s.painelGrafico}>
+          <h2 className="rotulo">Tempo previsto × Tempo em Recebimento, por portão e dia</h2>
+          {d.previstoPortao.length ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 12 }}>
+              {d.previstoPortao.map((g) => (
+                <div key={g.portao}>
+                  <span className="rotulo">{/^\d+$/.test(g.portao) ? `Portão ${g.portao}` : g.portao}</span>
+                  <div className={s.grafico} style={{ height: 220 }}>
+                    <Bar
+                      options={
+                        {
+                          ...opcoes(true, 'min', false),
+                          plugins: {
+                            ...opcoes(true, 'min', false).plugins,
+                            tooltip: {
+                              cornerRadius: 0,
+                              callbacks: {
+                                label: (c) => `${c.dataset.label}: ${fmtMin(Number(c.raw))}`,
+                                footer: (c) => `${g.dias[c[0].dataIndex].carros} carro(s) com os dois tempos`,
+                              },
+                            },
+                          },
+                        } as ChartOptions<'bar'>
+                      }
+                      data={{
+                        labels: g.dias.map((x) => ddmm(x.dia)),
+                        datasets: [
+                          { label: 'Previsto', data: g.dias.map((x) => x.previsto), backgroundColor: COR.cinza, borderRadius: 0, maxBarThickness: 18 },
+                          { label: 'Tempo em Recebimento', data: g.dias.map((x) => x.real), backgroundColor: COR.teal700, borderRadius: 0, maxBarThickness: 18 },
+                        ],
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className={s.vazio}>Nenhum carro com previsão e horários de entrada e saída no período.</div>
+          )}
+          <p className={p.dica}>
+            Soma do dia em cada portão, só dos carros com previsão e com os horários de entrada para descarga e saída (o mesmo conjunto dos dois lados). Local com dois portões (85/89)
+            conta nos dois. Para ver nota a nota, mude para a visão Diária.
+          </p>
+        </section>
+      )}
 
       <div className={s.duasColunas}>
         <section className={s.painelGrafico}>
@@ -410,7 +542,7 @@ export function PainelAgendamento() {
             <strong>{d.geralPor100.contagem !== null ? fmtMin(Math.round(d.geralPor100.contagem)) : '—'}</strong>
           </div>
           <div>
-            <span className="rotulo">Descarga por 100 volumes</span>
+            <span className="rotulo">Tempo em Recebimento por 100 volumes</span>
             <strong>{d.geralPor100.descarga !== null ? fmtMin(Math.round(d.geralPor100.descarga)) : '—'}</strong>
           </div>
           <p className={p.dica}>Soma dos tempos ÷ soma dos volumes das NFs com os dois horários, × 100. Faixas pelos volumes de cada NF.</p>
@@ -437,7 +569,7 @@ export function PainelAgendamento() {
                 <th data-num>Vol. médio</th>
                 <th data-num>Contagem</th>
                 <th data-num>Por 100 vol.</th>
-                <th data-num>Descarga</th>
+                <th data-num>Em recebimento</th>
                 <th data-num>Operação</th>
               </tr>
             </thead>
@@ -510,7 +642,7 @@ export function PainelAgendamento() {
                   <th data-num>Notas</th>
                   <th data-num>Entregues</th>
                   <th data-num>Não entr.</th>
-                  <th data-num>Descarga</th>
+                  <th data-num>Em recebimento</th>
                 </tr>
               </thead>
               <tbody>

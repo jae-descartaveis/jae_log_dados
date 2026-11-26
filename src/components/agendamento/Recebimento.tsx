@@ -265,7 +265,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           <div className={s.kpiCtx}>aguardando reagendar ou cancelar</div>
         </div>
         <div className={s.kpi}>
-          <span className="rotulo">Tempo médio de descarga</span>
+          <span className="rotulo">Tempo médio em recebimento</span>
           <div className={s.kpiValor}>{r.descargaMediaMin !== null ? fmtMin(r.descargaMediaMin) : '—'}</div>
           <div className={s.kpiCtx}>entrada para descarga → saída</div>
         </div>
@@ -585,7 +585,7 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
           <span className={p.dica}>chegada → entrada para descarga</span>
         </div>
         <div className={s.calc}>
-          <span className="rotulo">Tempo de descarga</span>
+          <span className="rotulo">Tempo em recebimento</span>
           <strong>{calc.descarga !== null ? fmtMin(calc.descarga) : '—'}</strong>
           <span className={p.dica}>entrada para descarga → saída</span>
         </div>
@@ -600,7 +600,7 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
           <span className={p.dica}>chegada → saída</span>
         </div>
         <div className={s.calc} data-tom={calc.diferencaPrevisao === null ? undefined : calc.diferencaPrevisao > 0 ? 'vermelho' : 'verde'}>
-          <span className="rotulo">Descarga × previsão</span>
+          <span className="rotulo">Tempo em recebimento × previsão</span>
           <strong>
             {calc.diferencaPrevisao === null
               ? '—'

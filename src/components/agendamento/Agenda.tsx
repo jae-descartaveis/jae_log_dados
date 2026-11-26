@@ -210,7 +210,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
           <div className={s.kpiCtx}>kg</div>
         </div>
         <div className={s.kpi}>
-          <span className="rotulo">Tempo médio de descarga</span>
+          <span className="rotulo">Tempo médio em recebimento</span>
           <div className={s.kpiValor}>{resumo.descargaMediaMin !== null ? fmtMin(resumo.descargaMediaMin) : '—'}</div>
           <div className={s.kpiCtx}>entrada para descarga → saída</div>
         </div>
