@@ -268,7 +268,8 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
         </div>
       </div>
 
-      <div className={s.tabelaCaixa}>
+      {/* Sem rolagem interna: todas as linhas aparecem direto na página (26/11/2026). */}
+      <div className={s.tabelaCaixa} style={{ minHeight: 0, maxHeight: 'none' }}>
         <table className={s.tabela}>
           <thead>
             <tr>
