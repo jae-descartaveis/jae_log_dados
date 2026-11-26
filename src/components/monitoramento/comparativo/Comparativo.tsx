@@ -292,7 +292,7 @@ function Resultado({ dados, carregando, enviar }: { dados: DadosComparativo; car
   const A = useMemo(() => filtrar(dados.A), [dados.A, rota, motorista, ajudante]); // eslint-disable-line react-hooks/exhaustive-deps
   const B = useMemo(() => filtrar(dados.B), [dados.B, rota, motorista, ajudante]); // eslint-disable-line react-hooks/exhaustive-deps
   const escolhidos = useMemo(() => indicadoresDe(dados.indicadores), [dados.indicadores]);
-  const linhas = useMemo(() => escolhidos.map((ind) => ({ ind, c: comparar(ind, A, B, hoje) })), [escolhidos, A, B, hoje]);
+  const linhas = useMemo(() => escolhidos.map((ind) => ({ ind, c: comparar(ind, A, B, hoje, dados.ultimoDia) })), [escolhidos, A, B, hoje, dados.ultimoDia]);
 
   const opcoes = useMemo(() => {
     const todasE = [...dados.A.fe, ...dados.B.fe];
@@ -305,8 +305,8 @@ function Resultado({ dados, carregando, enviar }: { dados: DadosComparativo; car
 
   const nomeA = nomePeriodo(tipo, chaveA);
   const nomeB = nomePeriodo(tipo, chaveB);
-  const resA = resumoLado(A);
-  const resB = resumoLado(B);
+  const resA = resumoLado(A, dados.ultimoDia);
+  const resB = resumoLado(B, dados.ultimoDia);
   const filtrado = rota.length + motorista.length + ajudante.length > 0;
   const grupos = GRUPOS.filter((g) => escolhidos.some((x) => x.grupo === g));
 
@@ -354,7 +354,7 @@ function Resultado({ dados, carregando, enviar }: { dados: DadosComparativo; car
             <div>
               <strong>{x.nome}</strong>
               <span>
-                {fmtIntervalo(x.i)} · {x.r.diasOperacao} dia(s) de operação · {fmtNum(x.r.operacoes)} operações · {fmtNum(x.r.devolucoes)} devoluções
+                {fmtIntervalo(x.i)} · {x.r.diasCorridos} dia(s) corrido(s), {x.r.diasOperacao} com operação · {fmtNum(x.r.operacoes)} operações · {fmtNum(x.r.devolucoes)} devoluções
               </span>
             </div>
           </div>
@@ -375,7 +375,7 @@ function Resultado({ dados, carregando, enviar }: { dados: DadosComparativo; car
                 <th data-num>B · {nomeB}</th>
                 <th data-num>
                   Proporcional A → B
-                  <Ajuda texto="Total dividido pelos dias de operação (dias em que houve entrega, não dias corridos), ou a cada 100 pedidos. Serve para comparar períodos de tamanhos diferentes: o total pode subir e o proporcional cair quando um lado teve mais dias de operação. Passe o mouse no valor para ver a conta." />
+                  <Ajuda texto="Total dividido pelos dias corridos do período (até o último dia com dados), ou a cada 100 pedidos. Dias sem operação contam: período com menos dias de operação aparece em baixa. Passe o mouse no valor para ver a conta." />
                 </th>
               </tr>
             </thead>
@@ -411,14 +411,14 @@ function Resultado({ dados, carregando, enviar }: { dados: DadosComparativo; car
   );
 }
 
-/** Conta do proporcional, para o title: "8.200 ÷ 15 dias de operação" ou "120 ÷ 8.200 pedidos × 100". */
-function contaProp(ind: Indicador, v: number | null, m: { diasOperacao: number; pedidos: number }) {
+/** Conta do proporcional, para o title: "8.200 ÷ 25 dias corridos" ou "120 ÷ 8.200 pedidos × 100". */
+function contaProp(ind: Indicador, v: number | null, m: { diasCorridos: number; pedidos: number }) {
   if (v === null) return '—';
   const total = ind.formato === 'moeda' ? fmtMoeda(v) : fmtNum(v);
-  return ind.proporcao === 'cem_pedidos' ? `${total} ÷ ${fmtNum(m.pedidos)} pedidos × 100` : `${total} ÷ ${m.diasOperacao} dias de operação`;
+  return ind.proporcao === 'cem_pedidos' ? `${total} ÷ ${fmtNum(m.pedidos)} pedidos × 100` : `${total} ÷ ${m.diasCorridos} dias corridos`;
 }
 
-function Linha({ ind, c, ma, mb, aberto, alternar }: { ind: Indicador; c: Comparacao; ma: { diasOperacao: number; pedidos: number }; mb: { diasOperacao: number; pedidos: number }; aberto: boolean; alternar: () => void }) {
+function Linha({ ind, c, ma, mb, aberto, alternar }: { ind: Indicador; c: Comparacao; ma: { diasCorridos: number; pedidos: number }; mb: { diasCorridos: number; pedidos: number }; aberto: boolean; alternar: () => void }) {
   return (
     <tr className={s.linha} data-aberto={aberto} onClick={alternar}>
       <td>

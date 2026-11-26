@@ -5,8 +5,9 @@
  * Regras:
  *  - Período em andamento: por padrão os dois lados são cortados no MESMO intervalo
  *    (ex.: 01–17/10 × 01–17/11), para não comparar mês inteiro com mês pela metade.
- *  - Todo total vem acompanhado de um valor proporcional (por dia de operação ou a cada
- *    100 pedidos), porque períodos têm tamanhos diferentes.
+ *  - Todo total vem acompanhado de um valor proporcional (por dia CORRIDO do período ou a cada
+ *    100 pedidos), porque períodos têm tamanhos diferentes. Decisão de 26/11/2026: dias corridos, não dias
+ *    de operação; período com menos dias de operação tem que aparecer em baixa.
  *  - Cada indicador sabe se é melhor subir ou descer (cor da variação).
  */
 import { consolidar } from '@/lib/monitoramento/regras/indicadores';
@@ -70,10 +71,13 @@ export interface CicloLado {
 }
 
 export interface Medidas {
+  /** Dias corridos do período, até o último dia com dados (base do proporcional por dia). */
+  diasCorridos: number;
   diasOperacao: number;
   pedidos: number;
 }
-const medidasBase = (l: Pick<Lado, 'fe'>): Medidas => ({
+const medidasBase = (l: Pick<Lado, 'fe' | 'intervalo'>, ultimoDia = ''): Medidas => ({
+  diasCorridos: Math.max(0, diasEntre(l.intervalo.de, ultimoDia && l.intervalo.ate > ultimoDia ? ultimoDia : l.intervalo.ate) + 1),
   diasOperacao: new Set(l.fe.map((e) => e.data)).size,
   pedidos: l.fe.reduce((a, e) => a + e.pedidos, 0),
 });
@@ -435,15 +439,15 @@ const variacaoDe = (a: number | null, b: number | null) => (a === null || b === 
 
 const proporcional = (p: Proporcao, v: number | null, m: Medidas) => {
   if (v === null || !p) return null;
-  if (p === 'dia') return m.diasOperacao ? v / m.diasOperacao : null;
+  if (p === 'dia') return m.diasCorridos ? v / m.diasCorridos : null;
   return m.pedidos ? (v / m.pedidos) * 100 : null;
 };
 
-export function comparar(ind: Indicador, A: Lado, B: Lado, hoje: string): Comparacao {
+export function comparar(ind: Indicador, A: Lado, B: Lado, hoje: string, ultimoDia = ''): Comparacao {
   const a = ind.valor(A.fe, A.fd, { ciclo: A.ciclo, fin: A.fin, inteiro: true }, hoje);
   const b = ind.valor(B.fe, B.fd, { ciclo: B.ciclo, fin: B.fin, inteiro: true }, hoje);
-  const propA = proporcional(ind.proporcao, a, medidasBase(A));
-  const propB = proporcional(ind.proporcao, b, medidasBase(B));
+  const propA = proporcional(ind.proporcao, a, medidasBase(A, ultimoDia));
+  const propB = proporcional(ind.proporcao, b, medidasBase(B, ultimoDia));
   return {
     a, b,
     diferenca: a === null || b === null ? null : b - a,
@@ -455,7 +459,7 @@ export function comparar(ind: Indicador, A: Lado, B: Lado, hoje: string): Compar
   };
 }
 
-export const resumoLado = (l: Lado) => ({ ...medidasBase(l), operacoes: l.fe.length, devolucoes: l.fd.length });
+export const resumoLado = (l: Lado, ultimoDia = '') => ({ ...medidasBase(l, ultimoDia), operacoes: l.fe.length, devolucoes: l.fd.length });
 
 // ------------------------------------------------------------------ "o que explica a diferença"
 export type Dimensao = 'motivo' | 'setor' | 'rota' | 'cliente' | 'motorista' | 'ajudante';
