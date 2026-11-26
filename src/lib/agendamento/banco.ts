@@ -64,6 +64,7 @@ interface LinhaNota {
   xml: boolean;
   hora_inicio_contagem: string;
   hora_fim_contagem: string;
+  previsao_min: number | null;
 }
 interface LinhaRec {
   agendamento_id: number;
@@ -84,7 +85,7 @@ interface LinhaRec {
 export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: Agendamento[]; cadastros: Cadastros; janela: JanelaRecebimento; conferentes: Conferente[] }> {
   const [ags, notas, recs, cads, par, confs] = await Promise.all([
     todas<LinhaAg>(sb, 'ag_agendamentos', 'id,senha,data_agenda,data_contato,fornecedor,comprador,tipo_veiculo,tipo_carga,local,previsao_min,solicitante,solicita_original,estado,estado_carga,reagendamentos,fora_indicadores,motivo_cancelamento', 'id'),
-    todas<LinhaNota>(sb, 'ag_notas', 'agendamento_id,ordem,ordem_compra,nf_numero,tipo_produto,quantidade,peso_kg,xml,hora_inicio_contagem,hora_fim_contagem', 'id'),
+    todas<LinhaNota>(sb, 'ag_notas', 'agendamento_id,ordem,ordem_compra,nf_numero,tipo_produto,quantidade,peso_kg,xml,hora_inicio_contagem,hora_fim_contagem,previsao_min', 'id'),
     todas<LinhaRec>(sb, 'ag_recebimentos', 'agendamento_id,data,tipo_carga,local,tipo_recebimento,conferente,hora_chegada,hora_entrada_descarga,hora_inicio_contagem,hora_fim_contagem,hora_saida,baixa_em,nfe_valor_total', 'agendamento_id'),
     todas<{ tipo: string; valor: string; ativo: boolean }>(sb, 'ag_cadastros', 'tipo,valor,ativo', 'valor').then((l) => l.filter((x) => x.ativo)),
     sb.from('ag_parametros').select('*').eq('id', 1).maybeSingle(),
@@ -94,7 +95,7 @@ export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: 
   const notasPor = new Map<number, Nota[]>();
   for (const n of notas.sort((a, b) => a.ordem - b.ordem)) {
     const l = notasPor.get(n.agendamento_id) ?? [];
-    l.push({ ordemCompra: n.ordem_compra, nfNumero: n.nf_numero, tipoProduto: n.tipo_produto, quantidade: Number(n.quantidade), pesoKg: Number(n.peso_kg), xml: n.xml, horaInicioContagem: n.hora_inicio_contagem, horaFimContagem: n.hora_fim_contagem });
+    l.push({ ordemCompra: n.ordem_compra, nfNumero: n.nf_numero, tipoProduto: n.tipo_produto, quantidade: Number(n.quantidade), pesoKg: Number(n.peso_kg), xml: n.xml, horaInicioContagem: n.hora_inicio_contagem, horaFimContagem: n.hora_fim_contagem, previsaoMin: n.previsao_min });
     notasPor.set(n.agendamento_id, l);
   }
   const recPor = new Map<number, Recebimento>(

@@ -15,6 +15,8 @@ interface NotaForm {
   tipoProduto: string;
   quantidade: string;
   pesoKg: string;
+  /** Tempo para descarregar a nota (min); usado quando há mais de uma nota. */
+  tempo: string;
   xml: boolean;
 }
 
@@ -33,6 +35,7 @@ const notaVazia = (base?: Partial<NotaForm>): NotaForm => ({
   tipoProduto: '',
   quantidade: '',
   pesoKg: '',
+  tempo: '',
   xml: false,
   ...base,
 });
@@ -43,6 +46,7 @@ const deNota = (n: Nota): NotaForm =>
     tipoProduto: n.tipoProduto,
     quantidade: paraTexto(n.quantidade),
     pesoKg: n.pesoKg ? paraTexto(n.pesoKg) : '',
+    tempo: n.previsaoMin != null ? String(n.previsaoMin) : '',
     xml: n.xml,
   });
 
@@ -89,12 +93,34 @@ export function FormAgendamento({
 }) {
   const a = inicial;
   const [erro, setErro] = useState<string | null>(null);
-  const [notas, setNotas] = useState<NotaForm[]>(() => (a ? a.notas.map(deNota) : [notaVazia()]));
+  // Previsão do agendamento: digitada com uma nota; com várias, é a soma dos tempos das notas (26/11/2026).
+  const [previsao, setPrevisao] = useState(a?.previsaoMin != null ? String(a.previsaoMin) : '');
+  const [notas, setNotas] = useState<NotaForm[]>(() => {
+    const ns = a ? a.notas.map(deNota) : [notaVazia()];
+    // Agendamento antigo com várias notas e sem tempo por nota: a primeira fica com a previsão que havia.
+    if (ns.length > 1 && ns.every((n) => !n.tempo) && a?.previsaoMin != null) ns[0] = { ...ns[0], tempo: String(a.previsaoMin) };
+    return ns;
+  });
+  const varias = notas.length > 1;
+  const somaTempos = notas.reduce((s, n) => s + (paraNumero(n.tempo) ?? 0), 0);
+  const algumTempo = notas.some((n) => paraNumero(n.tempo) !== null);
 
   const mudar = (chave: number, campo: keyof NotaForm, valor: string | boolean) => setNotas((ns) => ns.map((n) => (n.chave === chave ? { ...n, [campo]: valor } : n)));
   // Nova nota já vem com a OC da anterior (o comum é várias NFs da mesma compra).
-  const adicionar = () => setNotas((ns) => [...ns, notaVazia({ ordemCompra: ns.at(-1)?.ordemCompra ?? '' })]);
-  const remover = (chave: number) => setNotas((ns) => (ns.length > 1 ? ns.filter((n) => n.chave !== chave) : ns));
+  // Ao passar de uma para duas notas, o tempo já digitado na previsão vai para a primeira nota.
+  const adicionar = () =>
+    setNotas((ns) => {
+      const base = ns.length === 1 && !ns[0].tempo ? [{ ...ns[0], tempo: previsao }] : ns;
+      return [...base, notaVazia({ ordemCompra: ns.at(-1)?.ordemCompra ?? '' })];
+    });
+  // Voltando a uma nota só, o tempo dela volta a ser a previsão do agendamento.
+  const remover = (chave: number) =>
+    setNotas((ns) => {
+      if (ns.length <= 1) return ns;
+      const resto = ns.filter((n) => n.chave !== chave);
+      if (resto.length === 1 && resto[0].tempo) setPrevisao(resto[0].tempo);
+      return resto;
+    });
 
   const convertidas: Nota[] = notas.map((n) => ({
     ordemCompra: n.ordemCompra.trim(),
@@ -103,6 +129,7 @@ export function FormAgendamento({
     quantidade: paraNumero(n.quantidade) ?? 0,
     pesoKg: paraNumero(n.pesoKg) ?? 0,
     xml: n.xml,
+    previsaoMin: varias ? paraNumero(n.tempo) : paraNumero(previsao),
   }));
   const tot = totaisNotas(convertidas);
 
@@ -133,7 +160,8 @@ export function FormAgendamento({
       tipoVeiculo: texto(f.get('tipoVeiculo')),
       tipoCarga: texto(f.get('tipoCarga')),
       local: texto(f.get('local')),
-      previsaoMin: paraNumero(texto(f.get('previsaoMin'))),
+      // Várias notas: a previsão é a soma dos tempos das notas (é o que entra no portão e no dia).
+      previsaoMin: varias ? (algumTempo ? somaTempos : null) : paraNumero(previsao),
       notas: convertidas,
       solicitante: texto(f.get('solicitante')) || 'Vazio',
       solicitaOriginal: a?.solicitaOriginal ?? null,
@@ -197,8 +225,12 @@ export function FormAgendamento({
             <CampoLista nome="local" valor={a?.local} opcoes={cadastros.locais} />
           </label>
           <label>
-            <span className="rotulo">Previsão de descarga (min)</span>
-            <input name="previsaoMin" defaultValue={a?.previsaoMin ?? ''} inputMode="numeric" />
+            <span className="rotulo">{varias ? 'Previsão de descarga (soma das notas)' : 'Previsão de descarga (min)'}</span>
+            {varias ? (
+              <input value={algumTempo ? String(somaTempos) : ''} readOnly placeholder="Preencha o tempo de cada nota" title="Soma dos tempos das notas" />
+            ) : (
+              <input name="previsaoMin" value={previsao} onChange={(e) => setPrevisao(e.target.value)} inputMode="numeric" />
+            )}
           </label>
           <label>
             <span className="rotulo">Tipo de veículo</span>
@@ -224,6 +256,11 @@ export function FormAgendamento({
                     Vol.
                   </th>
                   <th data-num>Peso (kg)</th>
+                  {varias && (
+                    <th data-num title="Tempo para descarregar esta nota">
+                      Tempo (min)
+                    </th>
+                  )}
                   <th title="XML recebido">XML</th>
                   <th aria-label="Remover"></th>
                 </tr>
@@ -247,6 +284,11 @@ export function FormAgendamento({
                     <td style={{ minWidth: 70 }}>
                       <input value={n.pesoKg} onChange={(e) => mudar(n.chave, 'pesoKg', e.target.value)} inputMode="decimal" className="mono" style={{ textAlign: 'right' }} aria-label={`Peso da nota ${i + 1}`} />
                     </td>
+                    {varias && (
+                      <td style={{ minWidth: 64 }}>
+                        <input value={n.tempo} onChange={(e) => mudar(n.chave, 'tempo', e.target.value)} inputMode="numeric" className="mono" style={{ textAlign: 'right' }} aria-label={`Tempo para descarregar a nota ${i + 1} (min)`} />
+                      </td>
+                    )}
                     <td style={{ textAlign: 'center' }}>
                       <input type="checkbox" checked={n.xml} onChange={(e) => mudar(n.chave, 'xml', e.target.checked)} aria-label={`XML da nota ${i + 1} recebido`} style={{ accentColor: 'var(--teal-700)' }} />
                     </td>
@@ -264,6 +306,7 @@ export function FormAgendamento({
                     <td colSpan={4}>Total</td>
                     <td data-num>{fmtNum(tot.volumes)}</td>
                     <td data-num>{fmtNum(tot.pesoKg, 2)}</td>
+                    {varias && <td data-num>{algumTempo ? somaTempos : '—'}</td>}
                     <td colSpan={2}></td>
                   </tr>
                 </tfoot>
@@ -275,7 +318,7 @@ export function FormAgendamento({
               <Add size={16} /> Adicionar nota
             </button>
             <span className={p.dica} style={{ marginTop: 4 }}>
-              Várias notas do mesmo fornecedor no mesmo carro ficam no mesmo agendamento. Cada nota é uma linha no Agendamento diário.
+              Várias notas do mesmo fornecedor no mesmo carro ficam no mesmo agendamento. Cada nota é uma linha no Agendamento diário e tem o seu tempo para descarregar; a soma é a previsão do agendamento (tempo do portão e do dia).
             </span>
           </div>
         </fieldset>

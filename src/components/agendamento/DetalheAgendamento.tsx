@@ -21,6 +21,7 @@ export function TabelaNotas({ notas }: { notas: Nota[] }) {
             <th>Produto</th>
             <th data-num>Volumes</th>
             <th data-num>Peso (kg)</th>
+            {notas.length > 1 && <th data-num>Tempo (min)</th>}
             <th>XML</th>
             <th title="Do WMS: primeiro e último produto lançados">Contagem (WMS)</th>
           </tr>
@@ -33,6 +34,7 @@ export function TabelaNotas({ notas }: { notas: Nota[] }) {
               <td>{n.tipoProduto || '—'}</td>
               <td data-num>{fmtNum(n.quantidade)}</td>
               <td data-num>{n.pesoKg ? fmtNum(n.pesoKg, 2) : '—'}</td>
+              {notas.length > 1 && <td data-num>{n.previsaoMin ?? '—'}</td>}
               <td>{n.xml ? 'Recebido' : 'Não'}</td>
               <td className="mono">
                 {n.horaInicioContagem ? `${n.horaInicioContagem} – ${n.horaFimContagem || 'em contagem'}` : '—'}
@@ -46,6 +48,7 @@ export function TabelaNotas({ notas }: { notas: Nota[] }) {
               <td colSpan={3}>Total</td>
               <td data-num>{fmtNum(t.volumes)}</td>
               <td data-num>{fmtNum(t.pesoKg, 2)}</td>
+              {notas.length > 1 && <td data-num>{notas.some((n) => n.previsaoMin != null) ? notas.reduce((s, n) => s + (n.previsaoMin ?? 0), 0) : '—'}</td>}
               <td></td>
               <td></td>
             </tr>

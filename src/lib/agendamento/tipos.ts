@@ -49,6 +49,8 @@ export interface Nota {
   quantidade: number; // volumes
   pesoKg: number;
   xml: boolean; // XML da NF recebido
+  /** Tempo para descarregar esta nota (min), 26/11/2026. Com várias notas, a previsão do agendamento é a soma. */
+  previsaoMin?: number | null;
   /** Contagem desta NF, vinda do WMS (26/11/2026): primeiro e último produto lançados. Vazio = sem dado. */
   horaInicioContagem?: string;
   horaFimContagem?: string;

@@ -296,7 +296,7 @@
   border: 2px solid var(--jae-teal);
   padding: 0 7px;
 }
-.secao input[readonly] {
+.secao input:not([type='checkbox']):not([type='radio'])[readonly] {
   background: var(--superficie-alt);
   color: var(--texto-sec);
 }

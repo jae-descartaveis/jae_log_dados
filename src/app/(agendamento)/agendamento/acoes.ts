@@ -68,6 +68,7 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
         quantidade: n.quantidade,
         peso_kg: n.pesoKg,
         xml: n.xml,
+        previsao_min: n.previsaoMin ?? null,
         ...(wmsPorNF.get(normalizarNF(n.nfNumero)) ?? {}),
       })),
     );
