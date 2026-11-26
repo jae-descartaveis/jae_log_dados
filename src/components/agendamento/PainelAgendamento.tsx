@@ -242,7 +242,7 @@ export function PainelAgendamento() {
         <h2 className="rotulo">Tempo da operação · onde está o gargalo</h2>
         <div className={s.kpis} style={{ '--n': 6 } as React.CSSProperties}>
           <div className={s.kpi}>
-            <span className="rotulo">Operação total</span>
+            <span className="rotulo">Operação Total</span>
             <div className={s.kpiValor}>{d.tempos.operacao !== null ? fmtMin(d.tempos.operacao) : '—'}</div>
             <div className={s.kpiCtx}>média chegada → saída · {fmtNum(d.tempos.comOperacao)} NF(s)</div>
           </div>
@@ -351,7 +351,7 @@ export function PainelAgendamento() {
 
       <div className={s.duasColunas}>
         <section className={s.painelGrafico}>
-          <h2 className="rotulo">Espera no pátio por hora de chegada (por carro)</h2>
+          <h2 className="rotulo">Tempo no Pátio por hora de chegada (por carro)</h2>
           {d.esperaPorHora.some((x) => x.espera !== null) ? (
             <div className={s.grafico}>
               <Bar
@@ -365,7 +365,7 @@ export function PainelAgendamento() {
                         callbacks: {
                           label: (c) => {
                             const x = d.esperaPorHora[c.dataIndex];
-                            return `Espera média: ${x.espera !== null ? fmtMin(x.espera) : '—'} · ${x.carros} carro(s) chegaram`;
+                            return `Tempo no pátio (média): ${x.espera !== null ? fmtMin(x.espera) : '—'} · ${x.carros} carro(s) chegaram`;
                           },
                         },
                       },
@@ -381,7 +381,7 @@ export function PainelAgendamento() {
           ) : (
             <div className={s.vazio}>Ainda sem horários de chegada e de entrada para descarga no período.</div>
           )}
-          <p className={p.dica}>Espera alta num horário com muitos carros indica fila: espalhar os agendamentos nesse horário reduz a espera.</p>
+          <p className={p.dica}>Tempo no pátio alto num horário com muitos carros indica fila: espalhar os agendamentos nesse horário reduz a espera.</p>
         </section>
         <section className={s.painelGrafico}>
           <h2 className="rotulo">Tempo de operação por dia (média chegada → saída)</h2>

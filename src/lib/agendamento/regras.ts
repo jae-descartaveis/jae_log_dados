@@ -388,10 +388,11 @@ export function temposPorNF(lista: Agendamento[]): TempoNF[] {
 
 /** Etapas do recebimento na ordem do dia, para os indicadores de tempo. */
 export const ETAPAS_TEMPO: { campo: 'espera' | 'ateContagem' | 'contagem' | 'aposContagem'; rotulo: string; de: string }[] = [
-  { campo: 'espera', rotulo: 'Espera no pátio', de: 'chegada → entrada para descarga' },
-  { campo: 'ateContagem', rotulo: 'Até a contagem', de: 'entrada para descarga → início da contagem' },
-  { campo: 'contagem', rotulo: 'Contagem', de: 'início → fim da contagem (WMS)' },
-  { campo: 'aposContagem', rotulo: 'Após a contagem', de: 'fim da contagem → saída' },
+  // Nomes definidos em 26/11/2026.
+  { campo: 'espera', rotulo: 'Tempo no Pátio', de: 'chegada → entrada para descarga' },
+  { campo: 'ateContagem', rotulo: 'Tempo de Descarregamento', de: 'entrada para descarga → início da contagem' },
+  { campo: 'contagem', rotulo: 'Tempo de Contagem', de: 'início → fim da contagem (WMS)' },
+  { campo: 'aposContagem', rotulo: 'Tempo até Saída (após contagem)', de: 'fim da contagem → saída' },
 ];
 
 /** Faixas de volumes por NF, para mostrar como o volume pesa no tempo. */
