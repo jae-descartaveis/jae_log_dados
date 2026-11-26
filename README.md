@@ -164,6 +164,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 | Dados compartilhados entre as telas (carregados do banco no layout) | [components/agendamento/DadosAgendamento.tsx](src/components/agendamento/DadosAgendamento.tsx) · [app/(agendamento)/layout.tsx](src/app/(agendamento)/layout.tsx) |
 | Gravação (salvar, excluir, parâmetros) | [app/(agendamento)/agendamento/acoes.ts](src/app/(agendamento)/agendamento/acoes.ts) |
 | Importação do sistema antigo (uma vez; `--previa` não grava) | [scripts/agendamento/importar-legado.ts](scripts/agendamento/importar-legado.ts) |
+| WMS (Protheus, só leitura): reconhecimento da tela e sondagem da API de conferência de entrada (resultado em `dados-locais/wms/`) | [scripts/agendamento/wms-reconhecimento.ts](scripts/agendamento/wms-reconhecimento.ts) · [scripts/agendamento/wms-sondar.ts](scripts/agendamento/wms-sondar.ts) |
 | Agendamento diário para imprimir (`/agendamento/relatorio?data=`) | [app/(agendamento)/agendamento/relatorio/page.tsx](src/app/(agendamento)/agendamento/relatorio/page.tsx) · [components/agendamento/RelatorioDiario.tsx](src/components/agendamento/RelatorioDiario.tsx) |
 | Parâmetros: janela de recebimento e cadastros (`/agendamento/parametros`, só admin) | [app/(agendamento)/agendamento/parametros/page.tsx](src/app/(agendamento)/agendamento/parametros/page.tsx) · [components/agendamento/Parametros.tsx](src/components/agendamento/Parametros.tsx) |
 | Estilos | `agendamento.module.css`, `relatorio.module.css`, `parametros.module.css` (em `components/agendamento/`) |
