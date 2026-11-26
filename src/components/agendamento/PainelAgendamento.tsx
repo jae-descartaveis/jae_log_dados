@@ -4,9 +4,11 @@ import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, LineE
 import { useMemo, useState } from 'react';
 import { Bar, Line } from 'react-chartjs-2';
 import p from '@/components/comum/painel.module.css';
-import { calculoRecebimento, entraNosIndicadores, fmtData, fmtMin, fmtNum, portoesDe, somarDias } from '@/lib/agendamento/regras';
+import { calculoRecebimento, entraNosIndicadores, fmtMin, fmtNum, portoesDe } from '@/lib/agendamento/regras';
 import type { Agendamento } from '@/lib/agendamento/tipos';
 import { COR } from '@/lib/ui/cores';
+import { SelecaoPeriodo } from '@/components/comum/SelecaoPeriodo';
+import { chaveDoPeriodo, chavesPeriodo, FMT_PERIODO, fmtPeriodo, juntarPeriodo, type Visao } from '@/lib/monitoramento/dados/agregacoes';
 import { useDadosAgendamento } from './DadosAgendamento';
 import s from './agendamento.module.css';
 
@@ -32,12 +34,11 @@ function opcoes(legenda: boolean, sufixo = ''): ChartOptions<'bar' | 'line'> {
     },
     scales: {
       x: { stacked: legenda, grid: { display: false }, border: { color: COR.borda }, ticks: { color: COR.textoSec } },
-      y: { stacked: legenda, beginAtZero: true, grid: { color: COR.borda }, border: { display: false }, ticks: { color: COR.textoSec, precision: 0 } },
+      y: { stacked: legenda, beginAtZero: true, grid: { color: COR.borda }, border: { display: false }, ticks: { color: COR.textoSec, precision: 0, callback: sufixo ? (v) => fmtMin(Number(v)) : undefined } },
     },
   };
 }
 
-type Periodo = 7 | 30 | 90 | 'mes';
 
 /**
  * DASHBOARD do Agendamento (26/11/2026). Indicador principal: pedidos (notas) por dia. Conforme os
@@ -46,12 +47,24 @@ type Periodo = 7 | 30 | 90 | 'mes';
  */
 export function PainelAgendamento() {
   const { hoje, lista } = useDadosAgendamento();
-  const [periodo, setPeriodo] = useState<Periodo>(30);
-  const de = periodo === 'mes' ? `${hoje.slice(0, 7)}-01` : somarDias(hoje, -(periodo - 1));
-  const ate = hoje;
+  // Período no padrão do Monitoramento (26/11/2026): visão diária, semanal ou mensal e os períodos marcados
+  // (nenhum = todo o histórico). Abre no mês atual. Dias futuros já agendados entram se estiverem no período.
+  const [visao, setVisao] = useState<Visao>('mes');
+  const [periodo, setPeriodo] = useState(() => chaveDoPeriodo('mes', hoje));
+  const marcados = useMemo(() => new Set(chavesPeriodo(periodo)), [periodo]);
+  const noPeriodo = (data: string) => !marcados.size || marcados.has(chaveDoPeriodo(visao, data));
+  // Opções: todos os períodos que têm agendamento (inclusive futuros), do mais recente para o mais antigo.
+  const opcoesPeriodo = useMemo(
+    () => [...new Set(lista.filter(entraNosIndicadores).map((a) => chaveDoPeriodo(visao, a.dataAgenda)))].sort().reverse(),
+    [lista, visao],
+  );
+  const trocarVisao = (v: Visao) => {
+    setVisao(v);
+    setPeriodo(chaveDoPeriodo(v, hoje));
+  };
 
   const d = useMemo(() => {
-    const doPeriodo = lista.filter((a) => a.dataAgenda >= de && a.dataAgenda <= ate && entraNosIndicadores(a));
+    const doPeriodo = lista.filter((a) => noPeriodo(a.dataAgenda) && entraNosIndicadores(a));
     const validos = doPeriodo.filter((a) => a.estado !== 'cancelado');
     const notas = (l: Agendamento[]) => l.reduce((n, a) => n + a.notas.length, 0);
     const passados = validos.filter((a) => a.dataAgenda < hoje);
@@ -64,7 +77,7 @@ export function PainelAgendamento() {
         dia,
         entregues: notas(l.filter((a) => a.estado === 'recebido')),
         naoEntregues: notas(l.filter((a) => a.estado === 'nao_entregue')),
-        aguardando: notas(l.filter((a) => a.estado === 'agendado')),
+        agendados: notas(l.filter((a) => a.estado === 'agendado')),
         operacao: media(calc.map((c) => c?.total ?? null)),
       };
     });
@@ -110,7 +123,8 @@ export function PainelAgendamento() {
       portoes: [...portoes.entries()].sort((x, y) => x[0].localeCompare(y[0], 'pt-BR', { numeric: true })),
       fornecedores,
     };
-  }, [lista, de, ate, hoje]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lista, visao, marcados, hoje]);
 
   return (
     <main className={s.pagina}>
@@ -118,24 +132,33 @@ export function PainelAgendamento() {
         <div>
           <h1 className={s.titulo}>Dashboard</h1>
           <p className={s.sub}>
-            Agendamentos e recebimentos de {fmtData(de)} a {fmtData(ate)}. Pedidos = notas agendadas (cada nota é uma linha).
+            Agendamentos e recebimentos · {fmtPeriodo(visao, periodo)}. Pedidos = notas agendadas (cada nota é uma linha); dias futuros já agendados entram no período.
           </p>
         </div>
-        <span className={p.segmentado} style={{ marginTop: 0 }}>
-          {(
-            [
-              [7, '7 dias'],
-              [30, '30 dias'],
-              [90, '90 dias'],
-              ['mes', 'Mês atual'],
-            ] as const
-          ).map(([v, r]) => (
-            <button key={v} aria-pressed={periodo === v} onClick={() => setPeriodo(v)}>
-              {r}
-            </button>
-          ))}
-        </span>
       </div>
+
+      <section className={s.filtros} aria-label="Período">
+        <label>
+          <span className="rotulo">Visão</span>
+          <span className={p.segmentado} style={{ marginTop: 0 }} role="group">
+            {(['dia', 'semana', 'mes'] as Visao[]).map((v) => (
+              <button key={v} aria-pressed={visao === v} onClick={() => trocarVisao(v)}>
+                {{ dia: 'Diária', semana: 'Semanal', mes: 'Mensal' }[v]}
+              </button>
+            ))}
+          </span>
+        </label>
+        <SelecaoPeriodo
+          rotulo={{ dia: 'Dias', semana: 'Semanas', mes: 'Meses' }[visao]}
+          tipo={visao}
+          valor={chavesPeriodo(periodo)}
+          aplicar={(l) => setPeriodo(juntarPeriodo(l))}
+          opcoes={opcoesPeriodo}
+          formatar={FMT_PERIODO[visao]}
+          resumo={fmtPeriodo(visao, periodo)}
+          todos="Todo o histórico"
+        />
+      </section>
 
       <section className={s.kpis} aria-label="Indicadores do período">
         <div className={s.kpi}>
@@ -186,8 +209,8 @@ export function PainelAgendamento() {
                 labels: d.porDia.map((x) => ddmm(x.dia)),
                 datasets: [
                   { label: 'Entregues', data: d.porDia.map((x) => x.entregues), backgroundColor: COR.teal700, borderRadius: 0, maxBarThickness: 32 },
-                  { label: 'Aguardando baixa', data: d.porDia.map((x) => x.aguardando), backgroundColor: COR.cinza, borderRadius: 0, maxBarThickness: 32 },
                   { label: 'Não entregues', data: d.porDia.map((x) => x.naoEntregues), backgroundColor: COR.vermelho, borderRadius: 0, maxBarThickness: 32 },
+                  { label: 'Agendados', data: d.porDia.map((x) => x.agendados), backgroundColor: COR.cinza, borderRadius: 0, maxBarThickness: 32 },
                 ],
               }}
             />

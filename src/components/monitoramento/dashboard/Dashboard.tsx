@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { Topo } from '@/components/comum/Topo';
 import { chavesPeriodo, chaveDoPeriodo, FMT_PERIODO, fmtData, fmtPeriodo, juntarPeriodo, type Visao } from '@/lib/monitoramento/dados/agregacoes';
-import { SelecaoPeriodo } from './SelecaoPeriodo';
+import { SelecaoPeriodo } from '@/components/comum/SelecaoPeriodo';
 import { aplicarFiltros, FILTROS_VAZIOS, type Filtros } from '@/lib/monitoramento/dados/filtros';
 import type { BaseDados, Entrega } from '@/lib/monitoramento/dados/tipos';
 import { rotuloPessoa } from '@/lib/monitoramento/regras/normalizacao';

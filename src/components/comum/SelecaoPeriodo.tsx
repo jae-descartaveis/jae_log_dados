@@ -6,7 +6,8 @@ import { fmtMes } from '@/lib/monitoramento/dados/agregacoes';
 import s from './selecao.module.css';
 
 /**
- * Seletor de período com vários valores (dias, semanas ou meses).
+ * Seletor de período com vários valores (dias, semanas ou meses). Comum ao Monitoramento e ao Agendamento
+ * (padrão de período dos dois dashboards, 26/11/2026).
  * - Marque as caixinhas; Shift + clique marca tudo entre o último clicado e o atual (ex.: uma quinzena).
  * - Atalhos (visão diária): 1ª e 2ª quinzena dos últimos meses.
  * - Os dados só recarregam ao clicar em Aplicar.

@@ -13,7 +13,7 @@ import { Fragment, useMemo, useState, useTransition } from 'react';
 import { GraficoSobreposto } from '@/components/monitoramento/dashboard/Graficos';
 import { Ajuda } from '@/components/monitoramento/dashboard/ui';
 import { SelecaoMultipla } from '@/components/monitoramento/dashboard/SelecaoMultipla';
-import { SelecaoPeriodo } from '@/components/monitoramento/dashboard/SelecaoPeriodo';
+import { SelecaoPeriodo } from '@/components/comum/SelecaoPeriodo';
 import d from '@/components/monitoramento/dashboard/dashboard.module.css';
 import { chaveDoPeriodo, chavesPeriodo, fmtPeriodo, juntarPeriodo, fmtData, fmtDiaSemana, fmtMes, fmtMoeda, fmtNum, fmtSemana } from '@/lib/monitoramento/dados/agregacoes';
 import {

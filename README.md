@@ -84,7 +84,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
-    │   ├── comum/                 Topo, SessaoDaAba, pagina.module.css, painel.module.css
+    │   ├── comum/                 Topo, SessaoDaAba, SelecaoPeriodo (período dos dois dashboards), pagina.module.css, painel.module.css, selecao.module.css
     │   ├── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/
     │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, AoVivo, PainelAgendamento, RelatorioDiario, Parametros, DadosAgendamento
     └── lib/
@@ -118,7 +118,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 |---|---|
 | Dashboard (página / componente principal) | [src/app/(monitoramento)/dashboard/page.tsx](src/app/(monitoramento)/dashboard/page.tsx) · [components/monitoramento/dashboard/Dashboard.tsx](src/components/monitoramento/dashboard/Dashboard.tsx) |
 | Catálogo de blocos do dashboard e do PDF | [components/monitoramento/dashboard/blocos.tsx](src/components/monitoramento/dashboard/blocos.tsx) |
-| Gráficos · tabelas · filtros de período/lista | `Graficos.tsx` · `Tabela.tsx` · `SelecaoPeriodo.tsx` · `SelecaoMultipla.tsx` (mesma pasta) |
+| Gráficos · tabelas · filtros de período/lista | `Graficos.tsx` · `Tabela.tsx` · `SelecaoMultipla.tsx` (mesma pasta) · `SelecaoPeriodo.tsx` (em `components/comum/`, usado também pelo Agendamento) |
 | Feed de alertas | [components/monitoramento/dashboard/FeedAlertas.tsx](src/components/monitoramento/dashboard/FeedAlertas.tsx) + `api/monitoramento/alertas/` |
 | Pop-up e detalhe de rota/motorista/ajudante | `PopupDetalhe.tsx` · `DetalheOperacoes.tsx` + `api/monitoramento/romaneios/` |
 | Montar relatório PDF | [components/monitoramento/dashboard/MontarRelatorio.tsx](src/components/monitoramento/dashboard/MontarRelatorio.tsx) → [app/(monitoramento)/relatorio/](src/app/(monitoramento)/relatorio/) (página impressa) → [api/monitoramento/relatorio/pdf](src/app/api/monitoramento/relatorio/pdf/route.ts) |

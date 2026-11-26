@@ -3,7 +3,7 @@
 import { ChevronDown, Search } from '@carbon/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { chave } from '@/lib/monitoramento/regras/normalizacao';
-import s from './selecao.module.css';
+import s from '@/components/comum/selecao.module.css';
 
 /** Filtro de lista com marcação múltipla e busca (vazio = todos). */
 export function SelecaoMultipla(props: {
