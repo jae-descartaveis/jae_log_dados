@@ -105,3 +105,11 @@ Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e *
 - **Onde grava:** em cada nota (`ag_notas.hora_inicio_contagem` / `hora_fim_contagem`) e, no carro, o primeiro início e o último fim das NFs (`ag_recebimentos`). Esses campos vêm só do WMS: ficam travados na tela e o salvar nunca os sobrescreve.
 - **Quando:** a cada minuto com o Ao vivo ou o Recebimento aberto (o servidor consulta no máximo uma vez por minuto por dia) e a cada 10 minutos, das 07h às 18h50, de segunda a sábado, pelo robô do GitHub (`wms-agendamento.yml`).
 - **Dashboard:** tempos calculados POR NF (cada NF conta uma vez; chegada, entrada e saída do carro, contagem da NF). Tempo por etapa (espera no pátio, até a contagem, contagem, após a contagem, operação) e, em seção própria, tempo por volume (faixas pelos volumes da NF; contagem e descarga por 100 volumes).
+
+## Equipe de conferência (26/11/2026)
+
+- **Onde:** Recebimento, abaixo da listagem. Sempre a equipe de **hoje**, mesmo vendo outro dia.
+- **Conferentes:** Parâmetros → Conferentes (tabela `ag_conferentes`, migração 0024), cada um com o **usuário no WMS** (sai do nome: Jorge Henrique = jorge.henrique; dá para corrigir). Lista inicial: Cicero, Jorge Henrique, Hallace, Fellipe, Silas, Wanderson, Luis Claudio. Conferentes do sistema antigo ficaram guardados como inativos.
+- **Situações** (`ag_equipe_dia`; sem linha = livre): **Livre**; **Conferindo** (alocado num recebimento de hoje, à mão pelo botão Alocar ou pelo WMS); **Ocupado** (outra demanda: fica assim até alguém mudar, o WMS não mexe); **Faltou** (ausente no dia, o WMS não mexe).
+- **Pelo WMS** (a cada sincronização do dia de hoje): quem lançou produto numa conferência iniciada (com início e sem fim) passa a Conferindo naquele fornecedor/NF; quando a conferência termina, volta a Livre. Alocação feita à mão volta a Livre quando a contagem do recebimento alocado termina.
+- **Alertas:** os avisos em faixa do Agendamento (limite do dia estourado, cargas sem baixa, baixa antes do dia seguinte, aviso de limite no formulário) foram retirados a pedido (26/11/2026). Continuam a barra de tempo do dia, o tempo por portão e a marca "Acima do limite" na tabela.

@@ -89,6 +89,9 @@ export interface Agendamento {
   motivoCancelamento?: string | null;
 }
 
+/** Listas guardadas em ag_cadastros (todas menos conferentes, que têm tabela própria). */
+export type CampoCadastro = Exclude<keyof Cadastros, 'conferentes'>;
+
 /** Listas de opção (cadastros da tela Parâmetros). */
 export interface Cadastros {
   tiposVeiculo: string[];
@@ -110,4 +113,28 @@ export interface JanelaRecebimento {
   margemSegurancaMin: number;
   boxes: number;
   tempoPorBoxMin: number;
+}
+
+/** Conferente da equipe (Parâmetros), com o usuário dele no WMS para a alocação automática (26/11/2026). */
+export interface Conferente {
+  nome: string;
+  usuarioWms: string;
+  ativo: boolean;
+}
+
+/**
+ * Situação de um conferente no dia (Recebimento → Equipe). Livre = sem linha no banco.
+ * conferindo: alocado (à mão ou pelo WMS); ocupado: outra demanda, só muda à mão; faltou: ausente no dia.
+ */
+export type StatusEquipe = 'livre' | 'conferindo' | 'ocupado' | 'faltou';
+
+export interface LinhaEquipe {
+  conferente: string;
+  status: StatusEquipe;
+  agendamentoId: number | null;
+  fornecedor: string;
+  nf: string;
+  origem: 'manual' | 'wms';
+  /** Quando a situação mudou pela última vez (ISO); null = livre desde o início do dia. */
+  atualizadoEm: string | null;
 }

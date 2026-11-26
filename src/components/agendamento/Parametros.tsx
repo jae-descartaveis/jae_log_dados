@@ -4,17 +4,17 @@ import { salvarParametros } from '@/app/(agendamento)/agendamento/acoes';
 import { Add, Close, Information } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import type { Cadastros, JanelaRecebimento } from '@/lib/agendamento/tipos';
+import { usuarioWmsDoNome } from '@/lib/agendamento/equipe';
+import type { Cadastros, CampoCadastro, Conferente, JanelaRecebimento } from '@/lib/agendamento/tipos';
 import s from './agendamento.module.css';
 import c from './parametros.module.css';
 
-const LISTAS: { id: keyof Cadastros; titulo: string; dica?: string }[] = [
+const LISTAS: { id: CampoCadastro; titulo: string; dica?: string }[] = [
   { id: 'tiposVeiculo', titulo: 'Tipos de veículo' },
   { id: 'tiposProduto', titulo: 'Tipos de produto' },
   { id: 'tiposCarga', titulo: 'Tipos de carga' },
   { id: 'locais', titulo: 'Locais de recebimento' },
   { id: 'compradores', titulo: 'Compradores' },
-  { id: 'conferentes', titulo: 'Conferentes' },
   { id: 'tiposRecebimento', titulo: 'Tipos de recebimento' },
   { id: 'fornecedores', titulo: 'Fornecedores' },
   { id: 'solicitantes', titulo: 'Quem solicitou' },
@@ -35,7 +35,9 @@ function capacidade(j: JanelaRecebimento) {
  * Parâmetros do Agendamento. Da tela atual ficam a janela de recebimento e os cadastros que alimentam as
  * listas do formulário. Diretórios, impressora e logo eram do programa instalado e não se aplicam ao sistema web.
  */
-export function Parametros({ janela, cadastros }: { janela: JanelaRecebimento; cadastros: Cadastros }) {
+export function Parametros({ janela, cadastros, conferentes: confIniciais }: { janela: JanelaRecebimento; cadastros: Cadastros; conferentes: Conferente[] }) {
+  // Conferentes ativos (os inativos ficam guardados no banco, fora da lista).
+  const [conferentes, setConferentes] = useState(() => confIniciais.filter((x) => x.ativo));
   const [j, setJ] = useState(janela);
   const [listas, setListas] = useState(cadastros);
   const cap = capacidade(j);
@@ -43,7 +45,7 @@ export function Parametros({ janela, cadastros }: { janela: JanelaRecebimento; c
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const gravar = async () => {
     setSalvando(true);
-    const r = await salvarParametros(j, listas);
+    const r = await salvarParametros(j, listas, conferentes);
     setSalvando(false);
     setMsg('erro' in r ? { ok: false, texto: r.erro } : { ok: true, texto: 'Parâmetros salvos.' });
   };
@@ -105,6 +107,14 @@ export function Parametros({ janela, cadastros }: { janela: JanelaRecebimento; c
       </section>
 
       <section className={c.bloco}>
+        <h2 className="rotulo">Conferentes</h2>
+        <p className={p.dica}>
+          Equipe que aparece no Recebimento. O usuário no WMS liga o conferente às conferências do WMS (quem está conferindo o quê); sai do nome, ex.: Jorge Henrique = jorge.henrique.
+        </p>
+        <Conferentes itens={conferentes} onMudar={setConferentes} />
+      </section>
+
+      <section className={c.bloco}>
         <h2 className="rotulo">Cadastros</h2>
         <p className={p.dica}>Valores novos digitados no agendamento (fornecedor, comprador, portão, veículo, carga, produto, quem solicitou) entram nestas listas sozinhos.</p>
         <div className={c.listas}>
@@ -150,6 +160,56 @@ function ListaEditavel({ titulo, dica, itens, onMudar }: { titulo: string; dica?
       <div className={c.incluir}>
         <input value={novo} onChange={(e) => setNovo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && incluir()} placeholder="Incluir" />
         <button onClick={incluir} aria-label={`Incluir em ${titulo}`}>
+          <Add size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Conferentes com o usuário no WMS (editável). Nome novo já vem com o usuário sugerido a partir do nome. */
+function Conferentes({ itens, onMudar }: { itens: Conferente[]; onMudar: (i: Conferente[]) => void }) {
+  const [novo, setNovo] = useState('');
+  const incluir = () => {
+    const nome = novo.trim();
+    if (nome && !itens.some((i) => i.nome.toLowerCase() === nome.toLowerCase())) onMudar([...itens, { nome, usuarioWms: usuarioWmsDoNome(nome), ativo: true }]);
+    setNovo('');
+  };
+  return (
+    <div className={c.lista} style={{ maxWidth: 560 }}>
+      <table className={s.notas}>
+        <thead>
+          <tr>
+            <th>Nome</th>
+            <th>Usuário no WMS</th>
+            <th aria-label="Remover"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {itens.map((x) => (
+            <tr key={x.nome}>
+              <td>{x.nome}</td>
+              <td>
+                <input
+                  className="mono"
+                  value={x.usuarioWms}
+                  onChange={(e) => onMudar(itens.map((i) => (i.nome === x.nome ? { ...i, usuarioWms: e.target.value } : i)))}
+                  aria-label={`Usuário no WMS de ${x.nome}`}
+                  style={{ width: '100%', height: 28, border: '1px solid var(--borda-forte)', padding: '0 6px' }}
+                />
+              </td>
+              <td style={{ width: 36 }}>
+                <button className={s.removerNota} onClick={() => onMudar(itens.filter((i) => i.nome !== x.nome))} aria-label={`Remover ${x.nome}`} title="Remover">
+                  <Close size={16} />
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className={c.incluir}>
+        <input value={novo} onChange={(e) => setNovo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && incluir()} placeholder="Incluir conferente" />
+        <button onClick={incluir} aria-label="Incluir conferente">
           <Add size={16} />
         </button>
       </div>

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { atualizarEquipePeloWms } from './equipe';
 
 /**
  * Integração com o WMS Nexus (API REST do TOTVS Protheus), SÓ LEITURA. Regras combinadas em 26/11/2026:
@@ -20,11 +21,13 @@ export const INTERVALO_MIN_MS = 55_000;
 
 interface ProdutoWms {
   horaConf?: string;
+  userConf?: string;
   userFinaliz?: string;
 }
 interface NfWms {
   NotaFiscal: string;
   Serie: string;
+  NomeCliente?: string;
   produtos?: ProdutoWms[];
 }
 
@@ -35,6 +38,10 @@ export interface ContagemNF {
   fim: string;
   produtos: number;
   lancados: number;
+  /** Usuários do WMS que lançaram produtos desta NF (conferentes). */
+  usuarios: string[];
+  /** Nome do fornecedor no WMS. */
+  fornecedor: string;
 }
 
 /** Número da NF só com dígitos e sem zeros à esquerda, para comparar WMS × agendamento. */
@@ -54,6 +61,8 @@ export function contagensDoWms(lista: NfWms[]): ContagemNF[] {
       fim: horas.length && (todos || salva) ? horas[horas.length - 1] : '',
       produtos: p.length,
       lancados: horas.length,
+      usuarios: [...new Set(p.map((x) => (x.userConf ?? '').trim()).filter(Boolean))],
+      fornecedor: (n.NomeCliente ?? '').trim(),
     };
   });
 }
@@ -130,7 +139,7 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
     const contagens = contagensDoWms(await consultarWms(sb, dia));
     const porNF = new Map(contagens.filter((c) => c.nf).map((c) => [c.nf, c]));
 
-    const { data: ags, error: e1 } = await sb.from('ag_agendamentos').select('id, data_agenda, tipo_carga, local, estado').eq('data_agenda', dia).neq('estado', 'cancelado');
+    const { data: ags, error: e1 } = await sb.from('ag_agendamentos').select('id, data_agenda, tipo_carga, local, estado, fornecedor').eq('data_agenda', dia).neq('estado', 'cancelado');
     if (e1) throw new Error(e1.message);
     const ids = (ags ?? []).map((a) => Number(a.id));
     const [{ data: notas, error: e2 }, { data: recs, error: e3 }] = ids.length
@@ -160,6 +169,11 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
       notasPor.set(n.agendamento_id, [...(notasPor.get(n.agendamento_id) ?? []), n]);
     }
 
+    // NF do WMS → agendamento do dia (para a equipe saber em qual recebimento cada conferente está).
+    const agDaNF = new Map<string, number>();
+    for (const n of (notas ?? []) as NotaBanco[]) if (porNF.has(normalizarNF(n.nf_numero))) agDaNF.set(normalizarNF(n.nf_numero), n.agendamento_id);
+    const contagemTerminada = new Map<number, boolean>();
+
     // Carro: primeiro início e último fim das NFs (fim só quando todas as que começaram terminaram).
     const recPor = new Map((recs ?? []).map((r) => [Number(r.agendamento_id), r]));
     for (const a of ags ?? []) {
@@ -167,6 +181,7 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
       if (!ns.length) continue;
       const inicio = ns.map((n) => n.hora_inicio_contagem).sort()[0];
       const fim = ns.every((n) => n.hora_fim_contagem) ? ns.map((n) => n.hora_fim_contagem).sort().at(-1)! : '';
+      contagemTerminada.set(Number(a.id), Boolean(fim));
       const r = recPor.get(Number(a.id));
       if (r && r.hora_inicio_contagem === inicio && r.hora_fim_contagem === fim) continue;
       const { error } = r
@@ -174,6 +189,20 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
         : await sb.from('ag_recebimentos').insert({ agendamento_id: a.id, data: a.data_agenda, tipo_carga: a.tipo_carga, local: a.local, hora_inicio_contagem: inicio, hora_fim_contagem: fim });
       if (error) throw new Error(error.message);
       atualizadas++;
+    }
+
+    // Equipe (26/11/2026): só no dia de hoje, quem está numa conferência iniciada passa a "conferindo".
+    if (dia === new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })) {
+      const fornecedorAg = new Map((ags ?? []).map((a) => [Number(a.id), a.fornecedor as string]));
+      atualizadas += await atualizarEquipePeloWms(
+        sb,
+        dia,
+        contagens.filter((c) => c.nf && c.inicio).map((c) => {
+          const ag = agDaNF.get(c.nf) ?? null;
+          return { nf: c.nf, fornecedor: (ag && fornecedorAg.get(ag)) || c.fornecedor, agendamentoId: ag, usuarios: c.usuarios, terminou: Boolean(c.fim) };
+        }),
+        contagemTerminada,
+      );
     }
 
     const res = { dia, executado_em: agora, ok: true, nfs_wms: porNF.size, nfs_casadas: casadas.size, erro: null };

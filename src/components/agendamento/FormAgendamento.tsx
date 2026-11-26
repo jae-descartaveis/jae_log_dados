@@ -77,7 +77,6 @@ export function FormAgendamento({
   senhasUsadas,
   onFechar,
   onSalvar,
-  avisoLimite,
 }: {
   inicial: Agendamento | null;
   cadastros: Cadastros;
@@ -87,16 +86,10 @@ export function FormAgendamento({
   senhasUsadas: string[];
   onFechar: () => void;
   onSalvar: (a: Agendamento) => Promise<void>;
-  /** Aviso quando o dia passa (ou já passou) do limite de tempo de recebimento com este agendamento. */
-  avisoLimite?: (dataAgenda: string, previsaoMin: number | null, id: number | null) => string | null;
 }) {
   const a = inicial;
   const [erro, setErro] = useState<string | null>(null);
   const [notas, setNotas] = useState<NotaForm[]>(() => (a ? a.notas.map(deNota) : [notaVazia()]));
-  // Data e previsão acompanhadas para o aviso de limite do dia.
-  const [dataSel, setDataSel] = useState(a?.dataAgenda ?? dataPadrao);
-  const [previsaoSel, setPrevisaoSel] = useState(a?.previsaoMin != null ? String(a.previsaoMin) : '');
-  const aviso = avisoLimite && dataSel ? avisoLimite(dataSel, paraNumero(previsaoSel), a?.id ?? null) : null;
 
   const mudar = (chave: number, campo: keyof NotaForm, valor: string | boolean) => setNotas((ns) => ns.map((n) => (n.chave === chave ? { ...n, [campo]: valor } : n)));
   // Nova nota já vem com a OC da anterior (o comum é várias NFs da mesma compra).
@@ -193,7 +186,7 @@ export function FormAgendamento({
           <legend className="rotulo">Entrega</legend>
           <label>
             <span className={`rotulo ${s.obrigatorio}`}>Data agendada</span>
-            <input name="dataAgenda" type="date" defaultValue={a?.dataAgenda ?? dataPadrao} onChange={(e) => setDataSel(e.target.value)} />
+            <input name="dataAgenda" type="date" defaultValue={a?.dataAgenda ?? dataPadrao} />
           </label>
           <label>
             <span className="rotulo">Data do contato</span>
@@ -205,7 +198,7 @@ export function FormAgendamento({
           </label>
           <label>
             <span className="rotulo">Previsão de descarga (min)</span>
-            <input name="previsaoMin" defaultValue={a?.previsaoMin ?? ''} inputMode="numeric" onChange={(e) => setPrevisaoSel(e.target.value)} />
+            <input name="previsaoMin" defaultValue={a?.previsaoMin ?? ''} inputMode="numeric" />
           </label>
           <label>
             <span className="rotulo">Tipo de veículo</span>
@@ -307,11 +300,6 @@ export function FormAgendamento({
       </div>
 
       <footer className={p.rodape}>
-        {aviso && (
-          <div className={p.erro} style={{ background: 'var(--amarelo-bg)', borderColor: 'var(--amarelo)', color: 'var(--texto)' }}>
-            <WarningAlt size={16} style={{ color: 'var(--amarelo)' }} /> {aviso}
-          </div>
-        )}
         {erro && (
           <div className={p.erro}>
             <WarningAlt size={16} /> {erro}

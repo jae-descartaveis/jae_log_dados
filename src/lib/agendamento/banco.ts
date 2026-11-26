@@ -1,20 +1,19 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Agendamento, Cadastros, JanelaRecebimento, Nota, Recebimento } from './tipos';
+import type { Agendamento, Cadastros, CampoCadastro, Conferente, JanelaRecebimento, Nota, Recebimento } from './tipos';
 
 /**
  * Leitura do Agendamento no banco (tabelas ag_*, migração 0019). Substituiu os dados fictícios do protótipo
  * em 25/11/2026. O RLS libera a leitura para quem tem papel no Agendamento.
  */
 
-/** Tipo da lista no banco (ag_cadastros.tipo) → campo em Cadastros. */
-export const TIPOS_CADASTRO: Record<keyof Cadastros, string> = {
+/** Tipo da lista no banco (ag_cadastros.tipo) → campo em Cadastros. Conferentes ficam em ag_conferentes (migração 0024). */
+export const TIPOS_CADASTRO: Record<CampoCadastro, string> = {
   tiposVeiculo: 'tipo_veiculo',
   tiposProduto: 'tipo_produto',
   tiposCarga: 'tipo_carga',
   locais: 'local',
   compradores: 'comprador',
-  conferentes: 'conferente',
   tiposRecebimento: 'tipo_recebimento',
   fornecedores: 'fornecedor',
   solicitantes: 'solicitante',
@@ -82,13 +81,14 @@ interface LinhaRec {
   nfe_valor_total: number | null;
 }
 
-export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: Agendamento[]; cadastros: Cadastros; janela: JanelaRecebimento }> {
-  const [ags, notas, recs, cads, par] = await Promise.all([
+export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: Agendamento[]; cadastros: Cadastros; janela: JanelaRecebimento; conferentes: Conferente[] }> {
+  const [ags, notas, recs, cads, par, confs] = await Promise.all([
     todas<LinhaAg>(sb, 'ag_agendamentos', 'id,senha,data_agenda,data_contato,fornecedor,comprador,tipo_veiculo,tipo_carga,local,previsao_min,solicitante,solicita_original,estado,estado_carga,reagendamentos,fora_indicadores,motivo_cancelamento', 'id'),
     todas<LinhaNota>(sb, 'ag_notas', 'agendamento_id,ordem,ordem_compra,nf_numero,tipo_produto,quantidade,peso_kg,xml,hora_inicio_contagem,hora_fim_contagem', 'id'),
     todas<LinhaRec>(sb, 'ag_recebimentos', 'agendamento_id,data,tipo_carga,local,tipo_recebimento,conferente,hora_chegada,hora_entrada_descarga,hora_inicio_contagem,hora_fim_contagem,hora_saida,baixa_em,nfe_valor_total', 'agendamento_id'),
     todas<{ tipo: string; valor: string; ativo: boolean }>(sb, 'ag_cadastros', 'tipo,valor,ativo', 'valor').then((l) => l.filter((x) => x.ativo)),
     sb.from('ag_parametros').select('*').eq('id', 1).maybeSingle(),
+    sb.from('ag_conferentes').select('nome, usuario_wms, ativo').order('nome'),
   ]);
 
   const notasPor = new Map<number, Nota[]>();
@@ -138,13 +138,15 @@ export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: 
     motivoCancelamento: a.motivo_cancelamento,
   }));
 
-  const cadastros = Object.fromEntries((Object.keys(TIPOS_CADASTRO) as (keyof Cadastros)[]).map((k) => [k, [] as string[]])) as unknown as Cadastros;
+  const cadastros = { ...Object.fromEntries((Object.keys(TIPOS_CADASTRO) as CampoCadastro[]).map((k) => [k, [] as string[]])), conferentes: [] } as unknown as Cadastros;
   const campoDe = new Map(Object.entries(TIPOS_CADASTRO).map(([k, v]) => [v, k as keyof Cadastros]));
   for (const c of cads) {
     const k = campoDe.get(c.tipo);
     if (k) cadastros[k].push(c.valor);
   }
   for (const k of Object.keys(cadastros) as (keyof Cadastros)[]) cadastros[k].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const conferentes: Conferente[] = (confs.data ?? []).map((c) => ({ nome: c.nome as string, usuarioWms: c.usuario_wms as string, ativo: c.ativo as boolean }));
+  cadastros.conferentes = conferentes.filter((c) => c.ativo).map((c) => c.nome);
   // Solicitantes: as opções fixas primeiro, na ordem combinada; depois compradores e os digitados.
   cadastros.solicitantes = [...SOLICITANTES_BASE, ...cadastros.solicitantes.filter((x) => !SOLICITANTES_BASE.includes(x))];
 
@@ -152,5 +154,5 @@ export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: 
   const janela: JanelaRecebimento = p
     ? { horarioInicial: p.horario_inicial, horarioFinal: p.horario_final, almocoMin: p.almoco_min, margemSegurancaMin: p.margem_min, boxes: p.boxes, tempoPorBoxMin: p.tempo_box_min }
     : JANELA_PADRAO;
-  return { lista, cadastros, janela };
+  return { lista, cadastros, janela, conferentes };
 }

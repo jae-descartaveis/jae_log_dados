@@ -24,6 +24,7 @@ import {
 import type { Agendamento, Recebimento as TRecebimento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
 import { StatusWms, useSincronizacaoWms } from './SincronizacaoWms';
+import { EquipeConferencia } from './EquipeConferencia';
 import { Item, TabelaNotas } from './DetalheAgendamento';
 import { FormReagendar } from './Reagendar';
 import s from './agendamento.module.css';
@@ -117,14 +118,15 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   const [dia, setDia] = useState(a?.dataAgenda ?? hoje);
   const [acao, setAcao] = useState<{ id: number; tipo: 'reagendar' | 'cancelar' } | null>(null);
   // Início e fim da contagem chegam do WMS a cada minuto enquanto a tela está aberta.
-  const wms = useSincronizacaoWms(dia);
+  const { res: wms, recarregar } = useSincronizacaoWms(dia);
+  // A equipe é sempre a de hoje: vendo outro dia, consulta hoje também.
+  const { res: wmsHoje, recarregar: recarregarHoje } = useSincronizacaoWms(hoje, dia !== hoje);
+  const equipe = (dia === hoje ? wms : wmsHoje)?.equipe ?? null;
 
   const doDia = lista
     .filter((x) => x.dataAgenda === dia)
     .sort((x, y) => ORDEM_ESTADO[x.estado] - ORDEM_ESTADO[y.estado] || x.fornecedor.localeCompare(y.fornecedor, 'pt-BR'));
   const r = resumir(doDia);
-  const anteriores = lista.filter((x) => semBaixa(x, hoje) && x.dataAgenda < dia);
-  const maisAntigo = anteriores.reduce<string | null>((m, x) => (m === null || x.dataAgenda < m ? x.dataAgenda : m), null);
   const abrir = (id: number) => router.push(`${URL}?agendamento=${id}`);
 
   const gravar = async (novo: Agendamento) => {
@@ -205,18 +207,6 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           <div className={s.kpiCtx}>entrada para descarga → saída</div>
         </div>
       </section>
-
-      {anteriores.length > 0 && maisAntigo && (
-        <div className={s.avisoPendente}>
-          <WarningAlt size={16} />
-          <span>
-            <strong>{anteriores.length}</strong> agendamento(s) de dias anteriores ainda sem baixa (o mais antigo em {fmtData(maisAntigo)}).
-          </span>
-          <button className={p.botao} onClick={() => setDia(maisAntigo)}>
-            Ir para {fmtData(maisAntigo)}
-          </button>
-        </div>
-      )}
 
       <section className={s.bloco}>
         <h2 className="rotulo">Cargas de {fmtData(dia)}</h2>
@@ -377,6 +367,13 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
         </p>
       </section>
 
+      <EquipeConferencia
+        equipe={equipe}
+        recebimentos={lista.filter((x) => x.dataAgenda === hoje && (x.estado === 'agendado' || x.estado === 'recebido'))}
+        podeEditar={podeEditar}
+        onMudou={dia === hoje ? recarregar : recarregarHoje}
+      />
+
       {agendamentoId !== null && !a && (
         <div className={p.erro}>
           <WarningAlt size={16} /> Agendamento não encontrado. Volte à agenda e marque a linha de novo.
@@ -406,7 +403,6 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const r = a.recebimento;
-  const futuro = a.dataAgenda >= hoje && !r;
   const [horas, setHoras] = useState<Horarios>(() => (r ? { horaChegada: r.horaChegada, horaEntradaDescarga: r.horaEntradaDescarga, horaInicioContagem: r.horaInicioContagem, horaFimContagem: r.horaFimContagem, horaSaida: r.horaSaida } : HORARIOS_VAZIOS));
   // Os horários também podem ser lançados na tabela acima: acompanha quando os gravados mudam.
   const gravados = r ? HORARIOS.map((h) => r[h.campo]).join('|') : '';
@@ -461,12 +457,6 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
 
   return (
     <form onSubmit={enviar} className={s.recebimento} noValidate>
-      {futuro && (
-        <div className={s.avisoPendente} style={{ margin: 0 }}>
-          <Information size={16} />
-          <span>Este agendamento é para {a.dataAgenda === hoje ? 'hoje' : fmtData(a.dataAgenda)}. A baixa normalmente é lançada no dia seguinte à entrega.</span>
-        </div>
-      )}
       <fieldset className={`${s.secao} ${s.secao5}`} disabled={bloqueado}>
         <legend className="rotulo">Horários · {a.senha}</legend>
         {HORARIOS.map((h) => (

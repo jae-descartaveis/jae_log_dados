@@ -541,20 +541,6 @@
 .acaoLinha:hover {
   background: var(--teal-50);
 }
-.avisoPendente {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  border-left: 3px solid var(--amarelo);
-  background: var(--amarelo-bg);
-  padding: 8px 12px;
-  font-size: 13px;
-}
-.avisoPendente > span {
-  flex: 1;
-  min-width: 200px;
-}
 .bloco {
   display: flex;
   flex-direction: column;
@@ -684,20 +670,6 @@
 }
 .ocupacao[data-estourou='true'] .ocupacaoBarra span {
   background: var(--vermelho);
-}
-.avisoLimite {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 12px;
-  border-left: 3px solid var(--vermelho);
-  background: var(--vermelho-bg);
-  font-size: 13px;
-}
-.avisoLimite svg {
-  color: var(--vermelho);
-  flex: none;
-  margin-top: 2px;
 }
 .linkSenha {
   border: 0;
@@ -1091,4 +1063,36 @@
 .resumoVolume strong {
   font-size: 22px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Equipe de conferência no Recebimento (26/11/2026). */
+.resumoEquipe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-size: 13px;
+  align-items: center;
+}
+.tabelaEquipe {
+  table-layout: fixed;
+}
+.tabelaEquipe td {
+  height: 38px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tabelaEquipe td.celAcoes {
+  overflow: visible;
+}
+.tabela tbody tr[data-equipe='faltou'] td,
+.tabela tbody tr[data-equipe='ocupado'] td {
+  color: var(--texto-sec);
+}
+.selectAlocar {
+  height: 26px;
+  max-width: 240px;
+  font-size: 12px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
 }

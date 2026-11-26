@@ -1,4 +1,4 @@
-import type { Agendamento, Cadastros, EstadoAgendamento, EstadoCarga, JanelaRecebimento, Nota, Recebimento } from './tipos';
+import type { Agendamento, CampoCadastro, EstadoAgendamento, EstadoCarga, JanelaRecebimento, Nota, Recebimento } from './tipos';
 
 export const NOME_ESTADO: Record<EstadoAgendamento, string> = {
   agendado: 'Agendado',
@@ -333,19 +333,19 @@ export function ocupacaoPortoes(lista: Agendamento[], data: string, j: JanelaRec
  * Valores digitados no formulário do agendamento que viram opção nos Parâmetros (26/11/2026):
  * fornecedor, comprador, portão, veículo, carga, produto de cada nota e quem solicitou.
  */
-export function opcoesDigitadas(a: Agendamento): [keyof Cadastros, string][] {
-  const pares: [keyof Cadastros, string][] = [
+export function opcoesDigitadas(a: Agendamento): [CampoCadastro, string][] {
+  const pares: [CampoCadastro, string][] = [
     ['fornecedores', a.fornecedor],
     ['compradores', a.comprador],
     ['locais', a.local],
     ['tiposVeiculo', a.tipoVeiculo],
     ['tiposCarga', a.tipoCarga],
     ['solicitantes', a.solicitante],
-    ...a.notas.map((n): [keyof Cadastros, string] => ['tiposProduto', n.tipoProduto]),
+    ...a.notas.map((n): [CampoCadastro, string] => ['tiposProduto', n.tipoProduto]),
   ];
   const vistos = new Set<string>();
   return pares
-    .map(([k, v]): [keyof Cadastros, string] => [k, v.trim()])
+    .map(([k, v]): [CampoCadastro, string] => [k, v.trim()])
     .filter(([k, v]) => v && v !== 'Vazio' && !vistos.has(`${k}|${v}`) && vistos.add(`${k}|${v}`));
 }
 

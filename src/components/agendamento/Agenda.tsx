@@ -55,7 +55,6 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
     const dias = [...new Set(lista.map((a) => a.dataAgenda))];
     return new Set(dias.flatMap((d) => [...ocupacaoDia(lista, d, janela).acima]));
   }, [lista, janela]);
-  const acimaDoDia = lista.filter((a) => ocupacao.acima.has(a.id)).sort((x, y) => x.id - y.id);
   const pctOcupacao = ocupacao.limite ? ocupacao.total / ocupacao.limite : 0;
   // Mesmo cálculo separado por portão (local "85/89" ocupa os dois), mostrado abaixo da tabela.
   const porPortao = ocupacaoPortoes(lista, data, janela, cadastros.locais);
@@ -86,7 +85,6 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
   const marcado = filtrados.find((a) => a.id === marcadoId) ?? null;
   const podeReceber = marcado !== null && marcado.estado !== 'cancelado';
 
-  const pendentes = lista.filter((a) => semBaixa(a, hoje));
   const podeReagendar = marcado !== null && (marcado.estado === 'agendado' || marcado.estado === 'nao_entregue');
 
   /** Salva pelo painel; se a data mudou (reagendamento), a lista acompanha o novo dia para a linha continuar marcada. */
@@ -232,42 +230,6 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
           <span style={{ width: `${Math.min(100, pctOcupacao * 100)}%` }} />
         </div>
       </section>
-
-      {acimaDoDia.length > 0 && (
-        <div className={s.avisoLimite}>
-          <WarningAlt size={16} />
-          <span>
-            <strong>Limite do dia estourado.</strong> {acimaDoDia.length} agendamento(s) entraram depois de o tempo previsto passar de {fmtMin(ocupacao.limite)}: senha(s){' '}
-            {acimaDoDia.map((a, k) => (
-              <Fragment key={a.id}>
-                {k > 0 && ', '}
-                <button className={s.linkSenha} onClick={() => setMarcadoId(a.id)}>
-                  {a.senha}
-                </button>
-              </Fragment>
-            ))}
-            . Avalie reagendar.
-          </span>
-        </div>
-      )}
-
-      {pendentes.length > 0 && (
-        <div className={s.avisoPendente}>
-          <WarningAlt size={16} />
-          <span>
-            <strong>{pendentes.length}</strong> agendamento(s) com o dia já passado e sem baixa. Lance o recebimento (feito no dia seguinte) ou reagende os que não chegaram.
-          </span>
-          <button
-            className={p.botao}
-            onClick={() => {
-              setVisao('todos');
-              setEstado('sem_baixa');
-            }}
-          >
-            Ver pendentes
-          </button>
-        </div>
-      )}
 
       {/* Barra de ações da linha marcada (no sistema atual: Recebimento, Salvar, Excluir na barra de cima). */}
       <div className={s.barraLinha} data-ativa={marcado !== null}>
@@ -450,15 +412,6 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
                 hoje={hoje}
                 dataPadrao={data}
                 proximoId={Math.max(0, ...lista.map((x) => x.id)) + 1}
-                avisoLimite={(dataAg, previsaoMin, id) => {
-                  const outros = lista.filter((x) => x.id !== id);
-                  const antes = ocupacaoDia(outros, dataAg, janela);
-                  const depois = antes.total + consumoMin({ previsaoMin }, janela);
-                  if (depois <= antes.limite) return null;
-                  return antes.total > antes.limite
-                    ? `O dia ${fmtData(dataAg)} já passou do limite (${fmtMin(antes.total)} de ${fmtMin(antes.limite)}). Este agendamento entra acima do limite.`
-                    : `Com este agendamento o dia ${fmtData(dataAg)} passa do limite: ${fmtMin(depois)} de ${fmtMin(antes.limite)}.`;
-                }}
                 senhasUsadas={lista.map((x) => x.senha)}
                 onFechar={() => setPainel(painel === 'editar' ? 'ver' : null)}
                 onSalvar={async (a) => {

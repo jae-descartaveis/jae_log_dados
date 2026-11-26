@@ -27,7 +27,7 @@ export function AoVivo() {
   const [agora, setAgora] = useState(agoraHHMM);
   const [atualizado, setAtualizado] = useState(agoraHHMM);
   // Início e fim da contagem chegam do WMS a cada minuto.
-  const wms = useSincronizacaoWms(hoje);
+  const { res: wms } = useSincronizacaoWms(hoje);
 
   useEffect(() => {
     const t = setInterval(() => {

@@ -11,11 +11,11 @@ export default async function PaginaParametros() {
   const usuario = await usuarioAgendamento();
   if (!usuario) redirect('/inicio');
   if (usuario.papel !== 'admin') redirect('/agendamento');
-  const { cadastros, janela } = await carregarAgendamento(await supabaseServidor());
+  const { cadastros, janela, conferentes } = await carregarAgendamento(await supabaseServidor());
   return (
     <>
       <Topo usuario={usuario} ativo="parametros" sistema="agendamento" />
-      <Parametros janela={janela} cadastros={cadastros} />
+      <Parametros janela={janela} cadastros={cadastros} conferentes={conferentes} />
     </>
   );
 }

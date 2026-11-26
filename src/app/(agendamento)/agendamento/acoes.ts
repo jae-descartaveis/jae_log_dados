@@ -2,9 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { TIPOS_CADASTRO } from '@/lib/agendamento/banco';
-import { estadoCargaDe, opcoesDigitadas } from '@/lib/agendamento/regras';
+import { estadoCargaDe, hojeSP, opcoesDigitadas } from '@/lib/agendamento/regras';
 import { normalizarNF } from '@/lib/agendamento/wms';
-import type { Agendamento, Cadastros, JanelaRecebimento } from '@/lib/agendamento/tipos';
+import type { Agendamento, Cadastros, CampoCadastro, Conferente, JanelaRecebimento, StatusEquipe } from '@/lib/agendamento/tipos';
 import { supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
 
 /**
@@ -125,7 +125,7 @@ export async function excluirAgendamento(id: number): Promise<{ ok: true } | { e
 }
 
 /** Parâmetros (só admin): janela de recebimento e listas de opção. Itens tirados da lista ficam inativos. */
-export async function salvarParametros(janela: JanelaRecebimento, cadastros: Cadastros): Promise<{ ok: true } | { erro: string }> {
+export async function salvarParametros(janela: JanelaRecebimento, cadastros: Cadastros, conferentes: Conferente[]): Promise<{ ok: true } | { erro: string }> {
   try {
     const u = await podeGravar();
     if (u.papel !== 'admin') throw new Error('Só o administrador do Agendamento altera os parâmetros.');
@@ -143,7 +143,7 @@ export async function salvarParametros(janela: JanelaRecebimento, cadastros: Cad
       })
       .eq('id', 1);
     if (error) throw new Error(error.message);
-    for (const [campo, tipo] of Object.entries(TIPOS_CADASTRO) as [keyof Cadastros, string][]) {
+    for (const [campo, tipo] of Object.entries(TIPOS_CADASTRO) as [CampoCadastro, string][]) {
       const itens = cadastros[campo] ?? [];
       const { data: atuais, error: e1 } = await sb.from('ag_cadastros').select('valor').eq('tipo', tipo);
       if (e1) throw new Error(e1.message);
@@ -157,9 +157,56 @@ export async function salvarParametros(janela: JanelaRecebimento, cadastros: Cad
         if (e3) throw new Error(e3.message);
       }
     }
+    // Conferentes (tabela própria, migração 0024): nome + usuário no WMS. Tirados da lista ficam inativos.
+    const ativos = conferentes.filter((c) => c.nome.trim());
+    if (ativos.length) {
+      const { error: e4 } = await sb.from('ag_conferentes').upsert(ativos.map((c) => ({ nome: c.nome.trim(), usuario_wms: c.usuarioWms.trim().toLowerCase(), ativo: true })), { onConflict: 'nome' });
+      if (e4) throw new Error(e4.message);
+    }
+    const { data: todos } = await sb.from('ag_conferentes').select('nome').eq('ativo', true);
+    const saem = (todos ?? []).map((x) => x.nome as string).filter((n) => !ativos.some((c) => c.nome.trim() === n));
+    if (saem.length) {
+      const { error: e5 } = await sb.from('ag_conferentes').update({ ativo: false }).in('nome', saem);
+      if (e5) throw new Error(e5.message);
+    }
     revalidatePath('/agendamento', 'layout');
     return { ok: true };
   } catch (e) {
     return { erro: e instanceof Error ? e.message : 'Erro ao salvar os parâmetros.' };
+  }
+}
+
+/**
+ * Equipe de hoje (Recebimento → Equipe): muda à mão a situação de um conferente.
+ * conferindo exige o agendamento (recebimento) em que ele foi alocado; livre/ocupado/faltou limpam a alocação.
+ */
+export async function salvarEquipe(conferente: string, status: StatusEquipe, agendamentoId: number | null = null): Promise<{ ok: true } | { erro: string }> {
+  try {
+    await podeGravar();
+    const sb = await supabaseServidor();
+    let fornecedor = '';
+    let nf = '';
+    if (status === 'conferindo') {
+      if (!agendamentoId) throw new Error('Escolha o recebimento em que ele vai conferir.');
+      const { data, error } = await sb.from('ag_agendamentos').select('fornecedor, ag_notas(nf_numero, ordem)').eq('id', agendamentoId).single();
+      if (error) throw new Error(error.message);
+      fornecedor = data.fornecedor as string;
+      const notas = ((data.ag_notas ?? []) as { nf_numero: string | null; ordem: number }[]).sort((a, b) => a.ordem - b.ordem);
+      nf = notas.map((n) => n.nf_numero).filter(Boolean).join(', ');
+    }
+    const { error } = await sb.from('ag_equipe_dia').upsert({
+      dia: hojeSP(),
+      conferente,
+      status,
+      agendamento_id: status === 'conferindo' ? agendamentoId : null,
+      fornecedor,
+      nf,
+      origem: 'manual',
+      atualizado_em: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : 'Erro ao salvar a equipe.' };
   }
 }
