@@ -629,7 +629,21 @@
 }
 .notasCaixa {
   grid-column: 1 / -1;
-  overflow-x: auto;
+}
+/* Tabela de notas do formulário: largura fixa pelas colunas, cabe sempre no painel (26/11/2026). */
+.notasForm {
+  table-layout: fixed;
+}
+.notasForm th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.notasForm td {
+  padding: 4px 3px;
+}
+.notasForm input:not([type='checkbox']) {
+  min-width: 0;
+  padding: 0 4px;
 }
 
 /* ---------- Limite de tempo de recebimento do dia (25/11/2026) ---------- */

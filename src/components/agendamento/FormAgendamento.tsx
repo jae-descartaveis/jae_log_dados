@@ -245,7 +245,19 @@ export function FormAgendamento({
         <fieldset className={s.secao}>
           <legend className="rotulo">Notas fiscais ({notas.length})</legend>
           <div className={s.notasCaixa}>
-            <table className={s.notas}>
+            {/* Colunas proporcionais: a tabela sempre cabe na largura do painel, sem rolar para o lado. */}
+            <table className={`${s.notas} ${s.notasForm}`}>
+              <colgroup>
+                <col style={{ width: 22 }} />
+                <col style={{ width: varias ? '13%' : '15%' }} />
+                <col style={{ width: varias ? '14%' : '16%' }} />
+                <col />
+                <col style={{ width: '11%' }} />
+                <col style={{ width: '12%' }} />
+                {varias && <col style={{ width: '11%' }} />}
+                <col style={{ width: 34 }} />
+                <col style={{ width: 30 }} />
+              </colgroup>
               <thead>
                 <tr>
                   <th>#</th>
@@ -269,23 +281,23 @@ export function FormAgendamento({
                 {notas.map((n, i) => (
                   <tr key={n.chave}>
                     <td className="mono">{i + 1}</td>
-                    <td style={{ minWidth: 70 }}>
+                    <td>
                       <input value={n.ordemCompra} onChange={(e) => mudar(n.chave, 'ordemCompra', e.target.value)} inputMode="numeric" className="mono" aria-label={`OC da nota ${i + 1}`} />
                     </td>
-                    <td style={{ minWidth: 70 }}>
+                    <td>
                       <input value={n.nfNumero} onChange={(e) => mudar(n.chave, 'nfNumero', e.target.value)} inputMode="numeric" className="mono" aria-label={`NF da nota ${i + 1}`} />
                     </td>
-                    <td style={{ minWidth: 110 }}>
+                    <td>
                       <input value={n.tipoProduto} onChange={(e) => mudar(n.chave, 'tipoProduto', e.target.value)} list="lista-produtos" aria-label={`Produto da nota ${i + 1}`} />
                     </td>
-                    <td style={{ minWidth: 54 }}>
+                    <td>
                       <input value={n.quantidade} onChange={(e) => mudar(n.chave, 'quantidade', e.target.value)} inputMode="numeric" className="mono" style={{ textAlign: 'right' }} aria-label={`Volumes da nota ${i + 1}`} />
                     </td>
-                    <td style={{ minWidth: 70 }}>
+                    <td>
                       <input value={n.pesoKg} onChange={(e) => mudar(n.chave, 'pesoKg', e.target.value)} inputMode="decimal" className="mono" style={{ textAlign: 'right' }} aria-label={`Peso da nota ${i + 1}`} />
                     </td>
                     {varias && (
-                      <td style={{ minWidth: 64 }}>
+                      <td>
                         <input value={n.tempo} onChange={(e) => mudar(n.chave, 'tempo', e.target.value)} inputMode="numeric" className="mono" style={{ textAlign: 'right' }} aria-label={`Tempo para descarregar a nota ${i + 1} (min)`} />
                       </td>
                     )}
