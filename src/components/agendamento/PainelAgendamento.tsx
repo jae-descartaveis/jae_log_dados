@@ -4,7 +4,7 @@ import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, LineE
 import { useMemo, useState } from 'react';
 import { Bar, Line } from 'react-chartjs-2';
 import p from '@/components/comum/painel.module.css';
-import { entraNosIndicadores, ETAPAS_TEMPO, FAIXAS_VOLUME, fmtMin, fmtNum, portoesDe, temposPorNF, type TempoNF } from '@/lib/agendamento/regras';
+import { calculoRecebimento, entraNosIndicadores, ETAPAS_TEMPO, FAIXAS_VOLUME, fmtMin, fmtNum, portoesDe, temposPorNF, type TempoNF } from '@/lib/agendamento/regras';
 import type { Agendamento } from '@/lib/agendamento/tipos';
 import { COR, SERIES } from '@/lib/ui/cores';
 import { SelecaoPeriodo } from '@/components/comum/SelecaoPeriodo';
@@ -72,14 +72,31 @@ export function PainelAgendamento() {
     const dias = [...new Set(validos.map((a) => a.dataAgenda))].sort();
     const porDia = dias.map((dia) => {
       const l = validos.filter((a) => a.dataAgenda === dia);
+      const t = temposPorNF(l);
       return {
         dia,
         entregues: notas(l.filter((a) => a.estado === 'recebido')),
         naoEntregues: notas(l.filter((a) => a.estado === 'nao_entregue')),
         agendados: notas(l.filter((a) => a.estado === 'agendado')),
-        operacao: media(temposPorNF(l).map((t) => t.calc.total)),
+        operacao: media(t.map((x) => x.calc.total)),
+        // Média de cada etapa no dia, para o gráfico empilhado (onde o tempo do dia foi gasto).
+        etapas: Object.fromEntries(ETAPAS_TEMPO.map((e) => [e.campo, media(t.map((x) => x.calc[e.campo]))])) as Record<(typeof ETAPAS_TEMPO)[number]['campo'], number | null>,
       };
     });
+
+    // Espera no pátio pela hora de chegada (por carro): mostra se a fila se forma quando vários chegam juntos.
+    const horas = new Map<number, { carros: number; esperas: (number | null)[] }>();
+    for (const a of validos) {
+      const r = a.recebimento;
+      if (!r?.horaChegada) continue;
+      const h = Number(r.horaChegada.slice(0, 2));
+      if (!Number.isFinite(h)) continue;
+      const o = horas.get(h) ?? { carros: 0, esperas: [] };
+      o.carros++;
+      o.esperas.push(calculoRecebimento(r, a.previsaoMin).espera);
+      horas.set(h, o);
+    }
+    const esperaPorHora = [...horas.entries()].sort((x, y) => x[0] - y[0]).map(([h, o]) => ({ hora: h, carros: o.carros, espera: media(o.esperas) }));
 
     // Tempos POR NF (26/11/2026): cada NF conta uma vez; chegada, entrada e saída são do carro, a contagem é da NF.
     const nfs = temposPorNF(validos);
@@ -95,6 +112,9 @@ export function PainelAgendamento() {
       const v = nfs.map((x) => x.calc[e.campo]);
       return { ...e, media: media(v), nfs: v.filter((x) => x !== null).length, maior: Math.max(0, ...v.filter((x): x is number => x !== null)) };
     });
+    // Gargalo: a etapa com a maior média. Peso = média da etapa ÷ soma das médias das etapas.
+    const somaEtapas = etapas.reduce((t, e) => t + (e.media ?? 0), 0);
+    const gargalo = somaEtapas ? etapas.reduce((m, e) => ((e.media ?? 0) > (m.media ?? 0) ? e : m)).campo : null;
     // Tempo por volume: faixas pelos volumes da NF; contagem em minutos por 100 volumes (soma dos tempos ÷ soma dos volumes).
     const porMinuto = (l: TempoNF[], campo: 'contagem' | 'descarga') => {
       const c = l.filter((x) => x.calc[campo] !== null && x.volumes > 0);
@@ -145,6 +165,9 @@ export function PainelAgendamento() {
       porDia,
       tempos,
       etapas,
+      somaEtapas,
+      gargalo,
+      esperaPorHora,
       faixas,
       geralPor100,
       portoes: [...portoes.entries()].sort((x, y) => x[0].localeCompare(y[0], 'pt-BR', { numeric: true })),
@@ -187,7 +210,7 @@ export function PainelAgendamento() {
         />
       </section>
 
-      <section className={s.kpis} aria-label="Indicadores do período">
+      <section className={s.kpis} style={{ '--n': 4 } as React.CSSProperties} aria-label="Indicadores do período">
         <div className={s.kpi}>
           <span className="rotulo">Notas agendadas</span>
           <div className={s.kpiValor}>{fmtNum(d.notas)}</div>
@@ -212,57 +235,61 @@ export function PainelAgendamento() {
             notas · {fmtNum(d.cancelados)} cancelada(s) · {fmtNum(d.reagendados)} agendamento(s) reagendado(s)
           </div>
         </div>
-        <div className={s.kpi}>
-          <span className="rotulo">Tempo de operação</span>
-          <div className={s.kpiValor}>{d.tempos.operacao !== null ? fmtMin(d.tempos.operacao) : '—'}</div>
-          <div className={s.kpiCtx}>média chegada → saída · {fmtNum(d.tempos.comOperacao)} baixa(s)</div>
-        </div>
-        <div className={s.kpi}>
-          <span className="rotulo">Tempo de descarga</span>
-          <div className={s.kpiValor}>{d.tempos.descarga !== null ? fmtMin(d.tempos.descarga) : '—'}</div>
-          <div className={s.kpiCtx}>
-            {d.tempos.comPrevisao ? `${pct(d.tempos.acimaPrevisao, d.tempos.comPrevisao)} acima da previsão` : 'entrada para descarga → saída'}
-          </div>
-        </div>
       </section>
 
-      <section className={s.painelGrafico}>
-        <h2 className="rotulo">Pedidos por dia (notas agendadas)</h2>
-        {d.porDia.length ? (
-          <div className={s.grafico}>
-            <Bar
-              options={opcoes(true) as ChartOptions<'bar'>}
-              data={{
-                labels: d.porDia.map((x) => ddmm(x.dia)),
-                datasets: [
-                  { label: 'Entregues', data: d.porDia.map((x) => x.entregues), backgroundColor: COR.teal700, borderRadius: 0, maxBarThickness: 32 },
-                  { label: 'Não entregues', data: d.porDia.map((x) => x.naoEntregues), backgroundColor: COR.vermelho, borderRadius: 0, maxBarThickness: 32 },
-                  { label: 'Agendados', data: d.porDia.map((x) => x.agendados), backgroundColor: COR.cinza, borderRadius: 0, maxBarThickness: 32 },
-                ],
-              }}
-            />
+      {/* Segunda linha (26/11/2026): tudo sobre o tempo da operação, para achar o gargalo e receber mais cargas por dia. */}
+      <section className={s.bloco} aria-label="Tempo da operação">
+        <h2 className="rotulo">Tempo da operação · onde está o gargalo</h2>
+        <div className={s.kpis} style={{ '--n': 6 } as React.CSSProperties}>
+          <div className={s.kpi}>
+            <span className="rotulo">Operação total</span>
+            <div className={s.kpiValor}>{d.tempos.operacao !== null ? fmtMin(d.tempos.operacao) : '—'}</div>
+            <div className={s.kpiCtx}>média chegada → saída · {fmtNum(d.tempos.comOperacao)} NF(s)</div>
           </div>
-        ) : (
-          <div className={s.vazio}>Nenhum agendamento no período.</div>
-        )}
+          {d.etapas.map((e) => (
+            <div key={e.campo} className={s.kpi} data-tom={d.gargalo === e.campo ? 'vermelho' : undefined}>
+              <span className="rotulo">{e.rotulo}</span>
+              <div className={s.kpiValor}>{e.media !== null ? fmtMin(e.media) : '—'}</div>
+              <div className={s.kpiCtx}>
+                {d.gargalo === e.campo ? 'Maior etapa · ' : ''}
+                {e.media !== null && d.somaEtapas ? `${pct(e.media, d.somaEtapas)} do tempo · ` : ''}
+                {fmtNum(e.nfs)} NF(s)
+              </div>
+            </div>
+          ))}
+          <div className={s.kpi}>
+            <span className="rotulo">Descarga</span>
+            <div className={s.kpiValor}>{d.tempos.descarga !== null ? fmtMin(d.tempos.descarga) : '—'}</div>
+            <div className={s.kpiCtx}>
+              entrada → saída{d.tempos.comPrevisao ? ` · ${pct(d.tempos.acimaPrevisao, d.tempos.comPrevisao)} acima da previsão` : ''}
+            </div>
+          </div>
+        </div>
       </section>
 
       <div className={s.duasColunas}>
         <section className={s.painelGrafico}>
-          <h2 className="rotulo">Tempo de operação por dia (média chegada → saída)</h2>
-          {d.porDia.some((x) => x.operacao !== null) ? (
+          <h2 className="rotulo">Tempo por etapa por dia (média por NF)</h2>
+          {d.porDia.some((x) => ETAPAS_TEMPO.some((e) => x.etapas[e.campo] !== null)) ? (
             <div className={s.grafico}>
-              <Line
-                options={opcoes(false, 'min') as ChartOptions<'line'>}
+              <Bar
+                options={opcoes(true, 'min') as ChartOptions<'bar'>}
                 data={{
                   labels: d.porDia.map((x) => ddmm(x.dia)),
-                  datasets: [{ label: 'Tempo de operação', data: d.porDia.map((x) => x.operacao), borderColor: COR.teal700, backgroundColor: COR.teal700, borderWidth: 2, pointRadius: 3, spanGaps: true }],
+                  datasets: ETAPAS_TEMPO.map((e, i) => ({
+                    label: e.rotulo,
+                    data: d.porDia.map((x) => x.etapas[e.campo]),
+                    backgroundColor: SERIES[i],
+                    borderRadius: 0,
+                    maxBarThickness: 32,
+                  })),
                 }}
               />
             </div>
           ) : (
-            <div className={s.vazio}>Ainda sem horários de chegada e saída lançados no período. Eles entram pela tela Recebimento.</div>
+            <div className={s.vazio}>Ainda sem horários lançados no período. Eles entram pela tela Recebimento e pelo WMS.</div>
           )}
+          <p className={p.dica}>Cada barra é um dia, dividida pelas etapas: a parte que mais cresce mostra onde o tempo está sendo perdido.</p>
         </section>
         <section className={s.painelGrafico}>
           <h2 className="rotulo">Tempo por etapa (média por NF)</h2>
@@ -322,6 +349,58 @@ export function PainelAgendamento() {
         </section>
       </div>
 
+      <div className={s.duasColunas}>
+        <section className={s.painelGrafico}>
+          <h2 className="rotulo">Espera no pátio por hora de chegada (por carro)</h2>
+          {d.esperaPorHora.some((x) => x.espera !== null) ? (
+            <div className={s.grafico}>
+              <Bar
+                options={
+                  {
+                    ...opcoes(false, 'min'),
+                    plugins: {
+                      ...opcoes(false, 'min').plugins,
+                      tooltip: {
+                        cornerRadius: 0,
+                        callbacks: {
+                          label: (c) => {
+                            const x = d.esperaPorHora[c.dataIndex];
+                            return `Espera média: ${x.espera !== null ? fmtMin(x.espera) : '—'} · ${x.carros} carro(s) chegaram`;
+                          },
+                        },
+                      },
+                    },
+                  } as ChartOptions<'bar'>
+                }
+                data={{
+                  labels: d.esperaPorHora.map((x) => `${String(x.hora).padStart(2, '0')}h`),
+                  datasets: [{ label: 'Espera média', data: d.esperaPorHora.map((x) => x.espera), backgroundColor: SERIES[0], borderRadius: 0, maxBarThickness: 40 }],
+                }}
+              />
+            </div>
+          ) : (
+            <div className={s.vazio}>Ainda sem horários de chegada e de entrada para descarga no período.</div>
+          )}
+          <p className={p.dica}>Espera alta num horário com muitos carros indica fila: espalhar os agendamentos nesse horário reduz a espera.</p>
+        </section>
+        <section className={s.painelGrafico}>
+          <h2 className="rotulo">Tempo de operação por dia (média chegada → saída)</h2>
+          {d.porDia.some((x) => x.operacao !== null) ? (
+            <div className={s.grafico}>
+              <Line
+                options={opcoes(false, 'min') as ChartOptions<'line'>}
+                data={{
+                  labels: d.porDia.map((x) => ddmm(x.dia)),
+                  datasets: [{ label: 'Tempo de operação', data: d.porDia.map((x) => x.operacao), borderColor: COR.teal700, backgroundColor: COR.teal700, borderWidth: 2, pointRadius: 3, spanGaps: true }],
+                }}
+              />
+            </div>
+          ) : (
+            <div className={s.vazio}>Ainda sem horários de chegada e saída lançados no período. Eles entram pela tela Recebimento.</div>
+          )}
+        </section>
+      </div>
+
       {/* Tempo por volume (26/11/2026): o volume da NF pesa muito no tempo, por isso fica separado das médias gerais. */}
       <section className={s.painelGrafico}>
         <h2 className="rotulo">Tempo por volume (por NF)</h2>
@@ -377,6 +456,27 @@ export function PainelAgendamento() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className={s.painelGrafico}>
+        <h2 className="rotulo">Pedidos por dia (notas agendadas)</h2>
+        {d.porDia.length ? (
+          <div className={s.grafico}>
+            <Bar
+              options={opcoes(true) as ChartOptions<'bar'>}
+              data={{
+                labels: d.porDia.map((x) => ddmm(x.dia)),
+                datasets: [
+                  { label: 'Entregues', data: d.porDia.map((x) => x.entregues), backgroundColor: COR.teal700, borderRadius: 0, maxBarThickness: 32 },
+                  { label: 'Não entregues', data: d.porDia.map((x) => x.naoEntregues), backgroundColor: COR.vermelho, borderRadius: 0, maxBarThickness: 32 },
+                  { label: 'Agendados', data: d.porDia.map((x) => x.agendados), backgroundColor: COR.cinza, borderRadius: 0, maxBarThickness: 32 },
+                ],
+              }}
+            />
+          </div>
+        ) : (
+          <div className={s.vazio}>Nenhum agendamento no período.</div>
+        )}
       </section>
 
       <div className={s.duasColunas}>

@@ -239,7 +239,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
       </section>
 
       {/* Indicadores que saíram da Agenda (26/11/2026). */}
-      <section className={s.kpis} style={{ '--n': 4 } as React.CSSProperties} aria-label={`Indicadores de ${fmtData(dia)}`}>
+      <section className={s.kpis} style={{ '--n': 5 } as React.CSSProperties} aria-label={`Indicadores de ${fmtData(dia)}`}>
         <div className={s.kpi} data-tom="verde">
           <span className="rotulo">Notas recebidas</span>
           <div className={s.kpiValor}>
@@ -261,6 +261,11 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           <span className="rotulo">Tempo médio de descarga</span>
           <div className={s.kpiValor}>{r.descargaMediaMin !== null ? fmtMin(r.descargaMediaMin) : '—'}</div>
           <div className={s.kpiCtx}>entrada para descarga → saída</div>
+        </div>
+        <div className={s.kpi}>
+          <span className="rotulo">Tempo médio total da operação</span>
+          <div className={s.kpiValor}>{r.operacaoMediaMin !== null ? fmtMin(r.operacaoMediaMin) : '—'}</div>
+          <div className={s.kpiCtx}>chegada → saída · {r.operacaoNfs} NF(s) com os dois horários</div>
         </div>
       </section>
 

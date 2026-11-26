@@ -72,6 +72,10 @@ export interface ResumoDia {
   pesoKg: number;
   /** Média, por NF, do tempo de descarga (entrada para descarga → saída), entre as que têm os dois horários (min); null sem nenhuma. */
   descargaMediaMin: number | null;
+  /** Média, por NF, do tempo total da operação (chegada → saída), entre as que têm os dois horários (min); null sem nenhuma. */
+  operacaoMediaMin: number | null;
+  /** Quantas NFs entraram na média da operação. */
+  operacaoNfs: number;
 }
 
 /**
@@ -85,7 +89,10 @@ export function resumir(lista: Agendamento[]): ResumoDia {
   const validos = lista.filter((a) => a.estado !== 'cancelado' && entraNosIndicadores(a));
   const notas = (f: (a: Agendamento) => boolean) => validos.filter(f).reduce((s, a) => s + a.notas.length, 0);
   const t = totaisNotas(validos.flatMap((a) => a.notas));
+  const ops = temposPorNF(validos).map((x) => x.calc.total).filter((x): x is number => x !== null);
   return {
+    operacaoMediaMin: ops.length ? Math.round(ops.reduce((s, x) => s + x, 0) / ops.length) : null,
+    operacaoNfs: ops.length,
     notas: notas(() => true),
     carros: validos.length,
     notasRecebidas: notas((a) => a.estado === 'recebido'),
