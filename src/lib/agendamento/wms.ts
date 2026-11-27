@@ -5,10 +5,12 @@ import { atualizarEquipePeloWms } from './equipe';
  * Integração com o WMS Nexus (API REST do TOTVS Protheus), SÓ LEITURA. Regras combinadas em 26/11/2026:
  *  - a conferência do WMS é POR NF (uma linha por nota fiscal), e cada produto traz o horário em que foi lançado;
  *  - os conferentes lançam conforme contam: INÍCIO da contagem = primeiro produto lançado;
- *    FIM = último produto lançado, só quando a conferência foi FINALIZADA (todos os produtos com userFinaliz).
- *    Parcial (27/11/2026) = algum produto lançado e não finalizado: contagem em andamento (com início, sem fim),
- *    mesmo que todos os produtos já tenham horário (ex.: 1.080 de 8.000 contados e salvos como parcial).
- *    Um item só bipado e finalizado continua valendo: início = fim;
+ *    FIM = último produto lançado, quando a conferência está CONCLUÍDA (regra de 27/11/2026, igual ao WMS):
+ *      - 100% contada: todo produto com a quantidade contada (checked) igual ou maior que a da nota; ou
+ *      - finalizada no WMS (algum produto com userFinaliz), mesmo com divergência (linhas a menos).
+ *    PARCIAL = contada a menos e sem finalização: contagem em andamento (com início, sem fim), mesmo que todos
+ *    os produtos já tenham horário (ex.: NF 319, 1.080 de 8.000 salvos como parcial).
+ *    Um item só, bipado e concluído, continua valendo: início = fim;
  *  - a NF do WMS tem zeros à esquerda ("000217414"); a nossa, não ("217414");
  *  - no carro (recebimento), a contagem vai do primeiro início ao último fim das suas NFs; o fim só aparece
  *    quando todas as NFs que começaram já terminaram;
@@ -26,6 +28,10 @@ interface ProdutoWms {
   horaConf?: string;
   userConf?: string;
   userFinaliz?: string;
+  /** Quantidade já contada do produto. */
+  checked?: number | string;
+  /** Quantidade da nota. */
+  quantidade?: number | string;
 }
 interface NfWms {
   NotaFiscal: string;
@@ -138,13 +144,16 @@ export function contagensDoWms(lista: NfWms[]): ContagemNF[] {
   return lista.map((n) => {
     const p = n.produtos ?? [];
     const horas = p.map((x) => (x.horaConf ?? '').trim().slice(0, 5)).filter((h) => /^\d{2}:\d{2}$/.test(h)).sort();
-    // Finalizada = todos os produtos com quem finalizou; senão é parcial (em andamento).
-    const finalizada = p.length > 0 && p.every((x) => (x.userFinaliz ?? '').trim());
+    // Concluída = 100% contada ou finalizada no WMS (até com divergência); senão é parcial (em andamento).
+    const num = (v: number | string | undefined) => Number(String(v ?? '').replace(',', '.')) || 0;
+    const completa = p.length > 0 && p.every((x) => num(x.quantidade) > 0 && num(x.checked) >= num(x.quantidade));
+    const finalizada = p.some((x) => (x.userFinaliz ?? '').trim());
+    const concluida = completa || finalizada;
     return {
       nf: normalizarNF(n.NotaFiscal),
       serie: n.Serie,
       inicio: horas[0] ?? '',
-      fim: horas.length && finalizada ? horas[horas.length - 1] : '',
+      fim: horas.length && concluida ? horas[horas.length - 1] : '',
       produtos: p.length,
       lancados: horas.length,
       usuarios: [...new Set(p.map((x) => (x.userConf ?? '').trim()).filter(Boolean))],
