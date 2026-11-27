@@ -118,6 +118,8 @@ export function AoVivo() {
                         {e === 'finalizada' ? `finalizada às ${desde}` : `desde ${desde}${ha !== null ? ` · há ${fmtMin(ha)}` : ''}`}
                       </span>
                     )}
+                    {/* Contagem encerrada no WMS, mas sem saída lançada: continua aqui até a saída. */}
+                    {e === 'contagem' && a.recebimento?.horaFimContagem && <span className={s.cartaoHora}>contagem encerrada às {a.recebimento.horaFimContagem} · aguardando saída</span>}
                   </Link>
                 );
               })}

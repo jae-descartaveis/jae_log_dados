@@ -264,15 +264,20 @@ export const NOME_ETAPA: Record<Etapa, string> = {
   cancelado: 'Cancelado',
 };
 
-/** Etapa pelo último horário lançado; recebido sem horários conta como finalizada. */
+/**
+ * Etapa pelo último horário lançado. Revisão de 27/11/2026: "Entrega finalizada" SÓ com horário de saída.
+ * Contagem iniciada (mesmo já encerrada) e sem saída = Em contagem. Marcado Recebido sem horários = No pátio
+ * (chegou). Dias anteriores: recebido sem saída lançada conta como finalizada (baixa sem o horário).
+ */
 export function etapaCarga(a: Agendamento): Etapa {
   if (a.estado === 'cancelado') return 'cancelado';
   if (a.estado === 'nao_entregue') return 'nao_entregue';
   const r = a.recebimento;
-  if (a.estado === 'recebido' || r?.horaSaida || r?.horaFimContagem) return 'finalizada';
-  if (r?.horaInicioContagem) return 'contagem';
+  if (r?.horaSaida) return 'finalizada';
+  if (a.estado === 'recebido' && a.dataAgenda < hojeSP()) return 'finalizada';
+  if (r?.horaInicioContagem || r?.horaFimContagem) return 'contagem';
   if (r?.horaEntradaDescarga) return 'descarregando';
-  if (r?.horaChegada) return 'chegou';
+  if (r?.horaChegada || a.estado === 'recebido') return 'chegou';
   return 'aguardando';
 }
 
@@ -280,7 +285,7 @@ export function etapaCarga(a: Agendamento): Etapa {
 export function inicioEtapa(a: Agendamento): string | null {
   const r = a.recebimento;
   if (!r) return null;
-  return { chegou: r.horaChegada, descarregando: r.horaEntradaDescarga, contagem: r.horaInicioContagem, finalizada: r.horaSaida || r.horaFimContagem }[etapaCarga(a) as 'chegou'] || null;
+  return { chegou: r.horaChegada, descarregando: r.horaEntradaDescarga, contagem: r.horaInicioContagem || r.horaFimContagem, finalizada: r.horaSaida }[etapaCarga(a) as 'chegou'] || null;
 }
 
 /** Situação da carga gravada no banco (estado_carga), a partir da etapa. */
