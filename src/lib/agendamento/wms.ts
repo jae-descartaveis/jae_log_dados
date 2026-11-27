@@ -299,13 +299,16 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
     }
     const contagemTerminada = new Map<number, boolean>();
 
-    // Carro: primeiro início e último fim das NFs (fim só quando todas as que começaram terminaram).
+    // Carro: primeiro início e último fim das NFs. Fim só quando terminaram todas as que começaram E todas as
+    // que já estão no WMS (27/11/2026, Unilider: uma NF contada e outra no WMS sem contagem não é carro contado).
     const recPor = new Map((recs ?? []).map((r) => [Number(r.agendamento_id), r]));
     for (const a of ags ?? []) {
-      const ns = (notasPor.get(Number(a.id)) ?? []).filter((n) => n.hora_inicio_contagem);
+      const todas = notasPor.get(Number(a.id)) ?? [];
+      const ns = todas.filter((n) => n.hora_inicio_contagem);
       if (!ns.length) continue;
       const inicio = ns.map((n) => n.hora_inicio_contagem).sort()[0];
-      const fim = ns.every((n) => n.hora_fim_contagem) ? ns.map((n) => n.hora_fim_contagem).sort().at(-1)! : '';
+      const pendentes = todas.filter((n) => (n.hora_inicio_contagem || pares.has(n.id)) && !n.hora_fim_contagem);
+      const fim = pendentes.length ? '' : ns.map((n) => n.hora_fim_contagem).sort().at(-1)!;
       contagemTerminada.set(Number(a.id), Boolean(fim));
       const r = recPor.get(Number(a.id));
       if (r && r.hora_inicio_contagem === inicio && r.hora_fim_contagem === fim) continue;
