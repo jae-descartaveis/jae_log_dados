@@ -1,0 +1,35 @@
+# Deploy manual pela linha de comando (npx vercel --prod) envia a pasta do projeto para a Vercel.
+# Mesmas regras do .gitignore: nada de dados reais nem segredos sai desta máquina.
+
+# dependências / build (a Vercel instala e compila lá)
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+# segredos (as variáveis ficam cadastradas no projeto da Vercel)
+.env
+.env*.local
+*.pem
+credenciais*.json
+service-account*.json
+
+# DADOS REAIS — nunca enviar (nomes de clientes, NFs, funcionários)
+*.xlsx
+*.xls
+*.csv
+dashboard_jae_completo*.html
+referencias/
+dados-locais/
+planilhas carga/
+*.pdf
+*.sqlite
+*.sqlite3
+*.db
+
+# ferramentas locais
+.claude/
+.vscode/
+.git/
