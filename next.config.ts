@@ -8,8 +8,10 @@ const config: NextConfig = {
   },
   // Geração de PDF: o Chromium da Vercel (@sparticuz/chromium) e o puppeteer não podem ser empacotados.
   serverExternalPackages: ['@sparticuz/chromium', 'puppeteer-core'],
+  // A chave é o caminho da ROTA: tem que acompanhar se a rota mudar de lugar (27/11/2026: estava no caminho antigo
+  // /api/relatorio/pdf depois da reorganização por sistema, e o PDF parou de ser gerado na Vercel).
   outputFileTracingIncludes: {
-    '/api/relatorio/pdf': ['./node_modules/@sparticuz/chromium/bin/**'],
+    '/api/monitoramento/relatorio/pdf': ['./node_modules/@sparticuz/chromium/bin/**'],
   },
 };
 

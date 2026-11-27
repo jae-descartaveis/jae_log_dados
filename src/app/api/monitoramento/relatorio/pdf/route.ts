@@ -57,8 +57,9 @@ export async function GET(req: NextRequest) {
     // A página do relatório roda com a MESMA sessão do usuário: o RLS do banco continua valendo.
     await browser.setCookie(...req.cookies.getAll().map((c) => ({ name: c.name, value: c.value, domain: req.nextUrl.hostname, path: '/' })));
     await page.emulateMediaType('screen');
-    await page.goto(`${origem}/relatorio?cfg=${encodeURIComponent(cfgTexto)}`, { waitUntil: 'networkidle0', timeout: 120_000 });
-    await page.waitForFunction(() => window.__relatorioPronto === true, { timeout: 60_000 });
+    // Tempos dentro do limite da função na Vercel (60 s), para devolver o erro em vez de a função ser derrubada.
+    await page.goto(`${origem}/relatorio?cfg=${encodeURIComponent(cfgTexto)}`, { waitUntil: 'networkidle0', timeout: 40_000 });
+    await page.waitForFunction(() => window.__relatorioPronto === true, { timeout: 15_000 });
 
     const pdf = await page.pdf({
       format: 'A4',

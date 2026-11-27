@@ -510,7 +510,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           {linhas.length === 0 && <div className={s.vazio}>Nenhuma carga agendada para este dia.</div>}
         </div>
         <p className={s.rodapeTabela} style={{ marginTop: 0 }}>
-          Os horários gravam ao sair do campo. Não entregue sem reagendar nem cancelar continua como não entregue. <StatusWms res={wms} />
+          Os horários gravam sozinhos assim que ficam completos (HH:MM); a tela se atualiza a cada 30 s com o que os outros lançaram. Não entregue sem reagendar nem cancelar continua como não entregue. <StatusWms res={wms} />
         </p>
       </section>
 
