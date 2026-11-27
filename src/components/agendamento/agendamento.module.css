@@ -1156,3 +1156,9 @@
 .linkDiscreto:hover {
   color: var(--texto);
 }
+
+/* Equipe: conferente em horário de almoço com contagem em aberto (27/11/2026). */
+.alertaAlmoco {
+  color: var(--vermelho);
+  font-weight: 600;
+}

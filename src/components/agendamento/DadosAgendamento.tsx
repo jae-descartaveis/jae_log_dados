@@ -13,6 +13,8 @@ interface Dados {
   /** Grava no banco; devolve o agendamento como ficou (com o id definitivo) ou lança o erro. */
   salvar: (a: Agendamento) => Promise<Agendamento>;
   excluir: (id: number) => Promise<void>;
+  /** Muda só a cópia da tela de um agendamento, sobre a versão MAIS RECENTE da lista (sem gravar). */
+  atualizarLocal: (id: number, f: (a: Agendamento) => Agendamento) => void;
 }
 
 const Contexto = createContext<Dados | null>(null);
@@ -58,7 +60,8 @@ export function DadosAgendamento({
     if ('erro' in r) throw new Error(r.erro);
     setLista((l) => l.filter((x) => x.id !== id));
   };
-  return <Contexto.Provider value={{ hoje, lista, cadastros, janela, salvar, excluir }}>{children}</Contexto.Provider>;
+  const atualizarLocal = (id: number, f: (a: Agendamento) => Agendamento) => setLista((l) => l.map((x) => (x.id === id ? f(x) : x)));
+  return <Contexto.Provider value={{ hoje, lista, cadastros, janela, salvar, excluir, atualizarLocal }}>{children}</Contexto.Provider>;
 }
 
 export function useDadosAgendamento(): Dados {

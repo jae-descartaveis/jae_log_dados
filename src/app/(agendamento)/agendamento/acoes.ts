@@ -19,6 +19,55 @@ async function podeGravar() {
   return u;
 }
 
+const CAMPOS_HORA = { horaChegada: 'hora_chegada', horaEntradaDescarga: 'hora_entrada_descarga', horaSaida: 'hora_saida' } as const;
+
+/**
+ * Grava UM horário do recebimento direto no banco (27/11/2026: os horários da tabela do Recebimento se
+ * perdiam porque cada um regravava o agendamento inteiro a partir da cópia da tela, que podia estar
+ * desatualizada). Só a coluna mudada é escrita; cria o recebimento se ainda não existir.
+ * Devolve o recebimento como ficou no banco (com os horários que outras pessoas já lançaram).
+ */
+export async function salvarHorario(
+  agendamentoId: number,
+  campo: keyof typeof CAMPOS_HORA,
+  valor: string,
+): Promise<{ ok: true; horas: Record<'horaChegada' | 'horaEntradaDescarga' | 'horaInicioContagem' | 'horaFimContagem' | 'horaSaida', string>; existia: boolean } | { erro: string }> {
+  try {
+    await podeGravar();
+    const coluna = CAMPOS_HORA[campo];
+    if (!coluna) throw new Error('Horário inválido.');
+    const v = valor.trim();
+    if (v && !/^\d{2}:\d{2}$/.test(v)) throw new Error('Use o formato HH:MM.');
+    const sb = await supabaseServidor();
+    const { data: atual } = await sb.from('ag_recebimentos').select('agendamento_id').eq('agendamento_id', agendamentoId).maybeSingle();
+    if (atual) {
+      const { error } = await sb.from('ag_recebimentos').update({ [coluna]: v }).eq('agendamento_id', agendamentoId);
+      if (error) throw new Error(error.message);
+    } else {
+      const { data: ag, error: e1 } = await sb.from('ag_agendamentos').select('data_agenda, tipo_carga, local').eq('id', agendamentoId).single();
+      if (e1) throw new Error(e1.message);
+      const { error } = await sb.from('ag_recebimentos').insert({ agendamento_id: agendamentoId, data: ag.data_agenda, tipo_carga: ag.tipo_carga, local: ag.local, [coluna]: v });
+      if (error) throw new Error(error.message);
+    }
+    const { data: r, error: e2 } = await sb.from('ag_recebimentos').select('hora_chegada, hora_entrada_descarga, hora_inicio_contagem, hora_fim_contagem, hora_saida').eq('agendamento_id', agendamentoId).single();
+    if (e2) throw new Error(e2.message);
+    // Situação da carga gravada no banco acompanha o horário (mesma regra de estadoCargaDe).
+    const { data: ag } = await sb.from('ag_agendamentos').select('estado, data_agenda').eq('id', agendamentoId).single();
+    if (ag) {
+      const horas = { horaChegada: r.hora_chegada, horaEntradaDescarga: r.hora_entrada_descarga, horaInicioContagem: r.hora_inicio_contagem, horaFimContagem: r.hora_fim_contagem, horaSaida: r.hora_saida };
+      const estado_carga = estadoCargaDe({ estado: ag.estado, dataAgenda: ag.data_agenda, recebimento: horas } as unknown as Agendamento);
+      await sb.from('ag_agendamentos').update({ estado_carga }).eq('id', agendamentoId);
+    }
+    return {
+      ok: true,
+      existia: Boolean(atual),
+      horas: { horaChegada: r.hora_chegada, horaEntradaDescarga: r.hora_entrada_descarga, horaInicioContagem: r.hora_inicio_contagem, horaFimContagem: r.hora_fim_contagem, horaSaida: r.hora_saida },
+    };
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : 'Erro ao gravar o horário.' };
+  }
+}
+
 /** Cria ou atualiza um agendamento com as notas e o recebimento. Devolve o id gravado. */
 export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<{ id: number } | { erro: string }> {
   try {
@@ -46,6 +95,20 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
     if (!novo) {
       const { data: atuais } = await sb.from('ag_notas').select('nf_numero, hora_inicio_contagem, hora_fim_contagem, wms_em').eq('agendamento_id', a.id);
       for (const n of atuais ?? []) if (n.wms_em) wmsPorNF.set(normalizarNF(n.nf_numero), { hora_inicio_contagem: n.hora_inicio_contagem, hora_fim_contagem: n.hora_fim_contagem, wms_em: n.wms_em });
+    }
+    // Como está no banco agora: para não apagar horários lançados por outra pessoa (a cópia da tela pode estar
+    // desatualizada) e para registrar a troca de data feita direto no formulário como reagendamento (27/11/2026).
+    let horasBanco: { hora_chegada: string; hora_entrada_descarga: string; hora_saida: string } | null = null;
+    if (!novo) {
+      const [{ data: atualAg }, { data: atualRec }] = await Promise.all([
+        sb.from('ag_agendamentos').select('data_agenda, reagendamentos').eq('id', a.id).maybeSingle(),
+        sb.from('ag_recebimentos').select('hora_chegada, hora_entrada_descarga, hora_saida').eq('agendamento_id', a.id).maybeSingle(),
+      ]);
+      horasBanco = atualRec;
+      // Data mudada no formulário, saindo de um dia que já chegou (hoje ou antes): a carga não veio naquele dia.
+      const antiga = atualAg?.data_agenda as string | undefined;
+      const historico = (linha.reagendamentos ?? []) as string[];
+      if (antiga && antiga !== a.dataAgenda && antiga <= hojeSP() && !historico.includes(antiga)) linha.reagendamentos = [...historico, antiga];
     }
     let id = a.id;
     if (novo) {
@@ -83,9 +146,10 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
         local: r.local,
         tipo_recebimento: r.tipoRecebimento,
         conferente: r.conferente,
-        hora_chegada: r.horaChegada,
-        hora_entrada_descarga: r.horaEntradaDescarga,
-        hora_saida: r.horaSaida,
+        // Vazio na cópia da tela não apaga horário que já está no banco (apagar um horário é pela tabela, salvarHorario).
+        hora_chegada: r.horaChegada || horasBanco?.hora_chegada || '',
+        hora_entrada_descarga: r.horaEntradaDescarga || horasBanco?.hora_entrada_descarga || '',
+        hora_saida: r.horaSaida || horasBanco?.hora_saida || '',
         baixa_em: r.baixaEm,
         nfe_valor_total: r.nfeValorTotal,
       });

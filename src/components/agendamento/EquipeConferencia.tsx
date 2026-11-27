@@ -10,9 +10,12 @@ const TOM: Record<StatusEquipe, string> = { livre: 'verde', conferindo: 'amarelo
 const ORDEM: Record<StatusEquipe, number> = { livre: 0, conferindo: 1, ocupado: 2, faltou: 3 };
 /** Hora atual em São Paulo, 'HH:MM'. */
 const agoraSP = () => new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false });
-/** No horário de almoço cadastrado (Parâmetros) e não conferindo nem ausente: aparece como Ocupado · Almoçando. */
+/**
+ * No horário de almoço cadastrado (Parâmetros) e não ausente: aparece como Ocupado · Almoçando. Com contagem em
+ * aberto (conferindo) também fica Ocupado, sinalizando o almoço com a contagem em aberto (27/11/2026).
+ */
 const almocando = (e: LinhaEquipe, agora: string) =>
-  !!e.almocoInicio && !!e.almocoFim && agora >= e.almocoInicio && agora < e.almocoFim && (e.status === 'livre' || e.status === 'ocupado');
+  !!e.almocoInicio && !!e.almocoFim && agora >= e.almocoInicio && agora < e.almocoFim && e.status !== 'faltou';
 const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) : '');
 
 /**
@@ -111,9 +114,10 @@ export function EquipeConferencia({
                       {NOME[e.mostra]}
                     </span>
                   </td>
-                  <td title={e.status === 'conferindo' ? `${e.fornecedor}${e.nf ? ` · NF ${e.nf}` : ''}` : undefined}>
+                  <td title={e.status === 'conferindo' ? `${e.almoco ? 'Almoçando com contagem em aberto · ' : ''}${e.fornecedor}${e.nf ? ` · NF ${e.nf}` : ''}` : undefined}>
                     {e.status === 'conferindo' ? (
                       <>
+                        {e.almoco && <span className={s.alertaAlmoco}>Almoçando com contagem em aberto (até {e.almocoFim}) · </span>}
                         {e.fornecedor || '—'}
                         {e.nf && <span className={s.qtdNotas}>NF {e.nf}</span>}
                         {e.origem === 'wms' && <span className={s.wms}>WMS</span>}

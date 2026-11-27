@@ -109,6 +109,28 @@ export function resumir(lista: Agendamento[]): ResumoDia {
   };
 }
 
+/**
+ * Cargas que eram do dia e foram para outro (27/11/2026: a Pontual Têxtil não veio em 26/11 e veio em 27/11;
+ * o dia 26 tem que mostrar 21/22, com ela como reagendada). Id → nova data:
+ *  - reagendamento registrado: o dia está no histórico `reagendamentos` e o agendamento hoje é de outra data;
+ *  - pela NOTA, mesmo sem reagendamento registrado: agendamento do dia cancelado ou não entregue cuja NF
+ *    aparece num agendamento de data posterior.
+ */
+export function reagendadosDoDia(lista: Agendamento[], dia: string): Map<number, string> {
+  const r = new Map<number, string>();
+  for (const a of lista) if (a.dataAgenda !== dia && a.estado !== 'cancelado' && a.reagendamentos.includes(dia)) r.set(a.id, a.dataAgenda);
+  const nf = (s: string | null) => String(s ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  const depois = lista.filter((a) => a.dataAgenda > dia && a.estado !== 'cancelado');
+  for (const a of lista) {
+    if (a.dataAgenda !== dia || (a.estado !== 'cancelado' && a.estado !== 'nao_entregue')) continue;
+    const minhas = new Set(a.notas.map((n) => nf(n.nfNumero)).filter(Boolean));
+    if (!minhas.size) continue;
+    const outro = depois.filter((b) => b.id !== a.id && b.notas.some((n) => minhas.has(nf(n.nfNumero)))).sort((x, y) => x.dataAgenda.localeCompare(y.dataAgenda))[0];
+    if (outro) r.set(a.id, outro.dataAgenda);
+  }
+  return r;
+}
+
 /** Texto único para a busca: senha, fornecedor, OCs, NFs, produtos, comprador, local. */
 export function textoBusca(a: Agendamento): string {
   return [a.senha, a.fornecedor, ...a.notas.flatMap((n) => [n.ordemCompra, n.nfNumero ?? '', n.tipoProduto]), a.comprador, a.local]

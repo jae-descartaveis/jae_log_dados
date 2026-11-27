@@ -3,7 +3,7 @@
 import { ArrowLeft, Checkmark, ChevronLeft, ChevronRight, Close, Edit, EventSchedule, Information, View, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
 import {
   baixaLancada,
@@ -15,6 +15,7 @@ import {
   HORARIOS,
   HORARIOS_VAZIOS,
   recebimentoBase,
+  reagendadosDoDia,
   resumir,
   semBaixa,
   somarDias,
@@ -24,6 +25,7 @@ import {
 import type { Agendamento, Recebimento as TRecebimento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
 import { StatusWms, useSincronizacaoWms } from './SincronizacaoWms';
+import { salvarHorario } from '@/app/(agendamento)/agendamento/acoes';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { EquipeConferencia } from './EquipeConferencia';
 import { Item, TabelaNotas } from './DetalheAgendamento';
@@ -53,11 +55,50 @@ function Entrega({ a, hoje }: { a: Agendamento; hoje: string }) {
   );
 }
 
-/** Horário editável na própria linha; grava ao sair do campo, se mudou. */
+/** Horários ainda não gravados (para avisar antes de fechar ou recarregar a página e não recarregar a tela por cima). */
+const pendentes = new Set<string>();
+const temPendente = () => pendentes.size > 0;
+
+/**
+ * Horário editável na própria linha (revisão de 27/11/2026). Grava sozinho assim que o horário fica completo
+ * (HH:MM), sem esperar sair do campo, e também ao sair; só a coluna mudada vai para o banco. Enquanto grava,
+ * fica marcado; se falhar, avisa e mantém o que foi digitado para tentar de novo.
+ */
 function CelulaHora({ valor, rotulo, disabled, onSalvar }: { valor: string; rotulo: string; disabled: boolean; onSalvar: (v: string) => Promise<void> }) {
   const [v, setV] = useState(valor);
   const [gravando, setGravando] = useState(false);
-  useEffect(() => setV(valor), [valor]);
+  const [erro, setErro] = useState(false);
+  const chave = rotulo;
+  const ultimo = useRef(valor);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Valor novo do banco (outra pessoa lançou ou o WMS) entra no campo, se não houver nada digitado pendente.
+  useEffect(() => {
+    if (!pendentes.has(chave)) setV(valor);
+    ultimo.current = valor;
+  }, [valor, chave]);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const gravar = async (novo: string) => {
+    if (timer.current) clearTimeout(timer.current);
+    if (novo === ultimo.current) {
+      pendentes.delete(chave);
+      return;
+    }
+    if (novo && !/^\d{2}:\d{2}$/.test(novo)) return;
+    setGravando(true);
+    try {
+      await onSalvar(novo);
+      ultimo.current = novo;
+      pendentes.delete(chave);
+      setErro(false);
+    } catch (e) {
+      setErro(true);
+      alert(`${rotulo}: não gravou (${e instanceof Error ? e.message : 'erro'}). O horário continua no campo; tente de novo.`);
+    } finally {
+      setGravando(false);
+    }
+  };
   if (disabled) return <span className="mono">{valor || '—'}</span>;
   return (
     <input
@@ -65,20 +106,22 @@ function CelulaHora({ valor, rotulo, disabled, onSalvar }: { valor: string; rotu
       className={s.horaLinha}
       value={v}
       aria-label={rotulo}
+      aria-invalid={erro || undefined}
       data-gravando={gravando || undefined}
-      onChange={(e) => setV(e.target.value)}
-      onBlur={async () => {
-        if (v === valor) return;
-        setGravando(true);
-        try {
-          await onSalvar(v);
-        } catch (e) {
-          alert(e instanceof Error ? e.message : 'Erro ao gravar o horário.');
-          setV(valor);
-        } finally {
-          setGravando(false);
+      title={erro ? 'Não gravou: clique fora do campo para tentar de novo' : undefined}
+      onChange={(e) => {
+        const novo = e.target.value;
+        setV(novo);
+        if (novo === ultimo.current) {
+          pendentes.delete(chave);
+          return;
         }
+        pendentes.add(chave);
+        // Completo (ou apagado): grava em seguida, sem esperar sair do campo.
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => gravar(novo), 700);
       }}
+      onBlur={() => gravar(v)}
     />
   );
 }
@@ -136,8 +179,25 @@ function OpcoesNaoEntregue({
  * Dar baixa abre o formulário completo abaixo da tabela.
  */
 export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: number | null; podeEditar: boolean }) {
-  const { hoje, lista, salvar } = useDadosAgendamento();
+  const { hoje, lista, salvar, atualizarLocal } = useDadosAgendamento();
   const router = useRouter();
+  // Atualiza a tela a cada 30 s (horários lançados por outras pessoas), sem atrapalhar quem está digitando.
+  useEffect(() => {
+    const t = setInterval(() => {
+      const foco = document.activeElement;
+      if (temPendente() || (foco instanceof HTMLInputElement && foco.type === 'time')) return;
+      router.refresh();
+    }, 30_000);
+    // Fechar ou recarregar com horário ainda gravando: o navegador pergunta antes.
+    const aviso = (e: BeforeUnloadEvent) => {
+      if (temPendente()) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', aviso);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('beforeunload', aviso);
+    };
+  }, [router]);
   const a = agendamentoId !== null ? lista.find((x) => x.id === agendamentoId) ?? null : null;
   const ontem = somarDias(hoje, -1);
   // Vindo da Agenda, abre no dia daquele agendamento; senão, no dia atual.
@@ -158,8 +218,14 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   const fantasmas = Object.values(desfazer)
     .map((d) => d.antes)
     .filter((x) => x.dataAgenda === dia && !doDia.some((y) => y.id === x.id));
-  const linhas = [...doDia, ...fantasmas].sort((x, y) => x.fornecedor.localeCompare(y.fornecedor, 'pt-BR') || x.id - y.id);
-  const r = resumir(doDia);
+  // Reagendados (27/11/2026): cargas do dia que foram para outra data (registrado ou pela mesma NF depois) continuam
+  // na lista do dia, sinalizadas, e contam no total de notas (ex.: 21/22 com 1 reagendada).
+  const reag = reagendadosDoDia(lista, dia);
+  const movidos = lista.filter((x) => reag.has(x.id) && x.dataAgenda !== dia && !doDia.some((y) => y.id === x.id) && !fantasmas.some((y) => y.id === x.id));
+  const linhas = [...doDia, ...fantasmas, ...movidos].sort((x, y) => x.fornecedor.localeCompare(y.fornecedor, 'pt-BR') || x.id - y.id);
+  const base = resumir(doDia.filter((x) => !reag.has(x.id)));
+  const notasReagendadas = lista.filter((x) => reag.has(x.id)).reduce((n, x) => n + x.notas.length, 0);
+  const r = { ...base, notas: base.notas + notasReagendadas, notasReagendadas };
   const abrir = (id: number) => router.push(`${URL}?agendamento=${id}`);
 
   const gravar = async (novo: Agendamento) => {
@@ -171,8 +237,13 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
       return false;
     }
   };
-  const gravarHora = (x: Agendamento, campo: keyof Horarios, valor: string) =>
-    salvar({ ...x, recebimento: { ...(x.recebimento ?? recebimentoBase(x)), [campo]: valor } }).then(() => undefined);
+  // Um horário: grava só aquela coluna no banco e atualiza a linha com o que está lá (inclui o que outros lançaram).
+  const gravarHora = async (x: Agendamento, campo: keyof Horarios, valor: string) => {
+    if (campo !== 'horaChegada' && campo !== 'horaEntradaDescarga' && campo !== 'horaSaida') return;
+    const res = await salvarHorario(x.id, campo, valor);
+    if ('erro' in res) throw new Error(res.erro);
+    atualizarLocal(x.id, (atual) => ({ ...atual, recebimento: { ...(atual.recebimento ?? recebimentoBase(atual)), ...res.horas } }));
+  };
   const recebido = (x: Agendamento) => gravar({ ...x, estado: 'recebido', recebimento: x.recebimento ?? recebimentoBase(x) });
   // Não entregue: grava na hora (sem escolher nada, fica assim) e já abre as opções de reagendar ou cancelar.
   const naoEntregue = async (x: Agendamento) => {
@@ -253,7 +324,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           <div className={s.kpiValor}>
             {r.notasRecebidas}/{r.notas}
           </div>
-          <div className={s.kpiCtx}>{r.notas ? `${Math.round((r.notasRecebidas / r.notas) * 100)}% das notas do dia` : 'sem agendamentos'}</div>
+          <div className={s.kpiCtx}>{r.notas ? `${Math.round((r.notasRecebidas / r.notas) * 100)}% das notas do dia${r.notasReagendadas ? ` · ${r.notasReagendadas} reagendada(s)` : ''}` : 'sem agendamentos'}</div>
         </div>
         <div className={s.kpi} data-tom="amarelo">
           <span className="rotulo">Notas aguardando baixa</span>
@@ -331,11 +402,13 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                 const desf = desfazer[x.id];
                 // Fantasma: reagendado nesta tela para outro dia; fica no lugar só para poder desfazer.
                 const fantasma = !doDia.some((y) => y.id === x.id);
-                const fechado = fantasma || x.estado === 'cancelado';
+                // Reagendado para outra data (sem Desfazer desta tela): só informa, sem horários nem ações.
+                const reagPara = desf ? undefined : reag.get(x.id);
+                const fechado = fantasma || x.estado === 'cancelado' || !!reagPara;
                 const aberta = opcoesId === x.id && x.estado === 'nao_entregue' && !fantasma;
                 return (
                   <Fragment key={x.id}>
-                    <tr data-selecionado={x.id === a?.id} data-estado={fantasma ? 'reagendado' : x.estado} data-sem-baixa={!fantasma && semBaixa(x, hoje)}>
+                    <tr data-selecionado={x.id === a?.id} data-estado={fantasma || reagPara ? 'reagendado' : x.estado} data-sem-baixa={!fantasma && !reagPara && semBaixa(x, hoje)}>
                       <td className="mono">{x.senha}</td>
                       <td className={s.fornecedor} title={x.fornecedor}>
                         {x.fornecedor}
@@ -350,7 +423,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                       {HORARIOS.map((h) => (
                         <td key={h.campo} className={s.colHora}>
                           <CelulaHora
-                            valor={x.recebimento?.[h.campo] ?? ''}
+                            valor={reagPara ? '' : (x.recebimento?.[h.campo] ?? '')}
                             rotulo={`${h.rotulo} de ${x.senha}`}
                             disabled={!podeEditar || fechado || !!h.wms}
                             onSalvar={(v) => gravarHora(x, h.campo, v)}
@@ -358,7 +431,11 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                         </td>
                       ))}
                       <td>
-                        {desf ? (
+                        {reagPara ? (
+                          <span className={s.situacao} data-tom="neutro" title={`Esta carga não veio neste dia e foi para ${fmtData(reagPara)}`}>
+                            Reagendado p/ {fmtData(reagPara).slice(0, 5)}
+                          </span>
+                        ) : desf ? (
                           <span className={s.situacao} data-tom={desf.texto === 'Cancelado' ? 'vermelho' : 'neutro'}>
                             {desf.texto}
                           </span>
@@ -367,6 +444,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                         )}
                       </td>
                       <td className={s.celAcoes} style={{ textAlign: 'right' }}>
+                        {!reagPara && (
                         <span className={s.acoesLinha}>
                           {/* Desfaz o reagendamento ou o cancelamento feito agora (não cancela a nota). */}
                           {podeEditar && desf && (
@@ -414,6 +492,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                             </button>
                           )}
                         </span>
+                        )}
                       </td>
                     </tr>
                     {aberta && (
