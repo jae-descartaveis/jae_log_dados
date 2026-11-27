@@ -85,7 +85,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
-    │   ├── comum/                 Topo, SessaoDaAba, SelecaoPeriodo (período dos dois dashboards), pagina.module.css, painel.module.css, selecao.module.css
+    │   ├── comum/                 Topo, SessaoDaAba, SelecaoPeriodo (período dos dois dashboards), CampoMoeda (valor em R$ formatado ao digitar), pagina.module.css, painel.module.css, selecao.module.css
     │   ├── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/
     │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, AoVivo, PainelAgendamento, RelatorioDiario, Parametros, DadosAgendamento
     └── lib/

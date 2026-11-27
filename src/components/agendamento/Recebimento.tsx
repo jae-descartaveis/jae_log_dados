@@ -24,6 +24,7 @@ import {
 import type { Agendamento, Recebimento as TRecebimento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
 import { StatusWms, useSincronizacaoWms } from './SincronizacaoWms';
+import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { EquipeConferencia } from './EquipeConferencia';
 import { Item, TabelaNotas } from './DetalheAgendamento';
 import { reagendar } from './Reagendar';
@@ -558,7 +559,7 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
         </label>
         <label>
           <span className="rotulo">Valor total da NF-e (R$)</span>
-          <input name="nfeValorTotal" defaultValue={r?.nfeValorTotal != null ? String(r.nfeValorTotal).replace('.', ',') : ''} inputMode="decimal" className="mono" />
+          <CampoMoeda name="nfeValorTotal" valor={r?.nfeValorTotal ?? null} className="mono" placeholder="0,00" />
         </label>
         <label>
           <span className="rotulo">Conferente</span>
