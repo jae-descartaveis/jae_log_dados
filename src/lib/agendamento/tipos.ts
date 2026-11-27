@@ -54,6 +54,8 @@ export interface Nota {
   /** Contagem desta NF, vinda do WMS (26/11/2026): primeiro e último produto lançados. Vazio = sem dado. */
   horaInicioContagem?: string;
   horaFimContagem?: string;
+  /** Fim que o WMS informou, quando o sistema corrigiu pelo acompanhamento (vazio = igual ao fim). */
+  horaFimWms?: string;
 }
 
 /** Agendamento = uma entrega (um carro) de um fornecedor, com uma ou mais notas. */

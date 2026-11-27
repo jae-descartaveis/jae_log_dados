@@ -38,6 +38,11 @@ export function TabelaNotas({ notas }: { notas: Nota[] }) {
               <td>{n.xml ? 'Recebido' : 'Não'}</td>
               <td className="mono">
                 {n.horaInicioContagem ? `${n.horaInicioContagem} – ${n.horaFimContagem || 'em contagem'}` : '—'}
+                {n.horaFimWms && (
+                  <span className={s.qtdNotas} title={`O WMS informou o fim às ${n.horaFimWms}, mas a nota ainda estava em contagem depois disso; o fim é quando o sistema a viu concluída.`}>
+                    WMS {n.horaFimWms}
+                  </span>
+                )}
               </td>
             </tr>
           ))}

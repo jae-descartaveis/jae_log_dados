@@ -11,6 +11,8 @@ import { atualizarEquipePeloWms } from './equipe';
  *    PARCIAL = contada a menos e sem finalização: contagem em andamento (com início, sem fim), mesmo que todos
  *    os produtos já tenham horário (ex.: NF 319, 1.080 de 8.000 salvos como parcial).
  *    Um item só, bipado e concluído, continua valendo: início = fim;
+ *  - acompanhamento (27/11/2026): se a sincronização viu a NF em andamento depois do fim que o WMS informou,
+ *    o fim passa a ser o horário em que ela apareceu concluída (o do WMS fica em hora_fim_wms);
  *  - a NF do WMS tem zeros à esquerda ("000217414"); a nossa, não ("217414");
  *  - no carro (recebimento), a contagem vai do primeiro início ao último fim das suas NFs; o fim só aparece
  *    quando todas as NFs que começaram já terminaram;
@@ -215,7 +217,12 @@ interface NotaBanco {
   nf_numero: string | null;
   hora_inicio_contagem: string;
   hora_fim_contagem: string;
+  wms_andamento_em: string | null;
+  hora_fim_wms: string;
 }
+
+/** Hora 'HH:MM' em São Paulo de um instante ISO. */
+const horaSP = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false });
 
 /**
  * Consulta o WMS e grava início/fim da contagem nas notas do dia e no recebimento de cada carro.
@@ -239,7 +246,7 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
     const ids = (ags ?? []).map((a) => Number(a.id));
     const [{ data: notas, error: e2 }, { data: recs, error: e3 }] = ids.length
       ? await Promise.all([
-          sb.from('ag_notas').select('id, agendamento_id, nf_numero, hora_inicio_contagem, hora_fim_contagem').in('agendamento_id', ids),
+          sb.from('ag_notas').select('id, agendamento_id, nf_numero, hora_inicio_contagem, hora_fim_contagem, wms_andamento_em, hora_fim_wms').in('agendamento_id', ids),
           sb.from('ag_recebimentos').select('agendamento_id, hora_inicio_contagem, hora_fim_contagem').in('agendamento_id', ids),
         ])
       : [{ data: [], error: null }, { data: [], error: null }];
@@ -263,15 +270,29 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
         agDaNF.set(c.nf, n.agendamento_id);
         // NF não preenchida ou digitada errado no agendamento: grava o número que está no WMS.
         const corrigirNF = normalizarNF(n.nf_numero) !== c.nf;
-        if (corrigirNF || c.inicio !== n.hora_inicio_contagem || c.fim !== n.hora_fim_contagem) {
+        // Acompanhamento (27/11/2026): se o sistema viu a conferência em andamento DEPOIS do fim que o WMS
+        // informou (ex.: ANIN, fim 09:07 visto em andamento até 12h), o fim é quando ela apareceu concluída.
+        const emAndamento = Boolean(c.inicio && !c.fim);
+        const vistoAndamento = n.wms_andamento_em ? horaSP(n.wms_andamento_em) : '';
+        let fim = c.fim;
+        if (c.fim && vistoAndamento && c.fim < vistoAndamento) fim = n.hora_fim_contagem && n.hora_fim_contagem >= vistoAndamento ? n.hora_fim_contagem : horaSP(agora);
+        const fimWms = c.fim && fim !== c.fim ? c.fim : '';
+        if (corrigirNF || emAndamento || c.inicio !== n.hora_inicio_contagem || fim !== n.hora_fim_contagem || fimWms !== (n.hora_fim_wms ?? '')) {
           const { error } = await sb
             .from('ag_notas')
-            .update({ hora_inicio_contagem: c.inicio, hora_fim_contagem: c.fim, wms_em: agora, ...(corrigirNF ? { nf_numero: c.nf } : {}) })
+            .update({
+              hora_inicio_contagem: c.inicio,
+              hora_fim_contagem: fim,
+              hora_fim_wms: fimWms,
+              ...(emAndamento ? { wms_andamento_em: agora } : {}),
+              ...(fim !== n.hora_fim_contagem || c.inicio !== n.hora_inicio_contagem || corrigirNF ? { wms_em: agora } : {}),
+              ...(corrigirNF ? { nf_numero: c.nf } : {}),
+            })
             .eq('id', n.id);
           if (error) throw new Error(error.message);
+          if (fim !== n.hora_fim_contagem || c.inicio !== n.hora_inicio_contagem) atualizadas++;
           n.hora_inicio_contagem = c.inicio;
-          n.hora_fim_contagem = c.fim;
-          atualizadas++;
+          n.hora_fim_contagem = fim;
         }
       }
       notasPor.set(n.agendamento_id, [...(notasPor.get(n.agendamento_id) ?? []), n]);
