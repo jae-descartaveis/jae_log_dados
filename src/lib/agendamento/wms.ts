@@ -5,7 +5,10 @@ import { atualizarEquipePeloWms } from './equipe';
  * Integração com o WMS Nexus (API REST do TOTVS Protheus), SÓ LEITURA. Regras combinadas em 26/11/2026:
  *  - a conferência do WMS é POR NF (uma linha por nota fiscal), e cada produto traz o horário em que foi lançado;
  *  - os conferentes lançam conforme contam: INÍCIO da contagem = primeiro produto lançado;
- *    FIM = último produto lançado, quando todos foram lançados ou a conferência foi salva (até como parcial);
+ *    FIM = último produto lançado, só quando a conferência foi FINALIZADA (todos os produtos com userFinaliz).
+ *    Parcial (27/11/2026) = algum produto lançado e não finalizado: contagem em andamento (com início, sem fim),
+ *    mesmo que todos os produtos já tenham horário (ex.: 1.080 de 8.000 contados e salvos como parcial).
+ *    Um item só bipado e finalizado continua valendo: início = fim;
  *  - a NF do WMS tem zeros à esquerda ("000217414"); a nossa, não ("217414");
  *  - no carro (recebimento), a contagem vai do primeiro início ao último fim das suas NFs; o fim só aparece
  *    quando todas as NFs que começaram já terminaram;
@@ -135,13 +138,13 @@ export function contagensDoWms(lista: NfWms[]): ContagemNF[] {
   return lista.map((n) => {
     const p = n.produtos ?? [];
     const horas = p.map((x) => (x.horaConf ?? '').trim().slice(0, 5)).filter((h) => /^\d{2}:\d{2}$/.test(h)).sort();
-    const salva = p.some((x) => (x.userFinaliz ?? '').trim());
-    const todos = p.length > 0 && horas.length === p.length;
+    // Finalizada = todos os produtos com quem finalizou; senão é parcial (em andamento).
+    const finalizada = p.length > 0 && p.every((x) => (x.userFinaliz ?? '').trim());
     return {
       nf: normalizarNF(n.NotaFiscal),
       serie: n.Serie,
       inicio: horas[0] ?? '',
-      fim: horas.length && (todos || salva) ? horas[horas.length - 1] : '',
+      fim: horas.length && finalizada ? horas[horas.length - 1] : '',
       produtos: p.length,
       lancados: horas.length,
       usuarios: [...new Set(p.map((x) => (x.userConf ?? '').trim()).filter(Boolean))],
