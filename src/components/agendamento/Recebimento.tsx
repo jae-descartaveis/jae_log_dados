@@ -628,7 +628,15 @@ function FormRecebimento({ a, podeEditar, onFechar }: { a: Agendamento; podeEdit
   );
 
   return (
-    <form onSubmit={enviar} className={s.recebimento} noValidate>
+    <form
+      onSubmit={enviar}
+      className={s.recebimento}
+      noValidate
+      // Enter num campo (ou escolhendo sugestão da lista) não salva nem fecha: só o botão Salvar baixa.
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault();
+      }}
+    >
       <fieldset className={`${s.secao} ${s.secao5}`} disabled={bloqueado}>
         <legend className="rotulo">Horários · {a.senha}</legend>
         {HORARIOS.map((h) => (
@@ -794,12 +802,14 @@ function FormRecebimento({ a, podeEditar, onFechar }: { a: Agendamento; podeEdit
             <button type="button" className={p.botao} onClick={() => onFechar(false)} title="Fecha sem salvar o que foi digitado">
               <Close size={16} /> Fechar
             </button>
+            {/* Chaves diferentes (30/11/2026): sem elas o React reaproveita o MESMO botão e só troca o type para
+                submit durante o clique em "Editar baixa"; o navegador então enviava o formulário, que salvava e fechava. */}
             {!podeEditar ? null : lancada && !editando ? (
-              <button type="button" className={p.botao} onClick={() => { setEditando(true); setOk(null); }}>
+              <button key="editar" type="button" className={p.botao} onClick={() => { setEditando(true); setOk(null); }}>
                 <Edit size={16} /> Editar baixa
               </button>
             ) : (
-              <button type="submit" className={p.botaoPrim}>
+              <button key="salvar" type="submit" className={p.botaoPrim}>
                 <Checkmark size={16} /> Salvar baixa
               </button>
             )}
