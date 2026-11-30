@@ -228,12 +228,9 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   const r = { ...base, notas: base.notas + notasReagendadas, notasReagendadas };
   // Baixa aberta logo abaixo da linha, como um menu suspenso (30/11/2026). Clicar de novo no botão fecha.
   const [baixaId, setBaixaId] = useState<number | null>(agendamentoId);
-  const abrir = (id: number) => {
-    const novo = baixaId === id ? null : id;
-    setBaixaId(novo);
-    // Mantém o endereço em dia (F5 reabre a mesma baixa), sem recarregar a tela.
-    window.history.replaceState(null, '', novo === null ? URL : `${URL}?agendamento=${novo}`);
-  };
+  // NÃO mexer no endereço aqui (30/11/2026): no Next a chave da página inclui o ?agendamento=; trocar o endereço
+  // faz a atualização de 30 s remontar a tela inteira, e a baixa em edição fechava sozinha (perdia o digitado).
+  const abrir = (id: number) => setBaixaId((atual) => (atual === id ? null : id));
   // Vindo da Agenda: rola até a baixa aberta.
   useEffect(() => {
     if (agendamentoId !== null) document.getElementById(`baixa-${agendamentoId}`)?.scrollIntoView({ block: 'start' });
