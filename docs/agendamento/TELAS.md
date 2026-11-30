@@ -14,7 +14,7 @@ Levantamento das telas do sistema atual (programa instalado "Controle de Agendam
 | Pesquisar ("filtre com o número da coluna") e Filtrar | Campo **Buscar** único (fornecedor, OC, NF, senha, produto, placa) + filtros de dia, situação e local + ordenar clicando na coluna | Agenda.tsx |
 | Imprimir → "Deseja imprimir o agendamento diário?" | **Agendamento diário** (`/agendamento/relatorio?data=`), impressão pelo navegador em A4 paisagem | [RelatorioDiario.tsx](../../src/components/agendamento/RelatorioDiario.tsx) |
 | Parâmetros | **Parâmetros** (`/agendamento/parametros`, só administrador do sistema) | [Parametros.tsx](../../src/components/agendamento/Parametros.tsx) |
-| Excluir | Painel do agendamento → Excluir (com confirmação), e também **Cancelar** (fica riscado) e **Reagendar** | [DetalheAgendamento.tsx](../../src/components/agendamento/DetalheAgendamento.tsx) |
+| Excluir | Barra da Agenda → Excluir (linha marcada, com confirmação; 30/11/2026) ou painel do agendamento → Excluir, e também **Cancelar** (fica riscado) e **Reagendar** | [DetalheAgendamento.tsx](../../src/components/agendamento/DetalheAgendamento.tsx) |
 | Alterar senha (cadeado) | Minha conta (portal) | já existe |
 | Usuário (em Parâmetros) | Usuários (portal), com papel por sistema | já existe |
 
@@ -96,7 +96,8 @@ Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e *
 - **Novo agendamento:** fornecedor, comprador, portão, veículo, carga, produto e quem solicitou são campos digitáveis com sugestões dos Parâmetros; um valor novo é gravado como opção ao salvar.
 - **Tempo por nota (26/11/2026):** com mais de uma nota, a tabela de notas ganha a coluna "Tempo (min)" ao lado do peso; o tempo já digitado na previsão vai para a primeira nota. A previsão do agendamento vira a soma dos tempos das notas (campo só leitura) e é essa soma que entra no tempo do portão e do dia. Com uma nota só, a previsão é digitada como antes.
 - **Horários da baixa:** chegada, entrada para descarga, início da contagem, fim da contagem, saída. Tempos calculados: espera no pátio (chegada → entrada para descarga), tempo de descarga (entrada para descarga → saída), contagem, operação (chegada → saída) e descarga × previsão.
-- **Ao vivo** (`/agendamento/ao-vivo`): cargas de hoje por etapa, pelo último horário lançado: aguardando chegada, no pátio, descarregando, em contagem, entrega finalizada (só com horário de saída; contagem encerrada sem saída continua em Em contagem, revisão de 27/11/2026), não entregue. Atualiza a cada minuto.
+- **Ao vivo** (`/agendamento/ao-vivo`): cargas de hoje por etapa, pelo último horário lançado: aguardando chegada, no pátio, descarregando, em contagem, aguardando saída (contagem encerrada e sem horário de saída, 30/11/2026), entrega finalizada (só com horário de saída), não entregue.
+- **Baixa com várias notas** (30/11/2026): o formulário mostra Nota 1, Nota 2... com valor da NF-e e conferente de cada uma (e a contagem do WMS). O recebimento guarda a soma dos valores e os nomes dos conferentes (migração 0028). Atualiza a cada minuto.
 - **Dashboard** (`/agendamento/dashboard`): pedidos (notas) por dia separados em entregues, não entregues e agendados; % entregue; tempo de operação por dia; tempos médios por etapa; notas por portão; fornecedores com mais notas. Período no padrão do Monitoramento: visão diária, semanal ou mensal e os períodos marcados (nenhum = todo o histórico); abre no mês atual e inclui os dias futuros já agendados. Barras: entregues, não entregues e agendados.
 
 ## WMS (26/11/2026)

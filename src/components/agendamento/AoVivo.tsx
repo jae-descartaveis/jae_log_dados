@@ -13,13 +13,13 @@ import s from './agendamento.module.css';
 
 /** Colunas do quadro, na ordem do dia da carga. */
 // Não entregue (26/11/2026): só quando confirmado que a carga não vem mais; enquanto não há confirmação, fica em Aguardando chegada.
-const COLUNAS: Etapa[] = ['aguardando', 'chegou', 'descarregando', 'contagem', 'finalizada', 'nao_entregue'];
+const COLUNAS: Etapa[] = ['aguardando', 'chegou', 'descarregando', 'contagem', 'aguardando_saida', 'finalizada', 'nao_entregue'];
 const ATUALIZA_MS = 60_000;
 const agoraHHMM = () => new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
 
 /**
  * AO VIVO (26/11/2026): a lista do dia resumida por etapa, pelo último horário lançado na baixa:
- * aguardando chegada, no pátio (chegou), descarregando, em contagem e entrega finalizada.
+ * aguardando chegada, no pátio (chegou), descarregando, em contagem, aguardando saída (contagem encerrada, sem saída), entrega finalizada e não entregue.
  * Atualiza sozinho a cada minuto. Os horários são lançados na tela Recebimento.
  */
 export function AoVivo() {
@@ -115,11 +115,9 @@ export function AoVivo() {
                     </span>
                     {desde && e !== 'nao_entregue' && (
                       <span className={s.cartaoHora}>
-                        {e === 'finalizada' ? `finalizada às ${desde}` : `desde ${desde}${ha !== null ? ` · há ${fmtMin(ha)}` : ''}`}
+                        {e === 'finalizada' ? `finalizada às ${desde}` : `${e === 'aguardando_saida' ? 'contagem encerrada às' : 'desde'} ${desde}${ha !== null ? ` · há ${fmtMin(ha)}` : ''}`}
                       </span>
                     )}
-                    {/* Contagem encerrada no WMS, mas sem saída lançada: continua aqui até a saída. */}
-                    {e === 'contagem' && a.recebimento?.horaFimContagem && <span className={s.cartaoHora}>contagem encerrada às {a.recebimento.horaFimContagem} · aguardando saída</span>}
                   </Link>
                 );
               })}

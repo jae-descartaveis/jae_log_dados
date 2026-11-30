@@ -56,6 +56,9 @@ export interface Nota {
   horaFimContagem?: string;
   /** Fim que o WMS informou, quando o sistema corrigiu pelo acompanhamento (vazio = igual ao fim). */
   horaFimWms?: string;
+  /** Baixa por nota (30/11/2026, migração 0028): valor da NF-e e quem conferiu. undefined = manter o do banco. */
+  valorNfe?: number | null;
+  conferente?: string;
 }
 
 /** Agendamento = uma entrega (um carro) de um fornecedor, com uma ou mais notas. */

@@ -1,6 +1,6 @@
 'use client';
 
-import { Add, ArrowDown, ArrowUp, ChevronLeft, ChevronRight, DeliveryTruck, Edit, EventSchedule, Information, Printer, Search, View, WarningAlt } from '@carbon/icons-react';
+import { Add, ArrowDown, ArrowUp, ChevronLeft, ChevronRight, DeliveryTruck, Edit, EventSchedule, Information, Printer, Search, TrashCan, View, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useMemo, useState } from 'react';
@@ -94,6 +94,20 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
       if (visao === 'dia' && a.dataAgenda !== data) setData(a.dataAgenda);
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Erro ao salvar.');
+    }
+  };
+
+  /** Excluir direto da barra (30/11/2026), com confirmação: apaga o agendamento com as notas e a baixa. */
+  const excluirMarcado = async () => {
+    if (!marcado) return;
+    const notas = marcado.notas.length > 1 ? ` e as ${marcado.notas.length} notas` : '';
+    if (!confirm(`Excluir o agendamento ${marcado.senha} (${marcado.fornecedor})${notas}? Ele some da agenda e não dá para desfazer.`)) return;
+    try {
+      await excluir(marcado.id);
+      setMarcadoId(null);
+      setPainel(null);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Erro ao excluir.');
     }
   };
 
@@ -254,6 +268,9 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
               </button>
               <button className={p.botao} disabled={!podeReagendar} onClick={() => setPainel('reagendar')}>
                 <EventSchedule size={16} /> Reagendar
+              </button>
+              <button className={p.botao} disabled={!marcado} onClick={excluirMarcado} title="Excluir o agendamento marcado (pede confirmação)">
+                <TrashCan size={16} /> Excluir
               </button>
               <button
                 className={p.botaoPrim}

@@ -275,12 +275,13 @@ export const recebimentoBase = (a: Agendamento, data = a.dataAgenda): Recebiment
 
 // ---------- Etapa da carga no dia (Ao vivo, 26/11/2026) ----------
 
-export type Etapa = 'aguardando' | 'chegou' | 'descarregando' | 'contagem' | 'finalizada' | 'nao_entregue' | 'cancelado';
+export type Etapa = 'aguardando' | 'chegou' | 'descarregando' | 'contagem' | 'aguardando_saida' | 'finalizada' | 'nao_entregue' | 'cancelado';
 export const NOME_ETAPA: Record<Etapa, string> = {
   aguardando: 'Aguardando chegada',
   chegou: 'No pátio',
   descarregando: 'Descarregando',
   contagem: 'Em contagem',
+  aguardando_saida: 'Aguardando saída',
   finalizada: 'Entrega finalizada',
   nao_entregue: 'Não entregue',
   cancelado: 'Cancelado',
@@ -288,7 +289,7 @@ export const NOME_ETAPA: Record<Etapa, string> = {
 
 /**
  * Etapa pelo último horário lançado. Revisão de 27/11/2026: "Entrega finalizada" SÓ com horário de saída.
- * Contagem iniciada (mesmo já encerrada) e sem saída = Em contagem. Marcado Recebido sem horários = No pátio
+ * Contagem iniciada e não encerrada = Em contagem; encerrada e sem saída = Aguardando saída (30/11/2026). Marcado Recebido sem horários = No pátio
  * (chegou). Dias anteriores: recebido sem saída lançada conta como finalizada (baixa sem o horário).
  */
 export function etapaCarga(a: Agendamento): Etapa {
@@ -297,7 +298,8 @@ export function etapaCarga(a: Agendamento): Etapa {
   const r = a.recebimento;
   if (r?.horaSaida) return 'finalizada';
   if (a.estado === 'recebido' && a.dataAgenda < hojeSP()) return 'finalizada';
-  if (r?.horaInicioContagem || r?.horaFimContagem) return 'contagem';
+  if (r?.horaFimContagem) return 'aguardando_saida';
+  if (r?.horaInicioContagem) return 'contagem';
   if (r?.horaEntradaDescarga) return 'descarregando';
   if (r?.horaChegada || a.estado === 'recebido') return 'chegou';
   return 'aguardando';
@@ -307,13 +309,13 @@ export function etapaCarga(a: Agendamento): Etapa {
 export function inicioEtapa(a: Agendamento): string | null {
   const r = a.recebimento;
   if (!r) return null;
-  return { chegou: r.horaChegada, descarregando: r.horaEntradaDescarga, contagem: r.horaInicioContagem || r.horaFimContagem, finalizada: r.horaSaida }[etapaCarga(a) as 'chegou'] || null;
+  return { chegou: r.horaChegada, descarregando: r.horaEntradaDescarga, contagem: r.horaInicioContagem, aguardando_saida: r.horaFimContagem, finalizada: r.horaSaida }[etapaCarga(a) as 'chegou'] || null;
 }
 
 /** Situação da carga gravada no banco (estado_carga), a partir da etapa. */
 export function estadoCargaDe(a: Agendamento): EstadoCarga {
   const e = etapaCarga(a);
-  return e === 'finalizada' ? 'recebida' : e === 'chegou' || e === 'descarregando' || e === 'contagem' ? 'em_descarga' : 'aguardando';
+  return e === 'finalizada' ? 'recebida' : e === 'chegou' || e === 'descarregando' || e === 'contagem' || e === 'aguardando_saida' ? 'em_descarga' : 'aguardando';
 }
 
 // ---------- Tempo por portão (pedido de 26/11/2026) ----------

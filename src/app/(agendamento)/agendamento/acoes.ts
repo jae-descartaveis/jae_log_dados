@@ -92,8 +92,16 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
     // Contagem de cada NF vem só do WMS (26/11/2026): guarda o que já está no banco, pela NF, para regravar
     // igual depois de recriar as notas (a cópia da tela pode estar desatualizada).
     const wmsPorNF = new Map<string, { hora_inicio_contagem: string; hora_fim_contagem: string; wms_em: string | null; wms_andamento_em: string | null; hora_fim_wms: string }>();
+    // Baixa por nota (valor da NF-e, conferente): quem salva sem esses campos (formulário do agendamento) não os apaga.
+    const baixaPorNF = new Map<string, { valor_nfe: number | null; conferente: string }>();
+    const baixaPorOrdem = new Map<number, { valor_nfe: number | null; conferente: string }>();
     if (!novo) {
-      const { data: atuais } = await sb.from('ag_notas').select('nf_numero, hora_inicio_contagem, hora_fim_contagem, wms_em, wms_andamento_em, hora_fim_wms').eq('agendamento_id', a.id);
+      const { data: atuais } = await sb.from('ag_notas').select('ordem, nf_numero, hora_inicio_contagem, hora_fim_contagem, wms_em, wms_andamento_em, hora_fim_wms, valor_nfe, conferente').eq('agendamento_id', a.id);
+      for (const n of atuais ?? []) {
+        const b = { valor_nfe: n.valor_nfe === null ? null : Number(n.valor_nfe), conferente: n.conferente ?? '' };
+        baixaPorOrdem.set(Number(n.ordem), b);
+        if (normalizarNF(n.nf_numero)) baixaPorNF.set(normalizarNF(n.nf_numero), b);
+      }
       for (const n of atuais ?? []) if (n.wms_em) wmsPorNF.set(normalizarNF(n.nf_numero), { hora_inicio_contagem: n.hora_inicio_contagem, hora_fim_contagem: n.hora_fim_contagem, wms_em: n.wms_em, wms_andamento_em: n.wms_andamento_em, hora_fim_wms: n.hora_fim_wms });
     }
     // Como está no banco agora: para não apagar horários lançados por outra pessoa (a cópia da tela pode estar
@@ -132,6 +140,8 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
         peso_kg: n.pesoKg,
         xml: n.xml,
         previsao_min: n.previsaoMin ?? null,
+        valor_nfe: n.valorNfe !== undefined ? n.valorNfe : (baixaPorNF.get(normalizarNF(n.nfNumero)) ?? baixaPorOrdem.get(i))?.valor_nfe ?? null,
+        conferente: n.conferente !== undefined ? n.conferente : (baixaPorNF.get(normalizarNF(n.nfNumero)) ?? baixaPorOrdem.get(i))?.conferente ?? '',
         ...(wmsPorNF.get(normalizarNF(n.nfNumero)) ?? {}),
       })),
     );

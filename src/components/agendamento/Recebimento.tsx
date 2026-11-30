@@ -564,24 +564,28 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
   const [editando, setEditando] = useState(false);
   const bloqueado = !podeEditar || (lancada && !editando);
   const calc = calculoRecebimento(horas, a.previsaoMin);
+  const varias = a.notas.length > 1;
 
   const enviar = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const t = (k: string) => String(f.get(k) ?? '').trim();
     const n = (k: string) => (t(k) === '' ? null : Number(t(k).replace(/\./g, '').replace(',', '.')));
+    // Várias notas (30/11/2026): valor e conferente por nota; o recebimento guarda a soma e os nomes.
+    const notas = varias ? a.notas.map((x, i) => ({ ...x, valorNfe: n(`nfeValor-${i}`), conferente: t(`conferente-${i}`) })) : a.notas.map((x) => ({ ...x, valorNfe: n('nfeValorTotal'), conferente: t('conferente') }));
+    const valores = notas.map((x) => x.valorNfe).filter((v): v is number => v !== null);
     const novo: TRecebimento = {
       data: t('data') || a.dataAgenda,
       tipoCarga: t('tipoCarga'),
       local: t('local'),
       tipoRecebimento: t('tipoRecebimento'),
-      conferente: t('conferente'),
-      nfeValorTotal: n('nfeValorTotal'),
+      conferente: varias ? [...new Set(notas.map((x) => x.conferente).filter(Boolean))].join(', ') : t('conferente'),
+      nfeValorTotal: varias ? (valores.length ? Math.round(valores.reduce((s, v) => s + v, 0) * 100) / 100 : null) : n('nfeValorTotal'),
       baixaEm: r?.baixaEm ?? new Date().toISOString(),
       ...horas,
     };
     try {
-      await salvar({ ...a, recebimento: novo, estado: entregue ? 'recebido' : 'nao_entregue' });
+      await salvar({ ...a, notas, recebimento: novo, estado: entregue ? 'recebido' : 'nao_entregue' });
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Erro ao salvar a baixa.');
       setOk(null);
@@ -636,14 +640,18 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
           <span className="rotulo">Tipo de recebimento</span>
           {lista('tipoRecebimento', r?.tipoRecebimento ?? '', cadastros.tiposRecebimento)}
         </label>
-        <label>
-          <span className="rotulo">Valor total da NF-e (R$)</span>
-          <CampoMoeda name="nfeValorTotal" valor={r?.nfeValorTotal ?? null} className="mono" placeholder="0,00" />
-        </label>
-        <label>
-          <span className="rotulo">Conferente</span>
-          {lista('conferente', r?.conferente ?? '', cadastros.conferentes)}
-        </label>
+        {!varias && (
+          <>
+            <label>
+              <span className="rotulo">Valor total da NF-e (R$)</span>
+              <CampoMoeda name="nfeValorTotal" valor={a.notas[0]?.valorNfe ?? r?.nfeValorTotal ?? null} className="mono" placeholder="0,00" />
+            </label>
+            <label>
+              <span className="rotulo">Conferente</span>
+              {lista('conferente', a.notas[0]?.conferente || r?.conferente || '', cadastros.conferentes)}
+            </label>
+          </>
+        )}
         <div className={s.entregaEscolha} role="radiogroup" aria-label="Entrega">
           <span className="rotulo">Entrega</span>
           <span>
@@ -656,6 +664,44 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
           </span>
         </div>
       </fieldset>
+
+      {/* Várias notas (30/11/2026): os campos da baixa por nota, numerados como na lista do agendamento. */}
+      {varias && (
+        <fieldset className={`${s.secao} ${s.secao4}`} disabled={bloqueado}>
+          <legend className="rotulo">Notas da baixa ({a.notas.length})</legend>
+          {a.notas.map((x, i) => (
+            <Fragment key={i}>
+              <div className={s.calc}>
+                <span className="rotulo">Nota {i + 1}</span>
+                <strong className="mono">NF {x.nfNumero || '—'}</strong>
+                <span className={p.dica}>
+                  OC {x.ordemCompra || '—'} · {fmtNum(x.quantidade)} vol.{x.tipoProduto ? ` · ${x.tipoProduto}` : ''}
+                </span>
+              </div>
+              <label>
+                <span className="rotulo">Valor da NF-e {i + 1} (R$)</span>
+                <CampoMoeda name={`nfeValor-${i}`} valor={x.valorNfe ?? null} className="mono" placeholder="0,00" />
+              </label>
+              <label>
+                <span className="rotulo">Conferente da nota {i + 1}</span>
+                <input name={`conferente-${i}`} defaultValue={x.conferente || (i === 0 ? r?.conferente : '') || ''} list="rec-conferente-nota" autoComplete="off" />
+              </label>
+              <div className={s.calc}>
+                <span className="rotulo">
+                  Contagem da nota {i + 1}
+                  <span className={s.wms}>WMS</span>
+                </span>
+                <strong className="mono">{x.horaInicioContagem ? `${x.horaInicioContagem} – ${x.horaFimContagem || 'em andamento'}` : '—'}</strong>
+              </div>
+            </Fragment>
+          ))}
+          <datalist id="rec-conferente-nota">
+            {cadastros.conferentes.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </fieldset>
+      )}
 
       <fieldset className={`${s.secao} ${s.secao5}`} style={{ display: 'grid' }}>
         <legend className="rotulo">Cálculo do recebimento</legend>
