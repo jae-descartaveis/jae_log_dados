@@ -95,8 +95,9 @@ const nfProxima = (digitada: string, wms: string) => (digitada.length >= 4 && (w
 
 /**
  * Casa as notas do dia com as NFs do WMS (26/11/2026: NFs sem número ou digitadas errado ficavam sem
- * contagem). Sempre dentro do mesmo fornecedor da agenda e sem usar a mesma NF do WMS duas vezes:
- *  1) mesmo número de NF;
+ * contagem). Sempre dentro do mesmo fornecedor da agenda:
+ *  1) mesmo número de NF. A mesma NF digitada em mais de um agendamento recebe a contagem em todos (30/11/2026,
+ *     Unilider 61080 e 90164 com a NF 2414938: puxa nos dois, sem mexer no agendamento);
  *  2) NF digitada errado: a NF do WMS mais próxima do mesmo fornecedor (um número termina com o outro, ex.:
  *     172334 × 1172334, ou até 2 dígitos trocados/faltando/invertidos), só se houver uma única mais próxima;
  *  3) NF não preenchida: sobrou exatamente uma NF do WMS do fornecedor e uma nota sem número dele.
@@ -108,7 +109,7 @@ export function casarNotas(notas: NotaParaCasar[], contagens: ContagemNF[]): Map
   const porNF = new Map(contagens.filter((c) => c.nf).map((c) => [c.nf, c]));
   for (const n of notas) {
     const c = porNF.get(normalizarNF(n.nf_numero));
-    if (c && !usadas.has(c.nf)) {
+    if (c) {
       par.set(n.id, c);
       usadas.add(c.nf);
     }
@@ -118,6 +119,7 @@ export function casarNotas(notas: NotaParaCasar[], contagens: ContagemNF[]): Map
     par.set(n.id, c);
     usadas.add(c.nf);
   };
+  // 2) e 3) sem usar a mesma NF do WMS duas vezes.
   // 2) digitação: a mais próxima do mesmo fornecedor, com até 2 de distância e sem empate
   for (const n of sobra().ns) {
     const nf = normalizarNF(n.nf_numero);
