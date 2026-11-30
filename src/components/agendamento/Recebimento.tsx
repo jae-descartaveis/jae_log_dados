@@ -226,7 +226,18 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   const base = resumir(doDia.filter((x) => !reag.has(x.id)));
   const notasReagendadas = lista.filter((x) => reag.has(x.id)).reduce((n, x) => n + x.notas.length, 0);
   const r = { ...base, notas: base.notas + notasReagendadas, notasReagendadas };
-  const abrir = (id: number) => router.push(`${URL}?agendamento=${id}`);
+  // Baixa aberta logo abaixo da linha, como um menu suspenso (30/11/2026). Clicar de novo no botão fecha.
+  const [baixaId, setBaixaId] = useState<number | null>(agendamentoId);
+  const abrir = (id: number) => {
+    const novo = baixaId === id ? null : id;
+    setBaixaId(novo);
+    // Mantém o endereço em dia (F5 reabre a mesma baixa), sem recarregar a tela.
+    window.history.replaceState(null, '', novo === null ? URL : `${URL}?agendamento=${novo}`);
+  };
+  // Vindo da Agenda: rola até a baixa aberta.
+  useEffect(() => {
+    if (agendamentoId !== null) document.getElementById(`baixa-${agendamentoId}`)?.scrollIntoView({ block: 'start' });
+  }, [agendamentoId]);
 
   const gravar = async (novo: Agendamento) => {
     try {
@@ -408,7 +419,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                 const aberta = opcoesId === x.id && x.estado === 'nao_entregue' && !fantasma;
                 return (
                   <Fragment key={x.id}>
-                    <tr data-selecionado={x.id === a?.id} data-estado={fantasma || reagPara ? 'reagendado' : x.estado} data-sem-baixa={!fantasma && !reagPara && semBaixa(x, hoje)}>
+                    <tr data-selecionado={x.id === baixaId} data-estado={fantasma || reagPara ? 'reagendado' : x.estado} data-sem-baixa={!fantasma && !reagPara && semBaixa(x, hoje)}>
                       <td className="mono">{x.senha}</td>
                       <td className={s.fornecedor} title={x.fornecedor}>
                         {x.fornecedor}
@@ -495,6 +506,21 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                         )}
                       </td>
                     </tr>
+                    {baixaId === x.id && !fantasma && !reagPara && (
+                      <tr className={s.linhaBaixa} id={`baixa-${x.id}`}>
+                        <td colSpan={7 + HORARIOS.length}>
+                          <FormRecebimento
+                            key={x.id}
+                            a={x}
+                            podeEditar={podeEditar}
+                            onFechar={(naoEntregueSalvo) => {
+                              abrir(x.id);
+                              if (naoEntregueSalvo) setOpcoesId(x.id);
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    )}
                     {aberta && (
                       <tr data-linha-acao>
                         <td colSpan={7 + HORARIOS.length} style={{ padding: '6px 10px', background: 'var(--amarelo-bg)' }}>
@@ -520,15 +546,11 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
         </div>
       )}
 
-      {a ? (
-        <FormRecebimento key={a.id} a={a} podeEditar={podeEditar} />
-      ) : (
-        agendamentoId === null && (
-          <p className={s.rodapeTabela}>
-            Clique em <strong>Dar baixa</strong> numa linha acima (ou marque a linha na <Link href="/agendamento">Agenda</Link> e clique em Recebimento) para abrir o
-            formulário completo da baixa.
-          </p>
-        )
+      {baixaId === null && (
+        <p className={s.rodapeTabela}>
+          Clique em <strong>Dar baixa</strong> numa linha acima (ou marque a linha na <Link href="/agendamento">Agenda</Link> e clique em Recebimento): o formulário
+          da baixa abre logo abaixo da linha.
+        </p>
       )}
 
       <EquipeConferencia
@@ -546,7 +568,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
  * Formulário completo da baixa (Dar baixa / Ver baixa), já preenchido a partir da linha escolhida.
  * Depois de salva (baixaEm gravado), abre só para visualizar; "Editar baixa" libera para corrigir.
  */
-function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolean }) {
+function FormRecebimento({ a, podeEditar, onFechar }: { a: Agendamento; podeEditar: boolean; onFechar: (naoEntregueSalvo: boolean) => void }) {
   const { hoje, cadastros, salvar } = useDadosAgendamento();
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
@@ -593,7 +615,8 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
     }
     setErro(null);
     setEditando(false);
-    setOk(entregue ? `Baixa lançada. Agendamento ${a.senha} entregue.` : `Agendamento ${a.senha} marcado como não entregue. Reagende ou cancele na tabela acima.`);
+    // Salvou: fecha. Não entregue já abre as opções de reagendar ou cancelar na linha.
+    onFechar(!entregue);
   };
 
   const lista = (nome: string, valor: string, opcoes: string[]) => (
@@ -756,7 +779,8 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
         </div>
       </fieldset>
 
-      {podeEditar && (
+      {/* Rodapé sempre visível: quem só lê também precisa do Fechar. */}
+      {(
         <div className={s.rodapeForm}>
           {erro && (
             <div className={p.erro}>
@@ -770,10 +794,10 @@ function FormRecebimento({ a, podeEditar }: { a: Agendamento; podeEditar: boolea
               : 'Entregue: o agendamento passa a Recebido. Não entregue: reagende ou cancele na tabela; sem isso, fica como não entregue.'}
           </span>
           <div className={p.botoes}>
-            <Link href={URL} className={p.botao}>
-              Fechar
-            </Link>
-            {lancada && !editando ? (
+            <button type="button" className={p.botao} onClick={() => onFechar(false)} title="Fecha sem salvar o que foi digitado">
+              <Close size={16} /> Fechar
+            </button>
+            {!podeEditar ? null : lancada && !editando ? (
               <button type="button" className={p.botao} onClick={() => { setEditando(true); setOk(null); }}>
                 <Edit size={16} /> Editar baixa
               </button>
