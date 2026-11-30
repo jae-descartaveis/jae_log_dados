@@ -95,8 +95,10 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
     // Baixa por nota (valor da NF-e, conferente): quem salva sem esses campos (formulário do agendamento) não os apaga.
     const baixaPorNF = new Map<string, { valor_nfe: number | null; conferente: string }>();
     const baixaPorOrdem = new Map<number, { valor_nfe: number | null; conferente: string }>();
+    let idsNotasAntigas: number[] = [];
     if (!novo) {
-      const { data: atuais } = await sb.from('ag_notas').select('ordem, nf_numero, hora_inicio_contagem, hora_fim_contagem, wms_em, wms_andamento_em, hora_fim_wms, valor_nfe, conferente').eq('agendamento_id', a.id);
+      const { data: atuais } = await sb.from('ag_notas').select('id, ordem, nf_numero, hora_inicio_contagem, hora_fim_contagem, wms_em, wms_andamento_em, hora_fim_wms, valor_nfe, conferente').eq('agendamento_id', a.id);
+      idsNotasAntigas = (atuais ?? []).map((n) => Number(n.id));
       for (const n of atuais ?? []) {
         const b = { valor_nfe: n.valor_nfe === null ? null : Number(n.valor_nfe), conferente: n.conferente ?? '' };
         baixaPorOrdem.set(Number(n.ordem), b);
@@ -118,6 +120,10 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
       const historico = (linha.reagendamentos ?? []) as string[];
       if (antiga && antiga !== a.dataAgenda && antiga <= hojeSP() && !historico.includes(antiga)) linha.reagendamentos = [...historico, antiga];
     }
+    // Todo agendamento tem pelo menos uma nota. Cópia da tela sem notas (ex.: lida no instante em que o agendamento
+    // acabava de ser criado, antes das notas) NUNCA apaga as notas do banco (30/11/2026, Unilider 90164 perdeu as 2 NFs).
+    const trocarNotas = a.notas.length > 0;
+    if (novo && !trocarNotas) throw new Error('Informe pelo menos uma nota.');
     let id = a.id;
     if (novo) {
       const { data, error } = await sb.from('ag_agendamentos').insert(linha).select('id').single();
@@ -126,10 +132,9 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
     } else {
       const { error } = await sb.from('ag_agendamentos').update(linha).eq('id', id);
       if (error) throw new Error(error.message);
-      const { error: e2 } = await sb.from('ag_notas').delete().eq('agendamento_id', id);
-      if (e2) throw new Error(e2.message);
     }
-    const { error: e3 } = await sb.from('ag_notas').insert(
+    // Grava as notas novas ANTES de apagar as antigas: se a gravação falhar, as antigas continuam lá.
+    const { error: e3 } = !trocarNotas ? { error: null } : await sb.from('ag_notas').insert(
       a.notas.map((n, i) => ({
         agendamento_id: id,
         ordem: i,
@@ -146,6 +151,10 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
       })),
     );
     if (e3) throw new Error(e3.message);
+    if (trocarNotas && idsNotasAntigas.length) {
+      const { error: e2 } = await sb.from('ag_notas').delete().in('id', idsNotasAntigas);
+      if (e2) throw new Error(e2.message);
+    }
     if (a.recebimento) {
       const r = a.recebimento;
       // Sem hora_inicio_contagem / hora_fim_contagem: esses dois vêm só do WMS (sincronização), nunca da tela.
