@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { equipeExtra, salvarEquipe } from '@/app/(agendamento)/agendamento/acoes';
+import { chamarAcao } from '@/lib/comum/acaoServidor';
 import type { Agendamento, LinhaEquipe, StatusEquipe } from '@/lib/agendamento/tipos';
 import s from './agendamento.module.css';
 
@@ -46,7 +47,7 @@ export function EquipeConferencia({
 
   const extra = async (conferente: string, adicionar: boolean) => {
     setGravando(conferente);
-    const r = await equipeExtra(conferente, adicionar);
+    const r = await chamarAcao(() => equipeExtra(conferente, adicionar));
     if ('erro' in r) alert(r.erro);
     await onMudou();
     setGravando(null);
@@ -54,7 +55,7 @@ export function EquipeConferencia({
 
   const mudar = async (conferente: string, status: StatusEquipe, agendamentoId: number | null = null) => {
     setGravando(conferente);
-    const r = await salvarEquipe(conferente, status, agendamentoId);
+    const r = await chamarAcao(() => salvarEquipe(conferente, status, agendamentoId));
     if ('erro' in r) alert(r.erro);
     await onMudou();
     setGravando(null);

@@ -47,6 +47,7 @@ Migrações: `npx supabase db push --remote` (aplica as novas de [supabase/migra
 | RLS do banco | `papel_atual()` / `papel_agendamento_atual()` | Toda tabela de dados libera leitura/escrita pelo papel no sistema dela. |
 | Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `exigirAdmin()`. |
 | Sessão | [src/components/comum/SessaoDaAba.tsx](src/components/comum/SessaoDaAba.tsx) + [src/lib/supabase/cookies.ts](src/lib/supabase/cookies.ts) | F5/Ctrl+F5 mantém o login; fechar a guia (ou o navegador) pede login de novo. Uma segunda guia aberta herda o login da primeira. |
+| Ações de servidor | [src/lib/comum/acaoServidor.ts](src/lib/comum/acaoServidor.ts) | `chamarAcao()`: guia aberta antes de um deploy recebe "o sistema foi atualizado, recarregue" em vez de "Server Action ... was not found on the server". Fixar `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` na Vercel evita o erro. |
 | Redirecionamento | [src/middleware.ts](src/middleware.ts) | Sem login → `/login`; logado em `/login` → `/inicio`. |
 
 ---

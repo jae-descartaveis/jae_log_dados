@@ -26,6 +26,7 @@ import type { Agendamento, Recebimento as TRecebimento } from '@/lib/agendamento
 import { useDadosAgendamento } from './DadosAgendamento';
 import { StatusWms, useSincronizacaoWms } from './SincronizacaoWms';
 import { salvarHorario } from '@/app/(agendamento)/agendamento/acoes';
+import { chamarAcao } from '@/lib/comum/acaoServidor';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { EquipeConferencia } from './EquipeConferencia';
 import { Item, TabelaNotas } from './DetalheAgendamento';
@@ -248,7 +249,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   // Um horário: grava só aquela coluna no banco e atualiza a linha com o que está lá (inclui o que outros lançaram).
   const gravarHora = async (x: Agendamento, campo: keyof Horarios, valor: string) => {
     if (campo !== 'horaChegada' && campo !== 'horaEntradaDescarga' && campo !== 'horaSaida') return;
-    const res = await salvarHorario(x.id, campo, valor);
+    const res = await chamarAcao(() => salvarHorario(x.id, campo, valor));
     if ('erro' in res) throw new Error(res.erro);
     atualizarLocal(x.id, (atual) => ({ ...atual, recebimento: { ...(atual.recebimento ?? recebimentoBase(atual)), ...res.horas } }));
   };

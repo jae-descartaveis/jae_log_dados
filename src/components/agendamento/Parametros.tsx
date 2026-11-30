@@ -1,6 +1,7 @@
 'use client';
 
 import { salvarParametros } from '@/app/(agendamento)/agendamento/acoes';
+import { chamarAcao } from '@/lib/comum/acaoServidor';
 import { Add, Close, Download, Information } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
@@ -45,7 +46,7 @@ export function Parametros({ janela, cadastros, conferentes: confIniciais }: { j
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const gravar = async () => {
     setSalvando(true);
-    const r = await salvarParametros(j, listas, conferentes);
+    const r = await chamarAcao(() => salvarParametros(j, listas, conferentes));
     setSalvando(false);
     setMsg('erro' in r ? { ok: false, texto: r.erro } : { ok: true, texto: 'Parâmetros salvos.' });
   };

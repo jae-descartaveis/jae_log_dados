@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from 'react';
 import { excluirAgendamento, salvarAgendamento } from '@/app/(agendamento)/agendamento/acoes';
+import { chamarAcao } from '@/lib/comum/acaoServidor';
 import { opcoesDigitadas } from '@/lib/agendamento/regras';
 import type { Agendamento, Cadastros, JanelaRecebimento } from '@/lib/agendamento/tipos';
 
@@ -43,7 +44,7 @@ export function DadosAgendamento({
   useEffect(() => setCadastros(cadastrosIniciais), [cadastrosIniciais]);
   const salvar = async (a: Agendamento) => {
     const novo = !lista.some((x) => x.id === a.id);
-    const r = await salvarAgendamento(a, novo);
+    const r = await chamarAcao(() => salvarAgendamento(a, novo));
     if ('erro' in r) throw new Error(r.erro);
     const gravado = { ...a, id: r.id };
     setLista((l) => (novo ? [...l, gravado] : l.map((x) => (x.id === a.id ? gravado : x))));
@@ -56,7 +57,7 @@ export function DadosAgendamento({
     return gravado;
   };
   const excluir = async (id: number) => {
-    const r = await excluirAgendamento(id);
+    const r = await chamarAcao(() => excluirAgendamento(id));
     if ('erro' in r) throw new Error(r.erro);
     setLista((l) => l.filter((x) => x.id !== id));
   };
