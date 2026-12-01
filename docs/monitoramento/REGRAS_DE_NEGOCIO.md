@@ -288,3 +288,4 @@ Respostas do usuário, que **prevalecem** sobre as suposições das seções ant
 - NF com ocorrência que também voltou no dia (base de devoluções) já está fora das realizadas: não desconta duas vezes.
 - A base é a planilha diária, não a contagem do Fusion: o Fusion tira do romaneio as NFs que voltam. Assim a eficiência nunca passa da Pontualidade & Entrega.
 - Leitura: robô `npm run ocorrencias`, no corte das 22h (como as demais planilhas) e no workflow "Romaneios do Fusion", depois do Fusion. Segredo `GOOGLE_PLANILHA_OCORRENCIAS_ID`. Só ocorrências de 22/09/2026 em diante.
+- Na aba Qualidade, "Eficiência por rota" e "Ocorrências por motivo" abrem ao clicar: as NFs com ocorrência (uma linha por NF, produtos juntos), com cliente, rota ou motivo, romaneio, motorista, valor e setor.

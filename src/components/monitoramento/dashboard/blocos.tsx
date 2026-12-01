@@ -416,7 +416,63 @@ function montarEficiencia(c: Contexto) {
     semRomaneio,
     opsSemRomaneio: ops.filter((x) => !x.nfs).length,
     rotaDaOcorrencia: (o: { dataRomaneio: string | null; idCarga: string | null }) => (o.idCarga ? rotaDe.get(`${o.dataRomaneio}|${o.idCarga}`) ?? '' : ''),
+    opDaOcorrencia: (o: { dataRomaneio: string | null; idCarga: string | null }) => (o.idCarga ? opPorChave.get(`${o.dataRomaneio}|${o.idCarga}`) : undefined),
   };
+}
+
+/**
+ * Expansão dos gráficos da aba Qualidade (pedido de 01/12/2026): as NFs com ocorrência de um motivo (com a
+ * rota onde apareceram) ou de uma rota (com o motivo). Uma linha por NF; os produtos ficam juntos.
+ */
+function OcorrenciasDe({ c, motivo, rota }: { c: Contexto; motivo?: string; rota?: string }) {
+  const r = calcularEficiencia(c);
+  const lista = r.ligadas.filter((o) => (motivo === undefined || (o.motivo || '(sem motivo)') === motivo) && (rota === undefined || r.rotaDaOcorrencia(o) === rota));
+  const porNF = new Map<string, typeof lista>();
+  for (const o of lista) {
+    const k = `${o.dataRomaneio}|${o.nf}`;
+    porNF.set(k, [...(porNF.get(k) ?? []), o]);
+  }
+  const nfs = [...porNF.values()].sort((a, b) => b[0].data.localeCompare(a[0].data) || a[0].nf.localeCompare(b[0].nf));
+  if (!nfs.length) return <div className={s.vazio}>Nenhuma ocorrência no filtro atual.</div>;
+  const unicos = (xs: string[]) => [...new Set(xs.filter(Boolean))].join(', ');
+  return (
+    <table className={s.notasMotivo}>
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>NF</th>
+          <th>Cliente</th>
+          {rota === undefined && <th>Rota</th>}
+          <th>Romaneio</th>
+          <th>Motorista</th>
+          {motivo === undefined && <th>Motivo</th>}
+          <th>Produtos</th>
+          <th data-num>Valor</th>
+          <th>Setor · conclusão</th>
+        </tr>
+      </thead>
+      <tbody>
+        {nfs.map((l) => {
+          const o = l[0];
+          const op = r.opDaOcorrencia(o);
+          return (
+            <tr key={`${o.dataRomaneio}-${o.nf}`}>
+              <td>{fmtData(o.data)}</td>
+              <td className="mono">{o.nf}</td>
+              <td>{o.cliente}</td>
+              {rota === undefined && <td>{op?.rota ?? ''}</td>}
+              <td className="mono">{o.dataRomaneio ? `${fmtData(o.dataRomaneio)} · ${o.idCarga}` : ''}</td>
+              <td>{op ? rotuloPessoa(op.motorista, op.transportadoras.motorista) : ''}</td>
+              {motivo === undefined && <td>{unicos(l.map((x) => x.motivo))}</td>}
+              <td style={{ color: 'var(--texto-sec)' }}>{l.map((x) => `${x.quantidade === null ? '' : `${fmtNum(x.quantidade)}× `}${x.produto}`).join(' · ')}</td>
+              <td data-num>{fmtMoeda(l.reduce((a, x) => a + (x.valorTotal ?? 0), 0))}</td>
+              <td>{unicos(l.map((x) => [x.setor, x.conclusao].filter(Boolean).join(' · ')))}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
 }
 const nfsDistintas = (l: { data: string; nf: string }[]) => new Set(l.map((o) => o.nf)).size;
 const pp = (v: number) => `${(v * 100).toFixed(1).replace('.', ',')} p.p.`;
@@ -1896,7 +1952,7 @@ const B: Bloco[] = [
       return (
         <Ranking
           titulo="Eficiência por rota"
-          sub={`Pedidos sem problema ÷ pedidos · ${rotas.length} rota(s)${minimo ? ` com ${minimo} pedidos ou mais (as demais estão na tabela)` : ''}`}
+          sub={`Pedidos sem problema ÷ pedidos · ${rotas.length} rota(s)${minimo ? ` com ${minimo} pedidos ou mais (as demais estão na tabela)` : ''}${c.impressao ? '' : ' · clique na rota para ver as ocorrências dela'}`}
           ajuda={AJUDA.eficienciaReal}
           dados={rotas.map((x) => [x.chave, (x.eficiencia ?? 0) * 100])}
           formatar={pctBarra}
@@ -1909,6 +1965,7 @@ const B: Bloco[] = [
             const x = porRota.get(rota);
             return x ? `${fmtNum(x.comOcorrencia)} ocorr. · ${fmtNum(x.naoEntregues)} não entr. de ${fmtNum(x.pedidos)} pedidos` : '';
           }}
+          expandir={(rota) => <OcorrenciasDe c={c} rota={rota} />}
         />
       );
     },
@@ -1922,13 +1979,14 @@ const B: Bloco[] = [
       return (
         <Ranking
           titulo="Ocorrências por motivo"
-          sub={`NFs com ocorrência no SAC · ${m.size} motivo(s)`}
+          sub={`NFs com ocorrência no SAC · ${m.size} motivo(s)${c.impressao ? '' : ' · clique no motivo para ver as NFs e as rotas'}`}
           dados={[...m].map(([k, v]) => [k, v.size])}
           formatar={fmtNum}
           ordemPadrao="desc"
           inicial={12}
           rotuloLargo
           impressao={c.impressao}
+          expandir={(motivo) => <OcorrenciasDe c={c} motivo={motivo} />}
         />
       );
     },
@@ -2934,7 +2992,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
   ],
   alertas: [['alertas.operacionais']],
   dia: [['dia.evolucao'], ['dia.tabela']],
-  eficiencia: [['efi.kpis'], ['efi.tempo'], ['efi.rotas', 'efi.motivos'], ['efi.setor'], ['efi.tabela'], ['efi.registros']],
+  eficiencia: [['efi.kpis'], ['efi.tempo'], ['efi.rotas'], ['efi.motivos'], ['efi.setor'], ['efi.tabela'], ['efi.registros']],
   rotas: [['rotas.kpis'], ['rotas.comSemVale'], ['rotas.eficienciaTempo', 'rotas.comSemValeTempo'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia'], ['rotas.veiculos']],
   equipe: [
     ['equipe.kpis'],
