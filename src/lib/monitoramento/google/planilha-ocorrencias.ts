@@ -116,7 +116,8 @@ export async function lerOcorrencias(hoje = hojeSaoPaulo()): Promise<LeituraOcor
       produto: texto(pega(l, i.produto)),
       codigoProduto: String(pega(l, i.codigoProduto) ?? '').trim(),
       quantidade: numero(pega(l, i.quantidade)),
-      valorTotal: numero(pega(l, i.valorTotal)),
+      // Fórmula da planilha (qtd × unitário) vem com resto de ponto flutuante (124.80000000000001): centavos.
+      valorTotal: ((v) => (v === null ? null : Math.round(v * 100) / 100))(numero(pega(l, i.valorTotal))),
       setor: texto(pega(l, i.setor)),
       conclusao: texto(pega(l, i.conclusao)),
       causador: texto(pega(l, i.causador)),
