@@ -2389,10 +2389,19 @@ const B: Bloco[] = [
             <Kpi rotulo="Valor líquido" ajuda={AJUDA.finLiquido} valor={fmtMoeda(t.liquido)} cor={t.liquido < 0 ? 'var(--vermelho)' : 'var(--verde)'} menor contexto="entradas − custo total" />
           </Kpis>
           <Kpis>
-            <Kpi rotulo="Custo por pedido entregue" valor={realizadas ? fmtMoeda(t.custo / realizadas) : '—'} menor contexto={`${fmtNum(realizadas)} pedidos realizados (planilha)`} />
-            <Kpi rotulo="Custo médio por operação" valor={c.fe.length ? fmtMoeda(t.custo / c.fe.length) : '—'} menor />
+            {/* 01/12/2026: entrada média antes do custo médio (ticket médio em terceiro), % do custo sobre as
+                entradas no fim; "custos sem rota definida" saiu daqui (continua no painel próprio). */}
+            <Kpi rotulo="Entrada média por operação" valor={f.opsComRomaneio ? fmtMoeda(t.entradas / f.opsComRomaneio) : '—'} cor="var(--verde)" menor contexto={`entradas ÷ ${fmtNum(f.opsComRomaneio)} operações com romaneio`} />
+            <Kpi rotulo="Custo médio por operação" valor={c.fe.length ? fmtMoeda(t.custo / c.fe.length) : '—'} menor contexto={`custo total ÷ ${fmtNum(c.fe.length)} operações`} />
             <Kpi rotulo="Ticket médio por pedido" valor={f.pedidosFusion ? fmtMoeda(t.entradas / f.pedidosFusion) : '—'} cor="var(--verde)" menor contexto="entradas ÷ pedidos nos romaneios" />
-            <Kpi rotulo="Custos sem rota definida" valor={fmtMoeda(f.semRota.reduce((a, x) => a + (x.utilizado ?? 0), 0))} menor contexto={`${f.semRota.length} lançamento(s): no custo total, fora do custo por rota`} />
+            <Kpi rotulo="Custo por pedido entregue" valor={realizadas ? fmtMoeda(t.custo / realizadas) : '—'} menor contexto={`${fmtNum(realizadas)} pedidos realizados (planilha)`} />
+            <Kpi
+              rotulo="Custo sobre as entradas"
+              valor={t.entradas ? fmtPct(t.custo / t.entradas) : '—'}
+              cor={t.entradas && t.custo > t.entradas ? 'var(--vermelho)' : undefined}
+              menor
+              contexto={t.entradas ? `custo total ÷ entradas · ${fmtMoeda(t.custo)} de ${fmtMoeda(t.entradas)}` : 'sem entradas no filtro'}
+            />
           </Kpis>
         </div>
       );
