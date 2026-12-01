@@ -79,7 +79,7 @@ Cópia online do "Dashboard de Entregas JAE" (planilha Google nativa, compartilh
 Roda 4 vezes por dia: 06:23, 10:13 e 22:43 (antes do robô do Fusion) e no corte das 22h. A importação nunca apaga: uma NF que está no banco e sumiu da planilha aparece no log como "no banco e não mais na planilha (mantidas)", para conferir.
 
 - **Segredo no GitHub**: `GOOGLE_PLANILHA_DEVOLUCOES_ID` (sem ele, o passo só avisa).
-- **Ocorrências do SAC** (01/12/2026): passo depois do Fusion no mesmo workflow; segredo `GOOGLE_PLANILHA_OCORRENCIAS_ID` (sem ele, só avisa).
+- **Ocorrências do SAC** (01/12/2026): passo no corte das 22h e depois do Fusion; segredo `GOOGLE_PLANILHA_OCORRENCIAS_ID` (sem ele, só avisa).
 - **Na Vercel** (para o Ao vivo e o botão Enviar para o dashboard): variável `GOOGLE_PLANILHA_DEVOLUCOES_ID` com o mesmo ID.
 - **No computador**: a mesma variável no `.env.local` (já configurada).
 

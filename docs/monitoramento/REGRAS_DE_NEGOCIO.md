@@ -282,9 +282,9 @@ Respostas do usuário, que **prevalecem** sobre as suposições das seções ant
 ## Eficiência × Pontualidade & Entrega (01/12/2026)
 
 - O indicador antigo de eficiência (realizadas ÷ pedidos da planilha diária) passou a se chamar **Pontualidade & Entrega**. A conta não mudou.
-- **Eficiência** (aba própria, à direita de Rotas) = pedidos entregues sem nenhum problema ÷ pedidos = (realizadas − NFs com ocorrência no SAC) ÷ pedidos.
+- **Eficiência** (aba **Qualidade**, à direita de Rotas) = pedidos entregues sem nenhum problema ÷ pedidos = (realizadas − NFs com ocorrência no SAC) ÷ pedidos.
 - Ocorrência = linha na aba OCORRENCIAS da planilha do SAC (entrega parcial, pedido em desacordo, inversão de produto, vale comercial etc.), uma linha por produto. A NF conta uma vez.
 - Cada ocorrência é ligada à operação pelo romaneio do Fusion em que a NF saiu (mesma NF, data mais próxima da ocorrência, até 10 dias; empate: o romaneio anterior). Sem romaneio achado: fica fora da % e aparece nos registros.
 - NF com ocorrência que também voltou no dia (base de devoluções) já está fora das realizadas: não desconta duas vezes.
 - A base é a planilha diária, não a contagem do Fusion: o Fusion tira do romaneio as NFs que voltam. Assim a eficiência nunca passa da Pontualidade & Entrega.
-- Leitura: robô `npm run ocorrencias`, no workflow "Romaneios do Fusion", depois do Fusion. Segredo `GOOGLE_PLANILHA_OCORRENCIAS_ID`. Só ocorrências de 22/09/2026 em diante.
+- Leitura: robô `npm run ocorrencias`, no corte das 22h (como as demais planilhas) e no workflow "Romaneios do Fusion", depois do Fusion. Segredo `GOOGLE_PLANILHA_OCORRENCIAS_ID`. Só ocorrências de 22/09/2026 em diante.

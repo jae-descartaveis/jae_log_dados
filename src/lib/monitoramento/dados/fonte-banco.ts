@@ -235,7 +235,7 @@ async function comCicloDosVales(sb: SupabaseClient, lista: Omit<BaseDados['vales
 }
 
 /**
- * Ocorrências do SAC (aba Eficiência, 01/12/2026) cujo romaneio do Fusion cai no intervalo; as que não
+ * Ocorrências do SAC (aba Qualidade, 01/12/2026) cujo romaneio do Fusion cai no intervalo; as que não
  * acharam romaneio entram pela data da ocorrência.
  */
 async function carregarOcorrencias(sb: SupabaseClient, intervalo: Intervalo): Promise<BaseDados['ocorrencias']> {

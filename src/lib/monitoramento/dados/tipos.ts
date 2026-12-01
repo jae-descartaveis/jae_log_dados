@@ -132,7 +132,7 @@ export interface BaseDados {
   ultimaDataDevolucoes: string;
   /** Vales do período (itens 47 e 54), com a operação ligada pela placa (null = sem operação). */
   vales: ValeDoPeriodo[];
-  /** Ocorrências do SAC (aba Eficiência) cujo romaneio do Fusion cai no período (sem romaneio: pela data). */
+  /** Ocorrências do SAC (aba Qualidade) cujo romaneio do Fusion cai no período (sem romaneio: pela data). */
   ocorrencias: OcorrenciaDoPeriodo[];
   /** Aba Financeiro: valores por operação e custos da equipe do período. */
   financeiro: { operacoes: FinOperacao[]; custosEquipe: CustoEquipe[]; pagamentos: FinPagamento[] };

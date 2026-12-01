@@ -146,7 +146,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 | `importar` | `importar-planilha.ts` | Carga de `.xlsx` pelo terminal (`--previa` simula) |
 | `corte-google` | `corte-google.ts` | Corte das 22h: grava o dia da planilha diária |
 | `devolucoes` · `vales` · `custos` | `devolucoes-google.ts` · `vales-google.ts` · `custos-google.ts` | Grava devoluções, vales e custos da equipe |
-| `ocorrencias` | `ocorrencias-google.ts` | Grava as ocorrências do SAC e liga cada NF ao romaneio do Fusion (aba Eficiência) |
+| `ocorrencias` | `ocorrencias-google.ts` | Grava as ocorrências do SAC e liga cada NF ao romaneio do Fusion (aba Qualidade) |
 | `fusion` | `fusion-romaneios.ts` | Robô do Fusion DMS (romaneios e pedidos) |
 | `checar-google` | `checar-google.ts` | Testa o acesso da conta de serviço |
 | `revisar-reentregas` | `revisar-reentregas.ts` | Revisão de reentregas paradas (gera CSV local) |

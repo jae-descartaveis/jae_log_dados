@@ -59,7 +59,7 @@ export interface Contexto {
   financeiro?: BaseDados['financeiro'];
   /** Vales do período (itens 47 e 54). */
   vales?: BaseDados['vales'];
-  /** Ocorrências do SAC do período (aba Eficiência, 01/12/2026). */
+  /** Ocorrências do SAC do período (aba Qualidade, 01/12/2026). */
   ocorrencias?: BaseDados['ocorrencias'];
   /** Cadastro de vínculo próprio × externo (vazio até a informação chegar). */
   colaboradores: Colaborador[];
@@ -2901,7 +2901,7 @@ export const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'resumo', rotulo: 'Resumo' },
   { id: 'dia', rotulo: 'Por dia' },
   { id: 'rotas', rotulo: 'Rotas' },
-  { id: 'eficiencia', rotulo: 'Eficiência' },
+  { id: 'eficiencia', rotulo: 'Qualidade' },
   { id: 'equipe', rotulo: 'Equipe' },
   { id: 'devolucoes', rotulo: 'Devoluções' },
   { id: 'vales', rotulo: 'Vales' },

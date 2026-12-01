@@ -81,6 +81,16 @@ jobs:
           GOOGLE_PLANILHA_DEVOLUCOES_ID: ${{ secrets.GOOGLE_PLANILHA_DEVOLUCOES_ID }}
         run: npm run -s devolucoes
 
+      # Ocorrências do SAC (01/12/2026): aba OCORRENCIAS, base da aba Qualidade (eficiência). Lida também às
+      # 06:23, 10:13 e 22:43 depois do Fusion. Sem o segredo, só avisa.
+      - name: Planilha de ocorrências
+        if: ${{ !cancelled() }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GOOGLE_PLANILHA_OCORRENCIAS_ID: ${{ secrets.GOOGLE_PLANILHA_OCORRENCIAS_ID }}
+        run: npm run -s ocorrencias
+
       - name: Apagar a credencial
         if: always()
         run: rm -f credenciais-google.json
