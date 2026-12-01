@@ -424,9 +424,12 @@ function montarEficiencia(c: Contexto) {
  * Expansão dos gráficos da aba Qualidade (pedido de 01/12/2026): as NFs com ocorrência de um motivo (com a
  * rota onde apareceram) ou de uma rota (com o motivo). Uma linha por NF; os produtos ficam juntos.
  */
-function OcorrenciasDe({ c, motivo, rota }: { c: Contexto; motivo?: string; rota?: string }) {
+const clienteDe = (o: { cliente: string; clienteCodigo: string }) => o.cliente || (o.clienteCodigo ? `cliente ${o.clienteCodigo}` : '(sem cliente)');
+function OcorrenciasDe({ c, motivo, rota, cliente }: { c: Contexto; motivo?: string; rota?: string; cliente?: string }) {
   const r = calcularEficiencia(c);
-  const lista = r.ligadas.filter((o) => (motivo === undefined || (o.motivo || '(sem motivo)') === motivo) && (rota === undefined || r.rotaDaOcorrencia(o) === rota));
+  const lista = r.ligadas.filter(
+    (o) => (motivo === undefined || (o.motivo || '(sem motivo)') === motivo) && (rota === undefined || r.rotaDaOcorrencia(o) === rota) && (cliente === undefined || clienteDe(o) === cliente),
+  );
   const porNF = new Map<string, typeof lista>();
   for (const o of lista) {
     const k = `${o.dataRomaneio}|${o.nf}`;
@@ -441,7 +444,7 @@ function OcorrenciasDe({ c, motivo, rota }: { c: Contexto; motivo?: string; rota
         <tr>
           <th>Data</th>
           <th>NF</th>
-          <th>Cliente</th>
+          {cliente === undefined && <th>Cliente</th>}
           {rota === undefined && <th>Rota</th>}
           <th>Romaneio</th>
           <th>Motorista</th>
@@ -459,7 +462,7 @@ function OcorrenciasDe({ c, motivo, rota }: { c: Contexto; motivo?: string; rota
             <tr key={`${o.dataRomaneio}-${o.nf}`}>
               <td>{fmtData(o.data)}</td>
               <td className="mono">{o.nf}</td>
-              <td>{o.cliente}</td>
+              {cliente === undefined && <td>{o.cliente}</td>}
               {rota === undefined && <td>{op?.rota ?? ''}</td>}
               <td className="mono">{o.dataRomaneio ? `${fmtData(o.dataRomaneio)} · ${o.idCarga}` : ''}</td>
               <td>{op ? rotuloPessoa(op.motorista, op.transportadoras.motorista) : ''}</td>
@@ -2002,6 +2005,44 @@ const B: Bloco[] = [
     },
   },
   {
+    // Pedido de 01/12/2026: clientes com mais ocorrências no período, para saber onde ter mais cuidado.
+    id: 'efi.clientes', aba: 'eficiencia', rotulo: 'Ocorrências por cliente',
+    render: (c) => {
+      const r = calcularEficiencia(c);
+      const m = new Map<string, { nfs: Set<string>; valor: number; motivos: Map<string, number>; rotas: Set<string> }>();
+      for (const o of r.ligadas) {
+        const k = clienteDe(o);
+        if (!m.has(k)) m.set(k, { nfs: new Set(), valor: 0, motivos: new Map(), rotas: new Set() });
+        const x = m.get(k)!;
+        if (!x.nfs.has(o.nf)) x.motivos.set(o.motivo || '(sem motivo)', (x.motivos.get(o.motivo || '(sem motivo)') ?? 0) + 1);
+        x.nfs.add(o.nf);
+        x.valor += o.valorTotal ?? 0;
+        const rota = r.rotaDaOcorrencia(o);
+        if (rota) x.rotas.add(rota);
+      }
+      const repetem = [...m.values()].filter((x) => x.nfs.size > 1).length;
+      return (
+        <Ranking
+          titulo="Ocorrências por cliente"
+          sub={`NFs com ocorrência no SAC · ${fmtNum(m.size)} cliente(s), ${fmtNum(repetem)} com mais de uma NF${c.impressao ? '' : ' · clique no cliente para ver as NFs'}`}
+          dados={[...m].map(([k, x]) => [k, x.nfs.size])}
+          formatar={fmtNum}
+          ordemPadrao="desc"
+          inicial={15}
+          rotuloLargo
+          impressao={c.impressao}
+          extra={(k) => {
+            const x = m.get(k);
+            if (!x) return '';
+            const top = [...x.motivos].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+            return `${fmtMoeda(x.valor)} · ${x.rotas.size} rota(s) · ${top.toLowerCase()}`;
+          }}
+          expandir={(k) => <OcorrenciasDe c={c} cliente={k} />}
+        />
+      );
+    },
+  },
+  {
     id: 'efi.setor', aba: 'eficiencia', rotulo: 'Ocorrências por setor e conclusão',
     render: (c) => {
       const r = calcularEficiencia(c);
@@ -3002,7 +3043,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
   ],
   alertas: [['alertas.operacionais']],
   dia: [['dia.evolucao'], ['dia.tabela']],
-  eficiencia: [['efi.kpis'], ['efi.tempo'], ['efi.rotas'], ['efi.motivos'], ['efi.setor'], ['efi.tabela'], ['efi.registros']],
+  eficiencia: [['efi.kpis'], ['efi.tempo'], ['efi.rotas'], ['efi.motivos'], ['efi.clientes'], ['efi.setor'], ['efi.tabela'], ['efi.registros']],
   rotas: [['rotas.kpis'], ['rotas.comSemVale'], ['rotas.eficienciaTempo', 'rotas.comSemValeTempo'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia'], ['rotas.veiculos']],
   equipe: [
     ['equipe.kpis'],
