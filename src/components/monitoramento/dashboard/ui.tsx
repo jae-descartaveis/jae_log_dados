@@ -31,7 +31,7 @@ export function Kpis({ children }: { children: React.ReactNode }) {
 /**
  * Quadro de indicador.
  * - `semaforo`: faixa colorida no topo do quadro.
- * - `eficiencia`: o próprio valor é escrito na cor do semáforo (todo dado de eficiência).
+ * - `eficiencia`: o próprio valor é escrito na cor do semáforo (todo dado de pontualidade & entrega).
  * - `de`: total ao lado, menor e sem destaque ("158 de 162").
  */
 export function Kpi(props: {
@@ -125,7 +125,7 @@ export function Ranking(props: {
   impressao?: boolean;
   /** Texto curto depois do valor (ex.: ocorrências e pedidos da rota), para dar contexto à %. */
   extra?: (rotulo: string) => string;
-  /** Na tela: clicar no rótulo abre, abaixo da barra, este conteúdo (ex.: rotas feitas, gráfico de eficiência). */
+  /** Na tela: clicar no rótulo abre, abaixo da barra, este conteúdo (ex.: rotas feitas, gráfico de pontualidade & entrega). */
   expandir?: (rotulo: string) => React.ReactNode;
   /** Controle extra no cabeçalho, antes da ordenação (ex.: caixa de seleção de filtro). Só na tela. */
   controle?: React.ReactNode;
@@ -168,7 +168,7 @@ export function Ranking(props: {
   );
 }
 
-/** `min` define onde a barra começa (ex.: 80 para eficiência, deixando visíveis diferenças de poucos pontos). */
+/** `min` define onde a barra começa (ex.: 80 para pontualidade & entrega, deixando visíveis diferenças de poucos pontos). */
 export function Barras(props: {
   dados: [string, number][];
   formatar?: (n: number) => string;

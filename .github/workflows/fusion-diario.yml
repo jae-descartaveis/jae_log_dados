@@ -1,7 +1,7 @@
 # Romaneios do Fusion DMS (item 67): lê as NFs de cada rota do dia e grava na tabela `pedidos`.
 # 06:23 (rotas saem às 6h; romaneios já prontos), 10:13 (rotas criadas durante a manhã, para o Ao vivo)
 # e 22:43 (depois do corte, pega rotas que entraram no dia).
-# Antes do robô, lê a planilha de devoluções (item 66).
+# Antes do robô, lê a planilha de devoluções (item 66); depois, a de ocorrências do SAC (01/12/2026).
 # Segredos: os mesmos do corte das 22h + FUSION_USUARIO e FUSION_SENHA (ver docs/monitoramento/CORTE_22H.md).
 name: Romaneios do Fusion
 
@@ -64,6 +64,15 @@ jobs:
           # Enquanto os segredos do Fusion não forem cadastrados, só avisa (sem falhar todo dia).
           if [ -z "$FUSION_USUARIO" ] || [ -z "$FUSION_SENHA" ]; then echo "Fusion ainda não configurado (segredos FUSION_USUARIO e FUSION_SENHA). Nada a fazer."; exit 0; fi
           if [ -n "$DIA" ]; then npm run -s fusion -- --automatico --de "$DIA" --ate "$DIA"; else npm run -s fusion -- --automatico; fi
+
+      # Ocorrências do SAC (pedido de 01/12/2026): depois do Fusion, para ligar cada NF ao romaneio do dia.
+      - name: Planilha de ocorrências
+        if: ${{ !cancelled() }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GOOGLE_PLANILHA_OCORRENCIAS_ID: ${{ secrets.GOOGLE_PLANILHA_OCORRENCIAS_ID }}
+        run: npm run -s ocorrencias
 
       - name: Apagar credenciais
         if: always()

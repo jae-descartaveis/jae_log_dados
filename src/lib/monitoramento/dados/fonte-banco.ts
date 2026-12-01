@@ -155,8 +155,8 @@ async function entregasAoMesmoCliente(sb: SupabaseClient, devs: { nf: string; da
 }
 
 /**
- * Vales de cada operação (ligados pela placa no dia). NÃO mudam a eficiência da operação: ficam à parte
- * (eficiência dos vales e ponderada só no detalhe da rota e na aba Rotas).
+ * Vales de cada operação (ligados pela placa no dia). NÃO mudam a pontualidade & entrega da operação: ficam à parte
+ * (pontualidade & entrega dos vales e ponderada só no detalhe da rota e na aba Rotas).
  */
 function aplicarVales(entregas: Entrega[], vales: { data: string; idCarga: string | null; status: string | null }[]) {
   const porOp = new Map<string, { n: number; sim: number }>();
@@ -173,11 +173,11 @@ function aplicarVales(entregas: Entrega[], vales: { data: string; idCarga: strin
     if (!a) continue;
     e.vales = a.n;
     e.valesRealizados = a.sim;
-    // A eficiência da operação continua SÓ pedidos (vales à parte, decisão de 23/11/2026 à noite).
+    // A pontualidade & entrega da operação continua SÓ pedidos (vales à parte, decisão de 23/11/2026 à noite).
   }
 }
 
-/** Vales ligados a operações num intervalo (só o necessário para a eficiência; comparativo). */
+/** Vales ligados a operações num intervalo (só o necessário para a pontualidade & entrega; comparativo). */
 async function valesLigados(sb: SupabaseClient, intervalo: Intervalo) {
   const r: { data: string; idCarga: string | null; status: string | null }[] = [];
   for (let de = 0; ; de += 1000) {
@@ -232,6 +232,40 @@ async function comCicloDosVales(sb: SupabaseClient, lista: Omit<BaseDados['vales
     const desfecho = daqui.some((x) => x.status === 'SIM') ? 'SIM' : ((daqui.at(-1)?.status ?? null) as 'SIM' | 'NÃO' | null);
     return { ...v, ida: dias.indexOf(v.data) + 1, proxima: dias.find((d) => d > v.data), desfecho };
   });
+}
+
+/**
+ * Ocorrências do SAC (aba Eficiência, 01/12/2026) cujo romaneio do Fusion cai no intervalo; as que não
+ * acharam romaneio entram pela data da ocorrência.
+ */
+async function carregarOcorrencias(sb: SupabaseClient, intervalo: Intervalo): Promise<BaseDados['ocorrencias']> {
+  const r: BaseDados['ocorrencias'] = [];
+  const { de: a, ate: b } = intervalo;
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb
+      .from('ocorrencias')
+      .select('data,nf,n,cliente_codigo,cliente,motivo,produto,codigo_produto,quantidade,valor_total,setor,conclusao,causador,placa,status_sac,data_romaneio,id_carga')
+      .or(`and(data_romaneio.gte.${a},data_romaneio.lte.${b}),and(data_romaneio.is.null,data.gte.${a},data.lte.${b})`)
+      .order('data')
+      .order('nf')
+      .order('n')
+      .range(de, de + 999);
+    // Tabela ainda não criada (migração 0029 pendente): aba vazia em vez de derrubar o dashboard.
+    if (error) {
+      if (/ocorrencias/.test(error.message) && /schema cache|does not exist/.test(error.message)) return [];
+      throw new Error(`Erro ao ler as ocorrências: ${error.message}`);
+    }
+    r.push(
+      ...(data ?? []).map((x) => ({
+        data: x.data, nf: x.nf, n: x.n, clienteCodigo: x.cliente_codigo ?? '', cliente: x.cliente ?? '', motivo: x.motivo ?? '', produto: x.produto ?? '',
+        codigoProduto: x.codigo_produto ?? '', quantidade: x.quantidade === null ? null : Number(x.quantidade), valorTotal: x.valor_total === null ? null : Number(x.valor_total),
+        setor: x.setor ?? '', conclusao: x.conclusao ?? '', causador: x.causador ?? '', placa: x.placa ?? '', statusSac: x.status_sac ?? '',
+        dataRomaneio: x.data_romaneio, idCarga: x.id_carga,
+      })),
+    );
+    if ((data ?? []).length < 1000) break;
+  }
+  return r;
 }
 
 /** Aba Financeiro: valores por operação (função financeiro_operacoes) e custos da equipe do intervalo. */
@@ -397,7 +431,7 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
 
   // Financeiro (regra 51): do período, ou do histórico inteiro.
   const todoIntervalo = intervalo ?? { de: '2000-01-01', ate: '2999-12-31' };
-  const [financeiro, vales] = await Promise.all([carregarFinanceiro(sb, todoIntervalo), carregarVales(sb, todoIntervalo)]);
+  const [financeiro, vales, ocorrencias] = await Promise.all([carregarFinanceiro(sb, todoIntervalo), carregarVales(sb, todoIntervalo), carregarOcorrencias(sb, todoIntervalo)]);
   aplicarVales(entregas, vales);
 
   const u = imp.data;
@@ -412,6 +446,7 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
     ultimaDataDevolucoes: ultimaDataComDevolucoes(datas),
     financeiro,
     vales,
+    ocorrencias,
     motivos: (mot.data ?? []) as MotivoCatalogo[],
     colaboradores: (col.data ?? []) as Colaborador[],
     avisos: (u?.avisos as Aviso[] | undefined) ?? [],
@@ -525,7 +560,7 @@ export async function carregarComparativo(sb: SupabaseClient, pedido: PedidoComp
   };
   const A: Lado = { intervalo: efetivo.a, fe: escolhidos(chaveA, eA).map(paraEntrega), fd: escolhidos(chaveA, dA).map(paraDevolucao), ciclo: vazio() };
   const B: Lado = { intervalo: efetivo.b, fe: escolhidos(chaveB, eB).map(paraEntrega), fd: escolhidos(chaveB, dB).map(paraDevolucao), ciclo: vazio() };
-  // Vales de cada operação nos dois lados (não mudam a eficiência; ficam à parte).
+  // Vales de cada operação nos dois lados (não mudam a pontualidade & entrega; ficam à parte).
   const [vA, vB] = await Promise.all([valesLigados(sb, efetivo.a), valesLigados(sb, efetivo.b)]);
   aplicarVales(A.fe, vA);
   aplicarVales(B.fe, vB);

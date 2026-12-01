@@ -51,10 +51,10 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], vales =
       <Kpis>
         <Kpi rotulo="Operações" valor={ops.length} contexto={`${dias.size} dia(s)`} />
         <Kpi rotulo="Pedidos" valor={fmtNum(t.pedidos)} contexto={`${fmtNum(t.realizadas)} realizados`} />
-        <Kpi rotulo="Eficiência (pedidos)" eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
+        <Kpi rotulo="Pontualidade & Entrega (pedidos)" eficiencia valor={fmtPct(t.eficiencia)} semaforo={t.semaforo} contexto={t.semaforo ? <Sinal semaforo={t.semaforo} /> : '—'} />
         {(t.vales ?? 0) > 0 && (
           <>
-            <Kpi rotulo="Eficiência dos vales" eficiencia valor={fmtPct(t.eficienciaVales)} semaforo={semaforo(t.eficienciaVales)} contexto={`${fmtNum(t.valesRealizados ?? 0)} de ${fmtNum(t.vales ?? 0)} vales realizados`} />
+            <Kpi rotulo="Pontualidade & Entrega dos vales" eficiencia valor={fmtPct(t.eficienciaVales)} semaforo={semaforo(t.eficienciaVales)} contexto={`${fmtNum(t.valesRealizados ?? 0)} de ${fmtNum(t.vales ?? 0)} vales realizados`} />
             <Kpi rotulo="Ponderada (pedidos + vales)" valor={fmtPct(t.eficienciaPonderada)} contexto="só para leitura do desempenho" />
           </>
         )}
@@ -120,7 +120,7 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], vales =
                     <td data-tom={op.reentrega ? 'reentrega' : undefined}>{op.reentrega}</td>
                     <td>{op.pendentes}</td>
                     {(op.vales ?? 0) > 0 && (
-                      <td title="Vales que saíram com esta operação (não entram na eficiência; ficam à parte)">
+                      <td title="Vales que saíram com esta operação (não entram na pontualidade & entrega; ficam à parte)">
                         {op.vales} ({op.valesRealizados ?? 0} realiz.) · vales {fmtPct(eficienciaVales(op))} · ponderada {fmtPct(eficienciaPonderada(op))}
                       </td>
                     )}
@@ -132,7 +132,7 @@ export function DetalheOperacoes({ detalhe, fe, devolucoes, saidas = [], vales =
             {(op.vales ?? 0) > 0 && (
               <p className={s.nfsRomaneio}>
                 <span className="rotulo">
-                  Vales nesta operação ({op.vales}, {op.valesRealizados ?? 0} realizados) · fora da eficiência da operação
+                  Vales nesta operação ({op.vales}, {op.valesRealizados ?? 0} realizados) · fora da pontualidade & entrega da operação
                 </span>{' '}
                 {vales
                   .filter((v) => v.data === op.data && v.idCarga === op.idCarga)

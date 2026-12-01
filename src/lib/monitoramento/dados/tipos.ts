@@ -1,4 +1,5 @@
 import type { Vale } from './vales';
+import type { OcorrenciaDoPeriodo } from './ocorrencias';
 import type { SaidaNF } from './reentregas';
 import type { Colaborador } from '@/lib/monitoramento/regras/vinculo';
 import type { Semaforo } from '@/lib/monitoramento/regras/indicadores';
@@ -20,11 +21,11 @@ export interface Entrega {
   cancelamento: number;
   reentrega: number;
   pendentes: number;
-  /** Vales que saíram junto (mesma placa no dia) e realizados: entram na eficiência (regra 55). */
+  /** Vales que saíram junto (mesma placa no dia) e realizados: entram na pontualidade & entrega (regra 55). */
   vales?: number;
   valesRealizados?: number;
   retornos: number;
-  /** Eficiência UNIFICADA: (realizadas + vales realizados) / (pedidos + vales). */
+  /** Pontualidade & Entrega UNIFICADA: (realizadas + vales realizados) / (pedidos + vales). */
   eficiencia: number | null;
   semaforo: Semaforo | null;
   recebidoPor: string;
@@ -131,6 +132,8 @@ export interface BaseDados {
   ultimaDataDevolucoes: string;
   /** Vales do período (itens 47 e 54), com a operação ligada pela placa (null = sem operação). */
   vales: ValeDoPeriodo[];
+  /** Ocorrências do SAC (aba Eficiência) cujo romaneio do Fusion cai no período (sem romaneio: pela data). */
+  ocorrencias: OcorrenciaDoPeriodo[];
   /** Aba Financeiro: valores por operação e custos da equipe do período. */
   financeiro: { operacoes: FinOperacao[]; custosEquipe: CustoEquipe[]; pagamentos: FinPagamento[] };
   /** Catálogo de motivos (aba MOTIVOS RETORNOS). */

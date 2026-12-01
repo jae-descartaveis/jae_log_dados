@@ -13,21 +13,21 @@ export interface Operacao {
   valesRealizados?: number;
 }
 
-/** Eficiência = realizadas / pedidos. Sem pedidos => null (não entra em médias). */
+/** Pontualidade & Entrega = realizadas / pedidos. Sem pedidos => null (não entra em médias). */
 export function eficiencia(realizadas: number, pedidos: number): number | null {
   return pedidos > 0 ? realizadas / pedidos : null;
 }
 
 /**
- * Eficiência da operação = SÓ PEDIDOS: realizadas / pedidos. Decisão de 23/11/2026 (noite), revendo a regra 55:
- * os vales NÃO entram mais na eficiência geral; ficam à parte como eficiência dos vales, e a ponderada de ambos
+ * Pontualidade & Entrega da operação = SÓ PEDIDOS: realizadas / pedidos. Decisão de 23/11/2026 (noite), revendo a regra 55:
+ * os vales NÃO entram mais na pontualidade & entrega geral; ficam à parte como pontualidade & entrega dos vales, e a ponderada de ambos
  * aparece só no detalhe da rota e na aba Rotas, para dar ideia do desempenho.
  */
 export function eficienciaOp(op: Pick<Operacao, 'realizadas' | 'pedidos'>): number | null {
   return eficiencia(op.realizadas, op.pedidos);
 }
 
-/** Eficiência dos vales: vales realizados / vales (null sem vale). */
+/** Pontualidade & Entrega dos vales: vales realizados / vales (null sem vale). */
 export function eficienciaVales(op: Pick<Operacao, 'vales' | 'valesRealizados'>): number | null {
   return eficiencia(op.valesRealizados ?? 0, op.vales ?? 0);
 }
@@ -42,7 +42,7 @@ export function retornos(op: Pick<Operacao, 'cancelamento' | 'reentrega'>): numb
   return op.cancelamento + op.reentrega;
 }
 
-/** Semáforo de qualquer eficiência (linha ou consolidada). Sempre recalculado —
+/** Semáforo de qualquer pontualidade & entrega (linha ou consolidada). Sempre recalculado —
  *  a coluna SEMÁFORO da planilha é só conferência. */
 export function semaforo(ef: number | null): Semaforo | null {
   if (ef === null) return null;
@@ -52,7 +52,7 @@ export function semaforo(ef: number | null): Semaforo | null {
 }
 
 /**
- * Consolida várias operações. A eficiência do grupo é Σ(realizadas) / Σ(pedidos)
+ * Consolida várias operações. A pontualidade & entrega do grupo é Σ(realizadas) / Σ(pedidos)
  * (média ponderada), NUNCA a média simples das porcentagens das linhas.
  */
 export function consolidar(ops: Operacao[]) {
@@ -68,7 +68,7 @@ export function consolidar(ops: Operacao[]) {
     }),
     { pedidos: 0, realizadas: 0, cancelamento: 0, reentrega: 0, pendentes: 0, vales: 0, valesRealizados: 0 },
   );
-  // Eficiência geral = só pedidos; vales à parte (decisão de 23/11/2026, noite).
+  // Pontualidade & Entrega geral = só pedidos; vales à parte (decisão de 23/11/2026, noite).
   const ef = eficienciaOp(t);
   return { ...t, operacoes: ops.length, retornos: retornos(t), eficiencia: ef, semaforo: semaforo(ef), eficienciaVales: eficienciaVales(t), eficienciaPonderada: eficienciaPonderada(t) };
 }

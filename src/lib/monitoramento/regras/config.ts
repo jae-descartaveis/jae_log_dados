@@ -6,7 +6,7 @@
  * Ver docs/monitoramento/REGRAS_DE_NEGOCIO.md §0 e §3.
  */
 
-/** Semáforo de eficiência: régua única para operação, dia, rota, ajudante e período.
+/** Semáforo de pontualidade & entrega: régua única para operação, dia, rota, ajudante e período.
  *  Origem: quadro "PARÂMETRO" da aba DASHBOARD da planilha. */
 export const SEMAFORO = {
   verde: 0.98, // >= 98% (meta JAE)
@@ -14,10 +14,10 @@ export const SEMAFORO = {
   // abaixo de 95% => VERMELHO
 } as const;
 
-/** Meta de eficiência usada em alertas e no selo "Meta atingida". */
+/** Meta de pontualidade & entrega usada em alertas e no selo "Meta atingida". */
 export const META_EFICIENCIA = SEMAFORO.verde;
 
-/** Rotas/ajudantes com eficiência abaixo disso entram na lista de atenção (= início do vermelho). */
+/** Rotas/ajudantes com pontualidade & entrega abaixo disso entram na lista de atenção (= início do vermelho). */
 export const LIMITE_ATENCAO = SEMAFORO.amarelo;
 
 /** Tolerância ao comparar a coluna "%" da planilha com o valor recalculado. */

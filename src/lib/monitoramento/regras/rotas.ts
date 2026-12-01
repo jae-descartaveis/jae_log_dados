@@ -8,7 +8,7 @@ import { chave } from './normalizacao';
  *   "ZONA SUL (LAGOA)" = "ZONA SUL LAGOA"         -> unifica
  *   "BARRA" x "BARRA OLIMPICA"                    -> NÃO unifica (palavras diferentes)
  *   "TIJUCA" x "TIJUCA/SAO CRISTOVAO"             -> NÃO unifica ("/" junta outra rota)
- * Rotas unificadas somam pedidos e realizadas, então a eficiência é a média ponderada.
+ * Rotas unificadas somam pedidos e realizadas, então a pontualidade & entrega é a média ponderada.
  */
 const ABREVIACOES: [RegExp, string][] = [
   [/\bJD\b/g, 'JARDIM'],

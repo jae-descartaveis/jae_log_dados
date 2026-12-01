@@ -201,19 +201,19 @@ export const INDICADORES: Indicador[] = [
     ajuda: 'Linhas da planilha diária: um veículo fazendo uma rota em um dia.',
   },
   {
-    id: 'eficiencia', grupo: 'Operação', rotulo: 'Eficiência', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
+    id: 'eficiencia', grupo: 'Operação', rotulo: 'Pontualidade & Entrega', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
     valor: (fe) => consolidar(fe).eficiencia,
     ajuda: 'Realizadas ÷ pedidos no período inteiro. A diferença é em pontos percentuais (p.p.).',
   },
   {
     id: 'rotasVerde', grupo: 'Rotas', rotulo: 'Rotas no verde', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
     valor: (fe) => pctRotas(fe, 'VERDE'),
-    ajuda: 'Porcentagem das rotas com eficiência consolidada de 98% ou mais no período.',
+    ajuda: 'Porcentagem das rotas com pontualidade & entrega consolidada de 98% ou mais no período.',
   },
   {
     id: 'rotasVermelho', grupo: 'Rotas', rotulo: 'Rotas no vermelho', formato: 'pct', direcao: 'desce', proporcao: null, fonte: 'operacao',
     valor: (fe) => pctRotas(fe, 'VERMELHO'),
-    ajuda: 'Porcentagem das rotas com eficiência consolidada abaixo de 95% no período.',
+    ajuda: 'Porcentagem das rotas com pontualidade & entrega consolidada abaixo de 95% no período.',
   },
   {
     id: 'ocorrencias', grupo: 'Devoluções', rotulo: 'Ocorrências', formato: 'num', direcao: 'desce', proporcao: 'cem_pedidos', fonte: 'devolucoes',
@@ -268,15 +268,15 @@ export const INDICADORES: Indicador[] = [
   {
     id: 'rotasAbaixo', grupo: 'Rotas', rotulo: 'Rotas abaixo de 95%', formato: 'num', direcao: 'desce', proporcao: null, fonte: 'operacao',
     valor: (fe) => porRota(fe).filter((r) => r.eficiencia !== null && r.eficiencia < 0.95).length,
-    ajuda: 'Quantidade de rotas com eficiência consolidada abaixo de 95% no período.',
+    ajuda: 'Quantidade de rotas com pontualidade & entrega consolidada abaixo de 95% no período.',
   },
   {
-    id: 'eficienciaMediaRotas', grupo: 'Rotas', rotulo: 'Eficiência média das rotas', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
+    id: 'eficienciaMediaRotas', grupo: 'Rotas', rotulo: 'Pontualidade & Entrega média das rotas', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
     valor: (fe) => {
       const efs = porRota(fe).map((r) => r.eficiencia).filter((x): x is number => x !== null);
       return efs.length ? efs.reduce((a, x) => a + x, 0) / efs.length : null;
     },
-    ajuda: 'Média simples da eficiência de cada rota (cada rota pesa igual, independente do volume).',
+    ajuda: 'Média simples da pontualidade & entrega de cada rota (cada rota pesa igual, independente do volume).',
   },
   {
     id: 'pedidosPorRota', grupo: 'Rotas', rotulo: 'Média de pedidos por rota', formato: 'num', direcao: 'neutro', proporcao: null, fonte: 'operacao',
@@ -287,12 +287,12 @@ export const INDICADORES: Indicador[] = [
     ajuda: 'Pedidos ÷ rotas atendidas no período.',
   },
   {
-    id: 'piorRota', grupo: 'Rotas', rotulo: 'Eficiência da pior rota', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
+    id: 'piorRota', grupo: 'Rotas', rotulo: 'Pontualidade & Entrega da pior rota', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
     valor: (fe) => {
       const efs = porRota(fe).filter((r) => r.pedidos >= 10).map((r) => r.eficiencia).filter((x): x is number => x !== null);
       return efs.length ? Math.min(...efs) : null;
     },
-    ajuda: 'Menor eficiência consolidada entre as rotas com pelo menos 10 pedidos no período. Abra para ver qual rota e o que mudou.',
+    ajuda: 'Menor pontualidade & entrega consolidada entre as rotas com pelo menos 10 pedidos no período. Abra para ver qual rota e o que mudou.',
   },
   {
     id: 'pedidosPorOperacao', grupo: 'Operação', rotulo: 'Pedidos por operação', formato: 'num', direcao: 'neutro', proporcao: null, fonte: 'operacao',
@@ -311,12 +311,12 @@ export const INDICADORES: Indicador[] = [
     ajuda: 'Vales com STATUS SIM.',
   },
   {
-    id: 'eficienciaVales', grupo: 'Vales', rotulo: 'Eficiência dos vales', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
+    id: 'eficienciaVales', grupo: 'Vales', rotulo: 'Pontualidade & Entrega dos vales', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
     valor: (fe) => consolidar(fe).eficienciaVales,
-    ajuda: 'Vales realizados ÷ vales levados. Não entra na eficiência oficial.',
+    ajuda: 'Vales realizados ÷ vales levados. Não entra na pontualidade & entrega oficial.',
   },
   {
-    id: 'ponderada', grupo: 'Vales', rotulo: 'Eficiência ponderada', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
+    id: 'ponderada', grupo: 'Vales', rotulo: 'Pontualidade & Entrega ponderada', formato: 'pct', direcao: 'sobe', proporcao: null, fonte: 'operacao',
     valor: (fe) => consolidar(fe).eficienciaPonderada,
     ajuda: '(Realizadas + vales realizados) ÷ (pedidos + vales). Só para leitura do desempenho.',
   },

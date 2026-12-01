@@ -69,7 +69,7 @@ export function GraficoPedidosRealizadas({ rotulos, pedidos, realizadas }: { rot
  *  - dias seguidos com operação: linha verde contínua;
  *  - passando por dia(s) sem operação: linha verde TRACEJADA ligando os pontos;
  *  - quando o dia que faltava é importado depois, ele entra no lugar e a linha volta a ser contínua.
- * Eficiência: pontos e linha coloridos pelo semáforo (a linha troca de cor ao cruzar 98% e 95%).
+ * Pontualidade & Entrega: pontos e linha coloridos pelo semáforo (a linha troca de cor ao cruzar 98% e 95%).
  */
 export function GraficoLinhaDias(props: {
   rotulos: string[];
@@ -128,7 +128,7 @@ export function GraficoLinhaDias(props: {
     {
       label: props.rotulo,
       data: dados,
-      // Eficiência: a linha muda de cor exatamente onde cruza a meta (98%) e o limite (95%).
+      // Pontualidade & Entrega: a linha muda de cor exatamente onde cruza a meta (98%) e o limite (95%).
       borderColor: pct
         ? (ctx) => {
             const { chart } = ctx;

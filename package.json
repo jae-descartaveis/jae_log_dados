@@ -15,7 +15,8 @@
     "custos": "tsx scripts/monitoramento/custos-google.ts",
     "revisar-reentregas": "tsx scripts/monitoramento/revisar-reentregas.ts",
     "vales": "tsx scripts/monitoramento/vales-google.ts",
-    "devolucoes": "tsx scripts/monitoramento/devolucoes-google.ts"
+    "devolucoes": "tsx scripts/monitoramento/devolucoes-google.ts",
+    "ocorrencias": "tsx scripts/monitoramento/ocorrencias-google.ts"
   },
   "dependencies": {
     "@carbon/icons-react": "^11.53.0",

@@ -37,6 +37,7 @@ export default async function PaginaRelatorio({ searchParams }: { searchParams: 
       ultimaDataDevolucoes={base.ultimaDataDevolucoes}
       financeiro={base.financeiro}
       vales={base.vales}
+      ocorrencias={base.ocorrencias}
       filtrosTexto={descreverFiltros(cfg.filtros)}
       geradoEm={geradoEm}
       geradoPor={usuario.nome}

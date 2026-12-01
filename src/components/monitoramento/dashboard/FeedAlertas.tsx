@@ -46,7 +46,7 @@ const NIVEIS: Record<Nivel, { rotulo: string; cor: string; bg: string }> = {
 };
 const TEMAS: Record<Tema, string> = {
   comparacoes: 'Comparações',
-  eficiencia: 'Eficiência',
+  eficiencia: 'Pontualidade & Entrega',
   rotas: 'Rotas',
   equipe: 'Equipe',
   motivos: 'Motivos',
@@ -130,7 +130,7 @@ export function compararPontos(atual: Ponto, ref: Ponto, idBase: string, refDesc
   const A: AlertaFeed[] = [];
   if (!atual.fe.length || !ref.fe.length) return A;
   const ta = consolidar(ref.fe), tb = consolidar(atual.fe);
-  // Eficiência geral.
+  // Pontualidade & Entrega geral.
   if (ta.eficiencia !== null && tb.eficiencia !== null && Math.abs(tb.eficiencia - ta.eficiencia) >= 0.015) {
     const d = tb.eficiencia - ta.eficiencia;
     const motivo = explicar(ref, atual, false);
@@ -138,7 +138,7 @@ export function compararPontos(atual: Ponto, ref: Ponto, idBase: string, refDesc
       id: `${idBase}Ef`,
       nivel: d <= -0.03 ? 'critico' : d < 0 ? 'atencao' : 'info',
       temas: ['comparacoes', 'eficiencia'],
-      titulo: `Eficiência ${d < 0 ? 'caiu' : 'subiu'} frente a ${refDesc}`,
+      titulo: `Pontualidade & Entrega ${d < 0 ? 'caiu' : 'subiu'} frente a ${refDesc}`,
       descricao: `${fmtPct(ta.eficiencia)} em ${ref.rotulo} → ${fmtPct(tb.eficiencia)} em ${atual.rotulo} (${d < 0 ? '−' : '+'}${pp(Math.abs(d))}).`,
       destaque: `${d < 0 ? '−' : '+'}${pp(Math.abs(d))}`,
       linhas: motivo,
@@ -162,7 +162,7 @@ export function compararPontos(atual: Ponto, ref: Ponto, idBase: string, refDesc
       nivel: piores[0].a - piores[0].b >= 0.15 ? 'critico' : 'atencao',
       temas: ['comparacoes', 'rotas', 'eficiencia'],
       titulo: `Rotas que pioraram frente a ${refDesc}`,
-      descricao: `${piores.length} rota(s) perderam 5 p.p. ou mais de eficiência entre ${ref.rotulo} e ${atual.rotulo}.`,
+      descricao: `${piores.length} rota(s) perderam 5 p.p. ou mais de pontualidade & entrega entre ${ref.rotulo} e ${atual.rotulo}.`,
       destaque: fmtNum(piores.length),
       linhas: piores.slice(0, 5).map((p) => [p.rota, `${fmtPct(p.a)} → ${fmtPct(p.b)} · ${p.motivo.map(([, t]) => t).join('; ') || 'sem diferença clara de volume, equipe ou motivo'}`]),
       recomendacao: recomendarComparacao(`a rota ${piores[0].rota}`, piores[0].motivo),
@@ -180,7 +180,7 @@ export function compararPontos(atual: Ponto, ref: Ponto, idBase: string, refDesc
       nivel: 'info',
       temas: ['comparacoes', 'padroes'],
       titulo: `Volume de pedidos ${v > 0 ? 'subiu' : 'caiu'} frente a ${refDesc}`,
-      descricao: `${fmtNum(ta.pedidos)} pedidos em ${ref.rotulo} → ${fmtNum(tb.pedidos)} em ${atual.rotulo} (${v > 0 ? '+' : '−'}${fmtPct(Math.abs(v), 0)}). Eficiência ${fmtPct(ta.eficiencia)} → ${fmtPct(tb.eficiencia)}.`,
+      descricao: `${fmtNum(ta.pedidos)} pedidos em ${ref.rotulo} → ${fmtNum(tb.pedidos)} em ${atual.rotulo} (${v > 0 ? '+' : '−'}${fmtPct(Math.abs(v), 0)}). Pontualidade & Entrega ${fmtPct(ta.eficiencia)} → ${fmtPct(tb.eficiencia)}.`,
       destaque: `${v > 0 ? '+' : '−'}${fmtPct(Math.abs(v), 0)}`,
       linhas: mov.map(([r, n]) => [r, `${n > 0 ? '+' : ''}${fmtNum(n)} pedidos`]),
     });
@@ -242,21 +242,21 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
     return `Revisar ${alvo} com foco em "${top[0]}"${setor ? ` (setor ${setor})` : ''}, que responde por ${top[1]} de ${devs.length} devolução(ões).`;
   };
   const opsDaRota = (r: string) => fe.filter((e) => e.rota === r);
-  // Vales ligados à eficiência da rota (pedido de 24/11/2026): vales realizados e ponderada ao lado dos pedidos.
+  // Vales ligados à pontualidade & entrega da rota (pedido de 24/11/2026): vales realizados e ponderada ao lado dos pedidos.
   const textoVales = (r: string) => {
     const x = v.porRota.get(r);
     if (!x || !x.vales) return '';
     return ` · vales ${x.sim}/${x.vales} (${fmtPct(x.sim / x.vales, 0)}), ponderada ${fmtPct(eficiencia(x.realizadas + x.sim, x.pedidos + x.vales))}`;
   };
 
-  // ============ Eficiência e rotas
+  // ============ Pontualidade & Entrega e rotas
   if (efGeral !== null && efGeral < META_EFICIENCIA) {
     A.push({
       id: 'efGeral',
       nivel: semaforo(efGeral) === 'VERMELHO' ? 'critico' : 'atencao',
       temas: ['eficiencia'],
-      titulo: 'Eficiência do período abaixo da meta',
-      descricao: `A eficiência ficou em ${fmtPct(efGeral)}, ${pp(META_EFICIENCIA - efGeral)} abaixo da meta de ${meta}: ${fmtNum(geral.retornos)} pedido(s) retornaram de ${fmtNum(geral.pedidos)}.`,
+      titulo: 'Pontualidade & Entrega do período abaixo da meta',
+      descricao: `A pontualidade & entrega ficou em ${fmtPct(efGeral)}, ${pp(META_EFICIENCIA - efGeral)} abaixo da meta de ${meta}: ${fmtNum(geral.retornos)} pedido(s) retornaram de ${fmtNum(geral.pedidos)}.`,
       destaque: fmtPct(efGeral),
     });
   }
@@ -297,7 +297,7 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
     }
   }
 
-  // Rotas abaixo da meta que também falham nos vales (eficiência × vales).
+  // Rotas abaixo da meta que também falham nos vales (pontualidade & entrega × vales).
   const falhamVales = abaixo.filter((r) => {
     const x = v.porRota.get(r.chave);
     return x && x.vales >= 2 && x.sim / x.vales < META_EFICIENCIA;
@@ -316,7 +316,7 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
     });
   }
 
-  // Rota de alto valor abaixo da meta (cruzamento eficiência × entradas).
+  // Rota de alto valor abaixo da meta (cruzamento pontualidade & entrega × entradas).
   const valiosasAbaixo = abaixo.filter((r) => valiosa(r.chave));
   if (valiosasAbaixo.length) {
     A.push({
@@ -375,7 +375,7 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
     }
   }
 
-  // ============ Equipe: motorista afetando a eficiência de várias rotas
+  // ============ Equipe: motorista afetando a pontualidade & entrega de várias rotas
   const porMotorista = new Map<string, Entrega[]>();
   for (const e of fe) {
     if (!e.motorista) continue;
@@ -398,9 +398,9 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
       id: `motorista-${m.nome}`,
       nivel: val ? 'critico' : 'atencao',
       temas: val ? ['equipe', 'eficiencia', 'rotas', 'financeiro'] : ['equipe', 'eficiencia', 'rotas'],
-      titulo: `Motorista afetando a eficiência de ${m.rotasRuins.length} rotas`,
+      titulo: `Motorista afetando a pontualidade & entrega de ${m.rotasRuins.length} rotas`,
       descricao:
-        `${m.nome} ficou abaixo da meta em ${m.rotasRuins.length} rota(s) diferentes, com eficiência de ${fmtPct(m.ef)} contra ${fmtPct(efGeral)} do período.` +
+        `${m.nome} ficou abaixo da meta em ${m.rotasRuins.length} rota(s) diferentes, com pontualidade & entrega de ${fmtPct(m.ef)} contra ${fmtPct(efGeral)} do período.` +
         (val ? ` Uma delas é ${val}, entre as rotas de maior valor (${fmtMoeda(entradasRota.get(val) ?? 0)} em entradas).` : ' O padrão acompanha a pessoa, não a rota.'),
       destaque: fmtPct(m.ef),
       linhas: m.rotasRuins.slice(0, 5).map((r) => {
@@ -702,7 +702,7 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
       });
     }
   }
-  // Dia da semana de menor eficiência (precisa de ao menos 2 ocorrências de cada dia).
+  // Dia da semana de menor pontualidade & entrega (precisa de ao menos 2 ocorrências de cada dia).
   const porDiaSemana = new Map<number, Entrega[]>();
   for (const e of fe) {
     const w = diaSemana(e.data);
@@ -718,15 +718,15 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
         id: 'diaSemana',
         nivel: 'atencao',
         temas: ['padroes', 'eficiencia'],
-        titulo: `${DIA_SEMANA[pior.w][0].toUpperCase()}${DIA_SEMANA[pior.w].slice(1)} é o dia de menor eficiência`,
-        descricao: `Nas ${DIA_SEMANA[pior.w]}s do período a eficiência foi ${fmtPct(pior.ef)}, ${pp(efGeral - pior.ef)} abaixo da média. O padrão se repete em mais de uma semana.`,
+        titulo: `${DIA_SEMANA[pior.w][0].toUpperCase()}${DIA_SEMANA[pior.w].slice(1)} é o dia de menor pontualidade & entrega`,
+        descricao: `Nas ${DIA_SEMANA[pior.w]}s do período a pontualidade & entrega foi ${fmtPct(pior.ef)}, ${pp(efGeral - pior.ef)} abaixo da média. O padrão se repete em mais de uma semana.`,
         destaque: fmtPct(pior.ef),
         linhas: efs.sort((a, b) => a.w - b.w).map((x) => [DIA_SEMANA[x.w], `${fmtPct(x.ef)} · ${fmtNum(Math.round(x.ped))} pedidos/dia`]),
         novo: true,
       });
     }
   }
-  // Volume × eficiência: dias acima da mediana de pedidos × dias abaixo.
+  // Volume × pontualidade & entrega: dias acima da mediana de pedidos × dias abaixo.
   if (porDia.length >= 4) {
     const ped = porDia.map((x) => x.pedidos).sort((a, b) => a - b);
     const mediana = ped[Math.floor(ped.length / 2)];
@@ -739,8 +739,8 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
         id: 'volumeEficiencia',
         nivel: 'atencao',
         temas: ['padroes', 'eficiencia'],
-        titulo: 'A eficiência cai nos dias de maior volume',
-        descricao: `Nos dias com ${fmtNum(mediana)} pedidos ou mais, a eficiência foi ${fmtPct(efA)}; nos dias mais leves, ${fmtPct(efB)} (${pp(efB - efA)} de diferença). A operação perde qualidade quando o volume sobe.`,
+        titulo: 'A pontualidade & entrega cai nos dias de maior volume',
+        descricao: `Nos dias com ${fmtNum(mediana)} pedidos ou mais, a pontualidade & entrega foi ${fmtPct(efA)}; nos dias mais leves, ${fmtPct(efB)} (${pp(efB - efA)} de diferença). A operação perde qualidade quando o volume sobe.`,
         destaque: `−${pp(efB - efA)}`,
         novo: true,
       });
@@ -759,12 +759,12 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
         titulo: 'Altas e baixas de volume',
         descricao: `A média do período é de ${fmtNum(Math.round(m))} pedidos por dia. ${picos.length} dia(s) ficaram 30% acima e ${quedas.length} dia(s) 30% abaixo.`,
         destaque: `${picos.length} ↑ · ${quedas.length} ↓`,
-        linhas: [...picos.map((x) => [fmtData(x.chave), `alta: ${fmtNum(x.pedidos)} pedidos (+${fmtPct(x.pedidos / m - 1, 0)}) · eficiência ${fmtPct(x.eficiencia)}`] as [string, string]),
-          ...quedas.map((x) => [fmtData(x.chave), `baixa: ${fmtNum(x.pedidos)} pedidos (−${fmtPct(1 - x.pedidos / m, 0)}) · eficiência ${fmtPct(x.eficiencia)}`] as [string, string])].slice(0, 8),
+        linhas: [...picos.map((x) => [fmtData(x.chave), `alta: ${fmtNum(x.pedidos)} pedidos (+${fmtPct(x.pedidos / m - 1, 0)}) · pontualidade & entrega ${fmtPct(x.eficiencia)}`] as [string, string]),
+          ...quedas.map((x) => [fmtData(x.chave), `baixa: ${fmtNum(x.pedidos)} pedidos (−${fmtPct(1 - x.pedidos / m, 0)}) · pontualidade & entrega ${fmtPct(x.eficiencia)}`] as [string, string])].slice(0, 8),
         novo: true,
       });
     }
-    // Queda brusca de eficiência de um dia para o seguinte.
+    // Queda brusca de pontualidade & entrega de um dia para o seguinte.
     let pior: { de: string; para: string; a: number; b: number } | null = null;
     for (let i = 1; i < porDia.length; i++) {
       const a = porDia[i - 1].eficiencia;
@@ -777,8 +777,8 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
         id: 'quedaBrusca',
         nivel: 'atencao',
         temas: ['padroes', 'eficiencia'],
-        titulo: `Queda brusca de eficiência em ${fmtData(pior.para)}`,
-        descricao: `A eficiência caiu de ${fmtPct(pior.a)} em ${fmtData(pior.de)} para ${fmtPct(pior.b)} em ${fmtData(pior.para)} (${pp(pior.a - pior.b)}), a maior queda de um dia para o outro no período.`,
+        titulo: `Queda brusca de pontualidade & entrega em ${fmtData(pior.para)}`,
+        descricao: `A pontualidade & entrega caiu de ${fmtPct(pior.a)} em ${fmtData(pior.de)} para ${fmtPct(pior.b)} em ${fmtData(pior.para)} (${pp(pior.a - pior.b)}), a maior queda de um dia para o outro no período.`,
         destaque: `−${pp(pior.a - pior.b)}`,
         novo: true,
       });
@@ -799,9 +799,9 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
         nivel: 'critico',
         temas: ['financeiro', 'rotas', 'eficiencia'],
         titulo: 'Rotas caras e abaixo da meta',
-        descricao: `${carasRuins.length} rota(s) gastam proporcionalmente 50% mais que a média (custo de ${fmtPct(pctCustoGeral)} das entradas no período) e ainda ficaram abaixo da meta de eficiência.`,
+        descricao: `${carasRuins.length} rota(s) gastam proporcionalmente 50% mais que a média (custo de ${fmtPct(pctCustoGeral)} das entradas no período) e ainda ficaram abaixo da meta de pontualidade & entrega.`,
         destaque: fmtNum(carasRuins.length),
-        linhas: carasRuins.slice(0, 5).map((r) => [r.rota, `custo ${fmtPct(r.custo / r.entradas)} das entradas · eficiência ${fmtPct(efRota.get(r.rota)?.eficiencia ?? null)} · ${textoMotivos(devsDasOps(opsDaRota(r.rota)))}`]),
+        linhas: carasRuins.slice(0, 5).map((r) => [r.rota, `custo ${fmtPct(r.custo / r.entradas)} das entradas · pontualidade & entrega ${fmtPct(efRota.get(r.rota)?.eficiencia ?? null)} · ${textoMotivos(devsDasOps(opsDaRota(r.rota)))}`]),
         recomendacao: `Revisar custo e operação de ${carasRuins[0].rota}. ${recomendar('a rota', devsDasOps(opsDaRota(carasRuins[0].rota)))}`,
         novo: true,
       });
@@ -896,7 +896,7 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
       id: 'rotaDiasSeguidos',
       nivel: top.a - top.b >= 0.15 ? 'critico' : 'atencao',
       temas: ['comparacoes', 'rotas', 'eficiencia'],
-      titulo: 'Mesma rota, dias seguidos: queda de eficiência',
+      titulo: 'Mesma rota, dias seguidos: queda de pontualidade & entrega',
       descricao: `${quedasRota.length} rota(s) caíram 5 p.p. ou mais de uma operação para a seguinte. A maior foi ${top.rota}: ${fmtPct(top.a)} em ${fmtData(top.d1)} → ${fmtPct(top.b)} em ${fmtData(top.d2)}.`,
       destaque: `−${pp(top.a - top.b)}`,
       linhas: quedasRota.slice(0, 5).map((q) => [q.rota, `${fmtData(q.d1)} ${fmtPct(q.a)} → ${fmtData(q.d2)} ${fmtPct(q.b)} · ${q.motivo.map(([, t]) => t).join('; ') || 'sem diferença clara de volume, equipe ou motivo'}`]),
@@ -924,7 +924,7 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
       nivel: a - b >= 0.06 ? 'critico' : 'atencao',
       temas: ['comparacoes', 'eficiencia', 'padroes'],
       titulo: `${DIA_SEMANA[diaSemana(d2)][0].toUpperCase()}${DIA_SEMANA[diaSemana(d2)].slice(1)} contra a da semana anterior`,
-      descricao: `A eficiência foi de ${fmtPct(a)} em ${fmtData(d1)} para ${fmtPct(b)} em ${fmtData(d2)}, o mesmo dia da semana seguinte (${pp(a - b)}).`,
+      descricao: `A pontualidade & entrega foi de ${fmtPct(a)} em ${fmtData(d1)} para ${fmtPct(b)} em ${fmtData(d2)}, o mesmo dia da semana seguinte (${pp(a - b)}).`,
       destaque: `−${pp(a - b)}`,
       linhas: motivo,
       recomendacao: recomendarComparacao(`a operação de ${fmtData(d2)}`, motivo),
@@ -947,7 +947,7 @@ export function gerarAlertas(c: Contexto, fin: Fin, v: Vales, im: Impacto): Aler
       id: 'valesGeral',
       nivel: 'critico',
       temas: ['vales', 'eficiencia'],
-      titulo: 'Na ponderada, os vales mudam a faixa da eficiência do período',
+      titulo: 'Na ponderada, os vales mudam a faixa da pontualidade & entrega do período',
       descricao: `Só pedidos (oficial): ${faixa(im.geral.antes)}. Ponderada com os vales: ${faixa(im.geral.depois)}.`,
       destaque: `${fmtPct(im.geral.antes)} → ${fmtPct(im.geral.depois)}`,
     });

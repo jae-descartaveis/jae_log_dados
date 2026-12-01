@@ -134,9 +134,9 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 | Pasta | Arquivos |
 |---|---|
 | `regras/` (regras de negócio puras) | `config.ts` (parâmetros), `indicadores.ts` (eficiência, semáforo), `normalizacao.ts` (limpeza de texto), `rotas.ts` (unificação de rotas), `calendario.ts`, `vinculo.ts` (próprios × externos) |
-| `dados/` (leitura e agregação) | `fonte-banco.ts` (carrega o período do banco), `agregacoes.ts`, `filtros.ts`, `tipos.ts`, `ligacao.ts` (devolução ↔ operação), `reentregas.ts`, `conferencia-devolucoes.ts`, `vales.ts`, `comparativo.ts` |
-| `importacao/` (porta única de dados) | `gravar.ts` (grava qualquer carga), `parser.ts` + `layout-planilha.ts` (planilha Excel), `ids-repetidos.ts`, `fusion.ts`, `custos.ts`, `vales.ts` |
-| `google/` (planilhas online) | `planilha-diaria.ts`, `planilha-devolucoes.ts`, `planilha-vales.ts`, `planilha-custos.ts` |
+| `dados/` (leitura e agregação) | `fonte-banco.ts` (carrega o período do banco), `agregacoes.ts`, `filtros.ts`, `tipos.ts`, `ligacao.ts` (devolução ↔ operação), `reentregas.ts`, `conferencia-devolucoes.ts`, `vales.ts`, `ocorrencias.ts` (eficiência), `comparativo.ts` |
+| `importacao/` (porta única de dados) | `gravar.ts` (grava qualquer carga), `parser.ts` + `layout-planilha.ts` (planilha Excel), `ids-repetidos.ts`, `fusion.ts`, `custos.ts`, `vales.ts`, `ocorrencias.ts` |
+| `google/` (planilhas online) | `planilha-diaria.ts`, `planilha-devolucoes.ts`, `planilha-vales.ts`, `planilha-custos.ts`, `planilha-ocorrencias.ts` (aba OCORRENCIAS do SAC) |
 | `relatorios/` | `config.ts` (configuração do PDF na URL), `baixar.ts` |
 
 **Scripts** (`scripts/monitoramento/`, rodar com `npm run <nome>`):
@@ -146,6 +146,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 | `importar` | `importar-planilha.ts` | Carga de `.xlsx` pelo terminal (`--previa` simula) |
 | `corte-google` | `corte-google.ts` | Corte das 22h: grava o dia da planilha diária |
 | `devolucoes` · `vales` · `custos` | `devolucoes-google.ts` · `vales-google.ts` · `custos-google.ts` | Grava devoluções, vales e custos da equipe |
+| `ocorrencias` | `ocorrencias-google.ts` | Grava as ocorrências do SAC e liga cada NF ao romaneio do Fusion (aba Eficiência) |
 | `fusion` | `fusion-romaneios.ts` | Robô do Fusion DMS (romaneios e pedidos) |
 | `checar-google` | `checar-google.ts` | Testa o acesso da conta de serviço |
 | `revisar-reentregas` | `revisar-reentregas.ts` | Revisão de reentregas paradas (gera CSV local) |

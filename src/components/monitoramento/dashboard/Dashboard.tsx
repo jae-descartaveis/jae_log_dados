@@ -1,6 +1,6 @@
 'use client';
 
-import { Calendar, CurrencyDollar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Filter, Renew, Reset, Table, Ticket, UserMultiple, WarningAlt } from '@carbon/icons-react';
+import { Calendar, CurrencyDollar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Filter, Renew, Reset, Table, TaskComplete, Ticket, UserMultiple, WarningAlt } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { Topo } from '@/components/comum/Topo';
@@ -22,6 +22,7 @@ const ICONE: Record<Aba, typeof IcoResumo> = {
   alertas: WarningAlt,
   dia: Calendar,
   rotas: Delivery,
+  eficiencia: TaskComplete,
   equipe: UserMultiple,
   devolucoes: Renew,
   vales: Ticket,
@@ -86,6 +87,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       ultimaDataDevolucoes: base.ultimaDataDevolucoes,
       financeiro: base.financeiro,
       vales: base.vales,
+      ocorrencias: base.ocorrencias,
       avisos: base.avisos,
       filtros: f,
       abrirDetalhe: (d: Detalhe) => setDetalhe(d),
@@ -97,7 +99,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fe, fd, visao, periodo, base.motivos, base.colaboradores, base.devolucoesCiclo, base.saidasNF, base.ultimaDataDevolucoes, base.financeiro, base.vales, base.avisos, f],
+    [fe, fd, visao, periodo, base.motivos, base.colaboradores, base.devolucoesCiclo, base.saidasNF, base.ultimaDataDevolucoes, base.financeiro, base.vales, base.ocorrencias, base.avisos, f],
   );
 
   // Ao trocar a visão, abre o período (dia/semana/mês) do último dia com operação.
@@ -213,7 +215,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
 
 
 function exportarCsv(linhas: Entrega[], periodo: string) {
-  const cab = ['Data', 'ID', 'Veículo', 'Motorista', 'Ajudante', 'Ajudante 2', 'Rota', 'Pedidos', 'Realizadas', 'Cancelamento', 'Reentrega', 'Pendentes', 'Eficiência', 'Semáforo', 'Recebido por', 'Status'];
+  const cab = ['Data', 'ID', 'Veículo', 'Motorista', 'Ajudante', 'Ajudante 2', 'Rota', 'Pedidos', 'Realizadas', 'Cancelamento', 'Reentrega', 'Pendentes', 'Pontualidade & Entrega', 'Semáforo', 'Recebido por', 'Status'];
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const corpo = linhas.map((e) =>
     [fmtData(e.data), e.idCarga, e.veiculo, e.motorista, e.ajudante, e.ajudante2, e.rota, e.pedidos, e.realizadas, e.cancelamento, e.reentrega, e.pendentes,
