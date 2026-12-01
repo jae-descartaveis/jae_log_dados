@@ -53,6 +53,8 @@ export interface ContagemNF {
   usuarios: string[];
   /** Nome do fornecedor no WMS. */
   fornecedor: string;
+  /** Casada sem certeza de qual NF é qual (notas em branco): usa os horários, mas não grava o número na nota. */
+  semGravarNF?: boolean;
 }
 
 /** Número da NF só com dígitos e sem zeros à esquerda, para comparar WMS × agendamento. */
@@ -132,13 +134,38 @@ export function casarNotas(notas: NotaParaCasar[], contagens: ContagemNF[]): Map
       .sort((x, y) => x.d - y.d);
     if (cand.length && (cand.length === 1 || cand[1].d > cand[0].d)) casar(n, cand[0].c);
   }
-  // 3) NF não preenchida: uma nota sem número e uma NF do WMS sobrando do mesmo fornecedor
+  // 3) NF não preenchida, por fornecedor (notas sem número × NFs do WMS que sobraram):
+  //    a) uma e uma: casa e grava o número na nota;
+  //    b) mesma quantidade (ex.: 2 e 2): casa na ordem, só pelos horários (não dá para saber qual é qual);
+  //    c) uma nota e várias NFs (01/12/2026, Cotia Paper: 1 nota em branco, NFs 48359 e 48360 no WMS): a nota
+  //       recebe a contagem das NFs juntas (início da primeira; fim só quando todas terminaram).
   const { ns, cs } = sobra();
   const vazias = ns.filter((n) => !normalizarNF(n.nf_numero));
+  const feitas = new Set<number>();
   for (const n of vazias) {
-    const nk = vazias.filter((x) => mesmoFornecedor(x.fornecedor, n.fornecedor));
-    const ck = cs.filter((c) => !usadas.has(c.nf) && mesmoFornecedor(c.fornecedor, n.fornecedor));
+    if (feitas.has(n.id)) continue;
+    const nk = vazias.filter((x) => mesmoFornecedor(x.fornecedor, n.fornecedor)).sort((x, y) => x.id - y.id);
+    nk.forEach((x) => feitas.add(x.id));
+    const ck = cs.filter((c) => !usadas.has(c.nf) && mesmoFornecedor(c.fornecedor, n.fornecedor)).sort((x, y) => Number(x.nf) - Number(y.nf));
+    if (!ck.length) continue;
     if (nk.length === 1 && ck.length === 1) casar(n, ck[0]);
+    else if (nk.length === ck.length) nk.forEach((x, i) => casar(x, { ...ck[i], semGravarNF: true }));
+    else if (nk.length === 1) {
+      const inicios = ck.map((c) => c.inicio).filter(Boolean).sort();
+      const fins = ck.map((c) => c.fim).filter(Boolean).sort();
+      par.set(n.id, {
+        nf: ck.map((c) => c.nf).join('+'),
+        serie: ck[0].serie,
+        inicio: inicios[0] ?? '',
+        fim: inicios.length && ck.every((c) => c.fim) ? fins[fins.length - 1] : '',
+        produtos: ck.reduce((s, c) => s + c.produtos, 0),
+        lancados: ck.reduce((s, c) => s + c.lancados, 0),
+        usuarios: [...new Set(ck.flatMap((c) => c.usuarios))],
+        fornecedor: ck[0].fornecedor,
+        semGravarNF: true,
+      });
+      ck.forEach((c) => usadas.add(c.nf));
+    }
   }
   return par;
 }
@@ -268,10 +295,13 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
     for (const n of (notas ?? []) as NotaBanco[]) {
       const c = pares.get(n.id);
       if (c) {
-        casadas.add(c.nf);
-        agDaNF.set(c.nf, n.agendamento_id);
+        // NFs juntas numa nota só (regra 3c) vêm como "48359+48360".
+        for (const nf of c.nf.split('+')) {
+          casadas.add(nf);
+          agDaNF.set(nf, n.agendamento_id);
+        }
         // NF não preenchida ou digitada errado no agendamento: grava o número que está no WMS.
-        const corrigirNF = normalizarNF(n.nf_numero) !== c.nf;
+        const corrigirNF = !c.semGravarNF && normalizarNF(n.nf_numero) !== c.nf;
         // Acompanhamento (27/11/2026): se o sistema viu a conferência em andamento DEPOIS do fim que o WMS
         // informou (ex.: ANIN, fim 09:07 visto em andamento até 12h), o fim é quando ela apareceu concluída.
         const emAndamento = Boolean(c.inicio && !c.fim);
