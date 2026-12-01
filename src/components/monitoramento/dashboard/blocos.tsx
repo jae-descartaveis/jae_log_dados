@@ -1894,6 +1894,9 @@ const B: Bloco[] = [
       const topMotivo = [...motivos].sort((a, b) => b[1].size - a[1].size)[0];
       const logistica = nfsDistintas(r.ligadas.filter((o) => chave(o.setor) === 'LOGISTICA'));
       const comercial = nfsDistintas(r.ligadas.filter((o) => chave(o.setor) === 'COMERCIAL'));
+      // Vales do período: a mesma conta da aba Vales (planilha de vales, nas operações filtradas).
+      const vales = calcularVales(c);
+      const ocVale = nfsDistintas(r.ligadas.filter((o) => chave(o.conclusao) === 'VALE'));
       return (
         <div className={s.kpisDuasLinhas}>
           <Kpis>
@@ -1907,6 +1910,13 @@ const B: Bloco[] = [
             <Kpi rotulo="Motivo mais frequente" valor={topMotivo?.[0] ?? '—'} menor contexto={topMotivo ? `${fmtNum(topMotivo[1].size)} NF(s)` : ''} />
             <Kpi rotulo="Setor responsável" valor={`${fmtNum(logistica)} × ${fmtNum(comercial)}`} menor contexto="NFs: logística × comercial" />
             <Kpi rotulo="Rotas com ocorrência" valor={fmtNum(r.rotas.filter((x) => x.comOcorrencia > 0).length)} menor contexto={`de ${fmtNum(r.rotas.length)} rota(s)`} />
+            <Kpi
+              rotulo="Vales no período"
+              ajuda={`${AJUDA.vale} Mesma contagem da aba Vales (cada ida conta). Embaixo: NFs com ocorrência no SAC concluídas como VALE.`}
+              valor={fmtNum(vales.total)}
+              menor
+              contexto={`${fmtNum(vales.distintos)} código(s) distinto(s) · ${fmtNum(ocVale)} NF(s) do SAC viraram vale`}
+            />
             <Kpi
               rotulo="Ocorrências sem romaneio"
               valor={fmtNum(nfsDistintas(r.semRomaneio))}
