@@ -132,7 +132,7 @@ export function ItensNfe({ nf, fornecedor, dataAgenda }: { nf: string; fornecedo
               Há {nota.outras} outra(s) NF-e com o número {nota.numero} de outros emitentes no período; mostrando a mais parecida com o fornecedor.
             </p>
           )}
-          {nota.semItens ? (
+          {nota.semItens && nota.cancelada ? null : nota.semItens ? (
             <div className={s.nfeLinha}>
               <span>Nota encontrada; os itens ainda não foram baixados.</span>
               {botao('Baixar itens')}

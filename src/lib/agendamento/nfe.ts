@@ -475,17 +475,24 @@ export function periodoSobDemanda(dataAgenda: string) {
 // ---------- Nota do agendamento -> NF-e ----------
 
 const IGNORAR = new Set(['LTDA', 'EIRELI', 'EPP', 'MEI', 'COMERCIO', 'COM', 'INDUSTRIA', 'IND', 'DISTRIBUIDORA', 'DIST', 'PRODUTOS', 'IMPORTACAO', 'EXPORTACAO', 'BRASIL', 'DAS', 'DOS', 'LTD', 'CIA', 'GRUPO']);
-const palavras = (s: string | null | undefined) =>
+const normalizar = (s: string | null | undefined) =>
   (s ?? '')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, ' ')
+    .trim();
+// Palavras de 2 letras só com número ("3M").
+const palavras = (s: string | null | undefined) =>
+  normalizar(s)
     .split(' ')
-    .filter((p) => p.length >= 3 && !IGNORAR.has(p));
+    .filter((p) => (p.length >= 3 || (p.length === 2 && /\d/.test(p))) && !IGNORAR.has(p));
 
 /** Quantas palavras do fornecedor do agendamento aparecem no nome (razão social ou fantasia) do emitente. */
 export function semelhancaFornecedor(fornecedor: string, ...nomes: (string | null | undefined)[]) {
+  // Nome igual (ou contido) vale sempre, mesmo sem palavra que sobre ao filtro.
+  const f = normalizar(fornecedor);
+  if (f && nomes.some((n) => normalizar(n) && (normalizar(n).includes(f) || f.includes(normalizar(n))))) return Math.max(1, palavras(fornecedor).length);
   const alvo = nomes.flatMap(palavras);
   return palavras(fornecedor).filter((p) => alvo.some((a) => a === p || (p.length >= 4 && (a.startsWith(p) || p.startsWith(a))))).length;
 }
