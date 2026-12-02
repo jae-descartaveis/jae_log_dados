@@ -1,7 +1,7 @@
 @echo off
 rem Robo da API de NF-e rodando NESTE computador (02/12/2026): a API so aceita conexoes do Brasil, entao
 rem nao roda no GitHub Actions nem na Vercel (EUA). Chamado pelo Agendador de Tarefas do Windows, tarefa
-rem "JAE - NF-e do Agendamento": de hora em hora, das 8h as 18h, de segunda a sabado.
+rem "JAE - NF-e do Agendamento 09h" / 12h / 15h / 17h, de segunda a sabado (uma tarefa por horario).
 rem Credenciais no .env.local. Log em dados-locais\nfe\sincronizacao.log (fora do git).
 cd /d "%~dp0..\.."
 if not exist "dados-locais\nfe" mkdir "dados-locais\nfe"

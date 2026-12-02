@@ -71,7 +71,7 @@ export function ItensNfe({ nf, fornecedor, dataAgenda }: { nf: string; fornecedo
 
   const botao = (rotulo: string) =>
     !BUSCA_NA_TELA ? (
-      <span className={s.nfeObs}>Os itens chegam pela sincronização com a contabilidade, de hora em hora (8h às 18h, de segunda a sábado).</span>
+      <span className={s.nfeObs}>Os itens chegam pela sincronização com a contabilidade, às 9h, 12h, 15h e 17h (de segunda a sábado).</span>
     ) : (
       <button type="button" className={s.acaoLinha} onClick={buscarAgora} disabled={buscando}>
         <Renew size={14} />
