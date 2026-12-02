@@ -10,6 +10,7 @@ import type { EstadoAgendamento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
 import { DetalheAgendamento } from './DetalheAgendamento';
 import { FormAgendamento } from './FormAgendamento';
+import { BotaoNf, MenuNfe, nfAbrivel } from './ItensNfe';
 import { Situacao } from './Reagendar';
 import s from './agendamento.module.css';
 
@@ -44,6 +45,8 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
   const [local, setLocal] = useState('');
   const [ordem, setOrdem] = useState<{ col: Coluna; asc: boolean }>({ col: 'dataAgenda', asc: true });
   const [marcadoId, setMarcadoId] = useState<number | null>(null);
+  /** Linha (agendamento-nota) com o menu de itens da NF-e aberto (02/12/2026). */
+  const [nfAberta, setNfAberta] = useState<string | null>(null);
   const [painel, setPainel] = useState<'novo' | 'editar' | 'ver' | 'reagendar' | null>(null);
 
   // Indicadores sempre do dia escolhido, independente da visão da tabela.
@@ -302,53 +305,67 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
           </thead>
           <tbody>
             {linhas.map(({ a, nota, i }, k) => (
-              <tr
-                key={`${a.id}-${i}`}
-                // Nota seguinte do mesmo agendamento (logo abaixo): dados do carro em cinza, para agrupar visualmente.
-                data-continua={k > 0 && linhas[k - 1].a.id === a.id}
-                data-estado={a.estado}
-                data-sem-baixa={semBaixa(a, hoje)}
-                data-acima-limite={acimaPorDia.has(a.id)}
-                data-selecionado={marcado?.id === a.id}
-                aria-selected={marcado?.id === a.id}
-                onClick={() => setMarcadoId(a.id)}
-                onDoubleClick={() => {
-                  setMarcadoId(a.id);
-                  setPainel('ver');
-                }}
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === ' ') {
-                    e.preventDefault();
-                    setMarcadoId(a.id);
-                  }
-                  if (e.key === 'Enter') {
+              <Fragment key={`${a.id}-${i}`}>
+                <tr
+                  // Nota seguinte do mesmo agendamento (logo abaixo): dados do carro em cinza, para agrupar visualmente.
+                  data-continua={k > 0 && linhas[k - 1].a.id === a.id}
+                  data-estado={a.estado}
+                  data-sem-baixa={semBaixa(a, hoje)}
+                  data-acima-limite={acimaPorDia.has(a.id)}
+                  data-selecionado={marcado?.id === a.id}
+                  aria-selected={marcado?.id === a.id}
+                  onClick={() => setMarcadoId(a.id)}
+                  onDoubleClick={() => {
                     setMarcadoId(a.id);
                     setPainel('ver');
-                  }
-                }}
-              >
-                <td className={`mono ${s.doCarro}`}>{a.senha}</td>
-                <td className={s.doCarro}>{fmtData(a.dataAgenda)}</td>
-                <td className={`${s.fornecedor} ${s.doCarro}`} title={a.fornecedor}>
-                  {a.fornecedor}
-                  {a.notas.length > 1 && i === 0 && <span className={s.qtdNotas}>{a.notas.length} NFs</span>}
-                </td>
-                <td>{nota.tipoProduto}</td>
-                <td className="mono">{nota.ordemCompra}</td>
-                <td className="mono">{nota.nfNumero ?? '—'}</td>
-                <td data-num>{fmtNum(nota.quantidade)}</td>
-                <td data-num>{nota.pesoKg ? fmtNum(nota.pesoKg, 2) : '—'}</td>
-                <td className={s.doCarro}>{a.local}</td>
-                <td className={s.doCarro}>
-                  <Situacao a={a} hoje={hoje} />
-                  {acimaPorDia.has(a.id) && i === 0 && (
-                    <span className={s.tagLimite} title={`Entrou com o dia já acima do limite de tempo (${fmtMin(consumoMin(a, janela))} previstos)`}>
-                      Acima do limite
-                    </span>
-                  )}
-                </td>
-              </tr>
+                  }}
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === ' ') {
+                      e.preventDefault();
+                      setMarcadoId(a.id);
+                    }
+                    if (e.key === 'Enter') {
+                      setMarcadoId(a.id);
+                      setPainel('ver');
+                    }
+                  }}
+                >
+                  <td className={`mono ${s.doCarro}`}>{a.senha}</td>
+                  <td className={s.doCarro}>{fmtData(a.dataAgenda)}</td>
+                  <td className={`${s.fornecedor} ${s.doCarro}`} title={a.fornecedor}>
+                    {a.fornecedor}
+                    {a.notas.length > 1 && i === 0 && <span className={s.qtdNotas}>{a.notas.length} NFs</span>}
+                  </td>
+                  <td>{nota.tipoProduto}</td>
+                  <td className="mono">{nota.ordemCompra}</td>
+                  <td className="mono">
+                    {nfAbrivel(nota.nfNumero, a.dataAgenda) ? (
+                      <BotaoNf nf={nota.nfNumero!} aberta={nfAberta === `${a.id}-${i}`} onClick={() => setNfAberta(nfAberta === `${a.id}-${i}` ? null : `${a.id}-${i}`)} />
+                    ) : (
+                      (nota.nfNumero ?? '—')
+                    )}
+                  </td>
+                  <td data-num>{fmtNum(nota.quantidade)}</td>
+                  <td data-num>{nota.pesoKg ? fmtNum(nota.pesoKg, 2) : '—'}</td>
+                  <td className={s.doCarro}>{a.local}</td>
+                  <td className={s.doCarro}>
+                    <Situacao a={a} hoje={hoje} />
+                    {acimaPorDia.has(a.id) && i === 0 && (
+                      <span className={s.tagLimite} title={`Entrou com o dia já acima do limite de tempo (${fmtMin(consumoMin(a, janela))} previstos)`}>
+                        Acima do limite
+                      </span>
+                    )}
+                  </td>
+                </tr>
+                {nfAberta === `${a.id}-${i}` && nota.nfNumero && (
+                  <tr className={s.linhaNfe}>
+                    <td colSpan={COLUNAS.length}>
+                      <MenuNfe nfs={[nota.nfNumero]} fornecedor={a.fornecedor} dataAgenda={a.dataAgenda} onFechar={() => setNfAberta(null)} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
           </tbody>
         </table>

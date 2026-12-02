@@ -30,12 +30,15 @@ import { chamarAcao } from '@/lib/comum/acaoServidor';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { EquipeConferencia } from './EquipeConferencia';
 import { Item, TabelaNotas } from './DetalheAgendamento';
+import { BotaoNf, MenuNfe, nfAbrivel } from './ItensNfe';
 import { reagendar } from './Reagendar';
 import s from './agendamento.module.css';
 
 const URL = '/agendamento/recebimento';
 
 const nfs = (a: Agendamento) => a.notas.map((n) => n.nfNumero).filter(Boolean).join(', ') || '—';
+/** NFs do agendamento que abrem os itens da NF-e (02/12/2026). */
+const nfsItens = (a: Agendamento) => a.notas.map((n) => n.nfNumero).filter((nf): nf is string => nfAbrivel(nf, a.dataAgenda));
 
 /** Entrega: entregue (recebido), não entregue, aguardando baixa ou cancelado. */
 function Entrega({ a, hoje }: { a: Agendamento; hoje: string }) {
@@ -205,6 +208,8 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   const [dia, setDia] = useState(a?.dataAgenda ?? hoje);
   // Linha com as opções de não entregue abertas.
   const [opcoesId, setOpcoesId] = useState<number | null>(null);
+  /** Agendamento com o menu de itens da NF-e aberto (02/12/2026). */
+  const [nfId, setNfId] = useState<number | null>(null);
   // Reagendamentos e cancelamentos feitos nesta tela, para Desfazer (volta a não entregue). Ficam até sair da tela.
   const [desfazer, setDesfazer] = useState<Record<number, { antes: Agendamento; texto: string }>>({});
   // Início e fim da contagem chegam do WMS a cada minuto enquanto a tela está aberta.
@@ -424,8 +429,19 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                       </td>
                       {/* Uma linha só: a primeira NF e "+N" para as demais; todas no title. */}
                       <td className="mono" title={nfs(x)}>
-                        {x.notas[0]?.nfNumero ?? '—'}
-                        {x.notas.length > 1 && <span className={s.qtdNotas}>+{x.notas.length - 1}</span>}
+                        {nfsItens(x).length ? (
+                          <BotaoNf
+                            nf={x.notas[0]?.nfNumero || nfsItens(x)[0]}
+                            aberta={nfId === x.id}
+                            onClick={() => setNfId(nfId === x.id ? null : x.id)}
+                            extra={x.notas.length > 1 && <span className={s.qtdNotas}>+{x.notas.length - 1}</span>}
+                          />
+                        ) : (
+                          <>
+                            {x.notas[0]?.nfNumero ?? '—'}
+                            {x.notas.length > 1 && <span className={s.qtdNotas}>+{x.notas.length - 1}</span>}
+                          </>
+                        )}
                       </td>
                       <td data-num>{fmtNum(totaisNotas(x.notas).volumes)}</td>
                       <td title={x.local}>{x.local}</td>
@@ -504,6 +520,13 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                         )}
                       </td>
                     </tr>
+                    {nfId === x.id && nfsItens(x).length > 0 && (
+                      <tr className={s.linhaNfe}>
+                        <td colSpan={7 + HORARIOS.length}>
+                          <MenuNfe nfs={nfsItens(x)} fornecedor={x.fornecedor} dataAgenda={x.dataAgenda} onFechar={() => setNfId(null)} />
+                        </td>
+                      </tr>
+                    )}
                     {baixaId === x.id && !fantasma && !reagPara && (
                       <tr className={s.linhaBaixa} id={`baixa-${x.id}`}>
                         <td colSpan={7 + HORARIOS.length}>

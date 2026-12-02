@@ -1257,3 +1257,54 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* Menu suspenso de itens da NF-e nas tabelas da Agenda e do Recebimento (02/12/2026). */
+.tabela tr.linhaNfe {
+  cursor: default;
+}
+.tabela tr.linhaNfe > td,
+.tabela tbody tr.linhaNfe:hover > td {
+  height: auto;
+  padding: 0 0 12px 12px;
+  white-space: normal;
+  overflow: visible;
+  background: var(--superficie-alt);
+  border-left: 3px solid var(--jae-teal);
+}
+.nfeMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  padding-right: 10px;
+}
+.nfeMenuTopo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.nfeMenuNota {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.nfeMenuNota + .nfeMenuNota {
+  border-top: 1px solid var(--borda);
+  padding-top: 8px;
+}
+.tabela .nfeAbrir {
+  font-family: inherit;
+}
+/* A tabela de itens dentro do menu não herda o visual da tabela principal (altura, cabeçalho fixo, cursor). */
+.tabela tr.linhaNfe tr {
+  cursor: default;
+}
+.tabela tr.linhaNfe .notas td {
+  height: auto;
+  white-space: normal;
+}
+.tabela tr.linhaNfe .notas th {
+  position: static;
+  background: none;
+}

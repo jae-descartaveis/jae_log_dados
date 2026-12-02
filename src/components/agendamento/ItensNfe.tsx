@@ -1,10 +1,58 @@
 'use client';
 
-import { Renew } from '@carbon/icons-react';
+import { ChevronDown, ChevronRight, Close, Renew } from '@carbon/icons-react';
 import { useEffect, useState } from 'react';
 import type { NfeAgendamento } from '@/lib/agendamento/nfe';
-import { fmtData, fmtMoeda, fmtNum } from '@/lib/agendamento/regras';
+import { fmtData, fmtMoeda, fmtNum, INICIO_NFE } from '@/lib/agendamento/regras';
 import s from './agendamento.module.css';
+
+/** A NF abre os itens? Precisa de número e de agendamento a partir de INICIO_NFE (sem retroativos). */
+export const nfAbrivel = (nf: string | null | undefined, dataAgenda: string) => !!(nf && /\d/.test(nf) && dataAgenda >= INICIO_NFE);
+
+/**
+ * Número da NF clicável nas tabelas da Agenda e do Recebimento (02/12/2026): abre e fecha o menu com os itens
+ * logo abaixo da linha. Não marca a linha nem abre o painel (para o clique e o duplo clique ali).
+ */
+export function BotaoNf({ nf, aberta, onClick, extra }: { nf: string; aberta: boolean; onClick: () => void; extra?: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      className={s.nfeAbrir}
+      aria-expanded={aberta}
+      title={aberta ? 'Fechar os itens da nota' : 'Ver os itens da nota (contabilidade)'}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {aberta ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+      {nf}
+      {extra}
+    </button>
+  );
+}
+
+/** Menu suspenso da linha: itens de uma ou mais NFs do agendamento, com botão Fechar. */
+export function MenuNfe({ nfs, fornecedor, dataAgenda, onFechar }: { nfs: string[]; fornecedor: string; dataAgenda: string; onFechar: () => void }) {
+  return (
+    <div className={s.nfeMenu} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <div className={s.nfeMenuTopo}>
+        <span className="rotulo">Itens da NF-e (contabilidade) · {fornecedor}</span>
+        <button type="button" className={s.acaoLinha} onClick={onFechar} title="Fechar os itens">
+          <Close size={14} /> Fechar
+        </button>
+      </div>
+      {nfs.map((nf) => (
+        <div key={nf} className={s.nfeMenuNota}>
+          {nfs.length > 1 && <strong className="mono">NF {nf}</strong>}
+          <ItensNfe nf={nf} fornecedor={fornecedor} dataAgenda={dataAgenda} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /**
  * Botão "Buscar na contabilidade" (POST da rota). Desligado em 02/12/2026: a API só aceita conexões do Brasil e
