@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Printer } from '@carbon/icons-react';
 import Link from 'next/link';
+import { useEffect } from 'react';
 import p from '@/components/comum/painel.module.css';
 import { diaSemana, fmtData, fmtNum, linhasDeNotas, resumir, somarDias } from '@/lib/agendamento/regras';
 import { useDadosAgendamento } from './DadosAgendamento';
@@ -12,7 +13,11 @@ import s from './relatorio.module.css';
  * peso, volumes e totais), UMA LINHA POR NOTA, sem o valor e com o portão (pedido de 25/11/2026), no padrão do DESIGN.md. Imprime pelo navegador (Ctrl+P ou botão).
  */
 export function RelatorioDiario({ data }: { data: string }) {
-  const { lista: agendamentos } = useDadosAgendamento();
+  const { lista: agendamentos, garantir } = useDadosAgendamento();
+  // Dia mais antigo que o período carregado: traz do banco (02/12/2026).
+  useEffect(() => {
+    garantir(data).catch(() => undefined);
+  }, [data, garantir]);
   const doDia = agendamentos
     .filter((a) => a.dataAgenda === data && a.estado !== 'cancelado')
     .sort((x, y) => x.fornecedor.localeCompare(y.fornecedor, 'pt-BR') || x.senha.localeCompare(y.senha));

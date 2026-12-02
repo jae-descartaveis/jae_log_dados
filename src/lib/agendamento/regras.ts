@@ -165,6 +165,9 @@ export function somarDias(iso: string, dias: number): string {
  * Itens da NF-e (API da contabilidade) só para agendamentos com data a partir deste dia (pedido de 02/12/2026:
  * sem preencher os retroativos).
  */
+/** Dias para trás que as telas do Agendamento carregam (02/12/2026); mais antigo, só pedindo (Anual, Toda a base). */
+export const DIAS_CARREGADOS = 30;
+
 export const INICIO_NFE = '2026-11-30';
 
 /** Hoje em São Paulo, AAAA-MM-DD. */

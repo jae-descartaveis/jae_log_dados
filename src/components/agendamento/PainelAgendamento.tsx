@@ -1,15 +1,15 @@
 'use client';
 
 import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, LineElement, PointElement, Tooltip, type ChartOptions } from 'chart.js';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bar, Line } from 'react-chartjs-2';
 import p from '@/components/comum/painel.module.css';
 import { calculoRecebimento, entraNosIndicadores, ETAPAS_TEMPO, FAIXAS_VOLUME, fmtMin, fmtNum, portoesDe, temposPorNF, type TempoNF } from '@/lib/agendamento/regras';
 import type { Agendamento } from '@/lib/agendamento/tipos';
 import { COR, SERIES } from '@/lib/ui/cores';
 import { SelecaoPeriodo } from '@/components/comum/SelecaoPeriodo';
-import { chaveDoPeriodo, chavesPeriodo, FMT_PERIODO, fmtPeriodo, juntarPeriodo, type Visao } from '@/lib/monitoramento/dados/agregacoes';
-import { useDadosAgendamento } from './DadosAgendamento';
+import { chaveDoPeriodo, chavesPeriodo, FMT_PERIODO, fmtPeriodo, intervaloDoPeriodo, juntarPeriodo, type Visao } from '@/lib/monitoramento/dados/agregacoes';
+import { buscarAgendamentos, resumoAgendamentos, useDadosAgendamento } from './DadosAgendamento';
 import s from './agendamento.module.css';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Tooltip, Legend);
@@ -46,7 +46,7 @@ function opcoes(legenda: boolean, sufixo = '', empilhar = legenda): ChartOptions
  * marcados "fora dos indicadores" (importados sem baixa) não entram em nada; cancelados só na contagem própria.
  */
 export function PainelAgendamento() {
-  const { hoje, lista } = useDadosAgendamento();
+  const { hoje } = useDadosAgendamento();
   // Período no padrão do Monitoramento (26/11/2026): visão diária, semanal ou mensal e os períodos marcados
   // (nenhum = todo o histórico). Abre no mês atual. Dias futuros já agendados entram se estiverem no período.
   const [visao, setVisao] = useState<Visao>('mes');
@@ -54,10 +54,42 @@ export function PainelAgendamento() {
   const marcados = useMemo(() => new Set(chavesPeriodo(periodo)), [periodo]);
   const noPeriodo = (data: string) => !marcados.size || marcados.has(chaveDoPeriodo(visao, data));
   // Opções: todos os períodos que têm agendamento (inclusive futuros), do mais recente para o mais antigo.
-  const opcoesPeriodo = useMemo(
-    () => [...new Set(lista.filter(entraNosIndicadores).map((a) => chaveDoPeriodo(visao, a.dataAgenda)))].sort().reverse(),
-    [lista, visao],
-  );
+  // Dados próprios, lidos do banco só para o período escolhido (02/12/2026; antes usava a base inteira das telas).
+  // As opções vêm dos dias com agendamento, sem carregar os agendamentos.
+  const [dias, setDias] = useState<string[] | null>(null);
+  const [primeira, setPrimeira] = useState<string | null>(null);
+  const [lista, setLista] = useState<Agendamento[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
+  useEffect(() => {
+    resumoAgendamentos()
+      .then((r) => {
+        setDias(r.dias);
+        setPrimeira(r.primeira);
+      })
+      .catch((e) => setErro(e instanceof Error ? e.message : 'Erro ao ler os períodos.'));
+  }, []);
+  useEffect(() => {
+    if (dias === null) return;
+    // Nenhum período marcado = todo o histórico (do primeiro agendamento ao último, futuro incluído).
+    const intervalo = intervaloDoPeriodo(visao, periodo) ?? (primeira ? { de: primeira, ate: dias[dias.length - 1] ?? hoje } : null);
+    if (!intervalo) {
+      setLista([]);
+      setCarregando(false);
+      return;
+    }
+    let vivo = true;
+    setCarregando(true);
+    setErro('');
+    buscarAgendamentos(intervalo.de, intervalo.ate)
+      .then((l) => vivo && setLista(l))
+      .catch((e) => vivo && setErro(e instanceof Error ? e.message : 'Erro ao ler os agendamentos.'))
+      .finally(() => vivo && setCarregando(false));
+    return () => {
+      vivo = false;
+    };
+  }, [visao, periodo, dias, primeira, hoje]);
+  const opcoesPeriodo = useMemo(() => [...new Set((dias ?? []).map((d) => chaveDoPeriodo(visao, d)))].sort().reverse(), [dias, visao]);
   const trocarVisao = (v: Visao) => {
     setVisao(v);
     setPeriodo(chaveDoPeriodo(v, hoje));
@@ -247,6 +279,11 @@ export function PainelAgendamento() {
           resumo={fmtPeriodo(visao, periodo)}
           todos="Todo o histórico"
         />
+        {(carregando || erro) && (
+          <span className={s.statusWms} data-erro={erro ? '' : undefined} style={{ alignSelf: 'flex-end' }}>
+            {erro || 'Carregando o período do banco…'}
+          </span>
+        )}
       </section>
 
       <section className={s.kpis} style={{ '--n': 4 } as React.CSSProperties} aria-label="Indicadores do período">

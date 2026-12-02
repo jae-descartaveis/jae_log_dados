@@ -52,6 +52,9 @@ interface LinhaAg {
   reagendamentos: string[] | null;
   fora_indicadores: boolean;
   motivo_cancelamento: string | null;
+  ag_notas: LinhaNota[] | null;
+  /** Um para um (a chave do recebimento é o agendamento): o PostgREST devolve objeto; aceita lista por garantia. */
+  ag_recebimentos: LinhaRec | LinhaRec[] | null;
 }
 interface LinhaNota {
   agendamento_id: number;
@@ -85,42 +88,70 @@ interface LinhaRec {
   nfe_valor_total: number | null;
 }
 
-export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: Agendamento[]; cadastros: Cadastros; janela: JanelaRecebimento; conferentes: Conferente[] }> {
-  const [ags, notas, recs, cads, par, confs] = await Promise.all([
-    todas<LinhaAg>(sb, 'ag_agendamentos', 'id,senha,data_agenda,data_contato,fornecedor,comprador,tipo_veiculo,tipo_carga,local,previsao_min,solicitante,solicita_original,estado,estado_carga,reagendamentos,fora_indicadores,motivo_cancelamento', 'id'),
-    todas<LinhaNota>(sb, 'ag_notas', 'agendamento_id,ordem,ordem_compra,nf_numero,tipo_produto,quantidade,peso_kg,xml,hora_inicio_contagem,hora_fim_contagem,hora_fim_wms,previsao_min,valor_nfe,conferente', 'id'),
-    todas<LinhaRec>(sb, 'ag_recebimentos', 'agendamento_id,data,tipo_carga,local,tipo_recebimento,conferente,hora_chegada,hora_entrada_descarga,hora_inicio_contagem,hora_fim_contagem,hora_saida,baixa_em,nfe_valor_total', 'agendamento_id'),
-    todas<{ tipo: string; valor: string; ativo: boolean }>(sb, 'ag_cadastros', 'tipo,valor,ativo', 'valor').then((l) => l.filter((x) => x.ativo)),
-    sb.from('ag_parametros').select('*').eq('id', 1).maybeSingle(),
-    sb.from('ag_conferentes').select('nome, usuario_wms, ativo, padrao, almoco_inicio, almoco_fim').order('nome'),
-  ]);
+const COLUNAS_AG = 'id,senha,data_agenda,data_contato,fornecedor,comprador,tipo_veiculo,tipo_carga,local,previsao_min,solicitante,solicita_original,estado,estado_carga,reagendamentos,fora_indicadores,motivo_cancelamento';
+const COLUNAS_NOTA = 'agendamento_id,ordem,ordem_compra,nf_numero,tipo_produto,quantidade,peso_kg,xml,hora_inicio_contagem,hora_fim_contagem,hora_fim_wms,previsao_min,valor_nfe,conferente';
+const COLUNAS_REC = 'agendamento_id,data,tipo_carga,local,tipo_recebimento,conferente,hora_chegada,hora_entrada_descarga,hora_inicio_contagem,hora_fim_contagem,hora_saida,baixa_em,nfe_valor_total';
 
-  const notasPor = new Map<number, Nota[]>();
-  for (const n of notas.sort((a, b) => a.ordem - b.ordem)) {
-    const l = notasPor.get(n.agendamento_id) ?? [];
-    l.push({ ordemCompra: n.ordem_compra, nfNumero: n.nf_numero, tipoProduto: n.tipo_produto, quantidade: Number(n.quantidade), pesoKg: Number(n.peso_kg), xml: n.xml, horaInicioContagem: n.hora_inicio_contagem, horaFimContagem: n.hora_fim_contagem, horaFimWms: n.hora_fim_wms ?? '', previsaoMin: n.previsao_min, valorNfe: n.valor_nfe === null ? null : Number(n.valor_nfe), conferente: n.conferente ?? '' });
-    notasPor.set(n.agendamento_id, l);
+/**
+ * Agendamentos de um período (data_agenda de `de` até `ate`; null = sem limite daquele lado) com notas e
+ * recebimento, numa consulta só (02/12/2026). Antes o layout lia a base inteira a cada atualização das telas,
+ * o que estourou os limites da Vercel e do Supabase; agora cada tela pede só o período de que precisa.
+ */
+export async function carregarLista(sb: SupabaseClient, de: string | null = null, ate: string | null = null): Promise<Agendamento[]> {
+  const linhas: LinhaAg[] = [];
+  for (let i = 0; ; i += 1000) {
+    let q = sb.from('ag_agendamentos').select(`${COLUNAS_AG},ag_notas(${COLUNAS_NOTA}),ag_recebimentos(${COLUNAS_REC})`);
+    if (de) q = q.gte('data_agenda', de);
+    if (ate) q = q.lte('data_agenda', ate);
+    const { data, error } = await q.order('id').range(i, i + 999);
+    if (error) throw new Error(`Erro ao ler os agendamentos: ${error.message}`);
+    linhas.push(...((data ?? []) as unknown as LinhaAg[]));
+    if ((data ?? []).length < 1000) break;
   }
-  const recPor = new Map<number, Recebimento>(
-    recs.map((r) => [
-      r.agendamento_id,
-      {
-        data: r.data,
-        tipoCarga: r.tipo_carga,
-        local: r.local,
-        tipoRecebimento: r.tipo_recebimento,
-        conferente: r.conferente,
-        horaChegada: r.hora_chegada,
-        horaEntradaDescarga: r.hora_entrada_descarga,
-        horaInicioContagem: r.hora_inicio_contagem,
-        horaFimContagem: r.hora_fim_contagem,
-        horaSaida: r.hora_saida,
-        baixaEm: r.baixa_em,
-        nfeValorTotal: r.nfe_valor_total === null ? null : Number(r.nfe_valor_total),
-      },
-    ]),
-  );
-  const lista: Agendamento[] = ags.map((a) => ({
+  return linhas.map(paraAgendamento);
+}
+
+/** Data do agendamento mais antigo da base (para "Toda a base"). */
+export async function primeiraDataAgendamento(sb: SupabaseClient): Promise<string | null> {
+  const { data } = await sb.from('ag_agendamentos').select('data_agenda').order('data_agenda').limit(1).maybeSingle();
+  return (data?.data_agenda as string | undefined) ?? null;
+}
+
+/** Dias que têm agendamento nos indicadores (opções de período do Dashboard), sem carregar os agendamentos. */
+export async function diasComAgendamento(sb: SupabaseClient): Promise<string[]> {
+  const dias = new Set<string>();
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await sb.from('ag_agendamentos').select('data_agenda').eq('fora_indicadores', false).order('id').range(i, i + 999);
+    if (error) throw new Error(`Erro ao ler os dias: ${error.message}`);
+    for (const d of data ?? []) dias.add(d.data_agenda as string);
+    if ((data ?? []).length < 1000) break;
+  }
+  return [...dias].sort();
+}
+
+function paraRecebimento(r: LinhaRec): Recebimento {
+  return {
+    data: r.data,
+    tipoCarga: r.tipo_carga,
+    local: r.local,
+    tipoRecebimento: r.tipo_recebimento,
+    conferente: r.conferente,
+    horaChegada: r.hora_chegada,
+    horaEntradaDescarga: r.hora_entrada_descarga,
+    horaInicioContagem: r.hora_inicio_contagem,
+    horaFimContagem: r.hora_fim_contagem,
+    horaSaida: r.hora_saida,
+    baixaEm: r.baixa_em,
+    nfeValorTotal: r.nfe_valor_total === null ? null : Number(r.nfe_valor_total),
+  };
+}
+
+function paraAgendamento(a: LinhaAg): Agendamento {
+  const notas: Nota[] = [...(a.ag_notas ?? [])]
+    .sort((x, y) => x.ordem - y.ordem)
+    .map((n) => ({ ordemCompra: n.ordem_compra, nfNumero: n.nf_numero, tipoProduto: n.tipo_produto, quantidade: Number(n.quantidade), pesoKg: Number(n.peso_kg), xml: n.xml, horaInicioContagem: n.hora_inicio_contagem, horaFimContagem: n.hora_fim_contagem, horaFimWms: n.hora_fim_wms ?? '', previsaoMin: n.previsao_min, valorNfe: n.valor_nfe === null ? null : Number(n.valor_nfe), conferente: n.conferente ?? '' }));
+  const rec = Array.isArray(a.ag_recebimentos) ? a.ag_recebimentos[0] : a.ag_recebimentos;
+  return {
     id: Number(a.id),
     senha: a.senha,
     dataAgenda: a.data_agenda,
@@ -131,16 +162,25 @@ export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: 
     tipoCarga: a.tipo_carga,
     local: a.local,
     previsaoMin: a.previsao_min,
-    notas: notasPor.get(Number(a.id)) ?? [],
+    notas,
     solicitante: a.solicitante,
     solicitaOriginal: a.solicita_original,
     estado: a.estado,
     estadoCarga: a.estado_carga,
-    recebimento: recPor.get(Number(a.id)) ?? null,
+    recebimento: rec ? paraRecebimento(rec) : null,
     reagendamentos: a.reagendamentos ?? [],
     foraIndicadores: a.fora_indicadores,
     motivoCancelamento: a.motivo_cancelamento,
-  }));
+  };
+}
+
+/** Listas de opção, parâmetros da janela e conferentes (não dependem do período). */
+export async function carregarCadastros(sb: SupabaseClient): Promise<{ cadastros: Cadastros; janela: JanelaRecebimento; conferentes: Conferente[] }> {
+  const [cads, par, confs] = await Promise.all([
+    todas<{ tipo: string; valor: string; ativo: boolean }>(sb, 'ag_cadastros', 'tipo,valor,ativo', 'valor').then((l) => l.filter((x) => x.ativo)),
+    sb.from('ag_parametros').select('*').eq('id', 1).maybeSingle(),
+    sb.from('ag_conferentes').select('nome, usuario_wms, ativo, padrao, almoco_inicio, almoco_fim').order('nome'),
+  ]);
 
   const cadastros = { ...Object.fromEntries((Object.keys(TIPOS_CADASTRO) as CampoCadastro[]).map((k) => [k, [] as string[]])), conferentes: [] } as unknown as Cadastros;
   const campoDe = new Map(Object.entries(TIPOS_CADASTRO).map(([k, v]) => [v, k as keyof Cadastros]));
@@ -165,5 +205,11 @@ export async function carregarAgendamento(sb: SupabaseClient): Promise<{ lista: 
   const janela: JanelaRecebimento = p
     ? { horarioInicial: p.horario_inicial, horarioFinal: p.horario_final, almocoMin: p.almoco_min, margemSegurancaMin: p.margem_min, boxes: p.boxes, tempoPorBoxMin: p.tempo_box_min }
     : JANELA_PADRAO;
-  return { lista, cadastros, janela, conferentes };
+  return { cadastros, janela, conferentes };
+}
+
+/** Layout do Agendamento: agendamentos a partir de `desde` (inclui todo o futuro) e os cadastros. */
+export async function carregarAgendamento(sb: SupabaseClient, desde: string): Promise<{ lista: Agendamento[]; cadastros: Cadastros; janela: JanelaRecebimento; conferentes: Conferente[] }> {
+  const [lista, resto] = await Promise.all([carregarLista(sb, desde), carregarCadastros(sb)]);
+  return { lista, ...resto };
 }

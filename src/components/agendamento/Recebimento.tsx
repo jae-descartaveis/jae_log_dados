@@ -2,7 +2,6 @@
 
 import { ArrowLeft, Checkmark, ChevronLeft, ChevronRight, Close, Edit, EventSchedule, Information, View, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
 import {
@@ -183,27 +182,7 @@ function OpcoesNaoEntregue({
  * Dar baixa abre o formulário completo abaixo da tabela.
  */
 export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: number | null; podeEditar: boolean }) {
-  const { hoje, lista, salvar, atualizarLocal } = useDadosAgendamento();
-  const router = useRouter();
-  // Atualiza a tela a cada 30 s (horários lançados por outras pessoas), sem atrapalhar quem está digitando.
-  // Só com a aba visível e no horário (02/12/2026; ver useAtualizacaoAtiva).
-  const ativa = useAtualizacaoAtiva();
-  useEffect(() => {
-    const t = setInterval(() => {
-      const foco = document.activeElement;
-      if (!ativa || temPendente() || (foco instanceof HTMLInputElement && foco.type === 'time')) return;
-      router.refresh();
-    }, 30_000);
-    // Fechar ou recarregar com horário ainda gravando: o navegador pergunta antes.
-    const aviso = (e: BeforeUnloadEvent) => {
-      if (temPendente()) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', aviso);
-    return () => {
-      clearInterval(t);
-      window.removeEventListener('beforeunload', aviso);
-    };
-  }, [router, ativa]);
+  const { hoje, lista, salvar, atualizarLocal, atualizarPeriodo, garantir } = useDadosAgendamento();
   const a = agendamentoId !== null ? lista.find((x) => x.id === agendamentoId) ?? null : null;
   const ontem = somarDias(hoje, -1);
   // Vindo da Agenda, abre no dia daquele agendamento; senão, no dia atual.
@@ -214,6 +193,32 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   const [nfId, setNfId] = useState<number | null>(null);
   // Reagendamentos e cancelamentos feitos nesta tela, para Desfazer (volta a não entregue). Ficam até sair da tela.
   const [desfazer, setDesfazer] = useState<Record<number, { antes: Agendamento; texto: string }>>({});
+  // Dia aberto fora do período carregado (data digitada ou vindo da Agenda): traz do banco.
+  useEffect(() => {
+    garantir(dia).catch(() => undefined);
+  }, [dia, garantir]);
+  const semana = somarDias(hoje, -7);
+  // Atualiza a tela a cada 30 s (horários lançados por outras pessoas), sem atrapalhar quem está digitando.
+  // Só com a aba visível e no horário (02/12/2026; ver useAtualizacaoAtiva).
+  const ativa = useAtualizacaoAtiva();
+  useEffect(() => {
+    const t = setInterval(() => {
+      const foco = document.activeElement;
+      if (!ativa || temPendente() || (foco instanceof HTMLInputElement && foco.type === 'time')) return;
+      // Só os 7 dias até hoje (e o dia aberto, se for outro) vêm do banco (02/12/2026).
+      atualizarPeriodo(dia < semana ? dia : semana, dia > hoje ? dia : hoje);
+    }, 30_000);
+    // Fechar ou recarregar com horário ainda gravando: o navegador pergunta antes.
+    const aviso = (e: BeforeUnloadEvent) => {
+      if (temPendente()) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', aviso);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('beforeunload', aviso);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ativa, dia, hoje]);
   // Início e fim da contagem chegam do WMS a cada minuto enquanto a tela está aberta.
   const { res: wms, recarregar } = useSincronizacaoWms(dia);
   // A equipe é sempre a de hoje: vendo outro dia, consulta hoje também.

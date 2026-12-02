@@ -1037,6 +1037,25 @@
 }
 
 /* Status da sincronização com o WMS (26/11/2026). */
+/* Agenda: "Toda a base" pequeno e discreto, ao lado das visões (02/12/2026). */
+.botaoBase {
+  margin-left: 8px;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--texto-sec);
+  background: none;
+  border: 1px solid var(--borda);
+  border-radius: 0;
+  cursor: pointer;
+}
+.botaoBase:hover {
+  color: var(--texto);
+}
+.botaoBase[aria-pressed='true'] {
+  color: var(--texto);
+  border-color: var(--texto-sec);
+}
+
 .statusWms {
   font-size: 12px;
   color: var(--texto-sec);

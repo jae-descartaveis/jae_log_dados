@@ -3,9 +3,9 @@
 import { Add, ArrowDown, ArrowUp, ChevronLeft, ChevronRight, DeliveryTruck, Edit, EventSchedule, Information, Printer, Search, TrashCan, View, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { consumoMin, diaSemana, fmtData, fmtMin, fmtNum, linhasDeNotas, NOME_ESTADO, ocupacaoDia, ocupacaoPortoes, resumir, semBaixa, somarDias, textoBusca, type LinhaNota } from '@/lib/agendamento/regras';
+import { consumoMin, DIAS_CARREGADOS, diaSemana, fmtData, fmtMin, fmtNum, linhasDeNotas, NOME_ESTADO, ocupacaoDia, ocupacaoPortoes, resumir, semBaixa, somarDias, textoBusca, type LinhaNota } from '@/lib/agendamento/regras';
 import type { EstadoAgendamento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
 import { DetalheAgendamento } from './DetalheAgendamento';
@@ -14,7 +14,11 @@ import { BotaoNf, MenuNfe, nfAbrivel } from './ItensNfe';
 import { Situacao } from './Reagendar';
 import s from './agendamento.module.css';
 
-type Visao = 'dia' | 'proximos' | 'todos';
+/**
+ * Visões da tabela. Anual (02/12/2026): do dia escolhido até 1 ano para trás. Toda a base fica num botão
+ * pequeno à parte: é a única que traz o histórico inteiro do banco e quase nunca é usada.
+ */
+type Visao = 'dia' | 'proximos' | 'anual' | 'todos';
 type Coluna = 'senha' | 'dataAgenda' | 'fornecedor' | 'tipoProduto' | 'ordemCompra' | 'nfNumero' | 'quantidade' | 'pesoKg' | 'local' | 'estado';
 
 const COLUNAS: { id: Coluna; rotulo: string; num?: boolean }[] = [
@@ -36,7 +40,7 @@ const COLUNAS: { id: Coluna; rotulo: string; num?: boolean }[] = [
  * Uma busca única no lugar de "Pesquisar/Filtrar por coluna", indicadores do dia e tabela ordenável.
  */
 export function Agenda({ podeEditar }: { podeEditar: boolean }) {
-  const { hoje, lista, cadastros, janela, salvar, excluir } = useDadosAgendamento();
+  const { hoje, lista, cadastros, janela, salvar, excluir, carregandoHistorico, garantir } = useDadosAgendamento();
   const router = useRouter();
   const [data, setData] = useState(hoje);
   const [visao, setVisao] = useState<Visao>('dia');
@@ -48,6 +52,12 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
   /** Linha (agendamento-nota) com o menu de itens da NF-e aberto (02/12/2026). */
   const [nfAberta, setNfAberta] = useState<string | null>(null);
   const [painel, setPainel] = useState<'novo' | 'editar' | 'ver' | 'reagendar' | null>(null);
+  const umAnoAntes = somarDias(data, -365);
+  // Só o que a visão precisa vem do banco (02/12/2026): DIAS_CARREGADOS antes do dia escolhido; Anual, 1 ano;
+  // Toda a base, tudo. O layout já traz os últimos DIAS_CARREGADOS dias e o futuro.
+  useEffect(() => {
+    garantir(visao === 'todos' ? 'tudo' : visao === 'anual' ? umAnoAntes : somarDias(data, -DIAS_CARREGADOS)).catch((e) => alert(e instanceof Error ? e.message : 'Erro ao ler os agendamentos.'));
+  }, [visao, data, umAnoAntes, garantir]);
 
   // Indicadores sempre do dia escolhido, independente da visão da tabela.
   const resumo = resumir(lista.filter((a) => a.dataAgenda === data));
@@ -67,6 +77,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
     const filtradas = lista.filter((a) => {
       if (visao === 'dia' && a.dataAgenda !== data) return false;
       if (visao === 'proximos' && a.dataAgenda < data) return false;
+      if (visao === 'anual' && (a.dataAgenda < umAnoAntes || a.dataAgenda > data)) return false;
       if (estado === 'sem_baixa' ? !semBaixa(a, hoje) : estado && a.estado !== estado) return false;
       if (local && a.local !== local) return false;
       if (termo && !termo.split(/\s+/).every((t) => textoBusca(a).includes(t))) return false;
@@ -82,7 +93,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
       return c * dir || x.a.senha.localeCompare(y.a.senha) || x.i - y.i;
     });
     return { agendamentos: filtradas, linhas: ls };
-  }, [lista, data, visao, busca, estado, local, ordem, hoje]);
+  }, [lista, data, visao, busca, estado, local, ordem, hoje, umAnoAntes]);
 
   // A marcação só vale para uma linha visível na lista.
   const marcado = filtrados.find((a) => a.id === marcadoId) ?? null;
@@ -169,7 +180,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
               [
                 ['dia', 'Diária'],
                 ['proximos', 'Todas as próximas'],
-                ['todos', 'Total'],
+                ['anual', 'Anual'],
               ] as const
             ).map(([v, r]) => (
               <button key={v} aria-pressed={visao === v} onClick={() => setVisao(v)}>
@@ -177,6 +188,15 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
               </button>
             ))}
           </span>
+          <button
+            type="button"
+            className={s.botaoBase}
+            aria-pressed={visao === 'todos'}
+            onClick={() => setVisao(visao === 'todos' ? 'dia' : 'todos')}
+            title="Traz do banco todos os agendamentos desde o início. Demora e pesa no consumo: use só quando o Anual não bastar."
+          >
+            {visao === 'todos' ? 'Sair de toda a base' : 'Toda a base'}
+          </button>
         </label>
         <label className={s.busca}>
           <span className="rotulo">Buscar</span>
@@ -373,7 +393,8 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
       </div>
       <div className={s.rodapeTabela}>
         {linhas.length} nota(s) em {filtrados.length} agendamento(s)
-        {visao === 'dia' ? ` em ${fmtData(data)}` : visao === 'proximos' ? ` a partir de ${fmtData(data)}` : ''}. Clique para marcar; clique duplo para ver os detalhes.
+        {visao === 'dia' ? ` em ${fmtData(data)}` : visao === 'proximos' ? ` a partir de ${fmtData(data)}` : visao === 'anual' ? ` de ${fmtData(umAnoAntes)} a ${fmtData(data)}` : ' em toda a base'}. Clique para marcar; clique duplo para ver os detalhes.
+        {carregandoHistorico && ' Trazendo agendamentos mais antigos do banco…'}
       </div>
 
       <section className={s.bloco} aria-label={`Tempo por portão em ${fmtData(data)}`}>

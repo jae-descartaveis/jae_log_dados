@@ -149,6 +149,22 @@ Itens das notas de entrada **desde o agendamento**, sem esperar a nota chegar no
 
 ## Atualização automática só com a aba visível e no horário (02/12/2026)
 
-- Ao vivo (a cada 1 min), Recebimento (a cada 30 s) e a consulta ao WMS (a cada 1 min) só buscam no servidor com a **aba visível** e de **segunda a sábado, das 6h às 20h** (horário de São Paulo; `HORARIO_ATUALIZACAO` em [SincronizacaoWms.tsx](../../src/components/agendamento/SincronizacaoWms.tsx)).
+- Ao vivo (a cada 1 min), Recebimento (a cada 30 s) e a consulta ao WMS (a cada 1 min) só buscam no servidor com a **aba visível** e de **segunda a sexta, das 6h às 19h** (horário de São Paulo; `HORARIO_ATUALIZACAO` em [SincronizacaoWms.tsx](../../src/components/agendamento/SincronizacaoWms.tsx)).
 - Motivo: telas esquecidas abertas (à noite, no domingo, em abas escondidas) recarregavam o histórico inteiro a cada minuto e estouraram os limites da Vercel e do Supabase no plano gratuito.
 - Fora disso a tela mostra "Atualização automática pausada"; o botão Atualizar continua funcionando. Ao voltar para a aba, o Ao vivo e o WMS atualizam na hora. Fora do horário, o WMS é consultado uma vez ao abrir a tela.
+
+## Carregamento por período (02/12/2026)
+
+Antes, o layout do Agendamento carregava a base inteira (todos os agendamentos desde 12/2024, cerca de 7,4 MB) a cada atualização das telas, e isso estourou os limites da Vercel e do Supabase. Agora cada tela pede ao banco só o período de que precisa. Nada foi apagado: o histórico continua inteiro no banco.
+
+| Tela | O que lê do banco |
+|---|---|
+| Todas (layout) | de 30 dias atrás (`DIAS_CARREGADOS`) em diante, com todo o futuro; relido só depois de gravar |
+| Ao vivo | a cada minuto, só o dia de hoje |
+| Recebimento | a cada 30 s, os 7 dias até hoje (e o dia aberto, se for outro) |
+| Agenda | 30 dias antes do dia escolhido; visão **Anual** = do dia escolhido até 1 ano para trás; **Toda a base** é um botão pequeno à parte e só ele traz o histórico inteiro |
+| Agendamento diário | o dia impresso, se for mais antigo que o carregado |
+| Dashboard | só o período escolhido no seletor ("Todo o histórico" lê tudo) |
+
+- Rota: `GET /api/agendamento/lista?de=&ate=` (até 186 dias por chamada, por causa do limite de 4,5 MB de resposta da Vercel; a tela divide em partes de 120 dias) e `?resumo=1` (data mais antiga e dias com agendamento, para as opções do Dashboard).
+- A lista da tela junta o que já foi trazido: a atualização de um período troca só aquele período.

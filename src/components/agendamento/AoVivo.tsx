@@ -2,7 +2,6 @@
 
 import { Renew } from '@carbon/icons-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
 import { diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, inicioEtapa, minutosEntre, NOME_ETAPA, totaisNotas, type Etapa } from '@/lib/agendamento/regras';
@@ -23,10 +22,14 @@ const agoraHHMM = () => new Date().toLocaleTimeString('pt-BR', { timeZone: 'Amer
  * Atualiza sozinho a cada minuto. Os horários são lançados na tela Recebimento.
  */
 export function AoVivo() {
-  const { hoje, lista } = useDadosAgendamento();
-  const router = useRouter();
+  const { hoje, lista, atualizarPeriodo } = useDadosAgendamento();
   const [agora, setAgora] = useState(agoraHHMM);
   const [atualizado, setAtualizado] = useState(agoraHHMM);
+  // Só o dia de hoje vem do banco a cada atualização (02/12/2026).
+  const atualizar = () => {
+    atualizarPeriodo(hoje, hoje);
+    setAtualizado(agoraHHMM());
+  };
   // Início e fim da contagem chegam do WMS a cada minuto.
   const { res: wms } = useSincronizacaoWms(hoje);
 
@@ -39,16 +42,13 @@ export function AoVivo() {
       return;
     }
     if (pausou.current) {
-      router.refresh();
-      setAtualizado(agoraHHMM());
+      atualizar();
       pausou.current = false;
     }
-    const t = setInterval(() => {
-      router.refresh();
-      setAtualizado(agoraHHMM());
-    }, ATUALIZA_MS);
+    const t = setInterval(atualizar, ATUALIZA_MS);
     return () => clearInterval(t);
-  }, [ativa, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ativa, hoje]);
   useEffect(() => {
     const r = setInterval(() => setAgora(agoraHHMM()), 15_000);
     return () => clearInterval(r);
@@ -75,10 +75,7 @@ export function AoVivo() {
         <div className={s.acoes}>
           <button
             className={p.botao}
-            onClick={() => {
-              router.refresh();
-              setAtualizado(agoraHHMM());
-            }}
+            onClick={atualizar}
           >
             <Renew size={16} /> Atualizar
           </button>

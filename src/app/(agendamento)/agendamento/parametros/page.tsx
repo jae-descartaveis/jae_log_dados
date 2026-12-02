@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Parametros } from '@/components/agendamento/Parametros';
 import { Topo } from '@/components/comum/Topo';
-import { carregarAgendamento } from '@/lib/agendamento/banco';
+import { carregarCadastros } from '@/lib/agendamento/banco';
 import { supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,7 @@ export default async function PaginaParametros() {
   const usuario = await usuarioAgendamento();
   if (!usuario) redirect('/inicio');
   if (usuario.papel !== 'admin') redirect('/agendamento');
-  const { cadastros, janela, conferentes } = await carregarAgendamento(await supabaseServidor());
+  const { cadastros, janela, conferentes } = await carregarCadastros(await supabaseServidor());
   return (
     <>
       <Topo usuario={usuario} ativo="parametros" sistema="agendamento" />

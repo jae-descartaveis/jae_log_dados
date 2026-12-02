@@ -1,7 +1,7 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useDadosAgendamento } from './DadosAgendamento';
 import type { LinhaEquipe } from '@/lib/agendamento/tipos';
 import type { ResultadoSincronizacao } from '@/lib/agendamento/wms';
 import s from './agendamento.module.css';
@@ -9,17 +9,17 @@ import s from './agendamento.module.css';
 const INTERVALO_MS = 60_000;
 
 /**
- * Horário em que as telas atualizam sozinhas (02/12/2026): segunda a sábado, das 6h às 20h em São Paulo.
+ * Horário em que as telas atualizam sozinhas (02/12/2026): segunda a sexta, das 6h às 19h em São Paulo.
  * Fora dele, e com a aba escondida, nada é buscado no servidor (o consumo da Vercel e do Supabase vinha
  * das telas abertas à noite, no domingo e em abas esquecidas). O botão Atualizar continua funcionando.
  */
-export const HORARIO_ATUALIZACAO = { dias: 'segunda a sábado', de: 6, ate: 20 };
+export const HORARIO_ATUALIZACAO = { dias: 'segunda a sexta', de: 6, ate: 19 };
 
 function emHorarioDeAtualizacao(): boolean {
   const partes = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
   const dia = partes.find((x) => x.type === 'weekday')?.value;
   const hora = Number(partes.find((x) => x.type === 'hour')?.value);
-  return dia !== 'Sun' && hora >= HORARIO_ATUALIZACAO.de && hora < HORARIO_ATUALIZACAO.ate;
+  return dia !== 'Sat' && dia !== 'Sun' && hora >= HORARIO_ATUALIZACAO.de && hora < HORARIO_ATUALIZACAO.ate;
 }
 
 /**
@@ -54,7 +54,7 @@ export type RespostaWms = ResultadoSincronizacao & { equipe: LinhaEquipe[] };
  * `ativo` = false não consulta (ex.: segunda chamada desnecessária).
  */
 export function useSincronizacaoWms(dia: string, ativo = true): { res: RespostaWms | null; recarregar: () => Promise<void> } {
-  const router = useRouter();
+  const { atualizarPeriodo } = useDadosAgendamento();
   const [res, setRes] = useState<RespostaWms | null>(null);
   const recarregar = useCallback(async () => {
     try {
@@ -62,11 +62,11 @@ export function useSincronizacaoWms(dia: string, ativo = true): { res: RespostaW
       if (!r.ok) return;
       const j = (await r.json()) as RespostaWms;
       setRes(j);
-      if (j.atualizadas > 0) router.refresh();
+      if (j.atualizadas > 0) await atualizarPeriodo(dia, dia);
     } catch {
       /* sem rede: tenta no próximo minuto */
     }
-  }, [dia, router]);
+  }, [dia, atualizarPeriodo]);
   // Só com a aba visível e no horário (useAtualizacaoAtiva); ao voltar para a aba, consulta na hora.
   // Fora do horário, consulta uma vez ao abrir a tela (para não ficar sem o status do WMS).
   const ligada = useAtualizacaoAtiva();
