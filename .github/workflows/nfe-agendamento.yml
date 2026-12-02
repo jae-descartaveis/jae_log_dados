@@ -1,6 +1,6 @@
 # API de NF-e → Agendamento (02/12/2026): de hora em hora, das 07h às 19h (São Paulo), de segunda a sábado,
-# lista as notas de entrada dos últimos 5 dias e baixa os itens (XML) das notas de fornecedor que ainda não estão
-# no banco. A API aceita 5 XMLs por minuto: cada execução baixa no máximo 40 (cerca de 8 min); o resto fica
+# lista as notas de entrada dos últimos 5 dias e baixa os itens (XML) das NFs que estão em agendamentos a partir de
+# 30/11/2026 e ainda não têm itens no banco (sem retroativos). A API aceita 5 XMLs por minuto: cada execução baixa no máximo 40 (cerca de 8 min); o resto fica
 # para a próxima. Na tela, o botão "Buscar na contabilidade" resolve uma nota na hora.
 # Segredos: SUPABASE_URL, SUPABASE_SECRET_KEY, JAE_NFE_API_URL, JAE_NFE_API_CNPJ, JAE_NFE_API_EMAIL,
 # JAE_NFE_API_CODIGO (o código vai puro, sem a barra antes do "$" que o .env.local usa).

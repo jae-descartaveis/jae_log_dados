@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { numeroNf, periodoSobDemanda, procurarNfe, sincronizarNfe } from '@/lib/agendamento/nfe';
+import { fmtData, INICIO_NFE } from '@/lib/agendamento/regras';
 import { supabaseAdmin, usuarioAgendamento } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,7 @@ function parametros(req: Request) {
   const data = u.get('data') ?? '';
   if (!numeroNf(nf)) return { erro: 'Número de NF inválido.' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return { erro: 'Data inválida.' };
+  if (data < INICIO_NFE) return { erro: `Itens da NF-e só para agendamentos a partir de ${fmtData(INICIO_NFE)}.` };
   return { nf, fornecedor, data };
 }
 

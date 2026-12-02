@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { hojeSP, somarDias } from './regras';
+import { hojeSP, INICIO_NFE, somarDias } from './regras';
 
 /**
  * Notas fiscais de entrada pela API de NF-e do Grupo JAE (contabilidade), 02/12/2026. Mostra os itens da NF
@@ -13,6 +13,9 @@ import { hojeSP, somarDias } from './regras';
  *    Type 0 = nota de entrada emitida pela própria JAE (devolução de cliente etc.), ignorada;
  *  - GET /api/v1/xml/obter?file_id=<File>&tipo=nfe&dt_emissao -> {quantidade, xmls: ['<nfeProc ...>']};
  *  - a credencial atual só enxerga a JAE Ilha (os outros CNPJs do grupo voltam vazios).
+ * Régua (02/12/2026): sem retroativos. Os cabeçalhos de todas as notas de fornecedor da janela vão para o banco
+ * (listar é barato), mas o XML (itens) só é baixado para NFs que estão em agendamentos com data a partir de
+ * INICIO_NFE (30/11/2026), e a tela só abre os itens desses agendamentos.
  * Credenciais em JAE_NFE_API_URL / _CNPJ / _EMAIL / _CODIGO. O código tem "$": no .env.local vai escapado
  * (\$) e o Next tira a barra; na Vercel e no GitHub vai puro. Nunca registrar token, código nem corpo do login.
  * Sem import de Next: usado pela rota /api/agendamento/nfe e pelo robô do GitHub (scripts/agendamento).
@@ -396,11 +399,18 @@ export async function sincronizarNfe(
       if (error) throw new Error(error.message);
     }
 
+    // XML só das NFs que estão em agendamentos a partir de INICIO_NFE (botão da tela: só a NF pedida). Procura
+    // em todo o banco, não só na listagem de agora: a NF pode ter sido digitada no agendamento depois.
+    const numeros = nf ? [nf] : await numerosAgendados(sb);
     let pendentes: { chave: string; file_id: string; emissao: string }[] = [];
-    for (const lote of emLotes(chaves, 100)) {
-      let q = sb.from('ag_nfe').select('chave,file_id,emissao').in('chave', lote).is('itens_em', null).eq('cancelada', false);
-      if (nf) q = q.eq('numero', nf);
-      const { data, error } = await q;
+    for (const lote of emLotes(numeros, 100)) {
+      const { data, error } = await sb
+        .from('ag_nfe')
+        .select('chave,file_id,emissao')
+        .in('numero', lote)
+        .is('itens_em', null)
+        .eq('cancelada', false)
+        .gte('emissao', somarDias(INICIO_NFE, -DIAS_ANTES));
       if (error) throw new Error(error.message);
       pendentes.push(...(data ?? []));
     }
@@ -430,6 +440,27 @@ export async function sincronizarNfe(
   }
   await sb.from('ag_nfe_sincronizacao').insert({ origem, de, ate, encontradas: res.encontradas, novas: res.novas, xmls: res.xmls, erros: res.erros, erro: res.erro ?? null });
   return res;
+}
+
+/** Números de NF das notas de agendamentos com data a partir de INICIO_NFE. */
+async function numerosAgendados(sb: SupabaseClient): Promise<number[]> {
+  const nums = new Set<number>();
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb
+      .from('ag_notas')
+      .select('nf_numero, ag_agendamentos!inner(data_agenda)')
+      .gte('ag_agendamentos.data_agenda', INICIO_NFE)
+      .not('nf_numero', 'is', null)
+      .order('id')
+      .range(de, de + 999);
+    if (error) throw new Error(error.message);
+    for (const r of data ?? []) {
+      const n = numeroNf(r.nf_numero);
+      if (n) nums.add(n);
+    }
+    if ((data ?? []).length < 1000) break;
+  }
+  return [...nums];
 }
 
 /** Período do botão da tela para uma data agendada: alguns dias antes dela, sem passar de hoje. */

@@ -3,7 +3,7 @@
 import { ChevronDown, ChevronRight, Close, Copy, DeliveryTruck, Edit, EventSchedule, TrashCan } from '@carbon/icons-react';
 import { Fragment, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { calculoRecebimento, diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, HORARIOS, NOME_ETAPA, totaisNotas } from '@/lib/agendamento/regras';
+import { calculoRecebimento, diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, HORARIOS, INICIO_NFE, NOME_ETAPA, totaisNotas } from '@/lib/agendamento/regras';
 import type { Agendamento, Nota } from '@/lib/agendamento/tipos';
 import { ItensNfe } from './ItensNfe';
 import { FormReagendar, Situacao } from './Reagendar';
@@ -17,7 +17,8 @@ export function TabelaNotas({ notas, fornecedor, dataAgenda }: { notas: Nota[]; 
   const t = totaisNotas(notas);
   const [aberta, setAberta] = useState<number | null>(null);
   const colunas = notas.length > 1 ? 8 : 7;
-  const podeAbrir = (n: Nota) => !!(n.nfNumero && /\d/.test(n.nfNumero) && fornecedor !== undefined && dataAgenda);
+  // Só agendamentos a partir de INICIO_NFE (sem retroativos, 02/12/2026).
+  const podeAbrir = (n: Nota) => !!(n.nfNumero && /\d/.test(n.nfNumero) && fornecedor !== undefined && dataAgenda && dataAgenda >= INICIO_NFE);
   return (
     <div style={{ overflowX: 'auto' }}>
       <table className={s.notas}>

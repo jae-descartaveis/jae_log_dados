@@ -161,6 +161,12 @@ export function somarDias(iso: string, dias: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * Itens da NF-e (API da contabilidade) só para agendamentos com data a partir deste dia (pedido de 02/12/2026:
+ * sem preencher os retroativos).
+ */
+export const INICIO_NFE = '2026-11-30';
+
 /** Hoje em São Paulo, AAAA-MM-DD. */
 export const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
