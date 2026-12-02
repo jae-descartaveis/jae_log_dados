@@ -25,6 +25,8 @@ const EMPRESA = '31';
 const FILIAL = '0101';
 /** Intervalo mínimo entre duas consultas do mesmo dia (várias telas abertas = uma consulta por minuto). */
 export const INTERVALO_MIN_MS = 55_000;
+/** Até quantos dias antes a NF contada hoje é procurada em agendamentos de outro dia (carro que atrasou). */
+const DIAS_ATRAS = 14;
 
 interface ProdutoWms {
   horaConf?: string;
@@ -73,6 +75,8 @@ interface NotaParaCasar {
   id: number;
   nf_numero: string | null;
   fornecedor: string;
+  /** Agendamento da nota (regra 4: fornecedor com um único agendamento no dia). */
+  agendamento_id?: number;
 }
 
 /** Distância de edição (inserções, remoções, trocas e dígitos invertidos) entre dois números de NF. */
@@ -134,38 +138,68 @@ export function casarNotas(notas: NotaParaCasar[], contagens: ContagemNF[]): Map
       .sort((x, y) => x.d - y.d);
     if (cand.length && (cand.length === 1 || cand[1].d > cand[0].d)) casar(n, cand[0].c);
   }
-  // 3) NF não preenchida, por fornecedor (notas sem número × NFs do WMS que sobraram):
-  //    a) uma e uma: casa e grava o número na nota;
-  //    b) mesma quantidade (ex.: 2 e 2): casa na ordem, só pelos horários (não dá para saber qual é qual);
-  //    c) uma nota e várias NFs (01/12/2026, Cotia Paper: 1 nota em branco, NFs 48359 e 48360 no WMS): a nota
-  //       recebe a contagem das NFs juntas (início da primeira; fim só quando todas terminaram).
+  // Várias NFs do WMS numa nota só: início da primeira; fim só quando todas terminaram; nf "a+b".
+  const juntar = (n: NotaParaCasar, ck: ContagemNF[]) => {
+    if (ck.length === 1) return casar(n, { ...ck[0], semGravarNF: true });
+    const inicios = ck.map((c) => c.inicio).filter(Boolean).sort();
+    const fins = ck.map((c) => c.fim).filter(Boolean).sort();
+    par.set(n.id, {
+      nf: ck.map((c) => c.nf).join('+'),
+      serie: ck[0].serie,
+      inicio: inicios[0] ?? '',
+      fim: inicios.length && ck.every((c) => c.fim) ? fins[fins.length - 1] : '',
+      produtos: ck.reduce((s, c) => s + c.produtos, 0),
+      lancados: ck.reduce((s, c) => s + c.lancados, 0),
+      usuarios: [...new Set(ck.flatMap((c) => c.usuarios))],
+      fornecedor: ck[0].fornecedor,
+      semGravarNF: true,
+    });
+    ck.forEach((c) => usadas.add(c.nf));
+  };
+  // Distribui NFs do WMS entre notas sem certeza de qual é qual (não grava o número na nota), em QUALQUER
+  // combinação de quantidades (02/12/2026, Plastbam: 2 notas em branco e 1 NF em contagem ficava sem casar):
+  //  - mesma quantidade: uma para cada, na ordem;
+  //  - mais notas que NFs: as primeiras notas recebem uma NF cada; as outras esperam a NF aparecer no WMS;
+  //  - mais NFs que notas: uma para cada, e a última nota recebe as NFs que sobram juntas.
+  const distribuir = (nk: NotaParaCasar[], ck: ContagemNF[]) => {
+    if (!nk.length || !ck.length) return;
+    const k = Math.min(nk.length, ck.length);
+    for (let i = 0; i < k - 1; i++) casar(nk[i], { ...ck[i], semGravarNF: true });
+    if (ck.length > nk.length) juntar(nk[k - 1], ck.slice(k - 1));
+    else casar(nk[k - 1], { ...ck[k - 1], semGravarNF: true });
+  };
+  const porId = (x: NotaParaCasar, y: NotaParaCasar) => x.id - y.id;
+  const porNumero = (x: ContagemNF, y: ContagemNF) => Number(x.nf) - Number(y.nf);
+  // 3) NF não preenchida, por fornecedor (notas sem número × NFs do WMS que sobraram). Uma e uma: casa e
+  //    grava o número na nota. Qualquer outra combinação: distribuir (acima). Ex. de 01/12/2026, Cotia Paper:
+  //    1 nota em branco e NFs 48359 e 48360 no WMS: a nota recebe as duas juntas.
   const { ns, cs } = sobra();
   const vazias = ns.filter((n) => !normalizarNF(n.nf_numero));
   const feitas = new Set<number>();
   for (const n of vazias) {
     if (feitas.has(n.id)) continue;
-    const nk = vazias.filter((x) => mesmoFornecedor(x.fornecedor, n.fornecedor)).sort((x, y) => x.id - y.id);
+    const nk = vazias.filter((x) => mesmoFornecedor(x.fornecedor, n.fornecedor)).sort(porId);
     nk.forEach((x) => feitas.add(x.id));
-    const ck = cs.filter((c) => !usadas.has(c.nf) && mesmoFornecedor(c.fornecedor, n.fornecedor)).sort((x, y) => Number(x.nf) - Number(y.nf));
+    const ck = cs.filter((c) => !usadas.has(c.nf) && mesmoFornecedor(c.fornecedor, n.fornecedor)).sort(porNumero);
     if (!ck.length) continue;
     if (nk.length === 1 && ck.length === 1) casar(n, ck[0]);
-    else if (nk.length === ck.length) nk.forEach((x, i) => casar(x, { ...ck[i], semGravarNF: true }));
-    else if (nk.length === 1) {
-      const inicios = ck.map((c) => c.inicio).filter(Boolean).sort();
-      const fins = ck.map((c) => c.fim).filter(Boolean).sort();
-      par.set(n.id, {
-        nf: ck.map((c) => c.nf).join('+'),
-        serie: ck[0].serie,
-        inicio: inicios[0] ?? '',
-        fim: inicios.length && ck.every((c) => c.fim) ? fins[fins.length - 1] : '',
-        produtos: ck.reduce((s, c) => s + c.produtos, 0),
-        lancados: ck.reduce((s, c) => s + c.lancados, 0),
-        usuarios: [...new Set(ck.flatMap((c) => c.usuarios))],
-        fornecedor: ck[0].fornecedor,
-        semGravarNF: true,
-      });
-      ck.forEach((c) => usadas.add(c.nf));
-    }
+    else distribuir(nk, ck);
+  }
+  // 4) Rede de segurança (02/12/2026): NF do WMS que sobrou (ex.: digitada muito diferente) de um fornecedor
+  //    com UM ÚNICO agendamento no dia vai para as notas ainda sem contagem desse agendamento, sem gravar o
+  //    número. Nenhuma contagem do WMS fica solta quando dá para saber de qual carro ela é.
+  const restantes = contagens.filter((c) => c.nf && !usadas.has(c.nf));
+  const agsDoFornecedor = (f: string) => new Set(notas.filter((n) => mesmoFornecedor(n.fornecedor, f)).map((n) => n.agendamento_id ?? n.id));
+  const vistos = new Set<string>();
+  for (const c of restantes) {
+    if (usadas.has(c.nf) || vistos.has(c.nf)) continue;
+    const ags = agsDoFornecedor(c.fornecedor);
+    const ck = restantes.filter((x) => !usadas.has(x.nf) && mesmoFornecedor(x.fornecedor, c.fornecedor)).sort(porNumero);
+    ck.forEach((x) => vistos.add(x.nf));
+    if (ags.size !== 1) continue;
+    const ag = [...ags][0];
+    const nk = notas.filter((n) => (n.agendamento_id ?? n.id) === ag && !par.has(n.id)).sort(porId);
+    distribuir(nk, ck);
   }
   return par;
 }
@@ -287,9 +321,47 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
     const notasPor = new Map<number, NotaBanco[]>();
     const fornecedorAg = new Map((ags ?? []).map((a) => [Number(a.id), a.fornecedor as string]));
     const pares = casarNotas(
-      ((notas ?? []) as NotaBanco[]).map((n) => ({ id: n.id, nf_numero: n.nf_numero, fornecedor: fornecedorAg.get(n.agendamento_id) ?? '' })),
+      ((notas ?? []) as NotaBanco[]).map((n) => ({ id: n.id, nf_numero: n.nf_numero, fornecedor: fornecedorAg.get(n.agendamento_id) ?? '', agendamento_id: n.agendamento_id })),
       contagens,
     );
+
+    // Carro agendado num dia e contado em outro (02/12/2026: Medix agendada 23/11 e contada 24/11; Sendas 25/11 →
+    // 30/11): NF do WMS que sobrou procura a MESMA NF em agendamentos dos últimos dias ainda sem contagem
+    // encerrada. Só número exato; o início que já existir na nota é mantido.
+    const usadasHoje = new Set([...pares.values()].flatMap((c) => c.nf.split('+')));
+    const sobrando = new Map(contagens.filter((c) => c.nf && !usadasHoje.has(c.nf)).map((c) => [c.nf, c]));
+    if (sobrando.size) {
+      const d0 = new Date(Date.parse(`${dia}T12:00:00Z`) - DIAS_ATRAS * 86_400_000).toISOString().slice(0, 10);
+      const { data: agsAnt, error: e4 } = await sb
+        .from('ag_agendamentos')
+        .select('id, data_agenda, tipo_carga, local, estado, fornecedor')
+        .gte('data_agenda', d0)
+        .lt('data_agenda', dia)
+        .neq('estado', 'cancelado');
+      if (e4) throw new Error(e4.message);
+      const idsAnt = (agsAnt ?? []).map((a) => Number(a.id));
+      if (idsAnt.length) {
+        const [{ data: nAnt, error: e5 }, { data: rAnt, error: e6 }] = await Promise.all([
+          sb.from('ag_notas').select('id, agendamento_id, nf_numero, hora_inicio_contagem, hora_fim_contagem, wms_andamento_em, hora_fim_wms').in('agendamento_id', idsAnt),
+          sb.from('ag_recebimentos').select('agendamento_id, hora_inicio_contagem, hora_fim_contagem').in('agendamento_id', idsAnt),
+        ]);
+        if (e5) throw new Error(e5.message);
+        if (e6) throw new Error(e6.message);
+        const achadas = ((nAnt ?? []) as NotaBanco[]).filter((n) => !n.hora_fim_contagem && sobrando.has(normalizarNF(n.nf_numero)));
+        const agsAchados = new Set(achadas.map((n) => n.agendamento_id));
+        for (const n of achadas) {
+          const c = sobrando.get(normalizarNF(n.nf_numero))!;
+          pares.set(n.id, { ...c, inicio: n.hora_inicio_contagem || c.inicio, semGravarNF: true });
+        }
+        // Entram no processamento as notas e o recebimento desses agendamentos (o carro é recalculado).
+        for (const a of (agsAnt ?? []).filter((x) => agsAchados.has(Number(x.id)))) {
+          ags!.push(a);
+          fornecedorAg.set(Number(a.id), a.fornecedor as string);
+        }
+        (notas as NotaBanco[]).push(...((nAnt ?? []) as NotaBanco[]).filter((n) => agsAchados.has(n.agendamento_id)));
+        (recs as { agendamento_id: number; hora_inicio_contagem: string; hora_fim_contagem: string }[]).push(...(rAnt ?? []).filter((r) => agsAchados.has(Number(r.agendamento_id))));
+      }
+    }
     // NF do WMS → agendamento do dia (para a equipe saber em qual recebimento cada conferente está).
     const agDaNF = new Map<string, number>();
     for (const n of (notas ?? []) as NotaBanco[]) {
