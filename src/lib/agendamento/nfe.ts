@@ -368,7 +368,8 @@ export async function sincronizarNfe(
   const res: ResultadoSincronizacao = { ok: true, de, ate, encontradas: 0, novas: 0, xmls: 0, erros: 0 };
   try {
     const cli = new ClienteNfe();
-    const lista = (await cli.buscarNfes(de, ate, 0)).filter((n) => n.Type === 1 && /^\d{44}$/.test(n.Key));
+    // Sem File não há XML para baixar (4 de 551 em novembro/2026): ficam de fora até a API ter o arquivo.
+    const lista = (await cli.buscarNfes(de, ate, 0)).filter((n) => n.Type === 1 && /^\d{44}$/.test(n.Key) && n.File);
     res.encontradas = lista.length;
     const chaves = lista.map((n) => n.Key);
     const existentes = new Set<string>();
