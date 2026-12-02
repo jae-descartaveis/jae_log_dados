@@ -1,0 +1,48 @@
+# API de NF-e → Agendamento (02/12/2026): de hora em hora, das 07h às 19h (São Paulo), de segunda a sábado,
+# lista as notas de entrada dos últimos 5 dias e baixa os itens (XML) das notas de fornecedor que ainda não estão
+# no banco. A API aceita 5 XMLs por minuto: cada execução baixa no máximo 40 (cerca de 8 min); o resto fica
+# para a próxima. Na tela, o botão "Buscar na contabilidade" resolve uma nota na hora.
+# Segredos: SUPABASE_URL, SUPABASE_SECRET_KEY, JAE_NFE_API_URL, JAE_NFE_API_CNPJ, JAE_NFE_API_EMAIL,
+# JAE_NFE_API_CODIGO (o código vai puro, sem a barra antes do "$" que o .env.local usa).
+name: NF-e do Agendamento
+
+on:
+  schedule:
+    - cron: '0 10-22 * * 1-6' # 07:00 a 19:00 em São Paulo (UTC-3)
+  workflow_dispatch:
+    inputs:
+      dias:
+        description: 'Quantos dias até hoje (padrão 5).'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nfe-agendamento
+  cancel-in-progress: false
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Sincronizar com a API de NF-e
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          JAE_NFE_API_URL: ${{ secrets.JAE_NFE_API_URL }}
+          JAE_NFE_API_CNPJ: ${{ secrets.JAE_NFE_API_CNPJ }}
+          JAE_NFE_API_EMAIL: ${{ secrets.JAE_NFE_API_EMAIL }}
+          JAE_NFE_API_CODIGO: ${{ secrets.JAE_NFE_API_CODIGO }}
+        run: npx tsx scripts/agendamento/nfe-sincronizar.ts ${{ github.event.inputs.dias }}
