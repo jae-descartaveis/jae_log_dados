@@ -1037,7 +1037,11 @@
 }
 
 /* Status da sincronização com o WMS (26/11/2026). */
-/* Agenda: "Toda a base" pequeno e discreto, ao lado das visões (02/12/2026). */
+/* Agenda: "Toda a base" pequeno e discreto, na mesma linha das visões (02/12/2026). */
+.linhaVisao {
+  display: flex;
+  align-items: center;
+}
 .botaoBase {
   margin-left: 8px;
   padding: 2px 6px;

@@ -175,28 +175,30 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
         </label>
         <label>
           <span className="rotulo">Mostrar</span>
-          <span className={p.segmentado} style={{ marginTop: 0 }}>
-            {(
-              [
-                ['dia', 'Diária'],
-                ['proximos', 'Todas as próximas'],
-                ['anual', 'Anual'],
-              ] as const
-            ).map(([v, r]) => (
-              <button key={v} aria-pressed={visao === v} onClick={() => setVisao(v)}>
-                {r}
-              </button>
-            ))}
+          <span className={s.linhaVisao}>
+            <span className={p.segmentado} style={{ marginTop: 0 }}>
+              {(
+                [
+                  ['dia', 'Diária'],
+                  ['proximos', 'Todas as próximas'],
+                  ['anual', 'Anual'],
+                ] as const
+              ).map(([v, r]) => (
+                <button key={v} aria-pressed={visao === v} onClick={() => setVisao(v)}>
+                  {r}
+                </button>
+              ))}
+            </span>
+            <button
+              type="button"
+              className={s.botaoBase}
+              aria-pressed={visao === 'todos'}
+              onClick={() => setVisao(visao === 'todos' ? 'dia' : 'todos')}
+              title="Traz do banco todos os agendamentos desde o início. Demora e pesa no consumo: use só quando o Anual não bastar."
+            >
+              {visao === 'todos' ? 'Sair de toda a base' : 'Toda a base'}
+            </button>
           </span>
-          <button
-            type="button"
-            className={s.botaoBase}
-            aria-pressed={visao === 'todos'}
-            onClick={() => setVisao(visao === 'todos' ? 'dia' : 'todos')}
-            title="Traz do banco todos os agendamentos desde o início. Demora e pesa no consumo: use só quando o Anual não bastar."
-          >
-            {visao === 'todos' ? 'Sair de toda a base' : 'Toda a base'}
-          </button>
         </label>
         <label className={s.busca}>
           <span className="rotulo">Buscar</span>
