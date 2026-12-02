@@ -1,0 +1,200 @@
+'use client';
+
+import { Renew } from '@carbon/icons-react';
+import { useEffect, useState } from 'react';
+import type { NfeAgendamento } from '@/lib/agendamento/nfe';
+import { fmtData, fmtMoeda, fmtNum } from '@/lib/agendamento/regras';
+import s from './agendamento.module.css';
+
+/** Resposta da rota por chave (nf|fornecedor|data): evita buscar de novo ao fechar e abrir o mesmo menu. */
+const memoria = new Map<string, NfeAgendamento>();
+
+const cnpj = (c: string | null) => (c && c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : c);
+const qtd = (n: number | null) => (n === null ? '—' : fmtNum(n, Number.isInteger(n) ? 0 : 2));
+
+/**
+ * Itens da NF-e de uma nota do agendamento (API de NF-e da contabilidade, 02/12/2026). Aberto pelo número
+ * da NF na tabela de notas (painel da Agenda e bloco do Recebimento). Lê do banco; o botão busca na API.
+ */
+export function ItensNfe({ nf, fornecedor, dataAgenda }: { nf: string; fornecedor: string; dataAgenda: string }) {
+  const chave = `${nf}|${fornecedor}|${dataAgenda}`;
+  const [nota, setNota] = useState<NfeAgendamento | null | undefined>(memoria.get(chave));
+  const [erro, setErro] = useState('');
+  const [buscando, setBuscando] = useState(false);
+  const url = `/api/agendamento/nfe?${new URLSearchParams({ nf, fornecedor, data: dataAgenda })}`;
+
+  const guardar = (n: NfeAgendamento | null) => {
+    if (n && !n.semItens) memoria.set(chave, n);
+    setNota(n);
+  };
+
+  useEffect(() => {
+    if (memoria.has(chave)) return;
+    let vivo = true;
+    fetch(url)
+      .then(async (r) => {
+        const j = await r.json();
+        if (!vivo) return;
+        if (!r.ok) setErro(j.erro ?? `Erro ${r.status}`);
+        else guardar(j.nota);
+      })
+      .catch(() => vivo && setErro('Falha de conexão.'));
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chave]);
+
+  async function buscarAgora() {
+    setBuscando(true);
+    setErro('');
+    try {
+      const r = await fetch(url, { method: 'POST' });
+      const j = await r.json();
+      if (!r.ok) setErro(j.erro ?? `Erro ${r.status}`);
+      else {
+        guardar(j.nota);
+        if (j.erro) setErro(j.erro);
+      }
+    } catch {
+      setErro('Falha de conexão.');
+    }
+    setBuscando(false);
+  }
+
+  const botao = (rotulo: string) => (
+    <button type="button" className={s.acaoLinha} onClick={buscarAgora} disabled={buscando}>
+      <Renew size={14} />
+      {buscando ? 'Buscando na contabilidade…' : rotulo}
+    </button>
+  );
+
+  if (nota === undefined && !erro) return <div className={s.nfeItens}>Carregando itens da nota…</div>;
+
+  return (
+    <div className={s.nfeItens}>
+      {erro && <p className={s.nfeAviso} data-tom="vermelho">{erro}</p>}
+      {!nota ? (
+        <div className={s.nfeLinha}>
+          <span>Nota ainda não disponível na contabilidade.</span>
+          {botao('Buscar na contabilidade')}
+        </div>
+      ) : (
+        <>
+          <dl className={s.nfeCabecalho}>
+            <div>
+              <dt>Emitente</dt>
+              <dd title={nota.emitenteFantasia ?? undefined}>
+                {nota.emitenteNome ?? '—'} <span className="mono">{cnpj(nota.emitenteCnpj)}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>NF / série</dt>
+              <dd className="mono">
+                {nota.numero} / {nota.serie ?? '—'}
+              </dd>
+            </div>
+            <div>
+              <dt>Emissão</dt>
+              <dd>{fmtData(nota.emissao)}</dd>
+            </div>
+            <div>
+              <dt>Valor</dt>
+              <dd className="mono">{nota.valor === null ? '—' : fmtMoeda(nota.valor)}</dd>
+            </div>
+            <div>
+              <dt>Volumes</dt>
+              <dd className="mono">{qtd(nota.volumes)}</dd>
+            </div>
+            <div>
+              <dt>Peso bruto (kg)</dt>
+              <dd className="mono">{nota.pesoBruto === null ? '—' : fmtNum(nota.pesoBruto, 2)}</dd>
+            </div>
+            {nota.transportadora && (
+              <div>
+                <dt>Transportadora</dt>
+                <dd>{nota.transportadora}</dd>
+              </div>
+            )}
+          </dl>
+          {nota.cancelada && (
+            <p className={s.nfeAviso} data-tom="vermelho">
+              Esta NF-e está cancelada na contabilidade.
+            </p>
+          )}
+          {nota.conferirFornecedor && (
+            <p className={s.nfeAviso} data-tom="amarelo">
+              O emitente não parece ser o fornecedor do agendamento ({fornecedor}). Confira se é a nota certa.
+            </p>
+          )}
+          {nota.outras > 0 && (
+            <p className={s.nfeAviso} data-tom="amarelo">
+              Há {nota.outras} outra(s) NF-e com o número {nota.numero} de outros emitentes no período; mostrando a mais parecida com o fornecedor.
+            </p>
+          )}
+          {nota.semItens ? (
+            <div className={s.nfeLinha}>
+              <span>Nota encontrada; os itens ainda não foram baixados.</span>
+              {botao('Baixar itens')}
+            </div>
+          ) : (
+            <TabelaItens nota={nota} />
+          )}
+          {nota.observacoes && (
+            <p className={s.nfeObs} title={nota.observacoes}>
+              <strong>Observações da nota:</strong> {nota.observacoes}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function TabelaItens({ nota }: { nota: NfeAgendamento }) {
+  const comPedido = nota.itens.some((i) => i.pedido);
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <table className={s.notas}>
+        <thead>
+          <tr>
+            <th data-num>Item</th>
+            <th>Código</th>
+            <th>EAN</th>
+            <th>Descrição</th>
+            <th data-num>Qtd</th>
+            <th>Un</th>
+            <th data-num>Valor unit.</th>
+            <th data-num>Valor</th>
+            {comPedido && <th>Pedido</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {nota.itens.map((i) => (
+            <tr key={i.nItem}>
+              <td data-num>{i.nItem}</td>
+              <td className="mono">{i.codigo ?? '—'}</td>
+              <td className="mono">{i.ean ?? '—'}</td>
+              <td>{i.descricao ?? '—'}</td>
+              <td data-num>{qtd(i.quantidade)}</td>
+              <td>{i.unidade ?? '—'}</td>
+              <td data-num>{i.valorUnitario === null ? '—' : fmtNum(i.valorUnitario, 2)}</td>
+              <td data-num>{i.valor === null ? '—' : fmtNum(i.valor, 2)}</td>
+              {comPedido && <td className="mono">{[i.pedido, i.itemPedido].filter(Boolean).join(' / ') || '—'}</td>}
+            </tr>
+          ))}
+        </tbody>
+        {nota.itens.length > 1 && (
+          <tfoot>
+            <tr>
+              <td colSpan={4}>{nota.itens.length} itens</td>
+              <td colSpan={3}></td>
+              <td data-num>{fmtNum(nota.itens.reduce((t, i) => t + (i.valor ?? 0), 0), 2)}</td>
+              {comPedido && <td></td>}
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  );
+}

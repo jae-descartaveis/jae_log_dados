@@ -1,16 +1,23 @@
 'use client';
 
-import { Close, Copy, DeliveryTruck, Edit, EventSchedule, TrashCan } from '@carbon/icons-react';
-import { useState } from 'react';
+import { ChevronDown, ChevronRight, Close, Copy, DeliveryTruck, Edit, EventSchedule, TrashCan } from '@carbon/icons-react';
+import { Fragment, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
 import { calculoRecebimento, diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, HORARIOS, NOME_ETAPA, totaisNotas } from '@/lib/agendamento/regras';
 import type { Agendamento, Nota } from '@/lib/agendamento/tipos';
+import { ItensNfe } from './ItensNfe';
 import { FormReagendar, Situacao } from './Reagendar';
 import s from './agendamento.module.css';
 
-/** Notas do agendamento, só leitura (painel da Agenda e bloco do Recebimento). */
-export function TabelaNotas({ notas }: { notas: Nota[] }) {
+/**
+ * Notas do agendamento, só leitura (painel da Agenda e bloco do Recebimento). Com fornecedor e data, o número
+ * da NF abre os itens da NF-e vindos da contabilidade (02/12/2026).
+ */
+export function TabelaNotas({ notas, fornecedor, dataAgenda }: { notas: Nota[]; fornecedor?: string; dataAgenda?: string }) {
   const t = totaisNotas(notas);
+  const [aberta, setAberta] = useState<number | null>(null);
+  const colunas = notas.length > 1 ? 8 : 7;
+  const podeAbrir = (n: Nota) => !!(n.nfNumero && /\d/.test(n.nfNumero) && fornecedor !== undefined && dataAgenda);
   return (
     <div style={{ overflowX: 'auto' }}>
       <table className={s.notas}>
@@ -28,23 +35,47 @@ export function TabelaNotas({ notas }: { notas: Nota[] }) {
         </thead>
         <tbody>
           {notas.map((n, i) => (
-            <tr key={i}>
-              <td className="mono">{n.ordemCompra}</td>
-              <td className="mono">{n.nfNumero ?? '—'}</td>
-              <td>{n.tipoProduto || '—'}</td>
-              <td data-num>{fmtNum(n.quantidade)}</td>
-              <td data-num>{n.pesoKg ? fmtNum(n.pesoKg, 2) : '—'}</td>
-              {notas.length > 1 && <td data-num>{n.previsaoMin ?? '—'}</td>}
-              <td>{n.xml ? 'Recebido' : 'Não'}</td>
-              <td className="mono">
-                {n.horaInicioContagem ? `${n.horaInicioContagem} – ${n.horaFimContagem || 'em contagem'}` : '—'}
-                {n.horaFimWms && (
-                  <span className={s.qtdNotas} title={`O WMS informou o fim às ${n.horaFimWms}, mas a nota ainda estava em contagem depois disso; o fim é quando o sistema a viu concluída.`}>
-                    WMS {n.horaFimWms}
-                  </span>
-                )}
-              </td>
-            </tr>
+            <Fragment key={i}>
+              <tr>
+                <td className="mono">{n.ordemCompra}</td>
+                <td className="mono">
+                  {podeAbrir(n) ? (
+                    <button
+                      type="button"
+                      className={s.nfeAbrir}
+                      aria-expanded={aberta === i}
+                      onClick={() => setAberta(aberta === i ? null : i)}
+                      title={aberta === i ? 'Fechar os itens da nota' : 'Ver os itens da nota (contabilidade)'}
+                    >
+                      {aberta === i ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      {n.nfNumero}
+                    </button>
+                  ) : (
+                    (n.nfNumero ?? '—')
+                  )}
+                </td>
+                <td>{n.tipoProduto || '—'}</td>
+                <td data-num>{fmtNum(n.quantidade)}</td>
+                <td data-num>{n.pesoKg ? fmtNum(n.pesoKg, 2) : '—'}</td>
+                {notas.length > 1 && <td data-num>{n.previsaoMin ?? '—'}</td>}
+                <td>{n.xml ? 'Recebido' : 'Não'}</td>
+                <td className="mono">
+                  {n.horaInicioContagem ? `${n.horaInicioContagem} – ${n.horaFimContagem || 'em contagem'}` : '—'}
+                  {n.horaFimWms && (
+                    <span className={s.qtdNotas} title={`O WMS informou o fim às ${n.horaFimWms}, mas a nota ainda estava em contagem depois disso; o fim é quando o sistema a viu concluída.`}>
+                      WMS {n.horaFimWms}
+                    </span>
+                  )}
+                </td>
+              </tr>
+              {aberta === i && podeAbrir(n) && (
+                <tr className={s.nfeLinhaAberta}>
+                  <td colSpan={colunas}>
+                    <ItensNfe nf={n.nfNumero!} fornecedor={fornecedor!} dataAgenda={dataAgenda!} />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
           ))}
         </tbody>
         {notas.length > 1 && (
@@ -141,7 +172,7 @@ export function DetalheAgendamento({
 
         <fieldset className={s.secao} style={{ display: 'block' }}>
           <legend className="rotulo">Notas fiscais ({a.notas.length})</legend>
-          <TabelaNotas notas={a.notas} />
+          <TabelaNotas notas={a.notas} fornecedor={a.fornecedor} dataAgenda={a.dataAgenda} />
           <dl className={s.detalhes} style={{ marginTop: 10 }}>
             <Item r="Solicitado por" v={a.solicitante} />
             {a.solicitaOriginal && a.solicitaOriginal !== a.solicitante && <Item r="No sistema antigo" v={a.solicitaOriginal} />}
