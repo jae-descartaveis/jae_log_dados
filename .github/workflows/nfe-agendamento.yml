@@ -1,14 +1,14 @@
-# API de NF-e → Agendamento (02/12/2026): de hora em hora, das 07h às 19h (São Paulo), de segunda a sábado,
-# lista as notas de entrada dos últimos 5 dias e baixa os itens (XML) das NFs que estão em agendamentos a partir de
-# 30/11/2026 e ainda não têm itens no banco (sem retroativos). A API aceita 5 XMLs por minuto: cada execução baixa no máximo 40 (cerca de 8 min); o resto fica
-# para a próxima. Na tela, o botão "Buscar na contabilidade" resolve uma nota na hora.
+# API de NF-e → Agendamento: SÓ MANUAL (02/12/2026). A API só aceita conexões do Brasil e os servidores do GitHub
+# ficam nos EUA (o login dá "fetch failed"). O robô de verdade roda num computador da empresa, pelo Agendador de
+# Tarefas do Windows (scripts/agendamento/nfe-sincronizar.bat, de hora em hora das 8h às 18h, de segunda a sábado).
+# Fica aqui para o dia em que a API liberar acesso de fora: basta voltar o schedule abaixo.
+#   schedule:
+#     - cron: "0 11-21 * * 1-6" # 08:00 a 18:00 em São Paulo (UTC-3)
 # Segredos: SUPABASE_URL, SUPABASE_SECRET_KEY, JAE_NFE_API_URL, JAE_NFE_API_CNPJ, JAE_NFE_API_EMAIL,
 # JAE_NFE_API_CODIGO (o código vai puro, sem a barra antes do "$" que o .env.local usa).
 name: NF-e do Agendamento
 
 on:
-  schedule:
-    - cron: '0 10-22 * * 1-6' # 07:00 a 19:00 em São Paulo (UTC-3)
   workflow_dispatch:
     inputs:
       dias:

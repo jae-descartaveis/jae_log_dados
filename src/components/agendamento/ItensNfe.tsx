@@ -6,6 +6,13 @@ import type { NfeAgendamento } from '@/lib/agendamento/nfe';
 import { fmtData, fmtMoeda, fmtNum } from '@/lib/agendamento/regras';
 import s from './agendamento.module.css';
 
+/**
+ * Botão "Buscar na contabilidade" (POST da rota). Desligado em 02/12/2026: a API só aceita conexões do Brasil e
+ * a Vercel roda nos EUA. Os itens vêm só do robô no computador da empresa (scripts/agendamento/nfe-sincronizar.bat).
+ * Religar quando a API liberar acesso de fora.
+ */
+const BUSCA_NA_TELA = false;
+
 /** Resposta da rota por chave (nf|fornecedor|data): evita buscar de novo ao fechar e abrir o mesmo menu. */
 const memoria = new Map<string, NfeAgendamento>();
 
@@ -62,12 +69,15 @@ export function ItensNfe({ nf, fornecedor, dataAgenda }: { nf: string; fornecedo
     setBuscando(false);
   }
 
-  const botao = (rotulo: string) => (
-    <button type="button" className={s.acaoLinha} onClick={buscarAgora} disabled={buscando}>
-      <Renew size={14} />
-      {buscando ? 'Buscando na contabilidade…' : rotulo}
-    </button>
-  );
+  const botao = (rotulo: string) =>
+    !BUSCA_NA_TELA ? (
+      <span className={s.nfeObs}>Os itens chegam pela sincronização com a contabilidade, de hora em hora (8h às 18h, de segunda a sábado).</span>
+    ) : (
+      <button type="button" className={s.acaoLinha} onClick={buscarAgora} disabled={buscando}>
+        <Renew size={14} />
+        {buscando ? 'Buscando na contabilidade…' : rotulo}
+      </button>
+    );
 
   if (nota === undefined && !erro) return <div className={s.nfeItens}>Carregando itens da nota…</div>;
 
