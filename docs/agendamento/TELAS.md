@@ -105,7 +105,7 @@ Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e *
 - **Fonte:** WMS Nexus, que por trás é a API REST do TOTVS Protheus (`conferencia_nf_entrada/status`, empresa 31, filial 0101, por data). Só leitura, login por token (usuário em `WMS_USUARIO` / `WMS_SENHA`).
 - **Regra:** a conferência é por NF. Início da contagem = primeiro produto lançado; fim = último produto lançado, quando a conferência está concluída como no WMS: 100% contada (cada produto com a quantidade contada igual à da nota) ou finalizada no WMS, mesmo com divergência. Conferência parcial (contada a menos e sem finalização, mesmo que todos os produtos já tenham horário) = contagem em andamento: tem início e fica sem fim (27/11/2026). Um item só, bipado e concluído, tem início = fim. Acompanhamento (27/11/2026): se a sincronização viu a nota em andamento depois do fim que o WMS informou (caso da ANIN: fim 09:07 com a conferência aberta até 12h), o fim passa a ser o horário em que o sistema a viu concluída; o fim do WMS fica guardado e aparece no detalhe como "WMS HH:MM". A NF do WMS vem com zeros à esquerda; a comparação ignora os zeros.
 - **Onde grava:** em cada nota (`ag_notas.hora_inicio_contagem` / `hora_fim_contagem`) e, no carro, o primeiro início e o último fim das NFs (`ag_recebimentos`). Esses campos vêm só do WMS: ficam travados na tela e o salvar nunca os sobrescreve.
-- **Quando:** a cada minuto com o Ao vivo ou o Recebimento aberto (o servidor consulta no máximo uma vez por minuto por dia) e a cada 10 minutos, das 07h às 18h50, de segunda a sábado, pelo robô do GitHub (`wms-agendamento.yml`).
+- **Quando:** a cada minuto com o Ao vivo ou o Recebimento aberto, com a aba visível e no horário de atualização (o servidor consulta no máximo uma vez por minuto por dia) e a cada 10 minutos, das 07h às 18h50, de segunda a sábado, pelo robô do GitHub (`wms-agendamento.yml`).
 - **Dashboard:** tempos calculados POR NF (cada NF conta uma vez; chegada, entrada e saída do carro, contagem da NF). Tempo por etapa (espera no pátio, até a contagem, contagem, após a contagem, operação) e, em seção própria, tempo por volume (faixas pelos volumes da NF; contagem e descarga por 100 volumes).
 
 ## NF-e da contabilidade (02/12/2026)
@@ -146,3 +146,9 @@ Itens das notas de entrada **desde o agendamento**, sem esperar a nota chegar no
 
 - No detalhe do agendamento (abre logo depois de criar), a seção **Mensagem para o fornecedor** traz o texto pronto com a **data agendada** e a **senha** daquele agendamento, e o botão **Copiar mensagem**. O texto copiado mantém os asteriscos (negrito no WhatsApp); na tela aparecem em negrito. Não aparece em agendamento cancelado.
 - Texto: "*Confirmando agendamento para o dia DD/MM/AAAA*, segue senha NNNNN para ser apresentada no ato da entrega da NF." / "Lembrando que nosso horário de recebimento é de *07 as 13hs* por ordem de chegada." / "*Motorista e ajudantes precisam estar de calça comprida e bota.*"
+
+## Atualização automática só com a aba visível e no horário (02/12/2026)
+
+- Ao vivo (a cada 1 min), Recebimento (a cada 30 s) e a consulta ao WMS (a cada 1 min) só buscam no servidor com a **aba visível** e de **segunda a sábado, das 6h às 20h** (horário de São Paulo; `HORARIO_ATUALIZACAO` em [SincronizacaoWms.tsx](../../src/components/agendamento/SincronizacaoWms.tsx)).
+- Motivo: telas esquecidas abertas (à noite, no domingo, em abas escondidas) recarregavam o histórico inteiro a cada minuto e estouraram os limites da Vercel e do Supabase no plano gratuito.
+- Fora disso a tela mostra "Atualização automática pausada"; o botão Atualizar continua funcionando. Ao voltar para a aba, o Ao vivo e o WMS atualizam na hora. Fora do horário, o WMS é consultado uma vez ao abrir a tela.

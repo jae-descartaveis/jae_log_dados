@@ -24,7 +24,7 @@ import {
 } from '@/lib/agendamento/regras';
 import type { Agendamento, Recebimento as TRecebimento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
-import { StatusWms, useSincronizacaoWms } from './SincronizacaoWms';
+import { StatusWms, textoPausa, useAtualizacaoAtiva, useSincronizacaoWms } from './SincronizacaoWms';
 import { salvarHorario } from '@/app/(agendamento)/agendamento/acoes';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
@@ -186,10 +186,12 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
   const { hoje, lista, salvar, atualizarLocal } = useDadosAgendamento();
   const router = useRouter();
   // Atualiza a tela a cada 30 s (horários lançados por outras pessoas), sem atrapalhar quem está digitando.
+  // Só com a aba visível e no horário (02/12/2026; ver useAtualizacaoAtiva).
+  const ativa = useAtualizacaoAtiva();
   useEffect(() => {
     const t = setInterval(() => {
       const foco = document.activeElement;
-      if (temPendente() || (foco instanceof HTMLInputElement && foco.type === 'time')) return;
+      if (!ativa || temPendente() || (foco instanceof HTMLInputElement && foco.type === 'time')) return;
       router.refresh();
     }, 30_000);
     // Fechar ou recarregar com horário ainda gravando: o navegador pergunta antes.
@@ -201,7 +203,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
       clearInterval(t);
       window.removeEventListener('beforeunload', aviso);
     };
-  }, [router]);
+  }, [router, ativa]);
   const a = agendamentoId !== null ? lista.find((x) => x.id === agendamentoId) ?? null : null;
   const ontem = somarDias(hoje, -1);
   // Vindo da Agenda, abre no dia daquele agendamento; senão, no dia atual.
@@ -557,7 +559,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           {linhas.length === 0 && <div className={s.vazio}>Nenhuma carga agendada para este dia.</div>}
         </div>
         <p className={s.rodapeTabela} style={{ marginTop: 0 }}>
-          Os horários gravam sozinhos assim que ficam completos (HH:MM); a tela se atualiza a cada 30 s com o que os outros lançaram. Não entregue sem reagendar nem cancelar continua como não entregue. <StatusWms res={wms} />
+          Os horários gravam sozinhos assim que ficam completos (HH:MM); a tela se atualiza a cada 30 s com o que os outros lançaram.{textoPausa(ativa)} Não entregue sem reagendar nem cancelar continua como não entregue. <StatusWms res={wms} />
         </p>
       </section>
 

@@ -3,12 +3,12 @@
 import { Renew } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
 import { diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, inicioEtapa, minutosEntre, NOME_ETAPA, totaisNotas, type Etapa } from '@/lib/agendamento/regras';
 import type { Agendamento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
-import { StatusWms, useSincronizacaoWms } from './SincronizacaoWms';
+import { StatusWms, textoPausa, useAtualizacaoAtiva, useSincronizacaoWms } from './SincronizacaoWms';
 import s from './agendamento.module.css';
 
 /** Colunas do quadro, na ordem do dia da carga. */
@@ -30,17 +30,29 @@ export function AoVivo() {
   // Início e fim da contagem chegam do WMS a cada minuto.
   const { res: wms } = useSincronizacaoWms(hoje);
 
+  // Só com a aba visível e no horário (02/12/2026); ao voltar para a aba depois de pausada, atualiza na hora.
+  const ativa = useAtualizacaoAtiva();
+  const pausou = useRef(false);
   useEffect(() => {
+    if (!ativa) {
+      if (ativa === false) pausou.current = true;
+      return;
+    }
+    if (pausou.current) {
+      router.refresh();
+      setAtualizado(agoraHHMM());
+      pausou.current = false;
+    }
     const t = setInterval(() => {
       router.refresh();
       setAtualizado(agoraHHMM());
     }, ATUALIZA_MS);
+    return () => clearInterval(t);
+  }, [ativa, router]);
+  useEffect(() => {
     const r = setInterval(() => setAgora(agoraHHMM()), 15_000);
-    return () => {
-      clearInterval(t);
-      clearInterval(r);
-    };
-  }, [router]);
+    return () => clearInterval(r);
+  }, []);
 
   const doDia = lista.filter((a) => a.dataAgenda === hoje);
   const por = new Map<Etapa, Agendamento[]>();
@@ -57,7 +69,7 @@ export function AoVivo() {
         <div>
           <h1 className={s.titulo}>Ao vivo</h1>
           <p className={s.sub}>
-            Cargas de hoje, {fmtData(hoje)} ({diaSemana(hoje)}), pela etapa em que estão. Atualizado às {atualizado}; atualiza sozinho a cada minuto.
+            Cargas de hoje, {fmtData(hoje)} ({diaSemana(hoje)}), pela etapa em que estão. Atualizado às {atualizado}; atualiza sozinho a cada minuto.{textoPausa(ativa)}
           </p>
         </div>
         <div className={s.acoes}>
