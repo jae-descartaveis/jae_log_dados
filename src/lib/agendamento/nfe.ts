@@ -322,7 +322,7 @@ async function gravarXml(sb: SupabaseClient, cli: ClienteNfe, n: { chave: string
         frete: x.frete,
         desconto: x.desconto,
         emitente_uf: x.emitenteUf,
-        icms: x.icms,
+        icms: x.icms ?? 0, // nunca null depois do XML: null = ainda falta baixar (Relatório de Movimentação)
         icms_st: x.icmsSt,
         ipi: x.ipi,
         outras: x.outras,
@@ -425,7 +425,9 @@ export async function sincronizarNfe(
         .from('ag_nfe')
         .select('chave,file_id,emissao')
         .in('numero', lote)
-        .is('itens_em', null)
+        // Sem itens, ou baixada antes de 03/12/2026 (sem UF e impostos do Relatório de Movimentação): o mesmo
+        // download preenche os dois; os itens continuam aparecendo enquanto isso.
+        .or('itens_em.is.null,icms.is.null')
         .eq('cancelada', false)
         .gte('emissao', somarDias(INICIO_NFE, -DIAS_ANTES));
       if (error) throw new Error(error.message);
