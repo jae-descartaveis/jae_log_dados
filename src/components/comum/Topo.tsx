@@ -1,4 +1,4 @@
-import { Apps, Compare, Dashboard, DeliveryTruck, EventSchedule, Logout, Printer, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
+import { Apps, Compare, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Logout, Printer, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
 import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
@@ -10,7 +10,7 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
-type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo';
+type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao';
 type Area = Sistema | 'portal';
 
 const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', portal: 'Sistemas de Logística JAE' };
@@ -42,6 +42,7 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'agAoVivo', href: '/agendamento/ao-vivo', rotulo: 'Ao vivo', Icone: MarcaAoVivo as unknown as typeof Dashboard, visivel: true, direita: true },
       { id: 'recebimento', href: '/agendamento/recebimento', rotulo: 'Recebimento', Icone: DeliveryTruck, visivel: true },
       { id: 'relatorio', href: '/agendamento/relatorio', rotulo: 'Agendamento diário', Icone: Printer, visivel: true },
+      { id: 'movimentacao', href: '/agendamento/movimentacao', rotulo: 'Relatório de movimentação', Icone: DocumentSigned, visivel: true },
       { id: 'parametros', href: '/agendamento/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' },
     ];
   return [

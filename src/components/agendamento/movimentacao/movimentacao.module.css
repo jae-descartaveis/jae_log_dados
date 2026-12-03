@@ -1,0 +1,252 @@
+/*
+ * Relatório de Movimentação de Compras (03/12/2026). A folha imita o relatório do SIG: A4 em paisagem,
+ * preto e branco, fonte Arial pequena, sem grade. As cores da folha ficam só aqui (como o Agendamento diário).
+ */
+
+/* ---------- Tela ---------- */
+.tabela tr[data-pendente] td {
+  color: var(--texto-sec);
+  background: var(--superficie-alt);
+}
+.tabela td.check,
+.tabela th.check {
+  width: 28px;
+  text-align: center;
+}
+.tabela td.fornecedor {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tabela tfoot td {
+  font-weight: 600;
+  border-top: 2px solid var(--borda-forte);
+}
+.aviso {
+  font-size: 11px;
+  color: var(--texto-sec);
+  margin-left: 6px;
+}
+.aviso[data-tom='vermelho'] {
+  color: var(--vermelho);
+}
+.relatada {
+  margin-left: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0 4px;
+  border: 1px solid var(--borda-forte);
+  color: var(--texto-sec);
+}
+.barraAcoes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.listaHistorico button {
+  font: inherit;
+}
+
+/* ---------- Folha (documento) ---------- */
+.folhas {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  overflow-x: auto;
+}
+.folha {
+  --pb-tinta: #000;
+  --pb-papel: #fff;
+  width: 277mm;
+  min-height: 190mm;
+  background: var(--pb-papel);
+  color: var(--pb-tinta);
+  border: 1px solid var(--borda);
+  padding: 6mm 7mm;
+  font-family: Arial, Helvetica, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+.topoFolha {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 4mm;
+}
+.empresa {
+  font-size: 15pt;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+}
+.usuarioLinha {
+  font-size: 6.5pt;
+  line-height: 1.2;
+}
+.tituloRel {
+  font-size: 13pt;
+  line-height: 1.2;
+}
+.filtro {
+  font-size: 6pt;
+  margin-top: 1mm;
+}
+.pagina {
+  font-size: 7.5pt;
+  text-align: right;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.doc {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 7.5pt;
+  table-layout: fixed;
+}
+.doc th {
+  font-weight: 400;
+  font-size: 7pt;
+  line-height: 1.1;
+  text-align: right;
+  vertical-align: bottom;
+  padding: 0 1.2mm 1mm;
+}
+.doc th.esq,
+.doc td.esq {
+  text-align: left;
+}
+.doc th.centro,
+.doc td.centro {
+  text-align: center;
+}
+.doc td {
+  padding: 0.55mm 1.2mm;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc tfoot td {
+  font-weight: 700;
+  padding-top: 2mm;
+}
+.rodapeFolha {
+  margin-top: auto;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6mm;
+}
+/* Campo de assinatura no canto inferior direito: a assinatura fica sobre a linha; abaixo, "Fiscal" e o nome. */
+.assinatura {
+  width: 80mm;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 8pt;
+}
+.assinaturaArea {
+  position: relative;
+  width: 100%;
+  height: 22mm;
+  border-bottom: 1px solid var(--pb-tinta);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.assinaturaArea canvas {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.assinaturaArea img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.assinaturaVazia {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9a9a9a;
+  font-size: 8pt;
+  pointer-events: none;
+}
+.fiscal {
+  margin-top: 1mm;
+  font-size: 8pt;
+}
+.nomeFiscal {
+  margin-top: 0.5mm;
+  width: 100%;
+  text-align: center;
+  font-family: inherit;
+  font-size: 8pt;
+  border: 0;
+  border-bottom: 1px dashed #9a9a9a;
+  background: transparent;
+  color: var(--pb-tinta);
+  padding: 1px 2px;
+}
+.nomeFiscal:focus {
+  outline: none;
+  border-bottom: 1px solid var(--jae-teal);
+}
+.nomeFiscalTexto {
+  margin-top: 0.5mm;
+  font-size: 8pt;
+}
+.assinaturaAcoes {
+  display: flex;
+  gap: 8px;
+  margin-top: 1mm;
+  font-size: 7pt;
+}
+.assinaturaAcoes button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--texto-sec);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  .paginaDoc {
+    padding: 0;
+    max-width: none;
+    display: block;
+  }
+  .folhas {
+    gap: 0;
+    display: block;
+    overflow: visible;
+  }
+  .folha {
+    border: 0;
+    padding: 0;
+    width: auto;
+    min-height: 186mm;
+    break-after: page;
+  }
+  .folha:last-child {
+    break-after: auto;
+  }
+  .assinaturaAcoes,
+  .assinaturaVazia {
+    display: none;
+  }
+  .nomeFiscal {
+    border-bottom: 0;
+  }
+}

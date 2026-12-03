@@ -179,6 +179,9 @@ export function parteDoAgendamento(a: Agendamento, lista: Agendamento[]): { n: n
 /** Dias para trás que as telas do Agendamento carregam (02/12/2026); mais antigo, só pedindo (Anual, Toda a base). */
 export const DIAS_CARREGADOS = 30;
 
+/** Primeiro dia do Relatório de Movimentação de Compras (03/12/2026): sem datas anteriores. */
+export const INICIO_MOVIMENTACAO = '2026-12-03';
+
 export const INICIO_NFE = '2026-11-30';
 
 /** Hoje em São Paulo, AAAA-MM-DD. */

@@ -185,6 +185,12 @@ export interface NfeLida {
   valorProdutos: number | null;
   frete: number | null;
   desconto: number | null;
+  /** Relatório de Movimentação (03/12/2026): UF do emitente e impostos do total da nota. */
+  emitenteUf: string | null;
+  icms: number | null;
+  icmsSt: number | null;
+  ipi: number | null;
+  outras: number | null;
   transportadora: string | null;
   volumes: number | null;
   pesoBruto: number | null;
@@ -267,6 +273,11 @@ export function lerXmlNfe(xml: string): NfeLida {
     valorProdutos: numero(texto(tot, 'vProd')),
     frete: numero(texto(tot, 'vFrete')),
     desconto: numero(texto(tot, 'vDesc')),
+    emitenteUf: texto(bloco(emit, 'enderEmit'), 'UF'),
+    icms: numero(texto(tot, 'vICMS')),
+    icmsSt: numero(texto(tot, 'vST')),
+    ipi: numero(texto(tot, 'vIPI')),
+    outras: numero(texto(tot, 'vOutro')),
     transportadora: texto(bloco(transp, 'transporta'), 'xNome'),
     volumes: soma(vols.map((v) => numero(texto(v, 'qVol')))),
     pesoBruto: soma(vols.map((v) => numero(texto(v, 'pesoB')))),
@@ -310,6 +321,11 @@ async function gravarXml(sb: SupabaseClient, cli: ClienteNfe, n: { chave: string
         valor_produtos: x.valorProdutos,
         frete: x.frete,
         desconto: x.desconto,
+        emitente_uf: x.emitenteUf,
+        icms: x.icms,
+        icms_st: x.icmsSt,
+        ipi: x.ipi,
+        outras: x.outras,
         transportadora: x.transportadora,
         volumes: x.volumes,
         peso_bruto: x.pesoBruto,

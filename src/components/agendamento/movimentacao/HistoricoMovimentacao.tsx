@@ -1,0 +1,175 @@
+'use client';
+
+import { ArrowLeft, Printer, Search, View } from '@carbon/icons-react';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import p from '@/components/comum/painel.module.css';
+import type { RelatorioMovimentacao } from '@/lib/agendamento/movimentacao';
+import { fmtData, INICIO_MOVIMENTACAO, somarDias } from '@/lib/agendamento/regras';
+import s from '../agendamento.module.css';
+import { CampoAssinatura } from './CampoAssinatura';
+import { DocumentoMovimentacao } from './DocumentoMovimentacao';
+import m from './movimentacao.module.css';
+
+const moeda = (n: number) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const hora = (iso: string) =>
+  new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Histórico do Relatório de Movimentação (03/12/2026): relatórios assinados do período (data inicial e final).
+ * A lista traz só o resumo; o relatório completo (linhas e assinatura) é lido ao clicar em Ver, para
+ * pré-visualizar ou imprimir exatamente como foi assinado.
+ */
+export function HistoricoMovimentacao({ hoje }: { hoje: string }) {
+  const inicio = somarDias(hoje, -30) < INICIO_MOVIMENTACAO ? INICIO_MOVIMENTACAO : somarDias(hoje, -30);
+  const [de, setDe] = useState(inicio);
+  const [ate, setAte] = useState(hoje);
+  const [lista, setLista] = useState<RelatorioMovimentacao[] | null>(null);
+  const [erro, setErro] = useState('');
+  const [aberto, setAberto] = useState<RelatorioMovimentacao | null>(null);
+  const [abrindo, setAbrindo] = useState<number | null>(null);
+
+  const buscar = useCallback(async (d: string, a: string) => {
+    setErro('');
+    setLista(null);
+    try {
+      const r = await fetch(`/api/agendamento/movimentacao/historico?de=${d}&ate=${a}`, { cache: 'no-store' });
+      const j = (await r.json()) as { relatorios?: RelatorioMovimentacao[]; erro?: string };
+      if (!r.ok || !j.relatorios) throw new Error(j.erro ?? 'Erro ao ler o histórico.');
+      setLista(j.relatorios);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Erro ao ler o histórico.');
+      setLista([]);
+    }
+  }, []);
+  useEffect(() => {
+    buscar(inicio, hoje);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const abrir = async (id: number, imprimir: boolean) => {
+    setErro('');
+    setAbrindo(id);
+    try {
+      const r = await fetch(`/api/agendamento/movimentacao/historico?id=${id}`);
+      const j = (await r.json()) as { relatorio?: RelatorioMovimentacao; erro?: string };
+      if (!r.ok || !j.relatorio) throw new Error(j.erro ?? 'Erro ao abrir o relatório.');
+      setAberto(j.relatorio);
+      if (imprimir) setTimeout(() => window.print(), 300);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Erro ao abrir o relatório.');
+    } finally {
+      setAbrindo(null);
+    }
+  };
+
+  if (aberto) {
+    return (
+      <main className={`${s.pagina} ${m.paginaDoc}`}>
+        <div className={s.cabecalho} data-nao-imprimir>
+          <div>
+            <h1 className={s.titulo}>Relatório de movimentação de {fmtData(aberto.data_de)}</h1>
+            <p className={s.sub}>
+              Assinado por {aberto.fiscal_nome} em {hora(aberto.gerado_em)}. {aberto.quantidade} nota(s), {moeda(aberto.valor_total)}.
+            </p>
+          </div>
+          <div className={s.acoes}>
+            <button className={p.botao} onClick={() => setAberto(null)}>
+              <ArrowLeft size={16} /> Voltar ao histórico
+            </button>
+            <button className={p.botaoPrim} onClick={() => window.print()}>
+              <Printer size={16} /> Imprimir
+            </button>
+          </div>
+        </div>
+        <DocumentoMovimentacao
+          linhas={aberto.linhas ?? []}
+          totais={aberto.totais!}
+          de={aberto.data_de}
+          ate={aberto.data_ate}
+          usuarioNome={aberto.usuario_nome}
+          geradoEm={aberto.gerado_em}
+          assinatura={<CampoAssinatura editavel={false} imagem={aberto.assinatura} nome={aberto.fiscal_nome} />}
+        />
+      </main>
+    );
+  }
+
+  return (
+    <main className={s.pagina}>
+      <div className={s.cabecalho}>
+        <div>
+          <h1 className={s.titulo}>Histórico de relatórios de movimentação</h1>
+          <p className={s.sub}>Relatórios assinados, pelo dia do recebimento. Clique em Ver para pré-visualizar ou em Imprimir.</p>
+        </div>
+        <div className={s.acoes}>
+          <Link href="/agendamento/movimentacao" className={p.botao}>
+            <ArrowLeft size={16} /> Voltar
+          </Link>
+        </div>
+      </div>
+
+      <form
+        className={s.filtros}
+        aria-label="Período"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (de && ate && ate >= de) buscar(de, ate);
+          else setErro('A data final precisa ser igual ou depois da inicial.');
+        }}
+      >
+        <label>
+          <span className="rotulo">Data inicial</span>
+          <input type="date" value={de} min={INICIO_MOVIMENTACAO} onChange={(e) => setDe(e.target.value)} />
+        </label>
+        <label>
+          <span className="rotulo">Data final</span>
+          <input type="date" value={ate} min={INICIO_MOVIMENTACAO} onChange={(e) => setAte(e.target.value)} />
+        </label>
+        <button type="submit" className={p.botao}>
+          <Search size={16} /> Buscar
+        </button>
+      </form>
+
+      {erro && <div className={p.erro}>{erro}</div>}
+
+      <div className={`${s.tabelaCaixa} ${m.listaHistorico}`} style={{ minHeight: 0, maxHeight: 'none' }}>
+        <table className={s.tabela}>
+          <thead>
+            <tr>
+              <th>Dia do recebimento</th>
+              <th>Assinado em</th>
+              <th>Fiscal</th>
+              <th>Gerado por</th>
+              <th data-num>Notas</th>
+              <th data-num>Valor total</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {(lista ?? []).map((r) => (
+              <tr key={r.id}>
+                <td>{fmtData(r.data_de)}</td>
+                <td>{hora(r.gerado_em)}</td>
+                <td>{r.fiscal_nome}</td>
+                <td>{r.usuario_nome}</td>
+                <td data-num>{r.quantidade}</td>
+                <td data-num>{moeda(r.valor_total)}</td>
+                <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                  <button className={p.botao} onClick={() => abrir(r.id, false)} disabled={abrindo !== null}>
+                    <View size={16} /> Ver
+                  </button>{' '}
+                  <button className={p.botao} onClick={() => abrir(r.id, true)} disabled={abrindo !== null}>
+                    <Printer size={16} /> Imprimir
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {lista === null && <div className={s.vazio}>Lendo o histórico…</div>}
+        {lista !== null && lista.length === 0 && !erro && <div className={s.vazio}>Nenhum relatório assinado neste período.</div>}
+      </div>
+    </main>
+  );
+}
