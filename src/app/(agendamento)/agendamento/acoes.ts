@@ -147,7 +147,9 @@ export async function salvarAgendamento(a: Agendamento, novo: boolean): Promise<
         previsao_min: n.previsaoMin ?? null,
         valor_nfe: n.valorNfe !== undefined ? n.valorNfe : (baixaPorNF.get(normalizarNF(n.nfNumero)) ?? baixaPorOrdem.get(i))?.valor_nfe ?? null,
         conferente: n.conferente !== undefined ? n.conferente : (baixaPorNF.get(normalizarNF(n.nfNumero)) ?? baixaPorOrdem.get(i))?.conferente ?? '',
-        ...(wmsPorNF.get(normalizarNF(n.nfNumero)) ?? {}),
+        // Sempre com todos os campos (03/12/2026): numa gravação em lote, campo ausente em uma linha vira null nas
+        // outras (não usa o padrão do banco) e quebrava ao misturar nota já contada no WMS com nota nova/trocada.
+        ...(wmsPorNF.get(normalizarNF(n.nfNumero)) ?? { hora_inicio_contagem: '', hora_fim_contagem: '', wms_em: null, wms_andamento_em: null, hora_fim_wms: '' }),
       })),
     );
     if (e3) throw new Error(e3.message);
