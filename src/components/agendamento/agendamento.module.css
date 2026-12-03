@@ -1060,6 +1060,17 @@
   border-color: var(--texto-sec);
 }
 
+/* Separar notas no formulário da baixa (03/12/2026): caixa discreta abaixo do título das notas. */
+.separar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--borda);
+  background: var(--superficie-alt);
+}
+
 .statusWms {
   font-size: 12px;
   color: var(--texto-sec);

@@ -8,7 +8,7 @@ import p from '@/components/comum/painel.module.css';
 import { consumoMin, DIAS_CARREGADOS, diaSemana, fmtData, fmtMin, fmtNum, linhasDeNotas, NOME_ESTADO, ocupacaoDia, ocupacaoPortoes, resumir, semBaixa, somarDias, textoBusca, type LinhaNota } from '@/lib/agendamento/regras';
 import type { EstadoAgendamento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
-import { DetalheAgendamento } from './DetalheAgendamento';
+import { DetalheAgendamento, SeloParte } from './DetalheAgendamento';
 import { FormAgendamento } from './FormAgendamento';
 import { BotaoNf, MenuNfe, nfAbrivel } from './ItensNfe';
 import { Situacao } from './Reagendar';
@@ -353,7 +353,10 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
                     }
                   }}
                 >
-                  <td className={`mono ${s.doCarro}`}>{a.senha}</td>
+                  <td className={`mono ${s.doCarro}`} style={{ whiteSpace: 'nowrap' }}>
+                    {a.senha}
+                    <SeloParte a={a} lista={lista} />
+                  </td>
                   <td className={s.doCarro}>{fmtData(a.dataAgenda)}</td>
                   <td className={`${s.fornecedor} ${s.doCarro}`} title={a.fornecedor}>
                     {a.fornecedor}

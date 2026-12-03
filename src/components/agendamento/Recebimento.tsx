@@ -24,11 +24,11 @@ import {
 import type { Agendamento, Recebimento as TRecebimento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
 import { StatusWms, textoPausa, useAtualizacaoAtiva, useSincronizacaoWms } from './SincronizacaoWms';
-import { salvarHorario } from '@/app/(agendamento)/agendamento/acoes';
+import { juntarParte, salvarHorario, separarNotas } from '@/app/(agendamento)/agendamento/acoes';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { EquipeConferencia } from './EquipeConferencia';
-import { Item, TabelaNotas } from './DetalheAgendamento';
+import { Item, SeloParte, TabelaNotas } from './DetalheAgendamento';
 import { BotaoNf, MenuNfe, nfAbrivel } from './ItensNfe';
 import { reagendar } from './Reagendar';
 import s from './agendamento.module.css';
@@ -376,7 +376,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           <table className={`${s.tabela} ${s.tabelaRecebimento}`}>
             {/* Larguras fixas: a tabela cabe na tela sem rolar para o lado; o fornecedor fica com o resto. */}
             <colgroup>
-              <col style={{ width: 56 }} />
+              <col style={{ width: 64 }} />
               <col />
               <col style={{ width: 92 }} />
               <col style={{ width: 48 }} />
@@ -430,7 +430,10 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                 return (
                   <Fragment key={x.id}>
                     <tr data-selecionado={x.id === baixaId} data-estado={fantasma || reagPara ? 'reagendado' : x.estado} data-sem-baixa={!fantasma && !reagPara && semBaixa(x, hoje)}>
-                      <td className="mono">{x.senha}</td>
+                      <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+                        {x.senha}
+                        <SeloParte a={x} lista={lista} />
+                      </td>
                       <td className={s.fornecedor} title={x.fornecedor}>
                         {x.fornecedor}
                       </td>
@@ -597,7 +600,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
  * Depois de salva (baixaEm gravado), abre só para visualizar; "Editar baixa" libera para corrigir.
  */
 function FormRecebimento({ a, podeEditar, onFechar }: { a: Agendamento; podeEditar: boolean; onFechar: (naoEntregueSalvo: boolean) => void }) {
-  const { hoje, cadastros, salvar } = useDadosAgendamento();
+  const { hoje, cadastros, salvar, lista: agendamentos } = useDadosAgendamento();
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const r = a.recebimento;
@@ -669,7 +672,10 @@ function FormRecebimento({ a, podeEditar, onFechar }: { a: Agendamento; podeEdit
       }}
     >
       <fieldset className={`${s.secao} ${s.secao5}`} disabled={bloqueado}>
-        <legend className="rotulo">Horários · {a.senha}</legend>
+        <legend className="rotulo">
+          Horários · {a.senha}
+          <SeloParte a={a} lista={agendamentos} />
+        </legend>
         {HORARIOS.map((h) => (
           <label key={h.campo}>
             <span className="rotulo">
@@ -811,6 +817,7 @@ function FormRecebimento({ a, podeEditar, onFechar }: { a: Agendamento; podeEdit
         </dl>
         <div style={{ marginTop: 10 }}>
           <span className="rotulo">Notas fiscais ({a.notas.length})</span>
+          {podeEditar && <SepararNotas a={a} />}
           <TabelaNotas notas={a.notas} fornecedor={a.fornecedor} dataAgenda={a.dataAgenda} />
         </div>
       </fieldset>
@@ -848,5 +855,83 @@ function FormRecebimento({ a, podeEditar, onFechar }: { a: Agendamento; podeEdit
         </div>
       )}
     </form>
+  );
+}
+
+/**
+ * Separar notas (03/12/2026), opcional e discreto: as notas marcadas viram uma parte do agendamento, com
+ * horários, baixa e situação próprios (vieram em outro caminhão; ou não vieram: marque a parte como Não
+ * entregue). Numa parte, "Juntar de novo" devolve as notas ao agendamento original.
+ */
+function SepararNotas({ a }: { a: Agendamento }) {
+  const { atualizarPeriodo } = useDadosAgendamento();
+  const [aberto, setAberto] = useState(false);
+  const [marcadas, setMarcadas] = useState<number[]>([]);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState('');
+  const podeSeparar = a.notas.length > 1 && a.estado !== 'cancelado';
+  const ehParte = a.parteDe != null;
+  if (!podeSeparar && !ehParte) return null;
+
+  const executar = async (acao: () => Promise<{ id: number } | { erro: string }>) => {
+    setOcupado(true);
+    setErro('');
+    try {
+      const r = await chamarAcao(acao);
+      if ('erro' in r) setErro(r.erro);
+      else {
+        await atualizarPeriodo(a.dataAgenda, a.dataAgenda);
+        setAberto(false);
+        setMarcadas([]);
+      }
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Erro.');
+    }
+    setOcupado(false);
+  };
+
+  return (
+    <>
+      {podeSeparar && (
+        <button type="button" className={s.botaoBase} onClick={() => setAberto(!aberto)} title="Notas que vieram em outro caminhão ou não vieram">
+          Separar notas
+        </button>
+      )}
+      {ehParte && (
+        <button
+          type="button"
+          className={s.botaoBase}
+          disabled={ocupado}
+          onClick={() => window.confirm(`Juntar as notas desta parte de volta ao agendamento ${a.senha}? Os horários e a baixa desta parte são apagados.`) && executar(() => juntarParte(a.id))}
+          title="Desfaz a separação: as notas voltam para o agendamento original"
+        >
+          Juntar de novo
+        </button>
+      )}
+      {erro && !aberto && <span className={s.statusWms} data-erro=""> {erro}</span>}
+      {aberto && (
+        <div className={s.separar}>
+          <span className={p.dica}>Marque as notas que vieram em outro caminhão ou não vieram. Elas viram uma parte deste agendamento, com horários e baixa próprios; a que não veio, marque como Não entregue na linha dela.</span>
+          {a.notas.map((n, i) => (
+            <label key={i} className={p.check}>
+              <input type="checkbox" checked={marcadas.includes(i)} onChange={(e) => setMarcadas((m) => (e.target.checked ? [...m, i] : m.filter((x) => x !== i)))} />
+              <span className="mono">NF {n.nfNumero || '—'}</span>
+              <span className={p.dica}>
+                OC {n.ordemCompra || '—'} · {fmtNum(n.quantidade)} vol.{n.horaInicioContagem ? ` · contagem ${n.horaInicioContagem}` : ''}
+              </span>
+            </label>
+          ))}
+          {erro && <span className={s.statusWms} data-erro="">{erro}</span>}
+          <span className={s.acoesLinha} style={{ justifyContent: 'flex-start' }}>
+            <button type="button" className={s.acaoLinha} disabled={ocupado || !marcadas.length || marcadas.length === a.notas.length} onClick={() => executar(() => separarNotas(a.id, marcadas))}>
+              {ocupado ? 'Separando…' : 'Separar as marcadas'}
+            </button>
+            <button type="button" className={s.acaoLinha} onClick={() => setAberto(false)}>
+              Fechar
+            </button>
+          </span>
+        </div>
+      )}
+    </>
   );
 }

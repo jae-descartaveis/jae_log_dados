@@ -328,3 +328,93 @@ export async function salvarEquipe(conferente: string, status: StatusEquipe, age
     return { erro: e instanceof Error ? e.message : 'Erro ao salvar a equipe.' };
   }
 }
+
+/** Previsão de um grupo de notas: a soma, se todas têm tempo; senão null. */
+const somaPrevisao = (l: { previsao_min: number | null }[]) => (l.length && l.every((n) => n.previsao_min !== null) ? l.reduce((t, n) => t + Number(n.previsao_min), 0) : null);
+
+/**
+ * Separar notas (03/12/2026, Treinier: duas NFs do mesmo agendamento vieram em caminhões diferentes). As notas
+ * escolhidas (posição na lista do agendamento) vão para uma parte nova: mesmo fornecedor, senha e dia, como
+ * Agendado, com horários e baixa próprios. A contagem do WMS vai junto com a nota. Com tempo em todas as notas,
+ * a previsão é dividida pela soma de cada parte. Opcional: quem não separa continua com tudo junto.
+ */
+export async function separarNotas(agendamentoId: number, posicoes: number[]): Promise<{ id: number } | { erro: string }> {
+  try {
+    await podeGravar();
+    const sb = await supabaseServidor();
+    const { data: ag, error: e1 } = await sb.from('ag_agendamentos').select('*').eq('id', agendamentoId).single();
+    if (e1) throw new Error(e1.message);
+    if (ag.estado === 'cancelado') throw new Error('Agendamento cancelado não é separado.');
+    const { data: notas, error: e2 } = await sb.from('ag_notas').select('id, ordem, previsao_min').eq('agendamento_id', agendamentoId).order('ordem').order('id');
+    if (e2) throw new Error(e2.message);
+    const escolhidas = (notas ?? []).filter((_, i) => posicoes.includes(i));
+    const ficam = (notas ?? []).filter((_, i) => !posicoes.includes(i));
+    if (!escolhidas.length) throw new Error('Marque pelo menos uma nota para separar.');
+    if (!ficam.length) throw new Error('Deixe pelo menos uma nota nesta parte.');
+    const comTempo = (notas ?? []).every((n) => n.previsao_min !== null);
+    const { data: nova, error: e3 } = await sb
+      .from('ag_agendamentos')
+      .insert({
+        senha: ag.senha,
+        data_agenda: ag.data_agenda,
+        data_contato: ag.data_contato,
+        fornecedor: ag.fornecedor,
+        comprador: ag.comprador,
+        tipo_veiculo: ag.tipo_veiculo,
+        tipo_carga: ag.tipo_carga,
+        local: ag.local,
+        previsao_min: comTempo ? somaPrevisao(escolhidas) : null,
+        solicitante: ag.solicitante,
+        solicita_original: ag.solicita_original,
+        estado: 'agendado',
+        estado_carga: 'aguardando',
+        fora_indicadores: ag.fora_indicadores,
+        parte_de: ag.parte_de ?? ag.id,
+      })
+      .select('id')
+      .single();
+    if (e3) throw new Error(e3.message);
+    const { error: e4 } = await sb.from('ag_notas').update({ agendamento_id: nova.id }).in('id', escolhidas.map((n) => n.id));
+    if (e4) throw new Error(e4.message);
+    if (comTempo) await sb.from('ag_agendamentos').update({ previsao_min: somaPrevisao(ficam) }).eq('id', agendamentoId);
+    revalidatePath('/agendamento', 'layout');
+    return { id: Number(nova.id) };
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : 'Erro ao separar as notas.' };
+  }
+}
+
+/**
+ * Juntar de novo (03/12/2026): devolve as notas de uma parte ao agendamento original e apaga a parte (com os
+ * horários e a baixa dela). Para desfazer uma separação feita por engano.
+ */
+export async function juntarParte(parteId: number): Promise<{ id: number } | { erro: string }> {
+  try {
+    await podeGravar();
+    const sb = await supabaseServidor();
+    const { data: parte, error: e1 } = await sb.from('ag_agendamentos').select('id, parte_de').eq('id', parteId).single();
+    if (e1) throw new Error(e1.message);
+    if (!parte.parte_de) throw new Error('Este agendamento não é uma parte separada.');
+    const raiz = Number(parte.parte_de);
+    const [{ data: daRaiz, error: e2 }, { data: daParte, error: e3 }] = await Promise.all([
+      sb.from('ag_notas').select('ordem').eq('agendamento_id', raiz).order('ordem', { ascending: false }).limit(1),
+      sb.from('ag_notas').select('id').eq('agendamento_id', parteId).order('ordem').order('id'),
+    ]);
+    if (e2) throw new Error(e2.message);
+    if (e3) throw new Error(e3.message);
+    const base = (daRaiz?.[0]?.ordem ?? -1) + 1;
+    for (const [i, n] of (daParte ?? []).entries()) {
+      const { error } = await sb.from('ag_notas').update({ agendamento_id: raiz, ordem: base + i }).eq('id', n.id);
+      if (error) throw new Error(error.message);
+    }
+    const { error: e4 } = await sb.from('ag_agendamentos').delete().eq('id', parteId);
+    if (e4) throw new Error(e4.message);
+    const { data: todas } = await sb.from('ag_notas').select('previsao_min').eq('agendamento_id', raiz);
+    const soma = somaPrevisao(todas ?? []);
+    if (soma !== null) await sb.from('ag_agendamentos').update({ previsao_min: soma }).eq('id', raiz);
+    revalidatePath('/agendamento', 'layout');
+    return { id: raiz };
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : 'Erro ao juntar as notas.' };
+  }
+}

@@ -94,6 +94,11 @@ export interface Agendamento {
   foraIndicadores?: boolean;
   /** Observação da situação: motivo do cancelamento ou, nos importados sem baixa, por que contam como recebidos. */
   motivoCancelamento?: string | null;
+  /**
+   * Parte de um agendamento separado (03/12/2026, migração 0031): id do agendamento original. As notas que
+   * vieram em outro caminhão (ou não vieram) viram uma parte com horários e baixa próprios; a senha é a mesma.
+   */
+  parteDe?: number | null;
 }
 
 /** Listas guardadas em ag_cadastros (todas menos conferentes, que têm tabela própria). */

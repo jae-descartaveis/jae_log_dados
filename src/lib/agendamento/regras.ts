@@ -165,6 +165,17 @@ export function somarDias(iso: string, dias: number): string {
  * Itens da NF-e (API da contabilidade) só para agendamentos com data a partir deste dia (pedido de 02/12/2026:
  * sem preencher os retroativos).
  */
+/**
+ * Parte de um agendamento separado (03/12/2026): número da parte (1 = o original) e quantas são, entre os
+ * agendamentos carregados. null = não foi separado.
+ */
+export function parteDoAgendamento(a: Agendamento, lista: Agendamento[]): { n: number; total: number } | null {
+  const raiz = a.parteDe ?? a.id;
+  const grupo = lista.filter((x) => (x.parteDe ?? x.id) === raiz).sort((x, y) => x.id - y.id);
+  if (grupo.length < 2) return null;
+  return { n: grupo.findIndex((x) => x.id === a.id) + 1, total: grupo.length };
+}
+
 /** Dias para trás que as telas do Agendamento carregam (02/12/2026); mais antigo, só pedindo (Anual, Toda a base). */
 export const DIAS_CARREGADOS = 30;
 

@@ -52,6 +52,7 @@ interface LinhaAg {
   reagendamentos: string[] | null;
   fora_indicadores: boolean;
   motivo_cancelamento: string | null;
+  parte_de: number | null;
   ag_notas: LinhaNota[] | null;
   /** Um para um (a chave do recebimento é o agendamento): o PostgREST devolve objeto; aceita lista por garantia. */
   ag_recebimentos: LinhaRec | LinhaRec[] | null;
@@ -88,7 +89,7 @@ interface LinhaRec {
   nfe_valor_total: number | null;
 }
 
-const COLUNAS_AG = 'id,senha,data_agenda,data_contato,fornecedor,comprador,tipo_veiculo,tipo_carga,local,previsao_min,solicitante,solicita_original,estado,estado_carga,reagendamentos,fora_indicadores,motivo_cancelamento';
+const COLUNAS_AG = 'id,senha,data_agenda,data_contato,fornecedor,comprador,tipo_veiculo,tipo_carga,local,previsao_min,solicitante,solicita_original,estado,estado_carga,reagendamentos,fora_indicadores,motivo_cancelamento,parte_de';
 const COLUNAS_NOTA = 'agendamento_id,ordem,ordem_compra,nf_numero,tipo_produto,quantidade,peso_kg,xml,hora_inicio_contagem,hora_fim_contagem,hora_fim_wms,previsao_min,valor_nfe,conferente';
 const COLUNAS_REC = 'agendamento_id,data,tipo_carga,local,tipo_recebimento,conferente,hora_chegada,hora_entrada_descarga,hora_inicio_contagem,hora_fim_contagem,hora_saida,baixa_em,nfe_valor_total';
 
@@ -171,6 +172,7 @@ function paraAgendamento(a: LinhaAg): Agendamento {
     reagendamentos: a.reagendamentos ?? [],
     foraIndicadores: a.fora_indicadores,
     motivoCancelamento: a.motivo_cancelamento,
+    parteDe: a.parte_de === null ? null : Number(a.parte_de),
   };
 }
 

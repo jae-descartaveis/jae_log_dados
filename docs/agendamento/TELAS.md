@@ -168,3 +168,14 @@ Antes, o layout do Agendamento carregava a base inteira (todos os agendamentos d
 
 - Rota: `GET /api/agendamento/lista?de=&ate=` (até 186 dias por chamada, por causa do limite de 4,5 MB de resposta da Vercel; a tela divide em partes de 120 dias) e `?resumo=1` (data mais antiga e dias com agendamento, para as opções do Dashboard).
 - A lista da tela junta o que já foi trazido: a atualização de um período troca só aquele período.
+
+## Separar notas (03/12/2026)
+
+Caso da Treinier: duas NFs do mesmo agendamento vieram em caminhões diferentes. É opcional; quem não usa continua com tudo junto.
+
+- **Onde:** no formulário da baixa (Recebimento → Dar baixa / Ver baixa), botão pequeno **Separar notas** ao lado de "Notas fiscais". Só aparece com mais de uma nota.
+- **O que faz:** as notas marcadas viram uma **parte** do agendamento (mesma senha, fornecedor e dia), com horários, baixa e situação próprios. A contagem do WMS vai junto com a nota. Com tempo em todas as notas, a previsão é dividida pela soma de cada parte.
+- **Nota que não veio:** separe e marque a parte como **Não entregue** na linha dela (depois reagende ou cancele).
+- **Senha:** aparece com **P1**, **P2**... na Agenda e no Recebimento.
+- **Juntar de novo:** no formulário da baixa de uma parte; as notas voltam ao agendamento original e a parte é apagada (com os horários e a baixa dela).
+- **Banco:** coluna `ag_agendamentos.parte_de` (migração 0031). Ações `separarNotas` e `juntarParte` em [acoes.ts](../../src/app/(agendamento)/agendamento/acoes.ts).

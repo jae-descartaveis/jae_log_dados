@@ -3,7 +3,7 @@
 import { ChevronDown, ChevronRight, Close, Copy, DeliveryTruck, Edit, EventSchedule, TrashCan } from '@carbon/icons-react';
 import { Fragment, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { calculoRecebimento, diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, HORARIOS, INICIO_NFE, NOME_ETAPA, totaisNotas } from '@/lib/agendamento/regras';
+import { calculoRecebimento, diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, HORARIOS, INICIO_NFE, NOME_ETAPA, parteDoAgendamento, totaisNotas } from '@/lib/agendamento/regras';
 import type { Agendamento, Nota } from '@/lib/agendamento/tipos';
 import { ItensNfe } from './ItensNfe';
 import { FormReagendar, Situacao } from './Reagendar';
@@ -324,5 +324,16 @@ function MensagemFornecedor({ a }: { a: Agendamento }) {
         <Copy size={16} /> {copiada ? 'Mensagem copiada' : 'Copiar mensagem'}
       </button>
     </fieldset>
+  );
+}
+
+/** "P2" ao lado da senha de um agendamento separado (03/12/2026). */
+export function SeloParte({ a, lista }: { a: Agendamento; lista: Agendamento[] }) {
+  const p = parteDoAgendamento(a, lista);
+  if (!p) return null;
+  return (
+    <span className={s.qtdNotas} title={`Parte ${p.n} de ${p.total} do agendamento ${a.senha} (notas separadas no Recebimento)`}>
+      P{p.n}
+    </span>
   );
 }
