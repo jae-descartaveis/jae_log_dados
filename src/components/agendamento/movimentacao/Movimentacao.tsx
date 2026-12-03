@@ -17,8 +17,8 @@ const moeda = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 
 const INTERVALO_MS = 120_000;
 
 const MOTIVO: Record<Exclude<NotaMovimentacao['situacao'], 'ok'>, string> = {
-  sem_nfe: 'NF-e ainda não encontrada',
-  sem_xml: 'XML ainda não baixado',
+  sem_nfe: 'NF-e ainda não chegou da contabilidade',
+  sem_xml: 'valores da NF-e chegam na próxima busca (9h, 12h, 15h ou 17h)',
   cancelada: 'NF-e cancelada',
 };
 
@@ -198,6 +198,7 @@ export function Movimentacao({ dataInicial }: { dataInicial: string }) {
                         type="checkbox"
                         checked={ok && marcadas.has(v!.chave)}
                         disabled={!ok}
+                        title={ok ? undefined : !l.recebida ? 'Só dá para marcar depois que o Recebimento marcar a carga como recebida' : l.nota.situacao !== 'ok' ? `Ainda não dá para marcar: ${MOTIVO[l.nota.situacao]}` : undefined}
                         onChange={() => ok && alternar(v!.chave)}
                         aria-label={`Incluir a NF ${l.nota.nf} no relatório`}
                       />
@@ -258,7 +259,7 @@ export function Movimentacao({ dataInicial }: { dataInicial: string }) {
         </div>
         <div className={m.barraAcoes} style={{ marginTop: 8 }}>
           <p className={s.rodapeTabela} style={{ margin: 0 }}>
-            {linhas.length} nota(s) no dia, {recebidas} recebida(s). Só entram no relatório as notas recebidas com o XML da NF-e já baixado. Primeiro dia do relatório:{' '}
+            {linhas.length} nota(s) no dia, {recebidas} recebida(s). Só dá para marcar as notas recebidas cujos valores da NF-e já vieram da contabilidade (o robô busca às 9h, 12h, 15h e 17h). Primeiro dia do relatório:{' '}
             {fmtData(INICIO_MOVIMENTACAO)}.{textoPausa(ativa)}
           </p>
           <button className={p.botaoPrim} onClick={gerar} disabled={!escolhidas.length}>
