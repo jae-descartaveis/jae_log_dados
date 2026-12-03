@@ -10,6 +10,8 @@ export const dynamic = 'force-dynamic';
 export default async function PaginaGerarMovimentacao({ searchParams }: { searchParams: Promise<{ data?: string; chaves?: string }> }) {
   const usuario = await usuarioAgendamento();
   if (!usuario) redirect('/inicio');
+  // Assinar o relatório: só operador ou administrador do Agendamento (leitor só vê o histórico).
+  if (usuario.papel === 'leitor') redirect('/agendamento/movimentacao');
   const { data, chaves } = await searchParams;
   if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data) || data < INICIO_MOVIMENTACAO) redirect('/agendamento/movimentacao');
   const lista = (chaves ?? '').split(',').filter((c) => /^\d{44}$/.test(c)).slice(0, 500);
