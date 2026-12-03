@@ -15,6 +15,7 @@ const MAX_ASSINATURA = 300_000;
  *   GET ?id=       -> { relatorio }   completo, para ver e imprimir
  *   POST { data, chaves, fiscalNome, assinatura, salvarAssinatura } -> { id }  grava o relatório assinado
  *        (as linhas são montadas aqui, do banco, e ficam congeladas como foram assinadas)
+ *   DELETE ?id=    -> { ok }  apaga um relatório do histórico (quem não é só leitor)
  */
 export async function GET(req: Request) {
   if (!(await usuarioAgendamento())) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
@@ -86,4 +87,16 @@ export async function POST(req: Request) {
   } catch (e) {
     return NextResponse.json({ erro: e instanceof Error ? e.message : 'Erro ao salvar o relatório.' }, { status: 400 });
   }
+}
+
+export async function DELETE(req: Request) {
+  const usuario = await usuarioAgendamento();
+  if (!usuario) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
+  if (usuario.papel === 'leitor') return NextResponse.json({ erro: 'Seu acesso ao Agendamento é só de leitura.' }, { status: 403 });
+  const id = Number(new URL(req.url).searchParams.get('id'));
+  if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ erro: 'Relatório inválido.' }, { status: 400 });
+  const { data, error } = await supabaseAdmin().from('ag_relatorios_movimentacao').delete().eq('id', id).select('id');
+  if (error) return NextResponse.json({ erro: error.message }, { status: 500 });
+  if (!data?.length) return NextResponse.json({ erro: 'Relatório não encontrado.' }, { status: 404 });
+  return NextResponse.json({ ok: true });
 }

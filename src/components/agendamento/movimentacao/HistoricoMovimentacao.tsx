@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Printer, Search, View } from '@carbon/icons-react';
+import { ArrowLeft, Printer, Search, TrashCan, View } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
@@ -18,9 +18,10 @@ const hora = (iso: string) =>
 /**
  * Histórico do Relatório de Movimentação (03/12/2026): relatórios assinados do período (data inicial e final).
  * A lista traz só o resumo; o relatório completo (linhas e assinatura) é lido ao clicar em Ver, para
- * pré-visualizar ou imprimir exatamente como foi assinado.
+ * pré-visualizar ou imprimir exatamente como foi assinado. Apagar (com confirmação) tira do histórico; quem é só
+ * leitor não apaga.
  */
-export function HistoricoMovimentacao({ hoje }: { hoje: string }) {
+export function HistoricoMovimentacao({ hoje, podeEditar }: { hoje: string; podeEditar: boolean }) {
   const inicio = somarDias(hoje, -30) < INICIO_MOVIMENTACAO ? INICIO_MOVIMENTACAO : somarDias(hoje, -30);
   const [de, setDe] = useState(inicio);
   const [ate, setAte] = useState(hoje);
@@ -63,6 +64,23 @@ export function HistoricoMovimentacao({ hoje }: { hoje: string }) {
     }
   };
 
+  const apagar = async (r: RelatorioMovimentacao) => {
+    if (!window.confirm(`Apagar o relatório de ${fmtData(r.data_de)} assinado por ${r.fiscal_nome} em ${hora(r.gerado_em)}? Não dá para desfazer.`)) return;
+    setErro('');
+    setAbrindo(r.id);
+    try {
+      const resp = await fetch(`/api/agendamento/movimentacao/historico?id=${r.id}`, { method: 'DELETE' });
+      const j = (await resp.json()) as { ok?: boolean; erro?: string };
+      if (!resp.ok || !j.ok) throw new Error(j.erro ?? 'Erro ao apagar o relatório.');
+      setLista((l) => (l ?? []).filter((x) => x.id !== r.id));
+      setAberto(null);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Erro ao apagar o relatório.');
+    } finally {
+      setAbrindo(null);
+    }
+  };
+
   if (aberto) {
     return (
       <main className={`${s.pagina} ${m.paginaDoc}`}>
@@ -77,6 +95,11 @@ export function HistoricoMovimentacao({ hoje }: { hoje: string }) {
             <button className={p.botao} onClick={() => setAberto(null)}>
               <ArrowLeft size={16} /> Voltar ao histórico
             </button>
+            {podeEditar && (
+              <button className={p.botao} onClick={() => apagar(aberto)} disabled={abrindo !== null}>
+                <TrashCan size={16} /> Apagar
+              </button>
+            )}
             <button className={p.botaoPrim} onClick={() => window.print()}>
               <Printer size={16} /> Imprimir
             </button>
@@ -162,6 +185,14 @@ export function HistoricoMovimentacao({ hoje }: { hoje: string }) {
                   <button className={p.botao} onClick={() => abrir(r.id, true)} disabled={abrindo !== null}>
                     <Printer size={16} /> Imprimir
                   </button>
+                  {podeEditar && (
+                    <>
+                      {' '}
+                      <button className={p.botao} onClick={() => apagar(r)} disabled={abrindo !== null} aria-label={`Apagar o relatório de ${fmtData(r.data_de)}`} title="Apagar">
+                        <TrashCan size={16} />
+                      </button>
+                    </>
+                  )}
                 </td>
               </tr>
             ))}

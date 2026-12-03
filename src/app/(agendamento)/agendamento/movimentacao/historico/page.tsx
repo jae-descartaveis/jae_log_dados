@@ -13,7 +13,7 @@ export default async function PaginaHistoricoMovimentacao() {
   return (
     <>
       <Topo usuario={usuario} ativo="movimentacao" sistema="agendamento" />
-      <HistoricoMovimentacao hoje={hojeSP()} />
+      <HistoricoMovimentacao hoje={hojeSP()} podeEditar={usuario.papel !== 'leitor'} />
     </>
   );
 }
