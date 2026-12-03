@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, DocumentSigned, Renew, RecentlyViewed } from
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CampoData } from '@/components/comum/CampoData';
 import p from '@/components/comum/painel.module.css';
 import { CAMPOS_VALOR, totalizar, type LinhaMovimentacao, type NotaMovimentacao } from '@/lib/agendamento/movimentacao';
 import { fmtData, INICIO_MOVIMENTACAO, somarDias } from '@/lib/agendamento/regras';
@@ -141,7 +142,7 @@ export function Movimentacao({ dataInicial }: { dataInicial: string }) {
             <button className={s.navBotao} onClick={() => setData(somarDias(data, -1))} disabled={data <= INICIO_MOVIMENTACAO} aria-label="Dia anterior">
               <ChevronLeft size={16} />
             </button>
-            <input type="date" value={data} min={INICIO_MOVIMENTACAO} onChange={(e) => e.target.value && setData(e.target.value < INICIO_MOVIMENTACAO ? INICIO_MOVIMENTACAO : e.target.value)} />
+            <CampoData value={data} min={INICIO_MOVIMENTACAO} onChange={setData} aria-label="Dia do recebimento" />
             <button className={s.navBotao} onClick={() => setData(somarDias(data, 1))} aria-label="Próximo dia">
               <ChevronRight size={16} />
             </button>

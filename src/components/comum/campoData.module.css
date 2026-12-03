@@ -1,0 +1,38 @@
+/* Campo de data em DD/MM/AAAA (CampoData.tsx). Herda borda e altura do input de onde estiver (ex.: .filtros). */
+.campo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.campo input[type='text'] {
+  width: 132px;
+  padding-right: 30px !important;
+  font-variant-numeric: tabular-nums;
+}
+.icone {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  border: 0;
+  background: none;
+  padding: 2px;
+  color: var(--texto-sec);
+  cursor: pointer;
+}
+.icone:hover {
+  color: var(--texto);
+}
+/* Calendário nativo escondido: só abre pelo ícone (showPicker). */
+.campo .nativo {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+}

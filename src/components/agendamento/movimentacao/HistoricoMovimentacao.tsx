@@ -3,6 +3,7 @@
 import { ArrowLeft, Printer, Search, TrashCan, View } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { CampoData } from '@/components/comum/CampoData';
 import p from '@/components/comum/painel.module.css';
 import type { RelatorioMovimentacao } from '@/lib/agendamento/movimentacao';
 import { fmtData, INICIO_MOVIMENTACAO, somarDias } from '@/lib/agendamento/regras';
@@ -143,11 +144,11 @@ export function HistoricoMovimentacao({ hoje, podeEditar }: { hoje: string; pode
       >
         <label>
           <span className="rotulo">Data inicial</span>
-          <input type="date" value={de} min={INICIO_MOVIMENTACAO} onChange={(e) => setDe(e.target.value)} />
+          <CampoData value={de} min={INICIO_MOVIMENTACAO} onChange={setDe} aria-label="Data inicial" />
         </label>
         <label>
           <span className="rotulo">Data final</span>
-          <input type="date" value={ate} min={INICIO_MOVIMENTACAO} onChange={(e) => setAte(e.target.value)} />
+          <CampoData value={ate} min={INICIO_MOVIMENTACAO} onChange={setAte} aria-label="Data final" />
         </label>
         <button type="submit" className={p.botao}>
           <Search size={16} /> Buscar
