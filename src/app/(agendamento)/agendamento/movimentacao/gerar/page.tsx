@@ -18,7 +18,7 @@ export default async function PaginaGerarMovimentacao({ searchParams }: { search
   return (
     <>
       <Topo usuario={usuario} ativo="movimentacao" sistema="agendamento" />
-      <GerarMovimentacao data={data} chaves={lista} usuarioNome={usuario.nome} podeEditar={usuario.papel !== 'leitor'} />
+      <GerarMovimentacao data={data} chaves={lista} usuarioNome={usuario.nome} podeEditar />
     </>
   );
 }
