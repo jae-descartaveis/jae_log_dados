@@ -16,7 +16,7 @@ export default async function PaginaUsuarios() {
   const adm = supabaseAdmin();
   const [{ data: lista, error }, { data: perfis }] = await Promise.all([
     adm.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-    // * em vez da lista de colunas: funciona com ou sem a migração 0033 (fiscal_agendamento).
+    // * em vez da lista de colunas: funciona com ou sem as migrações 0033 (fiscal_agendamento) e 0034 (papel_compras).
     adm.from('perfis').select('*'),
   ]);
   if (error) throw new Error(error.message);
@@ -31,6 +31,7 @@ export default async function PaginaUsuarios() {
         nome: (p?.nome as string | undefined) ?? (u.user_metadata?.nome as string | undefined) ?? null,
         monitoramento: p && p.acesso_monitoramento ? (p.papel as Papel) : null,
         agendamento: p?.papel_agendamento === 'operador' && p?.fiscal_agendamento === true ? ('fiscal' as const) : ((p?.papel_agendamento as Papel | null | undefined) ?? null),
+        compras: (p?.papel_compras as Papel | null | undefined) ?? null,
         administrador: p?.administrador === true,
         ativo: p ? (p.ativo as boolean) : null,
         ultimoAcesso: u.last_sign_in_at ?? null,

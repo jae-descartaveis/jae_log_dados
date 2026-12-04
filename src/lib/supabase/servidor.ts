@@ -40,7 +40,7 @@ export async function exigirAdmin(): Promise<UsuarioPortal> {
 }
 
 export type Papel = 'admin' | 'operador' | 'leitor';
-export type Sistema = 'monitoramento' | 'agendamento';
+export type Sistema = 'monitoramento' | 'agendamento' | 'compras';
 
 /** Usuário logado com perfil ativo, independente do sistema. */
 export interface UsuarioPortal {
@@ -67,8 +67,9 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
   if (!auth.user) return null;
   const colunas = 'nome, papel, ativo, administrador, acesso_monitoramento, papel_agendamento';
   const ler = (cols: string) => sb.from('perfis').select(cols).eq('id', auth.user!.id).maybeSingle();
-  let { data, error } = await ler(`${colunas}, fiscal_agendamento`);
-  // Banco ainda sem a migração 0033: segue sem o Fiscal em vez de tirar o acesso de todo mundo.
+  let { data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras`);
+  // Banco ainda sem a migração 0034 (Compras) ou 0033 (Fiscal): segue sem a coluna nova em vez de tirar o acesso de todo mundo.
+  if (error && /papel_compras/.test(error.message)) ({ data, error } = await ler(`${colunas}, fiscal_agendamento`));
   if (error && /fiscal_agendamento/.test(error.message)) ({ data, error } = await ler(colunas));
   const perfil = data as unknown as {
     nome: string;
@@ -78,6 +79,7 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
     acesso_monitoramento: boolean | null;
     papel_agendamento: string | null;
     fiscal_agendamento?: boolean | null;
+    papel_compras?: string | null;
   } | null;
   if (!perfil || !perfil.ativo) return null;
   return {
@@ -89,6 +91,7 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
     papeis: {
       monitoramento: perfil.acesso_monitoramento ? (perfil.papel as Papel) : null,
       agendamento: (perfil.papel_agendamento as Papel | null) ?? null,
+      compras: (perfil.papel_compras as Papel | null | undefined) ?? null,
     },
   };
 }
@@ -105,4 +108,11 @@ export async function usuarioAgendamento(): Promise<Usuario | null> {
   const u = await usuarioPortal();
   if (!u || !u.papeis.agendamento) return null;
   return { ...u, papel: u.papeis.agendamento };
+}
+
+/** Usuário com acesso ao Compras (papel = papel nesse sistema). */
+export async function usuarioCompras(): Promise<Usuario | null> {
+  const u = await usuarioPortal();
+  if (!u || !u.papeis.compras) return null;
+  return { ...u, papel: u.papeis.compras };
 }

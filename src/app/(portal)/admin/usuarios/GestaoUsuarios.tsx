@@ -15,6 +15,7 @@ export interface LinhaUsuario {
   monitoramento: Papel | null;
   /** 'fiscal' = Operador + Fiscal (assina o Relatório de Movimentação). */
   agendamento: PapelAgendamento | null;
+  compras: Papel | null;
   /** Gerencia usuários. */
   administrador: boolean;
   ativo: boolean | null; // null = conta sem perfil
@@ -24,8 +25,12 @@ export interface LinhaUsuario {
 
 const NOME_PAPEL: Record<PapelAgendamento, string> = { admin: 'Administrador', operador: 'Operador', fiscal: 'Operador + Fiscal', leitor: 'Leitor' };
 /** Opções de cada sistema: o Agendamento tem também Operador + Fiscal (04/12/2026). */
-const OPCOES: Record<'monitoramento' | 'agendamento', PapelAgendamento[]> = {
+type SistemaTela = 'monitoramento' | 'agendamento' | 'compras';
+const SISTEMAS_TELA: SistemaTela[] = ['monitoramento', 'agendamento', 'compras'];
+const NOME_SISTEMA: Record<SistemaTela, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras' };
+const OPCOES: Record<SistemaTela, PapelAgendamento[]> = {
   monitoramento: ['leitor', 'operador', 'admin'],
+  compras: ['leitor', 'operador', 'admin'],
   agendamento: ['leitor', 'operador', 'fiscal', 'admin'],
 };
 const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca');
@@ -35,12 +40,13 @@ function Situacao({ u }: { u: LinhaUsuario }) {
   return u.ativo ? <span className={s.situacao} data-tipo="ativo">ATIVO</span> : <span className={s.situacao} data-tipo="inativo">INATIVO</span>;
 }
 
-type ColunaId = 'nome' | 'email' | 'monitoramento' | 'agendamento' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
+type ColunaId = 'nome' | 'email' | 'monitoramento' | 'agendamento' | 'compras' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
 const COLUNAS: { id: ColunaId; rotulo: string }[] = [
   { id: 'nome', rotulo: 'Nome' },
   { id: 'email', rotulo: 'E-mail' },
   { id: 'monitoramento', rotulo: 'Monitoramento' },
   { id: 'agendamento', rotulo: 'Agendamento' },
+  { id: 'compras', rotulo: 'Compras' },
   { id: 'administrador', rotulo: 'Usuários' },
   { id: 'situacao', rotulo: 'Situação' },
   { id: 'ultimoAcesso', rotulo: 'Último acesso' },
@@ -57,6 +63,7 @@ function valorColuna(u: LinhaUsuario, c: ColunaId): string | number {
       return u.email;
     case 'monitoramento':
     case 'agendamento':
+    case 'compras':
       return PESO_PAPEL(u.ativo === null ? null : u[c]);
     case 'administrador':
       return u.administrador ? 1 : 0;
@@ -90,13 +97,13 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaU
     return ordem.desc ? r.reverse() : r;
   }, [usuarios, ordem]);
 
-  const trocarPapel = async (u: LinhaUsuario, sis: 'monitoramento' | 'agendamento', papel: PapelAgendamento | null) => {
+  const trocarPapel = async (u: LinhaUsuario, sis: SistemaTela, papel: PapelAgendamento | null) => {
     const antes = u[sis];
     setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, [sis]: papel } : x)));
     setSalvando(`${u.id}|${sis}`);
     const r = await alterarPapel(u.id, sis, papel);
     setSalvando(null);
-    const sistema = sis === 'monitoramento' ? 'Monitoramento' : 'Agendamento';
+    const sistema = NOME_SISTEMA[sis];
     if (r.ok) setMsg({ ok: true, texto: `${u.nome ?? u.email}: ${sistema} agora é ${papel ? NOME_PAPEL[papel] : '- (sem acesso)'}.` });
     else {
       setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, [sis]: antes } : x)));
@@ -154,7 +161,7 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaU
                   {u.id === meuId && <span className={s.voce}>você</span>}
                 </td>
                 <td className="mono">{u.email}</td>
-                {(['monitoramento', 'agendamento'] as const).map((sis) => (
+                {SISTEMAS_TELA.map((sis) => (
                   <td key={sis}>
                     {u.ativo === null ? (
                       '-'
@@ -164,7 +171,7 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaU
                         value={u[sis] ?? ''}
                         disabled={salvando === `${u.id}|${sis}`}
                         onChange={(e) => trocarPapel(u, sis, (e.target.value || null) as PapelAgendamento | null)}
-                        aria-label={`Permissão de ${u.nome ?? u.email} no ${sis === 'monitoramento' ? 'Monitoramento' : 'Agendamento'}`}
+                        aria-label={`Permissão de ${u.nome ?? u.email} no ${NOME_SISTEMA[sis]}`}
                       >
                         <option value="">-</option>
                         {OPCOES[sis].map((p) => (
@@ -250,7 +257,7 @@ function Retorno({ r }: { r: Resposta | null }) {
   );
 }
 
-const DESCRICAO: Record<'monitoramento' | 'agendamento', Partial<Record<PapelAgendamento, string>>> = {
+const DESCRICAO: Record<SistemaTela, Partial<Record<PapelAgendamento, string>>> = {
   monitoramento: {
     leitor: 'Leitor: vê dashboards e relatórios',
     operador: 'Operador: também importa planilhas',
@@ -262,6 +269,11 @@ const DESCRICAO: Record<'monitoramento' | 'agendamento', Partial<Record<PapelAge
     fiscal: 'Operador + Fiscal: também assina o Relatório de movimentação',
     admin: 'Administrador: também gerencia cadastros',
   },
+  compras: {
+    leitor: 'Leitor: consulta',
+    operador: 'Operador: também lança e altera dados',
+    admin: 'Administrador: também gerencia cadastros',
+  },
 };
 
 /** Acesso aos sistemas e à tela de Usuários. */
@@ -269,9 +281,9 @@ function CamposAcesso({ u, eu }: { u?: LinhaUsuario; eu?: boolean }) {
   return (
     <fieldset className={s.acessos}>
       <legend className="rotulo">Acesso aos sistemas</legend>
-      {(['monitoramento', 'agendamento'] as const).map((sis) => (
+      {SISTEMAS_TELA.map((sis) => (
         <label key={sis}>
-          <span className="rotulo">{sis === 'monitoramento' ? 'Monitoramento' : 'Agendamento'}</span>
+          <span className="rotulo">{NOME_SISTEMA[sis]}</span>
           <select name={sis} defaultValue={u ? (u[sis] ?? '') : sis === 'monitoramento' ? 'leitor' : ''}>
             <option value="">- (sem acesso)</option>
             {OPCOES[sis].map((p) => (

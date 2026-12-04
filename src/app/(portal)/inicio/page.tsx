@@ -24,6 +24,13 @@ const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; ca
     href: '/agendamento',
     capa: '/sistemas/agendamento.webp',
   },
+  {
+    id: 'compras',
+    nome: 'Compras',
+    descricao: 'Gestão de compras junto aos fornecedores. Módulo em estruturação.',
+    href: '/compras',
+    capa: '/sistemas/compras.webp',
+  },
 ];
 
 /** Tela logo depois do login: o usuário escolhe em qual sistema entrar. Só aparecem os sistemas liberados para ele. */

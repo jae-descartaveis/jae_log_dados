@@ -1,4 +1,4 @@
-import { Apps, Compare, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Logout, Printer, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
+import { Apps, Compare, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Home, Logout, Printer, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
 import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
@@ -10,11 +10,11 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
-type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao';
+type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'cpInicio';
 type Area = Sistema | 'portal';
 
-const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', portal: 'Sistemas de Logística JAE' };
-const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', portal: '/inicio' };
+const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', portal: 'Sistemas de Logística JAE' };
+const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', compras: '/compras', portal: '/inicio' };
 
 interface Item {
   id: Secao;
@@ -45,6 +45,8 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'movimentacao', href: '/agendamento/movimentacao', rotulo: 'Relatório de movimentação', Icone: DocumentSigned, visivel: true },
       { id: 'parametros', href: '/agendamento/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' },
     ];
+  // Compras (04/12/2026): módulo em estruturação; as telas entram aqui conforme forem definidas.
+  if (area === 'compras') return [{ id: 'cpInicio', href: '/compras', rotulo: 'Início', Icone: Home, visivel: true }];
   return [
     { id: 'sistemas', href: '/inicio', rotulo: 'Sistemas', Icone: Apps, visivel: true },
     { id: 'usuarios', href: '/admin/usuarios', rotulo: 'Usuários', Icone: UserAdmin, visivel: usuario.administrador },
@@ -109,9 +111,9 @@ export function Topo({
             <span className={s.sub}>{legenda}</span>
           </span>
         </Link>
-        {/* Com os dois sistemas (25/11/2026), Sair abre duas opções: voltar ao menu de sistemas ou desconectar.
+        {/* Com mais de um sistema liberado (25/11/2026), Sair abre duas opções: voltar ao menu de sistemas ou desconectar.
             Com um só, /inicio voltaria direto para ele, então Sair desconecta direto. */}
-        {sistema !== 'portal' && usuario.papeis.monitoramento && usuario.papeis.agendamento ? (
+        {sistema !== 'portal' && Object.values(usuario.papeis).filter(Boolean).length > 1 ? (
           <details className={s.menuSair}>
             <summary className={s.sair}>
               <Logout size={16} /> <span className={s.sairTexto}>Sair</span>

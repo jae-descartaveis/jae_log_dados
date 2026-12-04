@@ -1,13 +1,14 @@
 # JAE Dados Logística: Sistemas JAE Descartáveis
 (JDL)
-Portal web da **JAE Descartáveis** com um login único e dois sistemas:
+Portal web da **JAE Descartáveis** com um login único e três sistemas:
 
 | Sistema | Situação | O que faz |
 |---|---|---|
 | **Monitoramento** | Em produção (Vercel) | Indicadores de entregas e devoluções: dashboard, comparativo, ao vivo, importação de planilhas, relatórios em PDF. |
 | **Agendamento** | Em produção (Vercel), primeira versão | Agendamento e recebimento de cargas de fornecedores: agenda, recebimento (baixa), ao vivo, dashboard, agendamento diário. |
+| **Compras** | Em estruturação (criado em 04/12/2026) | Gestão de compras junto aos fornecedores. Por enquanto: capa, acesso por usuário e tela inicial. |
 
-Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas liberados para ele. Se só tiver um, entra direto nele. A tela **Usuários** fica fora dos dois sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
+Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas liberados para ele. Se só tiver um, entra direto nele. A tela **Usuários** fica fora dos sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
 
 > **Deploy automático ligado** (religado em 25/11/2026): cada `git push` na `main` publica na Vercel. As migrações do Supabase continuam sendo aplicadas à parte (`npx supabase db push --remote`) antes do envio.
 
@@ -19,6 +20,7 @@ Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas l
 | [docs/GOOGLE_SHEETS.md](docs/GOOGLE_SHEETS.md) | Conta de serviço do Google e compartilhamento das planilhas |
 | [docs/VERCEL.md](docs/VERCEL.md) | Publicação na Vercel |
 | [docs/monitoramento/](docs/monitoramento/) | Regras de negócio, comparativo, corte das 22h, relatórios PDF/Fusion, sincronização Google |
+| [docs/compras/ESTRUTURA.md](docs/compras/ESTRUTURA.md) | O que já existe do Compras e o padrão dos próximos arquivos |
 
 ---
 
@@ -43,9 +45,9 @@ Migrações: `npx supabase db push --remote` (aplica as novas de [supabase/migra
 
 | Item | Onde | Regra |
 |---|---|---|
-| Papéis | `perfis` (migração 0018) | Por sistema: `leitor`, `operador`, `admin`, ou sem acesso. `perfis.papel` + `acesso_monitoramento` = Monitoramento; `papel_agendamento` = Agendamento; `administrador` = acessa a tela Usuários. |
-| RLS do banco | `papel_atual()` / `papel_agendamento_atual()` | Toda tabela de dados libera leitura/escrita pelo papel no sistema dela. |
-| Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `exigirAdmin()`. |
+| Papéis | `perfis` (migração 0018) | Por sistema: `leitor`, `operador`, `admin`, ou sem acesso. `perfis.papel` + `acesso_monitoramento` = Monitoramento; `papel_agendamento` = Agendamento; `papel_compras` = Compras (migração 0034); `administrador` = acessa a tela Usuários. |
+| RLS do banco | `papel_atual()` / `papel_agendamento_atual()` / `papel_compras_atual()` | Toda tabela de dados libera leitura/escrita pelo papel no sistema dela. |
+| Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `usuarioCompras()`, `exigirAdmin()`. |
 | Sessão | [src/components/comum/SessaoDaAba.tsx](src/components/comum/SessaoDaAba.tsx) + [src/lib/supabase/cookies.ts](src/lib/supabase/cookies.ts) | F5/Ctrl+F5 mantém o login; fechar a guia (ou o navegador) pede login de novo. Uma segunda guia aberta herda o login da primeira. |
 | Ações de servidor | [src/lib/comum/acaoServidor.ts](src/lib/comum/acaoServidor.ts) | `chamarAcao()`: guia aberta antes de um deploy recebe "o sistema foi atualizado, recarregue" em vez de "Server Action ... was not found on the server". Fixar `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` na Vercel evita o erro. |
 | Redirecionamento | [src/middleware.ts](src/middleware.ts) | Sem login → `/login`; logado em `/login` → `/inicio`. |
@@ -54,7 +56,7 @@ Migrações: `npx supabase db push --remote` (aplica as novas de [supabase/migra
 
 ## Estrutura de pastas
 
-Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`monitoramento/` ou `agendamento/`) em `app/`, `app/api/`, `components/`, `lib/`, `scripts/` e `docs/`. O que serve aos dois fica em `comum/` (componentes) ou direto em `lib/supabase` e `lib/ui`.
+Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`monitoramento/`, `agendamento/` ou `compras/`) em `app/`, `app/api/`, `components/`, `lib/`, `scripts/` e `docs/`. O que serve a mais de um fica em `comum/` (componentes) ou direto em `lib/supabase` e `lib/ui`.
 
 ```
 .
@@ -69,10 +71,11 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 │   ├── O_QUE_TEMOS_PARA_HOJE.md   pendências
 │   ├── SUPABASE.md · GOOGLE_SHEETS.md · VERCEL.md   infraestrutura comum
 │   ├── monitoramento/             regras de negócio e decisões do Monitoramento
-│   └── agendamento/               telas e campos do Agendamento (TELAS.md)
+│   ├── agendamento/               telas e campos do Agendamento (TELAS.md)
+│   └── compras/                   estrutura do módulo Compras (ESTRUTURA.md)
 ├── public/
 │   ├── marca/                     logo (provisória + referências)
-│   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp)
+│   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp, compras.webp)
 ├── scripts/
 │   └── monitoramento/             cargas e robôs pelo terminal (npm run ...)
 ├── supabase/migrations/           schema SQL numerado (0001...), RLS
@@ -84,6 +87,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (portal)/              fora dos sistemas: inicio (Sistemas), conta, admin/usuarios
     │   ├── (monitoramento)/       dashboard, comparativo, ao-vivo, importar, relatorio (página do PDF)
     │   ├── (agendamento)/         layout (dados), agendamento (agenda), /dashboard, /ao-vivo, /recebimento, /relatorio, /movimentacao (+ /gerar, /historico), /parametros
+    │   ├── (compras)/             compras (tela inicial do módulo, em estruturação)
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
@@ -97,7 +101,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
         └── agendamento/           tipos, regras, banco (leitura das tabelas ag_*)
 ```
 
-As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
+As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)` e `(compras)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
 
 ---
 
@@ -183,6 +187,18 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)` e `(agendamento)` são *route 
 **Regras e dados** (`src/lib/agendamento/`): `tipos.ts` (Agendamento com várias Notas, Recebimento, cadastros, janela), `regras.ts` (situações, "sem baixa", linhas por nota, totais, senha, busca, formatação, limite de tempo do dia e por portão, 5 horários e cálculo do recebimento, etapas do Ao vivo, opções digitadas), `banco.ts` (leitura das tabelas `ag_*`).
 
 Ao criar arquivos novos do Agendamento, seguir o mesmo padrão: telas em `src/app/(agendamento)/`, APIs em `src/app/api/agendamento/`, componentes em `src/components/agendamento/`, regras em `src/lib/agendamento/`, scripts em `scripts/agendamento/`, documentação em `docs/agendamento/`. Tabelas novas com RLS por `papel_agendamento_atual()`.
+
+### Compras
+
+**Situação:** criado em 04/12/2026, em estruturação. Já tem capa na tela Sistemas, acesso por usuário na tela Usuários (Leitor, Operador, Administrador) e a tela inicial. Detalhes e próximos passos em [docs/compras/ESTRUTURA.md](docs/compras/ESTRUTURA.md).
+
+| Tela / função | Arquivo |
+|---|---|
+| Tela inicial (`/compras`) | [src/app/(compras)/compras/page.tsx](src/app/(compras)/compras/page.tsx) |
+| Acesso: coluna `perfis.papel_compras` e `papel_compras_atual()` | [supabase/migrations/0034_compras_acesso.sql](supabase/migrations/0034_compras_acesso.sql) |
+| Capa da tela Sistemas | [public/sistemas/compras.webp](public/sistemas/compras.webp) |
+
+Ao criar arquivos novos do Compras: telas em `src/app/(compras)/compras/`, APIs em `src/app/api/compras/`, componentes em `src/components/compras/`, regras em `src/lib/compras/`, scripts em `scripts/compras/`, documentação em `docs/compras/`. Tabelas novas com prefixo `cp_` e RLS por `papel_compras_atual()`.
 
 ---
 

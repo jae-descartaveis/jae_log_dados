@@ -14,6 +14,7 @@ export default async function PaginaConta() {
   const acessos = [
     usuario.papeis.monitoramento && `Monitoramento: ${NOME_PAPEL[usuario.papeis.monitoramento]}`,
     usuario.papeis.agendamento && `Agendamento: ${NOME_PAPEL[usuario.papeis.agendamento]}`,
+    usuario.papeis.compras && `Compras: ${NOME_PAPEL[usuario.papeis.compras]}`,
     usuario.administrador && 'Administrador de usuários',
   ].filter(Boolean);
   return (
