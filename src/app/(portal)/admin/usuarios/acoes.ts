@@ -7,6 +7,17 @@ export type Resposta = { ok: true; mensagem: string } | { ok: false; erro: strin
 
 const PAPEIS: Papel[] = ['admin', 'operador', 'leitor'];
 
+/** Papel no Agendamento como aparece na tela: 'fiscal' = Operador + Fiscal (assina o Relatório de Movimentação, 04/12/2026). */
+export type PapelAgendamento = Papel | 'fiscal';
+
+/** Papel do Agendamento da tela → colunas de perfis (Operador + Fiscal = operador com fiscal_agendamento, migração 0033). */
+function colunasAgendamento(p: PapelAgendamento | null) {
+  return { papel_agendamento: p === 'fiscal' ? 'operador' : p, fiscal_agendamento: p === 'fiscal' };
+}
+function lerPapelAgendamento(v: FormDataEntryValue | null): PapelAgendamento | null {
+  return v === 'fiscal' ? 'fiscal' : lerPapel(v);
+}
+
 /**
  * Senha escolhida pelo administrador (26/11/2026: não há mais senha provisória de primeiro acesso).
  * Mesma regra da troca em Minha conta: pelo menos 8 caracteres, digitada duas vezes igual.
@@ -27,12 +38,12 @@ function lerPapel(v: FormDataEntryValue | null): Papel | null {
 /** Campos de acesso do formulário → colunas de perfis (ver migração 0018). */
 function lerAcessos(form: FormData) {
   const monitoramento = lerPapel(form.get('monitoramento'));
-  const agendamento = lerPapel(form.get('agendamento'));
+  const agendamento = lerPapelAgendamento(form.get('agendamento'));
   return {
     // perfis.papel é obrigatório: sem acesso ao Monitoramento ele fica como leitor e acesso_monitoramento = false.
     papel: monitoramento ?? 'leitor',
     acesso_monitoramento: monitoramento !== null,
-    papel_agendamento: agendamento,
+    ...colunasAgendamento(agendamento),
     administrador: form.get('administrador') === 'on',
   };
 }
@@ -89,13 +100,13 @@ export async function atualizarUsuario(_: Resposta | null, form: FormData): Prom
 }
 
 /** Troca o papel de um usuário num sistema direto pela lista (null = sem acesso, exibido como "-"). */
-export async function alterarPapel(id: string, sistema: 'monitoramento' | 'agendamento', papel: Papel | null): Promise<Resposta> {
+export async function alterarPapel(id: string, sistema: 'monitoramento' | 'agendamento', papel: PapelAgendamento | null): Promise<Resposta> {
   try {
     await exigirAdmin();
     if (!id) return { ok: false, erro: 'Usuário não informado.' };
-    if (papel !== null && !PAPEIS.includes(papel)) return { ok: false, erro: 'Permissão inválida.' };
+    if (papel !== null && !(PAPEIS as string[]).includes(papel) && !(papel === 'fiscal' && sistema === 'agendamento')) return { ok: false, erro: 'Permissão inválida.' };
     // Mesmo mapeamento de lerAcessos: sem Monitoramento, perfis.papel fica como leitor e acesso_monitoramento = false.
-    const campos = sistema === 'monitoramento' ? { papel: papel ?? 'leitor', acesso_monitoramento: papel !== null } : { papel_agendamento: papel };
+    const campos = sistema === 'monitoramento' ? { papel: (papel as Papel | null) ?? 'leitor', acesso_monitoramento: papel !== null } : colunasAgendamento(papel);
     const { error } = await supabaseAdmin().from('perfis').update(campos).eq('id', id);
     if (error) return { ok: false, erro: error.message };
     revalidatePath('/admin/usuarios');

@@ -49,6 +49,8 @@ export interface UsuarioPortal {
   nome: string;
   /** Gerencia usuários (aba fora dos sistemas). */
   administrador: boolean;
+  /** Agendamento: Operador + Fiscal (assina o Relatório de Movimentação, 04/12/2026). */
+  fiscalAgendamento: boolean;
   /** Papel em cada sistema; null = sem acesso. */
   papeis: Record<Sistema, Papel | null>;
 }
@@ -63,17 +65,27 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
   const sb = await supabaseServidor();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) return null;
-  const { data: perfil } = await sb
-    .from('perfis')
-    .select('nome, papel, ativo, administrador, acesso_monitoramento, papel_agendamento')
-    .eq('id', auth.user.id)
-    .maybeSingle();
+  const colunas = 'nome, papel, ativo, administrador, acesso_monitoramento, papel_agendamento';
+  const ler = (cols: string) => sb.from('perfis').select(cols).eq('id', auth.user!.id).maybeSingle();
+  let { data, error } = await ler(`${colunas}, fiscal_agendamento`);
+  // Banco ainda sem a migração 0033: segue sem o Fiscal em vez de tirar o acesso de todo mundo.
+  if (error && /fiscal_agendamento/.test(error.message)) ({ data, error } = await ler(colunas));
+  const perfil = data as unknown as {
+    nome: string;
+    papel: string;
+    ativo: boolean;
+    administrador: boolean | null;
+    acesso_monitoramento: boolean | null;
+    papel_agendamento: string | null;
+    fiscal_agendamento?: boolean | null;
+  } | null;
   if (!perfil || !perfil.ativo) return null;
   return {
     id: auth.user.id,
     email: auth.user.email ?? '',
     nome: perfil.nome,
     administrador: perfil.administrador === true,
+    fiscalAgendamento: perfil.papel_agendamento === 'operador' && perfil.fiscal_agendamento === true,
     papeis: {
       monitoramento: perfil.acesso_monitoramento ? (perfil.papel as Papel) : null,
       agendamento: (perfil.papel_agendamento as Papel | null) ?? null,

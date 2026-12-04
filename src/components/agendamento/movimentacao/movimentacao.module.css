@@ -250,3 +250,59 @@
     border-bottom: 0;
   }
 }
+
+/* Pop-up de senha antes de assinar (04/12/2026): cantos retos, borda de 1px (DESIGN.md). */
+.modalFundo {
+  position: fixed;
+  inset: 0;
+  background: rgb(30 36 34 / 0.35);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.modal {
+  width: 380px;
+  max-width: calc(100% - 32px);
+  background: var(--superficie);
+  border: 1px solid var(--borda-forte);
+  border-top: 3px solid var(--jae-teal);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.modal h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.modal p {
+  font-size: 13px;
+  color: var(--texto-sec);
+}
+.modal label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.modal input {
+  height: 34px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  padding: 0 8px;
+}
+.modal input[readonly] {
+  background: var(--superficie-alt);
+  color: var(--texto-sec);
+}
+.modal input:focus {
+  outline: none;
+  border: 2px solid var(--jae-teal);
+  padding: 0 7px;
+}
+.modalAcoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}

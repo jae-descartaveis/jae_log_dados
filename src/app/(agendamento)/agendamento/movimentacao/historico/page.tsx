@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { HistoricoMovimentacao } from '@/components/agendamento/movimentacao/HistoricoMovimentacao';
 import { Topo } from '@/components/comum/Topo';
 import { hojeSP } from '@/lib/agendamento/regras';
+import { podeAssinarMovimentacao } from '@/lib/agendamento/movimentacao';
 import { usuarioAgendamento } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +14,7 @@ export default async function PaginaHistoricoMovimentacao() {
   return (
     <>
       <Topo usuario={usuario} ativo="movimentacao" sistema="agendamento" />
-      <HistoricoMovimentacao hoje={hojeSP()} podeEditar={usuario.papel !== 'leitor'} />
+      <HistoricoMovimentacao hoje={hojeSP()} podeEditar={podeAssinarMovimentacao(usuario)} />
     </>
   );
 }

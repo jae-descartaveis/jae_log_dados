@@ -4,7 +4,7 @@ import { Add, Close, Edit, Password, UserFollow, WarningAlt } from '@carbon/icon
 import { useActionState, useEffect, useMemo, useState } from 'react';
 import m from '@/components/comum/painel.module.css';
 import type { Papel } from '@/lib/supabase/servidor';
-import { alterarPapel, atualizarUsuario, criarUsuario, definirSenha, type Resposta } from './acoes';
+import { alterarPapel, atualizarUsuario, criarUsuario, definirSenha, type PapelAgendamento, type Resposta } from './acoes';
 import s from './usuarios.module.css';
 
 export interface LinhaUsuario {
@@ -13,7 +13,8 @@ export interface LinhaUsuario {
   nome: string | null;
   /** Papel em cada sistema; null = sem acesso. */
   monitoramento: Papel | null;
-  agendamento: Papel | null;
+  /** 'fiscal' = Operador + Fiscal (assina o Relatório de Movimentação). */
+  agendamento: PapelAgendamento | null;
   /** Gerencia usuários. */
   administrador: boolean;
   ativo: boolean | null; // null = conta sem perfil
@@ -21,7 +22,12 @@ export interface LinhaUsuario {
   criadoEm: string;
 }
 
-const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
+const NOME_PAPEL: Record<PapelAgendamento, string> = { admin: 'Administrador', operador: 'Operador', fiscal: 'Operador + Fiscal', leitor: 'Leitor' };
+/** Opções de cada sistema: o Agendamento tem também Operador + Fiscal (04/12/2026). */
+const OPCOES: Record<'monitoramento' | 'agendamento', PapelAgendamento[]> = {
+  monitoramento: ['leitor', 'operador', 'admin'],
+  agendamento: ['leitor', 'operador', 'fiscal', 'admin'],
+};
 const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca');
 
 function Situacao({ u }: { u: LinhaUsuario }) {
@@ -41,7 +47,7 @@ const COLUNAS: { id: ColunaId; rotulo: string }[] = [
   { id: 'criadoEm', rotulo: 'Criado em' },
 ];
 /** Ordem das permissões ao ordenar: sem acesso ("-") primeiro, depois leitor, operador, administrador. */
-const PESO_PAPEL = (p: Papel | null) => (p ? { leitor: 1, operador: 2, admin: 3 }[p] : 0);
+const PESO_PAPEL = (p: PapelAgendamento | null) => (p ? { leitor: 1, operador: 2, fiscal: 2.5, admin: 3 }[p] : 0);
 const PESO_SITUACAO = (u: LinhaUsuario) => (u.ativo === null ? 0 : u.ativo ? 2 : 1);
 function valorColuna(u: LinhaUsuario, c: ColunaId): string | number {
   switch (c) {
@@ -84,7 +90,7 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaU
     return ordem.desc ? r.reverse() : r;
   }, [usuarios, ordem]);
 
-  const trocarPapel = async (u: LinhaUsuario, sis: 'monitoramento' | 'agendamento', papel: Papel | null) => {
+  const trocarPapel = async (u: LinhaUsuario, sis: 'monitoramento' | 'agendamento', papel: PapelAgendamento | null) => {
     const antes = u[sis];
     setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, [sis]: papel } : x)));
     setSalvando(`${u.id}|${sis}`);
@@ -157,11 +163,11 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaU
                         className={s.papelLinha}
                         value={u[sis] ?? ''}
                         disabled={salvando === `${u.id}|${sis}`}
-                        onChange={(e) => trocarPapel(u, sis, (e.target.value || null) as Papel | null)}
+                        onChange={(e) => trocarPapel(u, sis, (e.target.value || null) as PapelAgendamento | null)}
                         aria-label={`Permissão de ${u.nome ?? u.email} no ${sis === 'monitoramento' ? 'Monitoramento' : 'Agendamento'}`}
                       >
                         <option value="">-</option>
-                        {(['leitor', 'operador', 'admin'] as const).map((p) => (
+                        {OPCOES[sis].map((p) => (
                           <option key={p} value={p}>
                             {NOME_PAPEL[p]}
                           </option>
@@ -244,7 +250,7 @@ function Retorno({ r }: { r: Resposta | null }) {
   );
 }
 
-const DESCRICAO: Record<'monitoramento' | 'agendamento', Record<Papel, string>> = {
+const DESCRICAO: Record<'monitoramento' | 'agendamento', Partial<Record<PapelAgendamento, string>>> = {
   monitoramento: {
     leitor: 'Leitor: vê dashboards e relatórios',
     operador: 'Operador: também importa planilhas',
@@ -253,6 +259,7 @@ const DESCRICAO: Record<'monitoramento' | 'agendamento', Record<Papel, string>> 
   agendamento: {
     leitor: 'Leitor: consulta agendamentos',
     operador: 'Operador: também cria e altera agendamentos',
+    fiscal: 'Operador + Fiscal: também assina o Relatório de movimentação',
     admin: 'Administrador: também gerencia cadastros',
   },
 };
@@ -267,7 +274,7 @@ function CamposAcesso({ u, eu }: { u?: LinhaUsuario; eu?: boolean }) {
           <span className="rotulo">{sis === 'monitoramento' ? 'Monitoramento' : 'Agendamento'}</span>
           <select name={sis} defaultValue={u ? (u[sis] ?? '') : sis === 'monitoramento' ? 'leitor' : ''}>
             <option value="">- (sem acesso)</option>
-            {(['leitor', 'operador', 'admin'] as const).map((p) => (
+            {OPCOES[sis].map((p) => (
               <option key={p} value={p}>
                 {DESCRICAO[sis][p]}
               </option>

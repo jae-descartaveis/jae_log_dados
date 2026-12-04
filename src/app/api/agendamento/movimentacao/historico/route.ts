@@ -1,5 +1,6 @@
+import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { INICIO_MOVIMENTACAO, totalizar } from '@/lib/agendamento/movimentacao';
+import { INICIO_MOVIMENTACAO, podeAssinarMovimentacao, totalizar } from '@/lib/agendamento/movimentacao';
 import { linhasDasChaves } from '@/lib/agendamento/movimentacaoBanco';
 import { supabaseAdmin, supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
 
@@ -8,14 +9,30 @@ export const dynamic = 'force-dynamic';
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 /** Assinatura em PNG (data URL); a desenhada na tela fica bem abaixo disso. */
 const MAX_ASSINATURA = 300_000;
+const SEM_PERMISSAO = 'Só o administrador do Agendamento ou o Operador + Fiscal assina e apaga o Relatório de movimentação.';
+
+/**
+ * Confere a senha de quem está assinando (04/12/2026), sem mexer na sessão do navegador: entra num cliente
+ * à parte, sem guardar sessão, e encerra só essa entrada (scope local). A senha não é gravada nem registrada.
+ */
+async function senhaConfere(id: string, email: string, senha: string): Promise<boolean> {
+  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: senha });
+  if (error || !data.user) return false;
+  await sb.auth.signOut({ scope: 'local' }).catch(() => undefined);
+  return data.user.id === id;
+}
 
 /**
  * Histórico do Relatório de Movimentação (03/12/2026):
  *   GET ?de=&ate=  -> { relatorios }  só os dados da lista (sem linhas nem assinatura: baixo consumo)
  *   GET ?id=       -> { relatorio }   completo, para ver e imprimir
- *   POST { data, chaves, fiscalNome, assinatura, salvarAssinatura } -> { id }  grava o relatório assinado
+ *   POST { data, chaves, fiscalNome, assinatura, salvarAssinatura, senha } -> { id }  grava o relatório assinado
+ *        (pede a senha de quem está logado; só administrador do Agendamento ou Operador + Fiscal)
  *        (as linhas são montadas aqui, do banco, e ficam congeladas como foram assinadas)
- *   DELETE ?id=    -> { ok }  apaga um relatório do histórico (quem não é só leitor)
+ *   DELETE ?id=    -> { ok }  apaga um relatório do histórico (mesma permissão de assinar)
  */
 export async function GET(req: Request) {
   if (!(await usuarioAgendamento())) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
@@ -47,15 +64,19 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const usuario = await usuarioAgendamento();
   if (!usuario) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
-  if (usuario.papel === 'leitor') return NextResponse.json({ erro: 'Seu acesso ao Agendamento é só de leitura.' }, { status: 403 });
+  if (!podeAssinarMovimentacao(usuario)) return NextResponse.json({ erro: SEM_PERMISSAO }, { status: 403 });
   try {
-    const b = (await req.json()) as { data?: string; chaves?: string[]; fiscalNome?: string; assinatura?: string; salvarAssinatura?: boolean };
+    const b = (await req.json()) as { data?: string; chaves?: string[]; fiscalNome?: string; assinatura?: string; salvarAssinatura?: boolean; senha?: string };
     const data = b.data ?? '';
     const fiscalNome = (b.fiscalNome ?? '').trim();
     const assinatura = b.assinatura ?? '';
     if (!DATA.test(data) || data < INICIO_MOVIMENTACAO) throw new Error('Data inválida.');
     if (fiscalNome.length < 3) throw new Error('Informe o nome completo do fiscal.');
     if (!assinatura.startsWith('data:image/png;base64,') || assinatura.length > MAX_ASSINATURA) throw new Error('Assinatura inválida. Assine de novo.');
+    if (!b.senha) throw new Error('Informe a sua senha para assinar.');
+    if (!(await senhaConfere(usuario.id, usuario.email, b.senha))) {
+      return NextResponse.json({ erro: 'Senha incorreta.', senha: true }, { status: 401 });
+    }
     const chaves = (b.chaves ?? []).filter((c) => /^\d{44}$/.test(c)).slice(0, 500);
     const sb = supabaseAdmin();
     const linhas = await linhasDasChaves(sb, chaves);
@@ -92,7 +113,7 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const usuario = await usuarioAgendamento();
   if (!usuario) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
-  if (usuario.papel === 'leitor') return NextResponse.json({ erro: 'Seu acesso ao Agendamento é só de leitura.' }, { status: 403 });
+  if (!podeAssinarMovimentacao(usuario)) return NextResponse.json({ erro: SEM_PERMISSAO }, { status: 403 });
   const id = Number(new URL(req.url).searchParams.get('id'));
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ erro: 'Relatório inválido.' }, { status: 400 });
   const { data, error } = await supabaseAdmin().from('ag_relatorios_movimentacao').delete().eq('id', id).select('id');

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { Movimentacao } from '@/components/agendamento/movimentacao/Movimentacao';
 import { Topo } from '@/components/comum/Topo';
 import { hojeSP } from '@/lib/agendamento/regras';
+import { podeAssinarMovimentacao } from '@/lib/agendamento/movimentacao';
 import { usuarioAgendamento } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,7 @@ export default async function PaginaMovimentacao({ searchParams }: { searchParam
   return (
     <>
       <Topo usuario={usuario} ativo="movimentacao" sistema="agendamento" />
-      <Movimentacao dataInicial={data && /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : hojeSP()} podeAssinar={usuario.papel !== 'leitor'} />
+      <Movimentacao dataInicial={data && /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : hojeSP()} podeAssinar={podeAssinarMovimentacao(usuario)} />
     </>
   );
 }

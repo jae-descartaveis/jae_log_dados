@@ -16,7 +16,8 @@ export default async function PaginaUsuarios() {
   const adm = supabaseAdmin();
   const [{ data: lista, error }, { data: perfis }] = await Promise.all([
     adm.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-    adm.from('perfis').select('id, nome, papel, ativo, administrador, acesso_monitoramento, papel_agendamento'),
+    // * em vez da lista de colunas: funciona com ou sem a migração 0033 (fiscal_agendamento).
+    adm.from('perfis').select('*'),
   ]);
   if (error) throw new Error(error.message);
   const porId = new Map((perfis ?? []).map((p) => [p.id as string, p]));
@@ -29,7 +30,7 @@ export default async function PaginaUsuarios() {
         email: u.email ?? '',
         nome: (p?.nome as string | undefined) ?? (u.user_metadata?.nome as string | undefined) ?? null,
         monitoramento: p && p.acesso_monitoramento ? (p.papel as Papel) : null,
-        agendamento: (p?.papel_agendamento as Papel | null | undefined) ?? null,
+        agendamento: p?.papel_agendamento === 'operador' && p?.fiscal_agendamento === true ? ('fiscal' as const) : ((p?.papel_agendamento as Papel | null | undefined) ?? null),
         administrador: p?.administrador === true,
         ativo: p ? (p.ativo as boolean) : null,
         ultimoAcesso: u.last_sign_in_at ?? null,
@@ -44,7 +45,7 @@ export default async function PaginaUsuarios() {
       <main className={s.pagina}>
         <h1 className={s.titulo}>Usuários</h1>
         <p className={s.sub}>
-          Quem acessa cada sistema e com qual papel. <strong>Leitor</strong> consulta; <strong>Operador</strong> também lança e importa dados;{' '}
+          Quem acessa cada sistema e com qual papel. <strong>Leitor</strong> consulta; <strong>Operador</strong> também lança e importa dados; <strong>Operador + Fiscal</strong> (Agendamento) também assina o Relatório de movimentação;{' '}
           <strong>Administrador</strong> também gerencia os cadastros do sistema. <strong>Administrador de usuários</strong> acessa esta tela.
         </p>
         <GestaoUsuarios usuarios={linhas} meuId={usuario.id} />

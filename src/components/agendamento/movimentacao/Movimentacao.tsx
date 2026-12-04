@@ -94,7 +94,7 @@ export function Movimentacao({ dataInicial, podeAssinar }: { dataInicial: string
       return [{ nota, fornecedor: nota.linha?.fornecedor || a.fornecedor.toUpperCase(), recebida: a.estado === 'recebido' }];
     })
     .sort((x, y) => x.fornecedor.localeCompare(y.fornecedor, 'pt-BR') || x.nota.nf.localeCompare(y.nota.nf, 'pt-BR', { numeric: true }));
-  // Só operador e administrador marcam e assinam; leitor só vê.
+  // Só administrador do Agendamento e Operador + Fiscal marcam e assinam; os outros só veem.
   const marcavel = (l: Linha) => podeAssinar && l.recebida && l.nota.situacao === 'ok' && !!l.nota.linha;
   const marcaveis = linhas.filter(marcavel);
   // Marcação só vale para linha que ainda pode ir ao relatório.
@@ -200,7 +200,7 @@ export function Movimentacao({ dataInicial, podeAssinar }: { dataInicial: string
                         type="checkbox"
                         checked={ok && marcadas.has(v!.chave)}
                         disabled={!ok}
-                        title={ok ? undefined : !podeAssinar ? 'Só operador ou administrador do Agendamento marca e assina o relatório' : !l.recebida ? 'Só dá para marcar depois que o Recebimento marcar a carga como recebida' : l.nota.situacao !== 'ok' ? `Ainda não dá para marcar: ${MOTIVO[l.nota.situacao]}` : undefined}
+                        title={ok ? undefined : !podeAssinar ? 'Só o administrador do Agendamento ou o Operador + Fiscal marca e assina o relatório' : !l.recebida ? 'Só dá para marcar depois que o Recebimento marcar a carga como recebida' : l.nota.situacao !== 'ok' ? `Ainda não dá para marcar: ${MOTIVO[l.nota.situacao]}` : undefined}
                         onChange={() => ok && alternar(v!.chave)}
                         aria-label={`Incluir a NF ${l.nota.nf} no relatório`}
                       />

@@ -15,7 +15,19 @@ import m from './movimentacao.module.css';
  * (assinada com o mouse; pode ficar guardada no perfil) e o nome completo do fiscal. Salva no histórico, ou
  * salva e imprime. Depois de salvo, a folha fica com a assinatura gravada (o que foi para o histórico).
  */
-export function GerarMovimentacao({ data, chaves, usuarioNome, podeEditar }: { data: string; chaves: string[]; usuarioNome: string; podeEditar: boolean }) {
+export function GerarMovimentacao({
+  data,
+  chaves,
+  usuarioNome,
+  usuarioEmail,
+  podeEditar,
+}: {
+  data: string;
+  chaves: string[];
+  usuarioNome: string;
+  usuarioEmail: string;
+  podeEditar: boolean;
+}) {
   const [linhas, setLinhas] = useState<LinhaMovimentacao[] | null>(null);
   const [erro, setErro] = useState('');
   const [salva, setSalva] = useState<string | null>(null);
@@ -25,6 +37,10 @@ export function GerarMovimentacao({ data, chaves, usuarioNome, podeEditar }: { d
   const [salvando, setSalvando] = useState(false);
   const [gravado, setGravado] = useState<{ id: number; geradoEm: string; imprimir: boolean } | null>(null);
   const [abertoEm] = useState(() => new Date().toISOString());
+  /** Pop-up de senha antes de assinar (04/12/2026): usuário já preenchido, só a senha. */
+  const [confirmar, setConfirmar] = useState<{ imprimir: boolean } | null>(null);
+  const [senha, setSenha] = useState('');
+  const [erroSenha, setErroSenha] = useState('');
 
   useEffect(() => {
     if (!chaves.length) {
@@ -61,18 +77,34 @@ export function GerarMovimentacao({ data, chaves, usuarioNome, podeEditar }: { d
     }
   }, [gravado]);
 
-  const salvar = async (imprimir: boolean) => {
+  const pedirSenha = (imprimir: boolean) => {
     setErro('');
     if (!assinatura) return setErro('Assine no campo do fiscal, no canto inferior direito da folha.');
     if (nome.trim().length < 3) return setErro('Informe o nome completo do fiscal.');
+    setSenha('');
+    setErroSenha('');
+    setConfirmar({ imprimir });
+  };
+
+  const salvar = async (imprimir: boolean) => {
+    setErro('');
+    setErroSenha('');
+    if (!senha) return setErroSenha('Digite a sua senha.');
     setSalvando(true);
     try {
       const r = await fetch('/api/agendamento/movimentacao/historico', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data, chaves: linhas!.map((l) => l.chave), fiscalNome: nome.trim(), assinatura, salvarAssinatura: guardar }),
+        body: JSON.stringify({ data, chaves: linhas!.map((l) => l.chave), fiscalNome: nome.trim(), assinatura, salvarAssinatura: guardar, senha }),
       });
-      const j = (await r.json()) as { id?: number; geradoEm?: string; erro?: string };
+      const j = (await r.json()) as { id?: number; geradoEm?: string; erro?: string; senha?: boolean };
+      // Senha errada: o pop-up fica aberto para tentar de novo.
+      if (j.senha) {
+        setSenha('');
+        return setErroSenha(j.erro ?? 'Senha incorreta.');
+      }
+      setConfirmar(null);
+      setSenha('');
       if (!r.ok || !j.id) throw new Error(j.erro ?? 'Erro ao salvar o relatório.');
       setGravado({ id: j.id, geradoEm: j.geradoEm!, imprimir });
     } catch (e) {
@@ -141,10 +173,10 @@ export function GerarMovimentacao({ data, chaves, usuarioNome, podeEditar }: { d
                 Guardar esta assinatura e o nome no meu perfil para os próximos relatórios
               </label>
               <span style={{ display: 'flex', gap: 8 }}>
-                <button className={p.botao} onClick={() => salvar(false)} disabled={salvando}>
+                <button className={p.botao} onClick={() => pedirSenha(false)} disabled={salvando}>
                   <Save size={16} /> Salvar no histórico
                 </button>
-                <button className={p.botaoPrim} onClick={() => salvar(true)} disabled={salvando}>
+                <button className={p.botaoPrim} onClick={() => pedirSenha(true)} disabled={salvando}>
                   <Printer size={16} /> Salvar no histórico e imprimir
                 </button>
               </span>
@@ -166,6 +198,40 @@ export function GerarMovimentacao({ data, chaves, usuarioNome, podeEditar }: { d
             }
           />
         </>
+      )}
+      {confirmar && (
+        <div className={m.modalFundo} data-nao-imprimir onMouseDown={(e) => e.target === e.currentTarget && !salvando && setConfirmar(null)}>
+          <form
+            className={m.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="titulo-senha"
+            onSubmit={(e) => {
+              e.preventDefault();
+              salvar(confirmar.imprimir);
+            }}
+          >
+            <h2 id="titulo-senha">Confirmar assinatura</h2>
+            <p>Digite a sua senha para assinar o relatório como fiscal.</p>
+            <label>
+              <span className="rotulo">Usuário</span>
+              <input value={usuarioEmail} readOnly autoComplete="username" />
+            </label>
+            <label>
+              <span className="rotulo">Senha</span>
+              <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoFocus autoComplete="current-password" />
+            </label>
+            {erroSenha && <div className={p.erro}>{erroSenha}</div>}
+            <div className={m.modalAcoes}>
+              <button type="button" className={p.botao} onClick={() => setConfirmar(null)} disabled={salvando}>
+                Cancelar
+              </button>
+              <button type="submit" className={p.botaoPrim} disabled={salvando}>
+                {salvando ? 'Assinando…' : confirmar.imprimir ? 'Assinar, salvar e imprimir' : 'Assinar e salvar'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </main>
   );

@@ -62,3 +62,9 @@ export interface RelatorioMovimentacao {
   linhas?: LinhaMovimentacao[];
   totais?: TotaisMovimentacao;
 }
+
+/**
+ * Quem assina (e apaga) o Relatório de Movimentação (04/12/2026): administrador do Agendamento e
+ * Operador + Fiscal (aba Usuários). Operador comum e leitor só veem.
+ */
+export const podeAssinarMovimentacao = (u: { papel: string; fiscalAgendamento: boolean }) => u.papel === 'admin' || u.fiscalAgendamento;
