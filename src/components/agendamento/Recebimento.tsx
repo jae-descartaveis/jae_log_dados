@@ -819,7 +819,7 @@ function FormRecebimento({ a, podeEditar, onFechar }: { a: Agendamento; podeEdit
         <div style={{ marginTop: 10 }}>
           <span className="rotulo">Notas fiscais ({a.notas.length})</span>
           {podeEditar && <SepararNotas a={a} />}
-          <TabelaNotas notas={a.notas} fornecedor={a.fornecedor} dataAgenda={a.dataAgenda} />
+          <TabelaNotas notas={a.notas} fornecedor={a.fornecedor} dataAgenda={a.dataAgenda} devolucao={podeEditar ? { agendamentoId: a.id } : undefined} />
         </div>
       </fieldset>
 

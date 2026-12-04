@@ -13,7 +13,18 @@ import s from './agendamento.module.css';
  * Notas do agendamento, só leitura (painel da Agenda e bloco do Recebimento). Com fornecedor e data, o número
  * da NF abre os itens da NF-e vindos da contabilidade (02/12/2026).
  */
-export function TabelaNotas({ notas, fornecedor, dataAgenda }: { notas: Nota[]; fornecedor?: string; dataAgenda?: string }) {
+export function TabelaNotas({
+  notas,
+  fornecedor,
+  dataAgenda,
+  devolucao,
+}: {
+  notas: Nota[];
+  fornecedor?: string;
+  dataAgenda?: string;
+  /** Só na baixa do Recebimento, para quem não é leitor: botão Devolução de Item nos itens (04/12/2026). */
+  devolucao?: { agendamentoId: number };
+}) {
   const t = totaisNotas(notas);
   const [aberta, setAberta] = useState<number | null>(null);
   const colunas = notas.length > 1 ? 8 : 7;
@@ -72,7 +83,7 @@ export function TabelaNotas({ notas, fornecedor, dataAgenda }: { notas: Nota[]; 
               {aberta === i && podeAbrir(n) && (
                 <tr className={s.nfeLinhaAberta}>
                   <td colSpan={colunas}>
-                    <ItensNfe nf={n.nfNumero!} fornecedor={fornecedor!} dataAgenda={dataAgenda!} />
+                    <ItensNfe nf={n.nfNumero!} fornecedor={fornecedor!} dataAgenda={dataAgenda!} devolucao={devolucao} />
                   </td>
                 </tr>
               )}
