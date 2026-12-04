@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { gravarDevolucao, lerDevolucao, listarDevolucoes, notaDevolucao, type NovaDevolucao } from '@/lib/agendamento/devolucoesBanco';
+import { sigDaNota } from '@/lib/agendamento/devolucoesSig';
+import { sigConfigurado } from '@/lib/comum/sig2000';
 import { supabaseAdmin, supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +30,18 @@ export async function GET(req: Request) {
       const devolucao = await lerDevolucao(sb, Number(id));
       if (!devolucao) return NextResponse.json({ erro: 'Devolução não encontrada.' }, { status: 404 });
       const nota = await notaDevolucao(sb, devolucao.chave);
-      return NextResponse.json({ devolucao, nota }, { headers: { 'Cache-Control': 'no-store' } });
+      // Estoque, custos, código do fornecedor, cobrança e prazo vêm do SIG2000; se falhar, o PDF sai só com o XML.
+      let avisoSig = '';
+      if (nota) {
+        if (!sigConfigurado()) avisoSig = 'SIG2000 não configurado: o PDF sai só com os dados do XML.';
+        else
+          nota.sig = await sigDaNota(nota.chave).catch((e) => {
+            avisoSig = `Não foi possível consultar o SIG2000 (${e instanceof Error ? e.message : e}); o PDF sai só com os dados do XML.`;
+            return null;
+          });
+        if (sigConfigurado() && !avisoSig && !nota.sig) avisoSig = 'Esta NF ainda não foi lançada no SIG2000: estoque, custos, cobrança e prazo ficam em branco.';
+      }
+      return NextResponse.json({ devolucao, nota, avisoSig }, { headers: { 'Cache-Control': 'no-store' } });
     }
     const de = u.get('de') ?? '';
     const ate = u.get('ate') ?? '';

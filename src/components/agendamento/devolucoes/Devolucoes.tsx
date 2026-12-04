@@ -33,7 +33,7 @@ export function Devolucoes({ hoje, podeEditar, nova, erroNova }: { hoje: string;
   const [lista, setLista] = useState<Devolucao[] | null>(null);
   const [erro, setErro] = useState(erroNova);
   const [popup, setPopup] = useState<DevolucaoNova | null>(nova);
-  const [aberta, setAberta] = useState<{ devolucao: Devolucao; nota: NotaDevolucao | null } | null>(null);
+  const [aberta, setAberta] = useState<{ devolucao: Devolucao; nota: NotaDevolucao | null; avisoSig: string } | null>(null);
   const [ocupado, setOcupado] = useState<number | null>(null);
 
   const buscar = useCallback(async (de: string, ate: string) => {
@@ -72,9 +72,9 @@ export function Devolucoes({ hoje, podeEditar, nova, erroNova }: { hoje: string;
     setOcupado(id);
     try {
       const r = await fetch(`/api/agendamento/devolucoes?id=${id}`, { cache: 'no-store' });
-      const j = (await r.json()) as { devolucao?: Devolucao; nota?: NotaDevolucao | null; erro?: string };
+      const j = (await r.json()) as { devolucao?: Devolucao; nota?: NotaDevolucao | null; avisoSig?: string; erro?: string };
       if (!r.ok || !j.devolucao) throw new Error(j.erro ?? 'Erro ao abrir a devolução.');
-      setAberta({ devolucao: j.devolucao, nota: j.nota ?? null });
+      setAberta({ devolucao: j.devolucao, nota: j.nota ?? null, avisoSig: j.avisoSig ?? '' });
       window.scrollTo(0, 0);
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Erro ao abrir a devolução.');
@@ -121,6 +121,11 @@ export function Devolucoes({ hoje, podeEditar, nova, erroNova }: { hoje: string;
             </button>
           </div>
         </div>
+        {aberta.avisoSig && (
+          <p className={p.dica} data-nao-imprimir>
+            {aberta.avisoSig}
+          </p>
+        )}
         {aberta.nota ? (
           <DocumentoDevolucao devolucao={x} nota={aberta.nota} />
         ) : (

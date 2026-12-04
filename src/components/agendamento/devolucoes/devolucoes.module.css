@@ -141,8 +141,13 @@
 .devolucao span {
   display: block;
 }
+.cobranca {
+  margin-top: 5mm;
+  font-size: 8.5pt;
+  line-height: 1.6;
+}
 .peso {
-  margin-top: 6mm;
+  margin-top: 2mm;
   font-size: 8.5pt;
 }
 .peso span {

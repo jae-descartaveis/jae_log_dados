@@ -50,6 +50,29 @@ export interface NotaDevolucao {
   pesoLiquido: number | null;
   observacoes: string | null;
   itens: ItemNfe[];
+  /** Dados do SIG2000 para o PDF (null: nota ainda não lançada no SIG, ou SIG fora do ar). */
+  sig?: SigNota | null;
+}
+
+/**
+ * Dados do SIG2000 que o XML não tem (04/12/2026). Estoque e custos são os de HOJE (a API não guarda o histórico),
+ * por isso o PDF chama as colunas de "Estoque hoje" e "Custo hoje" em vez de inicial/final e anterior.
+ */
+export interface SigNota {
+  fornecedorCod: number | null;
+  modoCobranca: string | null;
+  prazoPagamento: string | null;
+  /** Por número do item da NF-e (o mesmo NFE_ITEM no SIG). */
+  itens: Record<number, SigItem>;
+}
+
+export interface SigItem {
+  codigo: string | null;
+  descricao: string | null;
+  estoqueHoje: number | null;
+  unidadeEstoque: string | null;
+  custoUnitario: number | null;
+  custoMedio: number | null;
 }
 
 /** Item escolhido no Recebimento, ainda sem quantidade e motivo (pop-up da aba Devoluções). */
