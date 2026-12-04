@@ -59,7 +59,7 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'agenda', href: '/agendamento', rotulo: 'Agenda', Icone: EventSchedule, visivel: true },
       { id: 'agAoVivo', href: '/agendamento/ao-vivo', rotulo: 'Ao vivo', Icone: MarcaAoVivo as unknown as typeof Dashboard, visivel: true, direita: true },
       { id: 'recebimento', href: '/agendamento/recebimento', rotulo: 'Recebimento', Icone: DeliveryTruck, visivel: true },
-      { id: 'devolucoes', href: '/agendamento/devolucoes', rotulo: 'Devoluções', Icone: Return, visivel: true },
+      { id: 'devolucoes', href: '/agendamento/devolucoes', rotulo: 'Devoluções', Icone: Return, visivel: papel === 'admin' || papel === 'operador' },
       { id: 'relatorio', href: '/agendamento/relatorio', rotulo: 'Agendamento diário', Icone: Printer, visivel: true, grupo: 'Relatórios' },
       { id: 'movimentacao', href: '/agendamento/movimentacao', rotulo: 'Relatório de movimentação', Icone: DocumentSigned, visivel: true, grupo: 'Relatórios' },
       { id: 'parametros', href: '/agendamento/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' },

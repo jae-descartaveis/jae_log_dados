@@ -13,10 +13,13 @@ const SEM_PERMISSAO = 'Só o operador ou o administrador do Agendamento registra
  *   GET ?id=       -> { devolucao, nota }  uma devolução com a NF-e completa, para o PDF
  *   POST { data, chave, agendamentoId, itens: [{ nItem, quantidade, unidade, motivo }] } -> { id }
  *   DELETE ?id=    -> { ok }
- * Leitura com a sessão do usuário (RLS); gravação com a chave secreta, só para quem não é leitor.
+ * Só operador e administrador (leitor não lê nem grava). Leitura com a sessão do usuário (RLS, migração 0036);
+ * gravação com a chave secreta.
  */
 export async function GET(req: Request) {
-  if (!(await usuarioAgendamento())) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
+  const usuario = await usuarioAgendamento();
+  if (!usuario) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
+  if (usuario.papel === 'leitor') return NextResponse.json({ erro: 'Só o operador ou o administrador do Agendamento acessa as devoluções.' }, { status: 403 });
   const u = new URL(req.url).searchParams;
   const sb = await supabaseServidor();
   try {

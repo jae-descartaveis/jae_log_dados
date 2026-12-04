@@ -14,7 +14,9 @@ export const dynamic = 'force-dynamic';
 export default async function PaginaDevolucoes({ searchParams }: { searchParams: Promise<{ chave?: string; itens?: string; agendamento?: string }> }) {
   const usuario = await usuarioAgendamento();
   if (!usuario) redirect('/inicio');
-  const podeEditar = usuario.papel !== 'leitor';
+  // Só operador e administrador acessam as Devoluções (04/12/2026).
+  if (usuario.papel === 'leitor') redirect('/agendamento');
+  const podeEditar = true;
   const { chave, itens, agendamento } = await searchParams;
   let nova: DevolucaoNova | null = null;
   let erroNova = '';
