@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { CampoData } from '@/components/comum/CampoData';
 import p from '@/components/comum/painel.module.css';
-import { fmtQtd, type Devolucao, type ItemParaDevolver, type NotaDevolucao } from '@/lib/agendamento/devolucoes';
+import { descricaoCurta, fmtQtd, type Devolucao, type ItemParaDevolver, type NotaDevolucao } from '@/lib/agendamento/devolucoes';
 import { fmtData, somarDias } from '@/lib/agendamento/regras';
 import s from '../agendamento.module.css';
 import m from '../movimentacao/movimentacao.module.css';
@@ -84,7 +84,7 @@ export function Devolucoes({ hoje, podeEditar, nova, erroNova }: { hoje: string;
   };
 
   const apagar = async (x: Devolucao) => {
-    const itens = x.itens.map((i) => i.descricao).join(', ');
+    const itens = x.itens.map((i) => descricaoCurta(i.descricao)).join(', ');
     if (!window.confirm(`Apagar a devolução de ${fmtData(x.data)} da NF ${x.nf ?? '—'} (${itens})? Não dá para desfazer.`)) return;
     setErro('');
     setOcupado(x.id);
@@ -196,7 +196,7 @@ export function Devolucoes({ hoje, podeEditar, nova, erroNova }: { hoje: string;
                       {n === 0 ? x.fornecedor : ''}
                     </td>
                     <td className={d.texto} title={i.descricao}>
-                      {i.descricao}
+                      {descricaoCurta(i.descricao)}
                     </td>
                     <td data-num>{fmtQtd(i.quantidade)}</td>
                     <td>{i.unidade}</td>
@@ -259,7 +259,7 @@ function PopupDevolucao({ nova, hoje, onFechar, onSalvou }: { nova: DevolucaoNov
     const itens = linhas.map((l) => ({ nItem: l.nItem, quantidade: Number(l.quantidade.replace(/\./g, '').replace(',', '.')), unidade: l.unidadeDev.trim(), motivo: l.motivo.trim() }));
     const falta = itens.findIndex((i) => !(i.quantidade > 0) || !i.unidade || !i.motivo);
     if (!data) return setErro('Informe a data da devolução.');
-    if (falta >= 0) return setErro(`Preencha quantidade, unidade e motivo de ${linhas[falta].descricao}.`);
+    if (falta >= 0) return setErro(`Preencha quantidade, unidade e motivo de ${descricaoCurta(linhas[falta].descricao)}.`);
     setSalvando(true);
     try {
       const r = await fetch('/api/agendamento/devolucoes', {
@@ -305,7 +305,7 @@ function PopupDevolucao({ nova, hoje, onFechar, onSalvou }: { nova: DevolucaoNov
               {linhas.map((l, n) => (
                 <tr key={l.nItem}>
                   <td className={d.itemPopup} title={l.descricao}>
-                    {l.descricao}
+                    {descricaoCurta(l.descricao)}
                     <span className={`${p.dica} ${d.refItem}`}>
                       {l.codigo ? `${l.codigo} · ` : ''}na nota: {fmtQtd(l.quantidadeNota)} {l.unidade}
                     </span>

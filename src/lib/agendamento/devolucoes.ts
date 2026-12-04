@@ -87,5 +87,19 @@ export interface ItemParaDevolver {
 /** Quantidade como no documento: inteira sem casas; fracionada com até 4 casas. */
 export const fmtQtd = (n: number | null) => (n === null ? '—' : n.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 4 }));
 
+/**
+ * Descrição do item sem o "rabo" que alguns fornecedores põem no XML (04/12/2026): a partir de GTIN ou FSC
+ * (certificação, lote, validade) e os tracinhos soltos do fim. Ex.: "GUARD EMBA 40X11,5 CX/1000UN (500X2) GTIN LISO -
+ * FSC CERT FSC MISTO 70% CU-COC-844891 -  -" vira "GUARD EMBA 40X11,5 CX/1000UN (500X2)". Aplicada na exibição, então
+ * vale também para as devoluções já gravadas.
+ */
+export const descricaoCurta = (d: string | null | undefined) =>
+  (d ?? '')
+    .replace(/\s+\bGTIN\b.*$/i, '')
+    .replace(/\s*-?\s*\bFSC\b.*$/i, '')
+    .replace(/(\s*-)+\s*$/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim() || (d ?? '').trim();
+
 /** Texto da devolução no PDF, abaixo das observações (antes era escrito à mão). */
-export const textoDevolucao = (i: ItemDevolucao) => [`Devolução ${fmtQtd(i.quantidade)} ${i.unidade} ${i.descricao}`, `Motivo: ${i.motivo}`];
+export const textoDevolucao = (i: ItemDevolucao) => [`Devolução ${fmtQtd(i.quantidade)} ${i.unidade} ${descricaoCurta(i.descricao)}`, `Motivo: ${i.motivo}`];
