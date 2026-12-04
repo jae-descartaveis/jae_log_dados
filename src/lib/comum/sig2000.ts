@@ -14,13 +14,16 @@ export const EMPRESA_SIG = 1;
 export const ALMOXARIFADO_SIG = 'AMC';
 
 const VERSAO = '2025-06-18';
-const LIMITE_MS = 15_000;
+// Uma página de vendas de um mês inteiro chega a levar ~30 s no SIG.
+const LIMITE_MS = 120_000;
 
 export type LinhaSig = Record<string, unknown>;
 
 export interface SessaoSig {
   /** Chama uma ferramenta (rota) do SIG2000 e devolve as linhas, já filtradas para a empresa 1. */
   consultar(ferramenta: string, args?: Record<string, string>): Promise<LinhaSig[]>;
+  /** Uma página: as linhas da empresa 1 e quantas linhas a rota devolveu antes do filtro (para saber se há mais). */
+  pagina(ferramenta: string, args?: Record<string, string>): Promise<{ linhas: LinhaSig[]; brutas: number }>;
 }
 
 export const sigConfigurado = () => !!process.env.SIG2000_MCP_URL;
@@ -68,24 +71,23 @@ export async function sessaoSig(): Promise<SessaoSig> {
   const sessao = ini.r.headers.get('mcp-session-id') ?? undefined;
   await postar(url, { jsonrpc: '2.0', method: 'notifications/initialized' }, sessao);
   let id = 1;
-  return {
-    async consultar(ferramenta, args = {}) {
-      const { texto } = await postar(url, { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: ferramenta, arguments: args } }, sessao);
-      const rpc = lerRpc(texto);
-      if (rpc.error) throw new Error(`SIG2000 (${ferramenta}): ${rpc.error.message ?? 'erro'}`);
-      const conteudo = rpc.result?.content?.find((c) => c.type === 'text')?.text ?? '[]';
-      if (rpc.result?.isError) throw new Error(`SIG2000 (${ferramenta}): ${conteudo.slice(0, 200)}`);
-      let linhas: unknown;
-      try {
-        linhas = JSON.parse(conteudo);
-      } catch {
-        // Sem resultado a rota responde com texto ("nenhum registro..."), não com uma lista.
-        return [];
-      }
-      if (!Array.isArray(linhas)) return [];
-      return (linhas as LinhaSig[]).filter((l) => l.EMP_COD === undefined || Number(l.EMP_COD) === EMPRESA_SIG);
-    },
+  const pagina: SessaoSig['pagina'] = async (ferramenta, args = {}) => {
+    const { texto } = await postar(url, { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: ferramenta, arguments: args } }, sessao);
+    const rpc = lerRpc(texto);
+    if (rpc.error) throw new Error(`SIG2000 (${ferramenta}): ${rpc.error.message ?? 'erro'}`);
+    const conteudo = rpc.result?.content?.find((c) => c.type === 'text')?.text ?? '[]';
+    if (rpc.result?.isError) throw new Error(`SIG2000 (${ferramenta}): ${conteudo.slice(0, 200)}`);
+    let linhas: unknown;
+    try {
+      linhas = JSON.parse(conteudo);
+    } catch {
+      // Sem resultado a rota responde com texto ("nenhum registro..."), não com uma lista.
+      return { linhas: [], brutas: 0 };
+    }
+    if (!Array.isArray(linhas)) return { linhas: [], brutas: 0 };
+    return { linhas: (linhas as LinhaSig[]).filter((l) => l.EMP_COD === undefined || Number(l.EMP_COD) === EMPRESA_SIG), brutas: linhas.length };
   };
+  return { pagina, consultar: async (ferramenta, args) => (await pagina(ferramenta, args)).linhas };
 }
 
 /** Executa `fn` sobre a lista com no máximo `n` chamadas ao mesmo tempo. */

@@ -67,6 +67,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 │   ├── corte-22h.yml              22h: grava o dia (planilha diária, custos, vales, devoluções)
 │   ├── fusion-diario.yml          robô do Fusion (romaneios/pedidos) + devoluções
 │   ├── wms-agendamento.yml        robô do WMS (contagem das NFs do Agendamento, a cada 10 min)
+│   ├── compras-sig.yml            robô do SIG2000 → Compras (06:30 e 19:00, seg–sáb)
 │   └── nfe-agendamento.yml        API de NF-e: só manual (a API bloqueia fora do Brasil; o robô roda no Agendador de Tarefas, ver docs/agendamento/TELAS.md)
 ├── docs/
 │   ├── O_QUE_TEMOS_PARA_HOJE.md   pendências
@@ -78,7 +79,9 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 │   ├── marca/                     logo (provisória + referências)
 │   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp, compras.webp)
 ├── scripts/
-│   └── monitoramento/             cargas e robôs pelo terminal (npm run ...)
+│   ├── monitoramento/             cargas e robôs pelo terminal (npm run ...)
+│   ├── agendamento/               robôs do WMS e da NF-e
+│   └── compras/                   coleta do SIG2000 (npm run compras)
 ├── supabase/migrations/           schema SQL numerado (0001...), RLS
 └── src/
     ├── middleware.ts              exige login em todas as rotas
@@ -156,6 +159,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)` e `(compras)`
 | `fusion` | `fusion-romaneios.ts` | Robô do Fusion DMS (romaneios e pedidos) |
 | `checar-google` | `checar-google.ts` | Testa o acesso da conta de serviço |
 | `revisar-reentregas` | `revisar-reentregas.ts` | Revisão de reentregas paradas (gera CSV local) |
+| `compras` | `scripts/compras/coletar-sig.ts` | Coleta do SIG2000 para o Compras (`--carga-inicial=AAAA-MM-DD` carrega as vendas antigas; `--vendas=de:ate` relê um período) |
 
 ### Agendamento
 
@@ -192,12 +196,13 @@ Ao criar arquivos novos do Agendamento, seguir o mesmo padrão: telas em `src/ap
 
 ### Compras
 
-**Situação:** criado em 04/12/2026, em estruturação. Já tem capa na tela Sistemas, acesso por usuário na tela Usuários (Leitor, Operador, Administrador) e a tela inicial. Detalhes e próximos passos em [docs/compras/ESTRUTURA.md](docs/compras/ESTRUTURA.md).
+**Situação:** criado em 04/12/2026, em estruturação. Já tem capa na tela Sistemas, acesso por usuário na tela Usuários (Leitor, Operador, Administrador), a tela inicial e a **coleta diária do SIG2000** (cadastro, estoque, fornecedores, pedidos em aberto, vendas, feriados) nas tabelas `cp_`, com compactação depois de 60 dias. Faltam os cálculos e as telas, que dependem da planilha de cadastro. Detalhes e próximos passos em [docs/compras/ESTRUTURA.md](docs/compras/ESTRUTURA.md).
 
 | Tela / função | Arquivo |
 |---|---|
 | Tela inicial (`/compras`) | [src/app/(compras)/compras/page.tsx](src/app/(compras)/compras/page.tsx) |
 | Acesso: coluna `perfis.papel_compras` e `papel_compras_atual()` | [supabase/migrations/0034_compras_acesso.sql](supabase/migrations/0034_compras_acesso.sql) |
+| Coleta do SIG2000 (tabelas `cp_`, recontagem semana/mês, compactação) | [src/lib/compras/coleta.ts](src/lib/compras/coleta.ts) · [scripts/compras/coletar-sig.ts](scripts/compras/coletar-sig.ts) · [.github/workflows/compras-sig.yml](.github/workflows/compras-sig.yml) · [supabase/migrations/0038_compras_sig.sql](supabase/migrations/0038_compras_sig.sql) |
 | Capa da tela Sistemas | [public/sistemas/compras.webp](public/sistemas/compras.webp) |
 
 Ao criar arquivos novos do Compras: telas em `src/app/(compras)/compras/`, APIs em `src/app/api/compras/`, componentes em `src/components/compras/`, regras em `src/lib/compras/`, scripts em `scripts/compras/`, documentação em `docs/compras/`. Tabelas novas com prefixo `cp_` e RLS por `papel_compras_atual()`.

@@ -1,0 +1,46 @@
+# SIG2000 → Compras (04/12/2026): coleta do ERP para as tabelas cp_ (cadastro, estoque do dia, fornecedores,
+# pedidos em aberto, vendas dos últimos 7 dias, feriados) e compactação do detalhe com mais de 60 dias.
+# Duas vezes por dia, de segunda a sábado: 06:30 (posição de abertura) e 19:00 (fecha o dia; o retrato de estoque
+# do dia é substituído, então fica guardado o de fim do dia). Leva cerca de 1 minuto.
+# Segredos: SUPABASE_URL, SUPABASE_SECRET_KEY, SIG2000_MCP_URL.
+name: SIG2000 do Compras
+
+on:
+  schedule:
+    - cron: '30 9 * * 1-6' # 06:30 em São Paulo (UTC-3)
+    - cron: '0 22 * * 1-6' # 19:00 em São Paulo
+  workflow_dispatch:
+    inputs:
+      carga_inicial:
+        description: 'Carga inicial das vendas desde (AAAA-MM-DD). Vazio = só a coleta do dia.'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compras-sig
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Coletar do SIG2000
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SIG2000_MCP_URL: ${{ secrets.SIG2000_MCP_URL }}
+          CARGA_INICIAL: ${{ github.event.inputs.carga_inicial }}
+        run: npm run compras -- ${CARGA_INICIAL:+--carga-inicial=$CARGA_INICIAL}

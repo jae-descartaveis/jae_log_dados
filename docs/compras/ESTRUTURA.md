@@ -38,7 +38,31 @@ Devoluções do Agendamento. Só leitura, **só a empresa 1** e o almoxarifado *
 Limites conhecidos: prazo e cobrança vêm só em código ("018", "BLT"), e não há o fator de conversão entre a unidade
 de compra e a de estoque.
 
+## Coleta diária (04/12/2026)
+
+Robô `npm run compras` ([scripts/compras/coletar-sig.ts](../../scripts/compras/coletar-sig.ts) →
+[src/lib/compras/coleta.ts](../../src/lib/compras/coleta.ts)), no GitHub Actions às **06:30 e 19:00, de segunda a
+sábado** ([compras-sig.yml](../../.github/workflows/compras-sig.yml)). Leva cerca de 40 s. Cada execução fica
+registrada em `cp_coletas` (início, fim, contagens, erro).
+
+| Passo | Rota | Tabela | Volume (04/12/2026) |
+|---|---|---|---|
+| Grupos | `produtos_grupos` | `cp_grupos` | 213 |
+| Cadastro, 1 consulta por grupo (sem filtro a rota só traz o último mês) | `produtos_consultar` | `cp_produtos` (custo, custo médio, última entrada) | 5.991 |
+| Estoque do dia (AMC) | `produtos_estoques` | `cp_estoque` + fornecedor e unidade em `cp_produtos` | 1.847 |
+| Fornecedores | `compras_fornecedores` | `cp_fornecedores` | 2.706 |
+| Pedidos em aberto (saldo > 0; saldo já na unidade de estoque) | `compras_pedidos_de_compras_historico` | `cp_pendentes` (só o retrato atual) | 1.100 |
+| Vendas dos últimos 7 dias, um dia por consulta (pega nota lançada com atraso ou cancelada) | `vendas_produtos` | `cp_vendas_dia` → `cp_vendas_semana` e `cp_vendas_mes` | ~900 produtos/dia |
+| Feriados | `feriados` | `cp_feriados` | 15 |
+
+- **Chave do produto:** o código reduzido do SIG (ex.: 001451-6). Estoque e pedidos vêm por grupo/subgrupo/produto e são ligados ao reduzido pelo cadastro.
+- **Empresa 1:** as rotas de vendas já devolvem só a empresa 1 (conferido: soma igual à do gerencial, que traz a empresa); as outras são filtradas por `EMP_COD`.
+- **Estoque do dia:** a segunda coleta do dia substitui o retrato; fica guardado o estoque de fim do dia.
+- **Compactação** (`cp_compactar`, no fim de cada coleta): com mais de 60 dias, o estoque guarda só o último dia de cada semana e de cada mês, e as vendas por dia são apagadas (semana e mês já têm os totais, recalculados por `cp_recalcular_vendas`).
+- **Carga inicial** (uma vez): `npm run compras -- --carga-inicial=2026-06-01`, ou pelo GitHub (Actions → SIG2000 do Compras → Run workflow, campo "carga inicial"). Carrega as vendas mês a mês desde a data (cerca de 2,5 s por dia), para a média e a venda atípica terem 7 meses desde o primeiro dia.
+- **Limite:** pedidos com mais de 180 dias não aparecem (limite da rota).
+
 ## A definir
 
-Telas e fluxos do módulo (a estruturar com o usuário). Planilha "ACOMPANHAMENTO GERAL – COMPRAS": aguardando acesso
-(compartilhar com a conta de serviço e pôr `GOOGLE_PLANILHA_COMPRAS_ID` no `.env.local` e na Vercel).
+- **Cadastro da planilha** "ACOMPANHAMENTO GERAL – COMPRAS" (comprador, família, IQS, curva ABC, venda casada, NOVO, fator de conversão de kit): o setor usa um **arquivo Excel**, não Google Sheets. Vai entrar pelo fluxo de importação (porta única), em tabela `cp_`.
+- **Cálculos e telas:** dependem do cadastro (os números agrupam pelo código IQS). Regras levantadas do artefato atual em [REGRAS.md](REGRAS.md).

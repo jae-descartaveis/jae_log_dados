@@ -1,0 +1,194 @@
+-- Compras (04/12/2026): dados crus do ERP SIG2000 (empresa 1, almoxarifado AMC), coletados todo dia pelo robô
+-- (scripts/compras/coletar-sig.ts, GitHub Actions). Os cálculos do módulo (posição, média diária, venda atípica,
+-- encalhado...) entram depois, junto com o cadastro da planilha (comprador, família, IQS, curva).
+--
+-- Guarda:
+--   cp_produtos / cp_grupos / cp_fornecedores  cadastro (sempre o mais recente)
+--   cp_estoque        retrato diário do estoque; depois de 60 dias fica só o último dia de cada semana e de cada mês
+--   cp_vendas_dia     vendas por produto e dia, só os últimos 60 dias
+--   cp_vendas_semana  vendas por produto e semana (segunda-feira), permanente
+--   cp_vendas_mes     vendas por produto e mês, permanente
+--   cp_pendentes      pedidos de compra em aberto (só o retrato atual)
+--   cp_feriados       feriados do SIG (dias úteis)
+--   cp_coletas        registro de cada coleta
+-- Gravação só pelo robô (chave secreta); leitura para quem tem acesso ao Compras.
+
+create table cp_grupos (
+  codigo     int primary key,
+  descricao  text not null default ''
+);
+
+create table cp_produtos (
+  codigo              text primary key,              -- código reduzido do SIG (ex.: 001451-6)
+  grupo               int not null,
+  subgrupo            int not null,                  -- subgrupo = família no SIG
+  produto             int not null,
+  descricao           text not null default '',
+  status              text,
+  tipo                text,
+  fornecedor_cod      int,                           -- fornecedor do produto (do estoque; o cadastro costuma trazer 0)
+  unidade             text,                          -- unidade de venda/estoque
+  custo_unitario      numeric(18,4),
+  medio_unitario      numeric(18,4),
+  custo_aquisicao     numeric(18,4),                 -- custo da última aquisição
+  preco_unitario      numeric(18,4),
+  cadastrado_em       date,
+  ultima_entrada      date,
+  ultima_entrada_qtd  numeric(18,4),
+  ultima_venda        date,
+  atualizado_em       timestamptz not null default now(),
+  unique (grupo, subgrupo, produto)
+);
+
+create table cp_fornecedores (
+  codigo         int primary key,
+  razao          text not null default '',
+  fantasia       text not null default '',
+  cnpj           text,
+  atualizado_em  timestamptz not null default now()
+);
+
+create table cp_estoque (
+  data         date not null,
+  codigo       text not null,
+  estoque      numeric(18,4) not null,               -- saldo físico
+  custo_total  numeric(18,4),                        -- saldo a custo
+  medio_total  numeric(18,4),                        -- saldo a custo médio
+  primary key (data, codigo)
+);
+create index cp_estoque_codigo on cp_estoque (codigo, data desc);
+
+create table cp_vendas_dia (
+  data        date not null,
+  codigo      text not null,
+  quantidade  numeric(18,4) not null default 0,
+  valor       numeric(18,2) not null default 0,
+  custo       numeric(18,2) not null default 0,
+  documentos  int not null default 0,
+  primary key (data, codigo)
+);
+create index cp_vendas_dia_codigo on cp_vendas_dia (codigo, data desc);
+
+create table cp_vendas_semana (
+  semana      date not null,                         -- segunda-feira da semana
+  codigo      text not null,
+  quantidade  numeric(18,4) not null default 0,
+  valor       numeric(18,2) not null default 0,
+  custo       numeric(18,2) not null default 0,
+  dias        int not null default 0,                -- dias com venda
+  primary key (semana, codigo)
+);
+
+create table cp_vendas_mes (
+  mes         date not null,                         -- primeiro dia do mês
+  codigo      text not null,
+  quantidade  numeric(18,4) not null default 0,
+  valor       numeric(18,2) not null default 0,
+  custo       numeric(18,2) not null default 0,
+  dias        int not null default 0,                -- dias com venda
+  primary key (mes, codigo)
+);
+create index cp_vendas_mes_codigo on cp_vendas_mes (codigo, mes desc);
+
+create table cp_pendentes (
+  pedido          int not null,
+  grupo           int not null,
+  subgrupo        int not null,
+  produto         int not null,
+  codigo          text,                              -- reduzido (null se o produto não estiver no cadastro)
+  fornecedor_cod  int,
+  emissao         date,
+  previsao        date,                              -- previsão de entrega
+  unidade         text,                              -- unidade do pedido
+  fator           numeric(18,4),                     -- quantidade de estoque por unidade do pedido
+  pedida          numeric(18,4),                     -- na unidade do pedido
+  saldo           numeric(18,4) not null,            -- em aberto, já na unidade de estoque
+  primary key (pedido, grupo, subgrupo, produto)
+);
+create index cp_pendentes_codigo on cp_pendentes (codigo);
+
+create table cp_feriados (
+  data  date primary key
+);
+
+create table cp_coletas (
+  id      bigint generated by default as identity primary key,
+  inicio  timestamptz not null default now(),
+  fim     timestamptz,
+  ok      boolean,
+  origem  text not null default '',
+  resumo  jsonb not null default '{}',
+  erro    text
+);
+
+-- Recalcula as vendas por semana e por mês a partir do detalhe diário, nas semanas e meses que tocam o período.
+-- Chamada pelo robô depois de gravar as vendas do período. Também atualiza a última venda de cada produto.
+create or replace function cp_recalcular_vendas(de date, ate date) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  s0 date := date_trunc('week', de)::date;
+  s1 date := (date_trunc('week', ate) + interval '6 days')::date;
+  m0 date := date_trunc('month', de)::date;
+  m1 date := (date_trunc('month', ate) + interval '1 month - 1 day')::date;
+begin
+  delete from cp_vendas_semana where semana between s0 and date_trunc('week', ate)::date;
+  insert into cp_vendas_semana (semana, codigo, quantidade, valor, custo, dias)
+    select date_trunc('week', data)::date, codigo, sum(quantidade), sum(valor), sum(custo), count(*) filter (where quantidade > 0)
+    from cp_vendas_dia where data between s0 and s1 group by 1, 2;
+
+  delete from cp_vendas_mes where mes between m0 and date_trunc('month', ate)::date;
+  insert into cp_vendas_mes (mes, codigo, quantidade, valor, custo, dias)
+    select date_trunc('month', data)::date, codigo, sum(quantidade), sum(valor), sum(custo), count(*) filter (where quantidade > 0)
+    from cp_vendas_dia where data between m0 and m1 group by 1, 2;
+
+  update cp_produtos p set ultima_venda = v.ultima
+    from (select codigo, max(data) as ultima from cp_vendas_dia where data between de and ate and quantidade > 0 group by codigo) v
+    where p.codigo = v.codigo and (p.ultima_venda is null or p.ultima_venda < v.ultima);
+end $$;
+
+-- Compactação diária: o que passou de 60 dias deixa de ter detalhe. Estoque: fica o último dia coletado de cada
+-- semana e de cada mês. Vendas por dia: apagadas (semana e mês já guardam os totais).
+create or replace function cp_compactar(hoje date) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  limite date := hoje - 60;
+  n_estoque int;
+  n_vendas int;
+begin
+  with dias as (select distinct data from cp_estoque where data < limite),
+  manter as (
+    select max(data) as d from dias group by date_trunc('week', data)
+    union
+    select max(data) from dias group by date_trunc('month', data)
+  )
+  delete from cp_estoque where data < limite and data not in (select d from manter);
+  get diagnostics n_estoque = row_count;
+  delete from cp_vendas_dia where data < limite;
+  get diagnostics n_vendas = row_count;
+  return jsonb_build_object('estoque', n_estoque, 'vendas_dia', n_vendas);
+end $$;
+
+revoke all on function cp_recalcular_vendas(date, date) from public, anon, authenticated;
+revoke all on function cp_compactar(date) from public, anon, authenticated;
+
+alter table cp_grupos enable row level security;
+alter table cp_produtos enable row level security;
+alter table cp_fornecedores enable row level security;
+alter table cp_estoque enable row level security;
+alter table cp_vendas_dia enable row level security;
+alter table cp_vendas_semana enable row level security;
+alter table cp_vendas_mes enable row level security;
+alter table cp_pendentes enable row level security;
+alter table cp_feriados enable row level security;
+alter table cp_coletas enable row level security;
+
+create policy leitura on cp_grupos for select using (papel_compras_atual() is not null);
+create policy leitura on cp_produtos for select using (papel_compras_atual() is not null);
+create policy leitura on cp_fornecedores for select using (papel_compras_atual() is not null);
+create policy leitura on cp_estoque for select using (papel_compras_atual() is not null);
+create policy leitura on cp_vendas_dia for select using (papel_compras_atual() is not null);
+create policy leitura on cp_vendas_semana for select using (papel_compras_atual() is not null);
+create policy leitura on cp_vendas_mes for select using (papel_compras_atual() is not null);
+create policy leitura on cp_pendentes for select using (papel_compras_atual() is not null);
+create policy leitura on cp_feriados for select using (papel_compras_atual() is not null);
+create policy leitura on cp_coletas for select using (papel_compras_atual() is not null);
