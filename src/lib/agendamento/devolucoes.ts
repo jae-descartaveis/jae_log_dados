@@ -26,7 +26,13 @@ export interface Devolucao {
   nf: number | null;
   fornecedor: string;
   itens: ItemDevolucao[];
+  /** Marcada como analisada (administrador ou Operador + Fiscal, 04/12/2026); null = ainda não. */
+  analisadaEm: string | null;
+  analisadaPorNome: string | null;
 }
+
+/** Quem marca a devolução como analisada: administrador do Agendamento ou Operador + Fiscal (04/12/2026). */
+export const podeAnalisarDevolucao = (u: { papel: string; fiscalAgendamento: boolean }) => u.papel === 'admin' || u.fiscalAgendamento;
 
 /** Dados da NF-e para o PDF (cabeçalho, itens e totais), lidos de ag_nfe e ag_nfe_itens. */
 export interface NotaDevolucao {

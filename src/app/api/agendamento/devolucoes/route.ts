@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { gravarDevolucao, lerDevolucao, listarDevolucoes, notaDevolucao, type NovaDevolucao } from '@/lib/agendamento/devolucoesBanco';
+import { podeAnalisarDevolucao } from '@/lib/agendamento/devolucoes';
+import { gravarDevolucao, lerDevolucao, listarDevolucoes, marcarAnalisada, notaDevolucao, type NovaDevolucao } from '@/lib/agendamento/devolucoesBanco';
 import { sigDaNota } from '@/lib/agendamento/devolucoesSig';
 import { sigConfigurado } from '@/lib/comum/sig2000';
 import { supabaseAdmin, supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
@@ -14,6 +15,7 @@ const SEM_PERMISSAO = 'Só o operador ou o administrador do Agendamento registra
  *   GET ?de=&ate=  -> { devolucoes }       lista do período (pela data da devolução)
  *   GET ?id=       -> { devolucao, nota }  uma devolução com a NF-e completa, para o PDF
  *   POST { data, chave, agendamentoId, itens: [{ nItem, quantidade, unidade, motivo }] } -> { id }
+ *   PATCH ?id= { analisada: boolean } -> { devolucao }  só administrador ou Operador + Fiscal
  *   DELETE ?id=    -> { ok }
  * Só operador e administrador (leitor não lê nem grava). Leitura com a sessão do usuário (RLS, migração 0036);
  * gravação com a chave secreta.
@@ -91,4 +93,21 @@ export async function DELETE(req: Request) {
   if (error) return NextResponse.json({ erro: error.message }, { status: 500 });
   if (!data?.length) return NextResponse.json({ erro: 'Devolução não encontrada.' }, { status: 404 });
   return NextResponse.json({ ok: true });
+}
+
+export async function PATCH(req: Request) {
+  const usuario = await usuarioAgendamento();
+  if (!usuario) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
+  if (!podeAnalisarDevolucao(usuario)) return NextResponse.json({ erro: 'Só o administrador do Agendamento ou o Operador + Fiscal marca a devolução como analisada.' }, { status: 403 });
+  const id = Number(new URL(req.url).searchParams.get('id'));
+  if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ erro: 'Devolução inválida.' }, { status: 400 });
+  try {
+    const b = (await req.json()) as { analisada?: unknown };
+    if (typeof b.analisada !== 'boolean') throw new Error('Informe se a devolução foi analisada.');
+    const devolucao = await marcarAnalisada(supabaseAdmin(), id, b.analisada, usuario);
+    if (!devolucao) return NextResponse.json({ erro: 'Devolução não encontrada.' }, { status: 404 });
+    return NextResponse.json({ devolucao });
+  } catch (e) {
+    return NextResponse.json({ erro: e instanceof Error ? e.message : 'Erro ao marcar a devolução.' }, { status: 400 });
+  }
 }

@@ -76,11 +76,13 @@ interface LinhaDevolucao {
   agendamento_id: number | null;
   criado_em: string;
   usuario_nome: string;
+  analisada_em: string | null;
+  analisada_por_nome: string | null;
   ag_nfe: { numero: number; emitente_nome: string | null; emitente_fantasia: string | null } | null;
   ag_devolucoes_itens: { n_item: number; codigo: string | null; descricao: string; quantidade: number; unidade: string; motivo: string }[];
 }
 
-const SELECT_DEVOLUCAO = 'id,data,chave,agendamento_id,criado_em,usuario_nome,ag_nfe(numero,emitente_nome,emitente_fantasia),ag_devolucoes_itens(n_item,codigo,descricao,quantidade,unidade,motivo)';
+const SELECT_DEVOLUCAO = 'id,data,chave,agendamento_id,criado_em,usuario_nome,analisada_em,analisada_por_nome,ag_nfe(numero,emitente_nome,emitente_fantasia),ag_devolucoes_itens(n_item,codigo,descricao,quantidade,unidade,motivo)';
 
 function paraDevolucao(l: LinhaDevolucao): Devolucao {
   return {
@@ -92,6 +94,8 @@ function paraDevolucao(l: LinhaDevolucao): Devolucao {
     usuarioNome: l.usuario_nome,
     nf: l.ag_nfe?.numero ?? null,
     fornecedor: l.ag_nfe?.emitente_nome ?? l.ag_nfe?.emitente_fantasia ?? '',
+    analisadaEm: l.analisada_em,
+    analisadaPorNome: l.analisada_por_nome,
     itens: [...(l.ag_devolucoes_itens ?? [])]
       .sort((a, b) => a.n_item - b.n_item)
       .map((i): ItemDevolucao => ({ nItem: i.n_item, codigo: i.codigo, descricao: i.descricao, quantidade: Number(i.quantidade), unidade: i.unidade, motivo: i.motivo })),
@@ -154,4 +158,16 @@ export async function gravarDevolucao(sb: SupabaseClient, nova: NovaDevolucao, u
     throw new Error(e2.message);
   }
   return id;
+}
+
+/** Marca ou desmarca a devolução como analisada (chave secreta, depois de conferir o perfil). Devolve a devolução. */
+export async function marcarAnalisada(sb: SupabaseClient, id: number, analisada: boolean, usuario: { id: string; nome: string }): Promise<Devolucao | null> {
+  const { data, error } = await sb
+    .from('ag_devolucoes')
+    .update(analisada ? { analisada_em: new Date().toISOString(), analisada_por: usuario.id, analisada_por_nome: usuario.nome } : { analisada_em: null, analisada_por: null, analisada_por_nome: null })
+    .eq('id', id)
+    .select(SELECT_DEVOLUCAO)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? paraDevolucao(data as unknown as LinhaDevolucao) : null;
 }

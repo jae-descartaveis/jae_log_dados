@@ -26,7 +26,20 @@ export interface DevolucaoNova {
  * data e o PDF de cada devolução. Vindo do Recebimento, abre o pop-up com os itens já preenchidos; falta
  * quantidade, unidade e motivo. O PDF abre na própria tela para ver e imprimir (Salvar como PDF).
  */
-export function Devolucoes({ hoje, podeEditar, nova, erroNova }: { hoje: string; podeEditar: boolean; nova: DevolucaoNova | null; erroNova: string }) {
+export function Devolucoes({
+  hoje,
+  podeEditar,
+  podeAnalisar,
+  nova,
+  erroNova,
+}: {
+  hoje: string;
+  podeEditar: boolean;
+  /** Administrador ou Operador + Fiscal: marca a devolução como analisada (04/12/2026). */
+  podeAnalisar: boolean;
+  nova: DevolucaoNova | null;
+  erroNova: string;
+}) {
   const router = useRouter();
   const [de, setDe] = useState(somarDias(hoje, -30));
   const [ate, setAte] = useState(hoje);
@@ -96,6 +109,22 @@ export function Devolucoes({ hoje, podeEditar, nova, erroNova }: { hoje: string;
       setAberta(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Erro ao apagar a devolução.');
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  const analisar = async (x: Devolucao, analisada: boolean) => {
+    setErro('');
+    setOcupado(x.id);
+    try {
+      const r = await fetch(`/api/agendamento/devolucoes?id=${x.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ analisada }) });
+      const j = (await r.json()) as { devolucao?: Devolucao; erro?: string };
+      if (!r.ok || !j.devolucao) throw new Error(j.erro ?? 'Erro ao marcar a devolução.');
+      const nova = j.devolucao;
+      setLista((l) => (l ?? []).map((y) => (y.id === x.id ? nova : y)));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Erro ao marcar a devolução.');
     } finally {
       setOcupado(null);
     }
@@ -183,6 +212,7 @@ export function Devolucoes({ hoje, podeEditar, nova, erroNova }: { hoje: string;
               <th>Unidade</th>
               <th>Motivo</th>
               <th aria-label="Ações" />
+              <th className={d.colAnalisada}>Analisada</th>
             </tr>
           </thead>
           <tbody>
@@ -218,6 +248,24 @@ export function Devolucoes({ hoje, podeEditar, nova, erroNova }: { hoje: string;
                             </>
                           )}
                         </>
+                      )}
+                    </td>
+                    <td className={d.colAnalisada}>
+                      {n === 0 && (
+                        <input
+                          type="checkbox"
+                          checked={!!x.analisadaEm}
+                          disabled={!podeAnalisar || ocupado !== null}
+                          onChange={(e) => analisar(x, e.target.checked)}
+                          title={
+                            x.analisadaEm
+                              ? `Analisada por ${x.analisadaPorNome || '—'} em ${new Date(x.analisadaEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}`
+                              : podeAnalisar
+                                ? 'Marcar como analisada'
+                                : 'Ainda não analisada. Só o administrador do Agendamento ou o Operador + Fiscal marca.'
+                          }
+                          aria-label={`Devolução de ${fmtData(x.data)} da NF ${x.nf ?? '—'} analisada`}
+                        />
                       )}
                     </td>
                   </tr>

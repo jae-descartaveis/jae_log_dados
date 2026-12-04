@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Devolucoes, type DevolucaoNova } from '@/components/agendamento/devolucoes/Devolucoes';
 import { Topo } from '@/components/comum/Topo';
+import { podeAnalisarDevolucao } from '@/lib/agendamento/devolucoes';
 import { itensParaDevolver, notaDevolucao } from '@/lib/agendamento/devolucoesBanco';
 import { hojeSP } from '@/lib/agendamento/regras';
 import { supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
@@ -40,7 +41,7 @@ export default async function PaginaDevolucoes({ searchParams }: { searchParams:
   return (
     <>
       <Topo usuario={usuario} ativo="devolucoes" sistema="agendamento" />
-      <Devolucoes hoje={hojeSP()} podeEditar={podeEditar} nova={nova} erroNova={erroNova} />
+      <Devolucoes hoje={hojeSP()} podeEditar={podeEditar} podeAnalisar={podeAnalisarDevolucao(usuario)} nova={nova} erroNova={erroNova} />
     </>
   );
 }
