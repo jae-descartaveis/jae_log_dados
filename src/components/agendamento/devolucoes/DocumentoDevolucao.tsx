@@ -141,7 +141,7 @@ export function DocumentoDevolucao({ devolucao, nota }: { devolucao: Devolucao; 
                 <strong>Qtd. Total:</strong> {fmtQtd(qtdTotal)}
               </span>
             </div>
-            {nota.observacoes && <div className={d.obs}>{nota.observacoes}</div>}
+            {/* As observações da NF-e (texto do fornecedor, às vezes enorme) não saem no PDF (04/12/2026). */}
             <div className={d.consolidada}>Nota Consolidada</div>
             <div className={d.devolucao}>
               {devolucao.itens.map((i) => (
