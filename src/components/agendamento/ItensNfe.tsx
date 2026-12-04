@@ -1,6 +1,7 @@
 'use client';
 
-import { ChevronDown, ChevronRight, Close, Renew } from '@carbon/icons-react';
+import { ChevronDown, ChevronRight, Close, Renew, Return, Send } from '@carbon/icons-react';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { NfeAgendamento } from '@/lib/agendamento/nfe';
 import { fmtData, fmtMoeda, fmtNum, INICIO_NFE } from '@/lib/agendamento/regras';
@@ -34,8 +35,23 @@ export function BotaoNf({ nf, aberta, onClick, extra }: { nf: string; aberta: bo
   );
 }
 
-/** Menu suspenso da linha: itens de uma ou mais NFs do agendamento, com botão Fechar. */
-export function MenuNfe({ nfs, fornecedor, dataAgenda, onFechar }: { nfs: string[]; fornecedor: string; dataAgenda: string; onFechar: () => void }) {
+/**
+ * Menu suspenso da linha: itens de uma ou mais NFs do agendamento, com botão Fechar. `devolucao` (só no
+ * Recebimento, para quem não é leitor) mostra o botão Devolução de Item em cada nota.
+ */
+export function MenuNfe({
+  nfs,
+  fornecedor,
+  dataAgenda,
+  onFechar,
+  devolucao,
+}: {
+  nfs: string[];
+  fornecedor: string;
+  dataAgenda: string;
+  onFechar: () => void;
+  devolucao?: { agendamentoId: number };
+}) {
   return (
     <div className={s.nfeMenu} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       <div className={s.nfeMenuTopo}>
@@ -47,7 +63,7 @@ export function MenuNfe({ nfs, fornecedor, dataAgenda, onFechar }: { nfs: string
       {nfs.map((nf) => (
         <div key={nf} className={s.nfeMenuNota}>
           {nfs.length > 1 && <strong className="mono">NF {nf}</strong>}
-          <ItensNfe nf={nf} fornecedor={fornecedor} dataAgenda={dataAgenda} />
+          <ItensNfe nf={nf} fornecedor={fornecedor} dataAgenda={dataAgenda} devolucao={devolucao} />
         </div>
       ))}
     </div>
@@ -71,8 +87,11 @@ const qtd = (n: number | null) => (n === null ? '—' : fmtNum(n, Number.isInteg
  * Itens da NF-e de uma nota do agendamento (API de NF-e da contabilidade, 02/12/2026). Aberto pelo número
  * da NF na tabela de notas (painel da Agenda e bloco do Recebimento). Lê do banco; o botão busca na API.
  */
-export function ItensNfe({ nf, fornecedor, dataAgenda }: { nf: string; fornecedor: string; dataAgenda: string }) {
+export function ItensNfe({ nf, fornecedor, dataAgenda, devolucao }: { nf: string; fornecedor: string; dataAgenda: string; devolucao?: { agendamentoId: number } }) {
   const chave = `${nf}|${fornecedor}|${dataAgenda}`;
+  const router = useRouter();
+  /** Devolução de Item (04/12/2026): itens marcados (null = fora do modo de escolha). */
+  const [marcados, setMarcados] = useState<number[] | null>(null);
   const [nota, setNota] = useState<NfeAgendamento | null | undefined>(memoria.get(chave));
   const [erro, setErro] = useState('');
   const [buscando, setBuscando] = useState(false);
@@ -196,7 +215,36 @@ export function ItensNfe({ nf, fornecedor, dataAgenda }: { nf: string; fornecedo
               {botao('Baixar itens')}
             </div>
           ) : (
-            <TabelaItens nota={nota} />
+            <>
+              {devolucao && !nota.cancelada && (
+                <div className={s.nfeLinha}>
+                  {marcados === null ? (
+                    <button type="button" className={s.acaoLinha} onClick={() => setMarcados([])} title="Escolher itens desta nota para devolver ao fornecedor">
+                      <Return size={14} /> Devolução de Item
+                    </button>
+                  ) : (
+                    <>
+                      <span>Marque os itens devolvidos e clique em Enviar.</span>
+                      <button
+                        type="button"
+                        className={s.acaoLinha}
+                        data-tom="verde"
+                        disabled={!marcados.length}
+                        onClick={() =>
+                          router.push(`/agendamento/devolucoes?${new URLSearchParams({ chave: nota.chave, itens: marcados.join(','), agendamento: String(devolucao.agendamentoId) })}`)
+                        }
+                      >
+                        <Send size={14} /> Enviar{marcados.length ? ` (${marcados.length})` : ''}
+                      </button>
+                      <button type="button" className={s.acaoLinha} onClick={() => setMarcados(null)}>
+                        Cancelar
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+              <TabelaItens nota={nota} marcados={marcados} onMarcar={setMarcados} />
+            </>
           )}
           {nota.observacoes && (
             <p className={s.nfeObs} title={nota.observacoes}>
@@ -209,13 +257,20 @@ export function ItensNfe({ nf, fornecedor, dataAgenda }: { nf: string; fornecedo
   );
 }
 
-function TabelaItens({ nota }: { nota: NfeAgendamento }) {
+function TabelaItens({ nota, marcados, onMarcar }: { nota: NfeAgendamento; marcados: number[] | null; onMarcar: (m: number[]) => void }) {
   const comPedido = nota.itens.some((i) => i.pedido);
+  const escolhendo = marcados !== null;
+  const todos = escolhendo && marcados.length === nota.itens.length;
   return (
     <div style={{ overflowX: 'auto' }}>
       <table className={s.notas}>
         <thead>
           <tr>
+            {escolhendo && (
+              <th>
+                <input type="checkbox" checked={todos} onChange={() => onMarcar(todos ? [] : nota.itens.map((i) => i.nItem))} aria-label="Marcar todos os itens" />
+              </th>
+            )}
             <th data-num>Item</th>
             <th>Código</th>
             <th>EAN</th>
@@ -230,6 +285,16 @@ function TabelaItens({ nota }: { nota: NfeAgendamento }) {
         <tbody>
           {nota.itens.map((i) => (
             <tr key={i.nItem}>
+              {escolhendo && (
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={marcados.includes(i.nItem)}
+                    onChange={(e) => onMarcar(e.target.checked ? [...marcados, i.nItem] : marcados.filter((x) => x !== i.nItem))}
+                    aria-label={`Devolver o item ${i.nItem}`}
+                  />
+                </td>
+              )}
               <td data-num>{i.nItem}</td>
               <td className="mono">{i.codigo ?? '—'}</td>
               <td className="mono">{i.ean ?? '—'}</td>
@@ -245,7 +310,7 @@ function TabelaItens({ nota }: { nota: NfeAgendamento }) {
         {nota.itens.length > 1 && (
           <tfoot>
             <tr>
-              <td colSpan={4}>{nota.itens.length} itens</td>
+              <td colSpan={escolhendo ? 5 : 4}>{nota.itens.length} itens</td>
               <td colSpan={3}></td>
               <td data-num>{fmtNum(nota.itens.reduce((t, i) => t + (i.valor ?? 0), 0), 2)}</td>
               {comPedido && <td></td>}

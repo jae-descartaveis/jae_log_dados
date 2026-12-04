@@ -1,0 +1,165 @@
+/*
+ * Devoluções de item (04/12/2026). A folha usa a base do Relatório de movimentação (movimentacao.module.css:
+ * A4 em paisagem, preto e branco, Arial) e imita o "Relatório de Entrada de Mercadorias" do SIG.
+ */
+
+/* ---------- Tela ---------- */
+.primeiraLinha td {
+  border-top: 2px solid var(--borda-forte);
+}
+.texto {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.modal {
+  width: 920px;
+}
+.campoData {
+  max-width: 180px;
+}
+.tabelaPopup {
+  max-height: 50vh;
+  overflow: auto;
+  border: 1px solid var(--borda);
+}
+.tabelaPopup td {
+  vertical-align: middle;
+}
+.itemPopup {
+  max-width: 340px;
+  font-size: 13px;
+}
+.tabelaPopup input {
+  height: 30px;
+  width: 100%;
+}
+.qtd {
+  max-width: 90px;
+  text-align: right;
+}
+.unidade {
+  max-width: 70px;
+}
+.motivo {
+  min-width: 220px;
+}
+
+/* ---------- Folha ---------- */
+.folha {
+  font-size: 8pt;
+}
+.titulo {
+  text-align: center;
+  font-size: 12pt;
+  font-weight: 700;
+  margin: -2mm 0 3mm;
+}
+.cabecalho {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8mm;
+  font-size: 8.5pt;
+  line-height: 1.35;
+  border-top: 1px solid var(--pb-tinta);
+  padding-top: 1.5mm;
+  margin-bottom: 2mm;
+}
+.cabDir span {
+  display: inline-block;
+  min-width: 18mm;
+}
+.serie {
+  margin-left: 10mm;
+}
+.itens {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 7.5pt;
+}
+.itens th,
+.itens td {
+  border: 1px solid var(--pb-tinta);
+  padding: 0.6mm 1.2mm;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.itens th {
+  font-weight: 400;
+  font-size: 8pt;
+}
+.itens .esq {
+  text-align: left;
+}
+.itens .centro {
+  text-align: center;
+}
+.itens td.anotacao {
+  border-top: 0;
+  border-right: 0;
+}
+.rodape {
+  display: grid;
+  grid-template-columns: 1fr 78mm;
+  gap: 8mm;
+  margin-top: 2mm;
+}
+.linhaQtd {
+  display: flex;
+  justify-content: space-between;
+  padding-right: 6mm;
+  font-size: 8.5pt;
+}
+.obs {
+  margin-top: 1mm;
+  white-space: pre-wrap;
+  font-size: 7.5pt;
+}
+.consolidada {
+  margin-top: 1.5mm;
+  font-size: 8.5pt;
+}
+/* O texto da devolução (antes escrito à mão). */
+.devolucao {
+  margin-top: 1mm;
+  font-size: 10pt;
+  line-height: 1.35;
+}
+.devolucao p {
+  margin: 0 0 1.5mm;
+}
+.devolucao span {
+  display: block;
+}
+.peso {
+  margin-top: 6mm;
+  font-size: 8.5pt;
+}
+.peso span {
+  margin-left: 12mm;
+}
+.totais {
+  margin: 0;
+  font-size: 8.5pt;
+}
+.totais div {
+  display: grid;
+  grid-template-columns: 1fr 28mm;
+  gap: 3mm;
+  line-height: 1.75;
+}
+.totais dt {
+  text-align: right;
+}
+.totais dd {
+  margin: 0;
+  text-align: right;
+}
+.subtotal,
+.totalNota {
+  font-weight: 700;
+}

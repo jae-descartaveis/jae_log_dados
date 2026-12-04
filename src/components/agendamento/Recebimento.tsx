@@ -533,7 +533,8 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                     {nfId === x.id && nfsItens(x).length > 0 && (
                       <tr className={s.linhaNfe}>
                         <td colSpan={7 + HORARIOS.length}>
-                          <MenuNfe nfs={nfsItens(x)} fornecedor={x.fornecedor} dataAgenda={x.dataAgenda} onFechar={() => setNfId(null)} />
+                          {/* Devolução de Item (04/12/2026): só aqui no Recebimento, para quem não é leitor. */}
+                          <MenuNfe nfs={nfsItens(x)} fornecedor={x.fornecedor} dataAgenda={x.dataAgenda} onFechar={() => setNfId(null)} devolucao={podeEditar ? { agendamentoId: x.id } : undefined} />
                         </td>
                       </tr>
                     )}

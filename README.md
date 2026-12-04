@@ -86,14 +86,14 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (auth)/                login, ações de entrar/sair, sem-acesso
     │   ├── (portal)/              fora dos sistemas: inicio (Sistemas), conta, admin/usuarios
     │   ├── (monitoramento)/       dashboard, comparativo, ao-vivo, importar, relatorio (página do PDF)
-    │   ├── (agendamento)/         layout (dados), agendamento (agenda), /dashboard, /ao-vivo, /recebimento, /relatorio, /movimentacao (+ /gerar, /historico), /parametros
+    │   ├── (agendamento)/         layout (dados), agendamento (agenda), /dashboard, /ao-vivo, /recebimento, /relatorio, /movimentacao (+ /gerar, /historico), /devolucoes, /parametros
     │   ├── (compras)/             compras (tela inicial do módulo, em estruturação)
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
     │   ├── comum/                 Topo, SessaoDaAba, SelecaoPeriodo (período dos dois dashboards), CampoMoeda (valor em R$ formatado ao digitar), CampoData (data sempre em DD/MM/AAAA, com calendário), pagina.module.css, painel.module.css, selecao.module.css
     │   ├── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/
-    │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, AoVivo, PainelAgendamento, RelatorioDiario, Parametros, DadosAgendamento, movimentacao/ (Relatório de movimentação)
+    │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, AoVivo, PainelAgendamento, RelatorioDiario, Parametros, DadosAgendamento, movimentacao/ (Relatório de movimentação), devolucoes/ (Devoluções de item)
     └── lib/
         ├── supabase/              clientes do Supabase, usuário logado, cookies de sessão
         ├── ui/                    cores.ts (tokens do CSS para o Chart.js)
@@ -181,6 +181,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)` e `(compras)`
 | WMS (Protheus, só leitura): reconhecimento da tela e sondagem da API de conferência de entrada (resultado em `dados-locais/wms/`) | [scripts/agendamento/wms-reconhecimento.ts](scripts/agendamento/wms-reconhecimento.ts) · [scripts/agendamento/wms-sondar.ts](scripts/agendamento/wms-sondar.ts) |
 | Agendamento diário para imprimir (`/agendamento/relatorio?data=`) | [app/(agendamento)/agendamento/relatorio/page.tsx](src/app/(agendamento)/agendamento/relatorio/page.tsx) · [components/agendamento/RelatorioDiario.tsx](src/components/agendamento/RelatorioDiario.tsx) |
 | **Relatório de movimentação** (03/12/2026, `/agendamento/movimentacao`): notas do dia no padrão do relatório de Movimentação de Compras do SIG, com valores do XML da NF-e; linhas cinza até a carga ser recebida; o fiscal marca as conferidas, assina com o mouse (assinatura pode ficar no perfil) e salva no histórico (ou salva e imprime). Migração 0032. Detalhes em [docs/agendamento/TELAS.md](docs/agendamento/TELAS.md#relatório-de-movimentação-03122026) | [components/agendamento/movimentacao/](src/components/agendamento/movimentacao/) · [lib/agendamento/movimentacao.ts](src/lib/agendamento/movimentacao.ts) · [lib/agendamento/movimentacaoBanco.ts](src/lib/agendamento/movimentacaoBanco.ts) · [api/agendamento/movimentacao/](src/app/api/agendamento/movimentacao/) · [api/agendamento/assinatura/route.ts](src/app/api/agendamento/assinatura/route.ts) · [supabase/migrations/0032_agendamento_movimentacao.sql](supabase/migrations/0032_agendamento_movimentacao.sql) |
+| **Devoluções de item** (04/12/2026, `/agendamento/devolucoes`): no Recebimento, "Devolução de Item" nos itens da NF-e marca os itens e envia para a aba Devoluções, que abre o pop-up (quantidade, unidade, motivo); lista com filtro de data e PDF no padrão do Relatório de Entrada de Mercadorias do SIG, com o texto da devolução digitado. Migração 0035. Detalhes em [docs/agendamento/TELAS.md](docs/agendamento/TELAS.md#devoluções-de-item-04122026) | [components/agendamento/devolucoes/](src/components/agendamento/devolucoes/) · [lib/agendamento/devolucoes.ts](src/lib/agendamento/devolucoes.ts) · [lib/agendamento/devolucoesBanco.ts](src/lib/agendamento/devolucoesBanco.ts) · [api/agendamento/devolucoes/route.ts](src/app/api/agendamento/devolucoes/route.ts) · [supabase/migrations/0035_agendamento_devolucoes.sql](supabase/migrations/0035_agendamento_devolucoes.sql) |
 | Parâmetros: janela de recebimento e cadastros (`/agendamento/parametros`, só admin) | [app/(agendamento)/agendamento/parametros/page.tsx](src/app/(agendamento)/agendamento/parametros/page.tsx) · [components/agendamento/Parametros.tsx](src/components/agendamento/Parametros.tsx) |
 | Estilos | `agendamento.module.css`, `relatorio.module.css`, `parametros.module.css` (em `components/agendamento/`) |
 
