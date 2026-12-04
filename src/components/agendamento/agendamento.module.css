@@ -1365,6 +1365,10 @@
   color: var(--texto-sec);
   text-decoration: none;
 }
+/* Espaço à direita da última linha do cartão (horário "desde…" ou notas) para o Ver NFs não ficar por cima. */
+.cartaoCaixa:has(.cartaoNfs) > .cartao > :last-child {
+  padding-right: 54px;
+}
 .cartaoNfs:hover {
   border-color: var(--jae-teal);
   color: var(--teal-700);
