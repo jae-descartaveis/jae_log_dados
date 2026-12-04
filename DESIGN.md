@@ -146,7 +146,7 @@ A palavra "jae" da logo é **lettering próprio** (desenho exclusivo, não é um
 
 | Componente | Especificação |
 |---|---|
-| **Barra superior** | Altura 56px, fundo `--superficie`, borda inferior 1px `--borda`. Logo à esquerda; usuário e sair à direita em `--texto-sec`. Rótulos sempre em uma linha; com muitas opções, as afins viram um menu suspenso (botão com seta, lista com borda superior `--jae-teal`), ex.: Relatórios no Agendamento. |
+| **Barra superior** | Altura 56px, fundo `--superficie`, borda inferior 1px `--borda`. Logo à esquerda; usuário e sair à direita em `--texto-sec`. Opções todas soltas na barra (sem submenus), rótulos sempre em uma linha; rótulo longo é abreviado, com o nome completo ao passar o mouse. |
 | **Abas** | Texto 14px/600; ativa com sublinhado de 3px `--jae-teal` e texto `--texto`; inativas em `--texto-sec`. Sem fundo, sem "pílula". |
 | **Painel** | Fundo `--superficie`, borda 1px `--borda`, **canto reto**, padding 16px. Título no padrão de rótulo (§4). |
 | **KPI** | Faixa horizontal de células separadas por bordas de 1px (não cards soltos). Rótulo em cima, valor 30px em `--texto`, linha de contexto 11px. Barra de 3px no topo: `--jae-teal` (neutro) ou cor do semáforo quando o KPI tiver faixa. |

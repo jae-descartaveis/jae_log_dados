@@ -53,74 +53,12 @@
   border-top: 3px solid transparent;
   white-space: nowrap;
 }
-/* Botão de grupo (Relatórios): mesmo visual do link, sem cara de botão. */
-button.link {
-  background: none;
-  border-left: 0;
-  border-right: 0;
-  font-family: inherit;
-  cursor: pointer;
-}
 .link:hover {
   color: var(--texto);
 }
 .link[aria-current='page'] {
   color: var(--texto);
   border-bottom-color: var(--jae-teal);
-}
-/* ---------- Grupo com lista suspensa (04/12/2026) ---------- */
-.grupo {
-  position: relative;
-  display: flex;
-}
-.seta {
-  transition: transform 0.15s;
-}
-.grupo[data-aberto] .seta {
-  transform: rotate(180deg);
-}
-.grupo[data-aberto] > button.link {
-  color: var(--texto);
-  background: var(--superficie-alt);
-}
-.grupoOpcoes {
-  display: none;
-}
-.grupo[data-aberto] .grupoOpcoes {
-  display: flex;
-  flex-direction: column;
-  position: absolute;
-  left: 0;
-  top: 100%;
-  z-index: 50;
-  min-width: 240px;
-  background: var(--superficie);
-  border: 1px solid var(--borda-forte);
-  border-top: 2px solid var(--jae-teal);
-}
-.opcaoGrupo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--texto-sec);
-  text-decoration: none;
-  white-space: nowrap;
-  border-left: 3px solid transparent;
-}
-.opcaoGrupo + .opcaoGrupo {
-  border-top: 1px solid var(--borda);
-}
-.opcaoGrupo:hover {
-  color: var(--texto);
-  background: var(--teal-50);
-}
-.opcaoGrupo[aria-current='page'] {
-  color: var(--texto);
-  border-left-color: var(--jae-teal);
 }
 .dir {
   display: flex;
@@ -277,25 +215,6 @@ button.link {
   .link {
     white-space: nowrap;
     padding: 0 10px;
-  }
-  /* No celular a linha do menu rola para o lado: as opções do grupo ficam soltas, como links. */
-  .grupo > button.link {
-    display: none;
-  }
-  .grupoOpcoes,
-  .grupo[data-aberto] .grupoOpcoes {
-    display: contents;
-  }
-  .opcaoGrupo,
-  .opcaoGrupo + .opcaoGrupo {
-    height: auto;
-    padding: 0 10px;
-    border: 0;
-    border-top: 3px solid transparent;
-    border-bottom: 3px solid transparent;
-  }
-  .opcaoGrupo[aria-current='page'] {
-    border-bottom-color: var(--jae-teal);
   }
 }
 @media (max-width: 600px) {
