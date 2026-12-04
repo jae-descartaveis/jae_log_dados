@@ -97,7 +97,7 @@ export function DocumentoDevolucao({ devolucao, nota }: { devolucao: Devolucao; 
           </thead>
           <tbody>
             {nota.itens.map((i) => (
-              <tr key={i.nItem}>
+              <tr key={i.nItem} className={devolucao.itens.some((x) => x.nItem === i.nItem) ? d.devolvido : undefined}>
                 <td className={d.centro}>{i.nItem}</td>
                 <td className={d.esq}>{i.codigo ?? ''}</td>
                 <td className={d.esq}>{i.descricao ?? ''}</td>
