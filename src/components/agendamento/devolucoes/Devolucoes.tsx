@@ -286,7 +286,13 @@ function PopupDevolucao({ nova, hoje, onFechar, onSalvou }: { nova: DevolucaoNov
           <CampoData value={data} onChange={setData} aria-label="Data da devolução" />
         </label>
         <div className={d.tabelaPopup}>
-          <table className={s.tabela}>
+          <table className={`${s.tabela} ${d.tabelaFixa}`}>
+            <colgroup>
+              <col />
+              <col style={{ width: 110 }} />
+              <col style={{ width: 90 }} />
+              <col style={{ width: 280 }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>Itens</th>
@@ -300,19 +306,18 @@ function PopupDevolucao({ nova, hoje, onFechar, onSalvou }: { nova: DevolucaoNov
                 <tr key={l.nItem}>
                   <td className={d.itemPopup} title={l.descricao}>
                     {l.descricao}
-                    <span className={p.dica}>
-                      {' '}
-                      {l.codigo ? `· ${l.codigo} ` : ''}· na nota: {fmtQtd(l.quantidadeNota)} {l.unidade}
+                    <span className={`${p.dica} ${d.refItem}`}>
+                      {l.codigo ? `${l.codigo} · ` : ''}na nota: {fmtQtd(l.quantidadeNota)} {l.unidade}
                     </span>
                   </td>
                   <td>
                     <input className={d.qtd} inputMode="decimal" value={l.quantidade} onChange={(e) => mudar(n, 'quantidade', e.target.value)} aria-label={`Quantidade de ${l.descricao}`} autoFocus={n === 0} />
                   </td>
                   <td>
-                    <input className={d.unidade} value={l.unidadeDev} onChange={(e) => mudar(n, 'unidadeDev', e.target.value.toUpperCase())} aria-label={`Unidade de ${l.descricao}`} maxLength={20} />
+                    <input value={l.unidadeDev} onChange={(e) => mudar(n, 'unidadeDev', e.target.value.toUpperCase())} aria-label={`Unidade de ${l.descricao}`} maxLength={20} />
                   </td>
                   <td>
-                    <input className={d.motivo} value={l.motivo} onChange={(e) => mudar(n, 'motivo', e.target.value)} aria-label={`Motivo de ${l.descricao}`} maxLength={500} />
+                    <input value={l.motivo} onChange={(e) => mudar(n, 'motivo', e.target.value)} aria-label={`Motivo de ${l.descricao}`} maxLength={500} />
                   </td>
                 </tr>
               ))}
