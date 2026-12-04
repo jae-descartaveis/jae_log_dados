@@ -1,0 +1,16 @@
+/* Compras (04/12/2026): o resto vem do dashboard.module.css do Monitoramento (DESIGN.md §6 e §7). */
+
+/* Posição do item: quadrado na cor da faixa + nome (sem cantos arredondados). */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.chip i {
+  width: 10px;
+  height: 10px;
+  display: inline-block;
+}

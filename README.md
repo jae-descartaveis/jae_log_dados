@@ -200,7 +200,7 @@ Ao criar arquivos novos do Agendamento, seguir o mesmo padrão: telas em `src/ap
 
 | Tela / função | Arquivo |
 |---|---|
-| Tela inicial (`/compras`) | [src/app/(compras)/compras/page.tsx](src/app/(compras)/compras/page.tsx) |
+| Tela inicial (`/compras`): estrutura visual com **dados ilustrativos** (4 abas do artefato), até os cálculos ficarem prontos | [src/app/(compras)/compras/page.tsx](src/app/(compras)/compras/page.tsx) · [components/compras/PainelCompras.tsx](src/components/compras/PainelCompras.tsx) · [lib/compras/exemplo.ts](src/lib/compras/exemplo.ts) |
 | Acesso: coluna `perfis.papel_compras` e `papel_compras_atual()` | [supabase/migrations/0034_compras_acesso.sql](supabase/migrations/0034_compras_acesso.sql) |
 | Coleta do SIG2000 (tabelas `cp_`, recontagem semana/mês, compactação) | [src/lib/compras/coleta.ts](src/lib/compras/coleta.ts) · [scripts/compras/coletar-sig.ts](scripts/compras/coletar-sig.ts) · [.github/workflows/compras-sig.yml](.github/workflows/compras-sig.yml) · [supabase/migrations/0038_compras_sig.sql](supabase/migrations/0038_compras_sig.sql) |
 | Capa da tela Sistemas | [public/sistemas/compras.webp](public/sistemas/compras.webp) |

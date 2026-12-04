@@ -9,7 +9,7 @@ Criado em 04/12/2026 como terceiro sistema do portal (ao lado de Monitoramento e
 | Capa na tela Sistemas | `public/sistemas/compras.webp` |
 | Acesso por usuário (Leitor, Operador, Administrador ou sem acesso) | coluna `perfis.papel_compras` e função `papel_compras_atual()` (migração 0034); definido na tela Usuários |
 | Usuário logado no Compras | `usuarioCompras()` em `src/lib/supabase/servidor.ts` |
-| Tela inicial (`/compras`) | `src/app/(compras)/compras/page.tsx` |
+| Tela inicial (`/compras`): por ora a **estrutura visual com dados ilustrativos** (04/12/2026), nas 4 abas do artefato (Visão geral, Famílias, Ações de compra, Excesso e encalhados), com filtro por comprador e as cores originais dos gráficos. Os dados de exemplo saem de `src/lib/compras/exemplo.ts` (inventados, semente fixa); quando os cálculos entrarem, esse arquivo sai | `src/app/(compras)/compras/page.tsx` · `src/components/compras/PainelCompras.tsx` |
 | Menu do módulo | `src/components/comum/Topo.tsx` (área `compras`) |
 
 ## Padrão para os próximos arquivos
