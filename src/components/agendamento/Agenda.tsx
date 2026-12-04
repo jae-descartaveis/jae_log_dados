@@ -2,8 +2,8 @@
 
 import { Add, ArrowDown, ArrowUp, ChevronLeft, ChevronRight, DeliveryTruck, Edit, EventSchedule, Information, Printer, Search, TrashCan, View, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import p from '@/components/comum/painel.module.css';
 import { consumoMin, DIAS_CARREGADOS, diaSemana, fmtData, fmtMin, fmtNum, linhasDeNotas, NOME_ESTADO, ocupacaoDia, ocupacaoPortoes, resumir, semBaixa, somarDias, textoBusca, type LinhaNota } from '@/lib/agendamento/regras';
 import type { EstadoAgendamento } from '@/lib/agendamento/tipos';
@@ -52,6 +52,30 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
   /** Linha (agendamento-nota) com o menu de itens da NF-e aberto (02/12/2026). */
   const [nfAberta, setNfAberta] = useState<string | null>(null);
   const [painel, setPainel] = useState<'novo' | 'editar' | 'ver' | 'reagendar' | null>(null);
+  /** Agendamento com os itens de TODAS as NFs abertos ("Ver NFs" do Ao vivo, 04/12/2026). */
+  const [nfsDoCarro, setNfsDoCarro] = useState<number | null>(null);
+  const menuCarro = useRef<HTMLTableRowElement>(null);
+  // ?agendamento=<id>&nfs=1 (vindo do Ao vivo): vai para o dia da entrega, marca a linha e abre todas as NFs.
+  const params = useSearchParams();
+  const pedidoNfs = params.get('nfs') === '1' ? Number(params.get('agendamento')) || null : null;
+  useEffect(() => {
+    if (!pedidoNfs) return;
+    const a = lista.find((x) => x.id === pedidoNfs);
+    if (!a) return;
+    setVisao('dia');
+    setData(a.dataAgenda);
+    setBusca('');
+    setEstado('');
+    setLocal('');
+    setMarcadoId(a.id);
+    setNfAberta(null);
+    setNfsDoCarro(a.id);
+    // Tira o pedido da URL: atualizar a página ou mudar de dia não reabre.
+    router.replace('/agendamento', { scroll: false });
+  }, [pedidoNfs, lista, router]);
+  useEffect(() => {
+    if (nfsDoCarro !== null) menuCarro.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [nfsDoCarro, data]);
   const umAnoAntes = somarDias(data, -365);
   // Só o que a visão precisa vem do banco (02/12/2026): DIAS_CARREGADOS antes do dia escolhido; Anual, 1 ano;
   // Toda a base, tudo. O layout já traz os últimos DIAS_CARREGADOS dias e o futuro.
@@ -387,6 +411,19 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
                   <tr className={s.linhaNfe}>
                     <td colSpan={COLUNAS.length}>
                       <MenuNfe nfs={[nota.nfNumero]} fornecedor={a.fornecedor} dataAgenda={a.dataAgenda} onFechar={() => setNfAberta(null)} />
+                    </td>
+                  </tr>
+                )}
+                {/* Todas as NFs da entrega, abaixo da última linha dela ("Ver NFs" do Ao vivo). */}
+                {nfsDoCarro === a.id && !linhas.slice(k + 1).some((l) => l.a.id === a.id) && (
+                  <tr className={s.linhaNfe} ref={menuCarro}>
+                    <td colSpan={COLUNAS.length}>
+                      <MenuNfe
+                        nfs={[...new Set(a.notas.filter((n) => nfAbrivel(n.nfNumero, a.dataAgenda)).map((n) => n.nfNumero!))]}
+                        fornecedor={a.fornecedor}
+                        dataAgenda={a.dataAgenda}
+                        onFechar={() => setNfsDoCarro(null)}
+                      />
                     </td>
                   </tr>
                 )}

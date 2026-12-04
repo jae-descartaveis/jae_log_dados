@@ -7,6 +7,7 @@ import p from '@/components/comum/painel.module.css';
 import { diaSemana, etapaCarga, fmtData, fmtMin, fmtNum, inicioEtapa, minutosEntre, NOME_ETAPA, totaisNotas, type Etapa } from '@/lib/agendamento/regras';
 import type { Agendamento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
+import { nfAbrivel } from './ItensNfe';
 import { StatusWms, textoPausa, useAtualizacaoAtiva, useSincronizacaoWms } from './SincronizacaoWms';
 import s from './agendamento.module.css';
 
@@ -111,8 +112,10 @@ export function AoVivo() {
               {cargas.map((a) => {
                 const desde = inicioEtapa(a);
                 const ha = desde && e !== 'finalizada' && e !== 'nao_entregue' ? minutosEntre(desde, agora) : null;
+                const comNf = a.notas.some((n) => nfAbrivel(n.nfNumero, a.dataAgenda));
                 return (
-                  <Link key={a.id} href={`/agendamento/recebimento?agendamento=${a.id}`} className={s.cartao}>
+                  <div key={a.id} className={s.cartaoCaixa}>
+                  <Link href={`/agendamento/recebimento?agendamento=${a.id}`} className={s.cartao}>
                     <span className={s.cartaoCab}>
                       <span className="mono">{a.senha}</span>
                       <span>{a.local || 'sem portão'}</span>
@@ -128,6 +131,13 @@ export function AoVivo() {
                       </span>
                     )}
                   </Link>
+                  {/* Abre a Agenda no dia da entrega, com o agendamento marcado e os itens de todas as NFs abertos (04/12/2026). */}
+                  {comNf && (
+                    <Link href={`/agendamento?agendamento=${a.id}&nfs=1`} className={s.cartaoNfs} title="Ver os itens das NFs desta entrega na Agenda">
+                      Ver NFs
+                    </Link>
+                  )}
+                  </div>
                 );
               })}
               {cargas.length === 0 && <span className={s.quadroVazio}>Nenhuma</span>}

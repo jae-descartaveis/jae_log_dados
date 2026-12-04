@@ -1342,3 +1342,30 @@
   position: static;
   background: none;
 }
+
+/* Ao vivo: botão pequeno "Ver NFs" no canto inferior direito do cartão (04/12/2026). Fica fora do link do
+   cartão (não dá para pôr link dentro de link) e por cima dele. */
+.cartaoCaixa {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.cartaoCaixa > .cartao {
+  flex: 1;
+}
+.cartaoNfs {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 5px;
+  border: 1px solid var(--borda);
+  background: var(--superficie);
+  color: var(--texto-sec);
+  text-decoration: none;
+}
+.cartaoNfs:hover {
+  border-color: var(--jae-teal);
+  color: var(--teal-700);
+}
