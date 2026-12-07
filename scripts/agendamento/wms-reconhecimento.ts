@@ -10,7 +10,11 @@
  * texto são mascarados; só datas/horários aparecem, para identificar onde ficam início e fim da contagem.
  * A senha nunca é impressa nem gravada.
  *
- * Uso: npx tsx --env-file=.env.local scripts/agendamento/wms-reconhecimento.ts
+ * Uso: npx tsx --env-file=.env.local scripts/agendamento/wms-reconhecimento.ts [--saida=nome] [--roteiro="texto"]
+ *   --saida: nome do arquivo em dados-locais/wms (padrão: reconhecimento). Ex.: --saida=picking (07/12/2026).
+ *   --roteiro: o caminho a fazer na tela, só para lembrar no terminal.
+ * Desde 07/12/2026 anota também a ESTRUTURA do corpo enviado (POST/PUT/PATCH/DELETE: nomes e tipos, textos
+ * mascarados), para ver como a tela grava. Valores numéricos aparecem só como "number".
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -18,7 +22,9 @@ import puppeteer, { type HTTPRequest, type HTTPResponse } from 'puppeteer-core';
 
 const BASE = 'https://jae.wmsnexus.com.br/';
 const PASTA = resolve('dados-locais/wms');
-const SAIDA = resolve(PASTA, 'reconhecimento.json');
+const arg = (n: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
+const SAIDA = resolve(PASTA, `${(arg('saida') ?? 'reconhecimento').replace(/[^w-]/g, '')}.json`);
+const ROTEIRO = arg('roteiro') ?? 'Recebimento → Conferência de entrada → (data de hoje) → Documentos → menu da conferência';
 const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 
 const usuario = process.env.WMS_USUARIO ?? '';
@@ -44,12 +50,14 @@ function estrutura(v: unknown, prof = 0): unknown {
   return typeof v;
 }
 
-/** Nomes dos campos de um corpo enviado (JSON ou formulário), sem valores. */
-function camposEnviados(r: HTTPRequest): string[] | string | null {
+/** Estrutura de um corpo enviado (JSON: nomes e tipos, textos mascarados; formulário: só os nomes), sem valores. */
+function camposEnviados(r: HTTPRequest): unknown {
   const corpo = r.postData();
   if (!corpo) return null;
   try {
-    return Object.keys(JSON.parse(corpo));
+    const j = JSON.parse(corpo) as unknown;
+    // A senha do login nunca é anotada: no formulário de token só os nomes.
+    return r.url().includes('/oauth2/') ? Object.keys(j as object) : estrutura(j);
   } catch {
     const p = new URLSearchParams(corpo);
     const k = [...p.keys()];
@@ -96,7 +104,7 @@ if (campoSenha && campoUsuario) {
   await campoUsuario.type(usuario, { delay: 20 });
   await campoSenha.type(senha, { delay: 20 });
   await campoSenha.press('Enter');
-  console.log('Login enviado. Faça o caminho: Recebimento → Conferência de entrada → (data de hoje) → Documentos → menu da conferência. Feche a janela ao terminar.');
+  console.log(`Login enviado. Faça o caminho: ${ROTEIRO}. Feche a janela ao terminar.`);
 } else {
   console.log('Não reconheci o formulário de login; entre manualmente na janela e depois faça o caminho. Feche a janela ao terminar.');
 }
