@@ -1,4 +1,4 @@
-import { Apps, Compare, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Home, Logout, Printer, Return, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
+import { Apps, Compare, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Logout, Printer, Return, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
 import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
@@ -11,7 +11,7 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
-type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio';
+type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro';
 type Area = Sistema | 'portal';
 
 const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', portal: 'Sistemas de Logística JAE' };
@@ -50,8 +50,12 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'movimentacao', href: '/agendamento/movimentacao', rotulo: 'Movimentação', titulo: 'Relatório de movimentação', Icone: DocumentSigned, visivel: true },
       { id: 'parametros', href: '/agendamento/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' },
     ];
-  // Compras (04/12/2026): módulo em estruturação; as telas entram aqui conforme forem definidas.
-  if (area === 'compras') return [{ id: 'cpInicio', href: '/compras', rotulo: 'Início', Icone: Home, visivel: true }];
+  // Compras (07/12/2026): painel calculado e importação do cadastro da planilha (operador e administrador).
+  if (area === 'compras')
+    return [
+      { id: 'cpInicio', href: '/compras', rotulo: 'Painel', Icone: Dashboard, visivel: true },
+      { id: 'cpCadastro', href: '/compras/cadastro', rotulo: 'Cadastro', Icone: Upload, visivel: papel === 'admin' || papel === 'operador' },
+    ];
   return [
     { id: 'sistemas', href: '/inicio', rotulo: 'Sistemas', Icone: Apps, visivel: true },
     { id: 'usuarios', href: '/admin/usuarios', rotulo: 'Usuários', Icone: UserAdmin, visivel: usuario.administrador },

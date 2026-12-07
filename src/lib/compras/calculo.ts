@@ -1,0 +1,244 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { FORA_DO_TODOS, SEM_COMPRADOR, type Curva, type DadosCompras, type ItemCompras, type Posicao } from './tipos';
+
+/**
+ * Cálculo do Compras (07/12/2026), feito ao abrir a tela (cerca de 1.700 grupos: rápido). Lê as tabelas cp_
+ * (coleta do SIG2000 + cadastro da planilha) e aplica as regras de docs/compras/REGRAS.md, por grupo IQS
+ * (Código Compras da planilha). Só entram os itens que estão no cadastro da planilha.
+ */
+
+const LEAD_TIME = 40 + 5;
+const MESES_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+/** Feriados do Rio que o SIG não traz (a regra desconta feriados nacionais e do RJ): São Sebastião e São Jorge. */
+const FERIADOS_RJ = ['01-20', '04-23'];
+
+const somarDias = (iso: string, n: number) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+/** Primeiro dia do mês, `n` meses depois (n negativo = antes). */
+const mesDe = (iso: string, n: number) => {
+  const d = new Date(`${iso.slice(0, 7)}-01T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/** Todas as linhas de uma consulta, em páginas de 1.000 (limite do banco), lidas em paralelo. */
+async function todas<T>(sb: SupabaseClient, tabela: string, colunas: string, filtro: (q: any) => any = (q) => q): Promise<T[]> {
+  const { count, error } = await filtro(sb.from(tabela).select(colunas, { count: 'exact', head: true }));
+  if (error) throw new Error(`${tabela}: ${error.message}`);
+  const paginas = Math.ceil((count ?? 0) / 1000);
+  const partes = await Promise.all(
+    Array.from({ length: paginas }, async (_, p) => {
+      const { data, error: e } = await filtro(sb.from(tabela).select(colunas)).range(p * 1000, p * 1000 + 999);
+      if (e) throw new Error(`${tabela}: ${e.message}`);
+      return (data ?? []) as T[];
+    }),
+  );
+  return partes.flat();
+}
+
+interface Cad {
+  codigo: string;
+  codigo_compras: number;
+  comprador: string | null;
+  observacao: string | null;
+  fornecedor: string | null;
+  familia: string | null;
+}
+
+export async function calcularCompras(sb: SupabaseClient, hoje: string): Promise<DadosCompras> {
+  const m0 = mesDe(hoje, 0);
+  const mesesIni = Array.from({ length: 7 }, (_, i) => mesDe(hoje, i - 6)); // 6 fechados + o atual
+  const { data: ultimoEstoque } = await sb.from('cp_estoque').select('data').order('data', { ascending: false }).limit(1).maybeSingle();
+  const dataEstoque = (ultimoEstoque?.data as string | undefined) ?? null;
+
+  const [cadastro, produtos, estoque, pendentes, vendasMes, vendasHoje, feriados, coleta, importacao] = await Promise.all([
+    todas<Cad>(sb, 'cp_cadastro', 'codigo,codigo_compras,comprador,observacao,fornecedor,familia'),
+    todas<{ codigo: string; descricao: string; custo_aquisicao: number | null; ultima_entrada: string | null; ultima_venda: string | null }>(
+      sb,
+      'cp_produtos',
+      'codigo,descricao,custo_aquisicao,ultima_entrada,ultima_venda',
+    ),
+    dataEstoque ? todas<{ codigo: string; estoque: number }>(sb, 'cp_estoque', 'codigo,estoque', (q) => q.eq('data', dataEstoque)) : Promise.resolve([]),
+    todas<{ codigo: string | null; saldo: number; previsao: string | null }>(sb, 'cp_pendentes', 'codigo,saldo,previsao'),
+    todas<{ mes: string; codigo: string; quantidade: number; valor: number }>(sb, 'cp_vendas_mes', 'mes,codigo,quantidade,valor', (q) => q.gte('mes', mesesIni[0])),
+    todas<{ codigo: string; quantidade: number }>(sb, 'cp_vendas_dia', 'codigo,quantidade', (q) => q.eq('data', hoje)),
+    todas<{ data: string }>(sb, 'cp_feriados', 'data'),
+    sb.from('cp_coletas').select('fim').eq('ok', true).order('id', { ascending: false }).limit(1).maybeSingle(),
+    sb.from('cp_cadastro_importacoes').select('em,arquivo,itens').order('id', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+
+  // Dias úteis: sem sábado, domingo, feriados do SIG e do RJ.
+  const fer = new Set(feriados.map((f) => f.data));
+  const util = (iso: string) => {
+    const dow = new Date(`${iso}T12:00:00Z`).getUTCDay();
+    return dow !== 0 && dow !== 6 && !fer.has(iso) && !FERIADOS_RJ.includes(iso.slice(5));
+  };
+  const contar = (de: string, ate: string) => {
+    let n = 0;
+    for (let d = de; d <= ate; d = somarDias(d, 1)) if (util(d)) n++;
+    return n;
+  };
+  const ontem = somarDias(hoje, -1);
+  const diasUteis = {
+    media: contar(mesDe(hoje, -3), ontem), // 3 meses fechados + mês atual até ontem
+    mesPassados: contar(m0, ontem),
+    mes: contar(m0, somarDias(mesDe(hoje, 1), -1)),
+  };
+
+  const prod = new Map(produtos.map((p) => [p.codigo, p]));
+  const est = new Map<string, number>();
+  for (const e of estoque) est.set(e.codigo, (est.get(e.codigo) ?? 0) + Number(e.estoque));
+  const pend = new Map<string, number>();
+  const chegada = new Map<string, string>();
+  for (const p of pendentes) {
+    if (!p.codigo) continue;
+    pend.set(p.codigo, (pend.get(p.codigo) ?? 0) + Number(p.saldo));
+    if (p.previsao && p.previsao >= hoje && (!chegada.has(p.codigo) || p.previsao < chegada.get(p.codigo)!)) chegada.set(p.codigo, p.previsao);
+  }
+  // Vendas por item e mês (o mês atual sem o dia de hoje, que ainda está em andamento).
+  const iMes = new Map(mesesIni.map((m, i) => [m, i]));
+  const vend = new Map<string, number[]>();
+  const valor = new Map<string, number>();
+  for (const v of vendasMes) {
+    const i = iMes.get(v.mes);
+    if (i === undefined) continue;
+    const l = vend.get(v.codigo) ?? Array(7).fill(0);
+    l[i] += Number(v.quantidade);
+    vend.set(v.codigo, l);
+    valor.set(v.codigo, (valor.get(v.codigo) ?? 0) + Number(v.valor));
+  }
+  for (const v of vendasHoje) {
+    const l = vend.get(v.codigo);
+    if (l) l[6] = Math.max(0, l[6] - Number(v.quantidade));
+  }
+
+  // Grupos IQS (Código Compras).
+  const grupos = new Map<number, Cad[]>();
+  for (const c of cadastro) grupos.set(c.codigo_compras, [...(grupos.get(c.codigo_compras) ?? []), c]);
+
+  const itens: (ItemCompras & { _valor: number })[] = [];
+  for (const [grupo, membros] of grupos) {
+    const vendas = Array(7).fill(0) as number[];
+    let estoqueG = 0;
+    let estoqueValor = 0;
+    let pendG = 0;
+    let valorG = 0;
+    let chegadaG: string | null = null;
+    let ultimaEntrada: string | null = null;
+    let ultimaVenda: string | null = null;
+    for (const m of membros) {
+      const e = est.get(m.codigo) ?? 0;
+      estoqueG += e;
+      estoqueValor += e * Number(prod.get(m.codigo)?.custo_aquisicao ?? 0);
+      pendG += pend.get(m.codigo) ?? 0;
+      valorG += valor.get(m.codigo) ?? 0;
+      (vend.get(m.codigo) ?? []).forEach((q, i) => (vendas[i] += q));
+      const c = chegada.get(m.codigo);
+      if (c && (!chegadaG || c < chegadaG)) chegadaG = c;
+      const p = prod.get(m.codigo);
+      if (p?.ultima_entrada && (!ultimaEntrada || p.ultima_entrada > ultimaEntrada)) ultimaEntrada = p.ultima_entrada;
+      if (p?.ultima_venda && (!ultimaVenda || p.ultima_venda > ultimaVenda)) ultimaVenda = p.ultima_venda;
+    }
+    // Código e nome exibidos: o item com mais pendente; sem pendente, o de maior venda nos 7 meses.
+    const total = (c: string) => (vend.get(c) ?? []).reduce((t, q) => t + q, 0);
+    const exibido = [...membros].sort((a, b) => (pend.get(b.codigo) ?? 0) - (pend.get(a.codigo) ?? 0) || total(b.codigo) - total(a.codigo))[0];
+    const primeiro = <K extends keyof Cad>(k: K) => membros.find((m) => m[k])?.[k] ?? null;
+    const observacao = String(primeiro('observacao') ?? '');
+    const obs = observacao.toUpperCase();
+
+    const media = diasUteis.media > 0 ? (vendas[3] + vendas[4] + vendas[5] + vendas[6]) / diasUteis.media : 0;
+    const diasEstoque = media > 0 ? estoqueG / media : null;
+    const diasComPendentes = media > 0 ? (estoqueG + pendG) / media : null;
+    const projecao = diasUteis.mesPassados > 0 ? (vendas[6] / diasUteis.mesPassados) * diasUteis.mes : 0;
+    const mesesComVenda = vendas.filter((q) => q > 0).length;
+
+    const especial: Posicao | null = obs.includes('VENDA CASADA') ? 'VENDA CASADA' : /\bNOVO\b/.test(obs) ? 'NOVO' : null;
+
+    let encalhe: ItemCompras['encalhe'] = '';
+    if (especial !== 'NOVO' && estoqueG > 0) {
+      if (pendG <= 0 && vendas[6] === 0 && mesesComVenda < 2) encalhe = 'ENCALHADO';
+      else if (mesesComVenda <= 2) encalhe = 'SEM GIRO';
+      else if (ultimaEntrada && ultimaEntrada <= somarDias(hoje, -180) && mesesComVenda <= 4) encalhe = 'ENTRADA ANTIGA';
+    }
+
+    let posicao: Posicao;
+    if (especial) posicao = especial;
+    else if (estoqueG <= 0) posicao = 'RUPTURA';
+    else if (media === 0 || encalhe === 'ENCALHADO') posicao = 'ESTOQUE OK';
+    else if (diasEstoque! < 1) posicao = 'RUPTURA';
+    else if (diasEstoque! < 10) posicao = 'CRÍTICO';
+    else if (diasEstoque! < 40) posicao = 'ATENÇÃO';
+    else if (diasEstoque! < 65) posicao = 'ESTOQUE OK';
+    else posicao = 'EXCESSO';
+
+    // Venda atípica: até o 5º dia útil, o último mês fechado contra os 5 anteriores; depois, a projeção contra os 6 fechados.
+    let atipica: ItemCompras['atipica'] = '';
+    const [x, base] = diasUteis.mesPassados <= 5 ? [vendas[5], vendas.slice(0, 5)] : [projecao, vendas.slice(0, 6)];
+    const mediaBase = base.reduce((t, q) => t + q, 0) / base.length;
+    if (mediaBase >= 10 && mesesComVenda >= 3) {
+      const dp = Math.sqrt(base.reduce((t, q) => t + (q - mediaBase) ** 2, 0) / (base.length - 1));
+      if (x >= mediaBase + 2 * dp && x >= 1.3 * mediaBase) atipica = 'up';
+      else if (x <= mediaBase - 2 * dp && x <= 0.7 * mediaBase) atipica = 'down';
+    }
+
+    const comprar = posicao !== 'VENDA CASADA' && media > 0 && diasComPendentes! < LEAD_TIME;
+    itens.push({
+      grupo,
+      codigo: exibido.codigo,
+      descricao: prod.get(exibido.codigo)?.descricao?.trim() || exibido.codigo,
+      itens: membros.map((m) => m.codigo),
+      comprador: String(primeiro('comprador') ?? SEM_COMPRADOR),
+      familia: String(primeiro('familia') ?? ''),
+      fornecedor: String(primeiro('fornecedor') ?? ''),
+      observacao,
+      curva: 'C',
+      posicao,
+      estoque: estoqueG,
+      estoqueValor,
+      pendentes: pendG,
+      mediaDiaria: media,
+      diasEstoque,
+      diasComPendentes,
+      vendas,
+      projecao,
+      comprar,
+      sugestao: comprar ? Math.max(0, Math.ceil(media * LEAD_TIME - estoqueG - pendG)) : 0,
+      atipica,
+      encalhe,
+      ultimaEntrada,
+      ultimaVenda,
+      chegada: chegadaG,
+      _valor: valorG,
+    });
+  }
+
+  // Curva ABC pelo valor vendido nos 7 meses (a planilha não traz a curva): A até 80% do total, B até 95%, C o resto.
+  const totalValor = itens.reduce((t, i) => t + i._valor, 0);
+  let acum = 0;
+  for (const i of [...itens].sort((a, b) => b._valor - a._valor)) {
+    const curva: Curva = i._valor <= 0 || totalValor <= 0 ? 'C' : acum / totalValor < 0.8 ? 'A' : acum / totalValor < 0.95 ? 'B' : 'C';
+    acum += i._valor;
+    i.curva = curva;
+  }
+
+  const nomes = [...new Set(itens.map((i) => i.comprador))];
+  const compradores = [
+    ...nomes.filter((c) => c !== SEM_COMPRADOR && !FORA_DO_TODOS.includes(c)).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    ...FORA_DO_TODOS.filter((c) => nomes.includes(c)),
+    ...(nomes.includes(SEM_COMPRADOR) ? [SEM_COMPRADOR] : []),
+  ];
+
+  return {
+    hoje,
+    dataEstoque,
+    meses: mesesIni.map((m, i) => MESES_PT[Number(m.slice(5, 7)) - 1] + (i === 6 ? '*' : '')),
+    compradores,
+    itens: itens.map(({ _valor, ...i }) => i).sort((a, b) => a.descricao.localeCompare(b.descricao, 'pt-BR')),
+    diasUteis,
+    ultimaColeta: (coleta.data?.fim as string | undefined) ?? null,
+    ultimoCadastro: importacao.data ? { em: importacao.data.em as string, arquivo: importacao.data.arquivo as string, itens: Number(importacao.data.itens) } : null,
+  };
+}

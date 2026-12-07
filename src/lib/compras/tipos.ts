@@ -1,0 +1,75 @@
+/** Compras (07/12/2026): tipos e cores usados no cálculo e nas telas (sem acesso ao banco aqui). */
+
+export const POSICOES = ['RUPTURA', 'CRÍTICO', 'ATENÇÃO', 'ESTOQUE OK', 'EXCESSO', 'VENDA CASADA', 'NOVO'] as const;
+export type Posicao = (typeof POSICOES)[number];
+
+/** Cores das posições: as mesmas do artefato original (os gráficos do Compras mantêm as cores). */
+export const COR_POSICAO: Record<Posicao, string> = {
+  RUPTURA: '#c23b32',
+  CRÍTICO: '#e07b2a',
+  ATENÇÃO: '#e3b02f',
+  'ESTOQUE OK': '#2f8a66',
+  EXCESSO: '#4a6fa5',
+  'VENDA CASADA': '#8b6bb1',
+  NOVO: '#8a94a3',
+};
+/** Paleta dos compradores e curvas nos gráficos (ordem do artefato). */
+export const COR_SERIES = ['#17594a', '#4a6fa5', '#e07b2a', '#2f8a66', '#8b6bb1', '#e3b02f', '#c23b32'];
+
+export const CURVAS = ['A', 'B', 'C'] as const;
+export type Curva = (typeof CURVAS)[number];
+
+/** Um grupo IQS (Código Compras) já calculado, como a tela mostra. */
+export interface ItemCompras {
+  /** Código Compras (IQS). */
+  grupo: number;
+  /** Código e nome exibidos: do item com mais pendente; sem pendente, do de maior venda. */
+  codigo: string;
+  descricao: string;
+  /** Itens do grupo (códigos reduzidos). */
+  itens: string[];
+  comprador: string;
+  familia: string;
+  fornecedor: string;
+  observacao: string;
+  curva: Curva;
+  posicao: Posicao;
+  estoque: number;
+  /** Estoque × custo de aquisição, somado item a item. */
+  estoqueValor: number;
+  pendentes: number;
+  mediaDiaria: number;
+  diasEstoque: number | null;
+  /** (estoque + pendentes) ÷ média diária. */
+  diasComPendentes: number | null;
+  /** Unidades vendidas nos meses da tela (o último é o mês atual, parcial). */
+  vendas: number[];
+  /** Mês atual projetado (vendido até ontem ÷ dias úteis passados × dias úteis do mês). */
+  projecao: number;
+  comprar: boolean;
+  /** Quanto comprar para cobrir o lead time (40 + 5 dias), descontando estoque e pendentes. */
+  sugestao: number;
+  atipica: '' | 'up' | 'down';
+  encalhe: '' | 'ENCALHADO' | 'SEM GIRO' | 'ENTRADA ANTIGA';
+  ultimaEntrada: string | null;
+  ultimaVenda: string | null;
+  /** Próxima chegada prevista (de hoje em diante). */
+  chegada: string | null;
+}
+
+export interface DadosCompras {
+  hoje: string;
+  /** Dia do retrato de estoque usado. */
+  dataEstoque: string | null;
+  meses: string[];
+  compradores: string[];
+  itens: ItemCompras[];
+  /** Dias úteis: do período da média, passados no mês atual e do mês atual inteiro. */
+  diasUteis: { media: number; mesPassados: number; mes: number };
+  ultimaColeta: string | null;
+  ultimoCadastro: { em: string; arquivo: string; itens: number } | null;
+}
+
+/** Fora do filtro "Todos" (regra do artefato): têm filtro próprio. */
+export const FORA_DO_TODOS = ['Sharlene'];
+export const SEM_COMPRADOR = 'Sem comprador';

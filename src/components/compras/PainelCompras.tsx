@@ -3,7 +3,7 @@
 import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Tooltip, type ChartOptions } from 'chart.js';
 import { useMemo, useState } from 'react';
 import { Bar } from 'react-chartjs-2';
-import { COMPRADORES, COR_POSICAO, COR_SERIES, CURVAS, MESES, POSICOES, itensExemplo, type ItemExemplo, type Posicao } from '@/lib/compras/exemplo';
+import { COR_POSICAO, COR_SERIES, CURVAS, FORA_DO_TODOS, POSICOES, SEM_COMPRADOR, type DadosCompras, type ItemCompras, type Posicao } from '@/lib/compras/tipos';
 import { COR } from '@/lib/ui/cores';
 // Mesma base visual do dashboard do Monitoramento (abas, KPIs, painéis, tabelas).
 import d from '@/components/monitoramento/dashboard/dashboard.module.css';
@@ -24,6 +24,7 @@ const n0 = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 0 }
 const n1 = (v: number | null) => (v === null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
 const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const dm = (iso: string) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 function opcoes(o: { empilhado?: boolean; horizontal?: boolean; legenda?: boolean; onClick?: (i: number) => void } = {}): ChartOptions<'bar'> {
   return {
@@ -76,13 +77,14 @@ function Chip({ p }: { p: Posicao }) {
   );
 }
 
-function TabelaItens({ itens, colunas, vazio = 'Nenhum item.' }: { itens: ItemExemplo[]; colunas?: ('chegada' | 'encalhe' | 'atipica')[]; vazio?: string }) {
+function TabelaItens({ itens, colunas, vazio = 'Nenhum item.' }: { itens: ItemCompras[]; colunas?: ('chegada' | 'encalhe' | 'atipica' | 'sugestao')[]; vazio?: string }) {
   const tem = (c: string) => colunas?.includes(c as never);
   return (
     <div className={d.tabelaCaixa} style={{ maxHeight: 380 }}>
       <table className={d.tabela}>
         <thead>
           <tr>
+            <th data-num="true">Cód. Compras</th>
             <th>Código</th>
             <th>Produto</th>
             <th>Comprador</th>
@@ -94,14 +96,20 @@ function TabelaItens({ itens, colunas, vazio = 'Nenhum item.' }: { itens: ItemEx
             <th data-num="true">Média/dia</th>
             <th data-num="true">Dias</th>
             {tem('atipica') && <th data-num="true">Projeção</th>}
+            {tem('sugestao') && <th data-num="true">Sugestão</th>}
             {tem('chegada') && <th>Chegada</th>}
           </tr>
         </thead>
         <tbody>
           {itens.slice(0, 200).map((i) => (
-            <tr key={i.codigo}>
-              <td className="mono">{i.codigo}</td>
-              <td title={i.descricao}>{i.descricao}</td>
+            <tr key={i.grupo}>
+              <td data-num="true">{i.grupo}</td>
+              <td className="mono" title={i.itens.length > 1 ? `Grupo com ${i.itens.length} itens: ${i.itens.join(', ')}` : undefined}>
+                {i.codigo}
+                {i.itens.length > 1 ? ` +${i.itens.length - 1}` : ''}
+              </td>
+              <td title={i.observacao ? `${i.descricao}
+Observação: ${i.observacao}` : i.descricao}>{i.descricao}</td>
               <td>{i.comprador}</td>
               <td>{i.curva}</td>
               <td>
@@ -113,6 +121,7 @@ function TabelaItens({ itens, colunas, vazio = 'Nenhum item.' }: { itens: ItemEx
               <td data-num="true">{n1(i.mediaDiaria)}</td>
               <td data-num="true">{n1(i.diasEstoque)}</td>
               {tem('atipica') && <td data-num="true">{n0(i.projecao)}</td>}
+              {tem('sugestao') && <td data-num="true">{n0(i.sugestao)}</td>}
               {tem('chegada') && <td>{i.chegada ? dm(i.chegada) : '—'}</td>}
             </tr>
           ))}
@@ -124,26 +133,35 @@ function TabelaItens({ itens, colunas, vazio = 'Nenhum item.' }: { itens: ItemEx
 }
 
 /**
- * Compras (04/12/2026): ESTRUTURA VISUAL com dados ilustrativos, nas 4 abas do artefato diário (Visão geral,
- * Famílias, Ações de compra, Excesso e encalhados). Os números reais entram quando os cálculos estiverem prontos
- * (coleta do SIG2000 + cadastro da planilha; regras em docs/compras/REGRAS.md).
+ * Compras (07/12/2026): as 4 abas do artefato diário (Visão geral, Famílias, Ações de compra, Excesso e encalhados)
+ * com os números calculados de verdade (coleta do SIG2000 + cadastro da planilha; regras em docs/compras/REGRAS.md).
  */
-export function PainelCompras({ hoje }: { hoje: string }) {
-  const todos = useMemo(() => itensExemplo(hoje), [hoje]);
+export function PainelCompras({ dados }: { dados: DadosCompras }) {
+  const { hoje, meses: MESES } = dados;
+  const todos = dados.itens;
+  const COMPRADORES = dados.compradores;
   const [aba, setAba] = useState(0);
   const [comprador, setComprador] = useState('TODOS');
   const [familia, setFamilia] = useState<string | null>(null);
   const [faixa, setFaixa] = useState(0);
   const [sentido, setSentido] = useState<'up' | 'down'>('up');
-  const itens = comprador === 'TODOS' ? todos : todos.filter((i) => i.comprador === comprador);
-  const compradores = comprador === 'TODOS' ? COMPRADORES : [comprador];
-  const conta = (l: ItemExemplo[], f: (i: ItemExemplo) => boolean) => l.filter(f).length;
+  // "Todos" não inclui a Sharlene nem os itens sem comprador (regra do artefato): eles têm filtro próprio.
+  const noTodos = (c: string) => c !== SEM_COMPRADOR && !FORA_DO_TODOS.includes(c);
+  const itens = useMemo(() => (comprador === 'TODOS' ? todos.filter((i) => noTodos(i.comprador)) : todos.filter((i) => i.comprador === comprador)), [todos, comprador]);
+  const compradores = comprador === 'TODOS' ? COMPRADORES.filter(noTodos) : [comprador];
+  const domingo = (() => {
+    const t = new Date(`${hoje}T12:00:00Z`);
+    t.setUTCDate(t.getUTCDate() + ((7 - t.getUTCDay()) % 7));
+    return t.toISOString().slice(0, 10);
+  })();
+  const conta = (l: ItemCompras[], f: (i: ItemCompras) => boolean) => l.filter(f).length;
 
   return (
     <>
       <div className={d.faixaInfo}>
-        <strong>Dados ilustrativos.</strong> Esta tela mostra só a estrutura visual do módulo; os números são inventados. Os reais entram quando os cálculos
-        estiverem prontos (coleta diária do SIG2000 + cadastro da planilha).
+        Posição de {dados.dataEstoque ? dmy(dados.dataEstoque) : '—'} · {todos.length} grupos (Código Compras)
+        {dados.ultimoCadastro && <> · cadastro: {dados.ultimoCadastro.arquivo} ({dmy(dados.ultimoCadastro.em.slice(0, 10))})</>}
+        {dados.ultimaColeta && <> · SIG2000 atualizado em {new Date(dados.ultimaColeta).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}</>} · curva ABC calculada pelo valor vendido nos 7 meses
       </div>
       <div className={d.filtros}>
         <div className={d.campo}>
@@ -192,7 +210,7 @@ export function PainelCompras({ hoje }: { hoje: string }) {
                   options={opcoes({ legenda: false })}
                   data={{
                     labels: [...POSICOES],
-                    datasets: [{ label: 'Estoque (R$)', data: POSICOES.map((p) => itens.filter((i) => i.posicao === p).reduce((t, i) => t + i.estoque * i.custo, 0)), backgroundColor: POSICOES.map((p) => COR_POSICAO[p]), maxBarThickness: 48 }],
+                    datasets: [{ label: 'Estoque (R$)', data: POSICOES.map((p) => itens.filter((i) => i.posicao === p).reduce((t, i) => t + i.estoqueValor, 0)), backgroundColor: POSICOES.map((p) => COR_POSICAO[p]), maxBarThickness: 48 }],
                   }}
                 />
               </Painel>
@@ -224,7 +242,7 @@ export function PainelCompras({ hoje }: { hoje: string }) {
                           <td data-num="true">{conta(l, (i) => i.posicao === 'ATENÇÃO')}</td>
                           <td data-num="true">{conta(l, (i) => i.comprar)}</td>
                           <td data-num="true">{conta(l, (i) => i.pendentes === 0)}</td>
-                          <td data-num="true">{reais(l.reduce((t, i) => t + i.estoque * i.custo, 0))}</td>
+                          <td data-num="true">{reais(l.reduce((t, i) => t + i.estoqueValor, 0))}</td>
                         </tr>
                       );
                     })}
@@ -233,7 +251,7 @@ export function PainelCompras({ hoje }: { hoje: string }) {
               </div>
             </Painel>
             <div className={d.g2}>
-              <Painel titulo="Venda mensal por comprador" sub="unidades · *mês em andamento">
+              <Painel titulo="Venda mensal por comprador" sub="unidades · *mês em andamento (até ontem)">
                 <Grafico
                   options={opcoes()}
                   data={{
@@ -303,7 +321,7 @@ export function PainelCompras({ hoje }: { hoje: string }) {
                               {n0(soma(m))}
                             </td>
                           ))}
-                          <td data-num="true">{n1((soma(3) + soma(4) + soma(5)) / 63)}</td>
+                          <td data-num="true">{n1((soma(3) + soma(4) + soma(5)) / Math.max(1, dados.diasUteis.media - dados.diasUteis.mesPassados))}</td>
                           <td data-num="true">{conta(l, (i) => i.posicao === 'RUPTURA' || i.posicao === 'CRÍTICO')}</td>
                         </tr>
                       );
@@ -364,6 +382,7 @@ export function PainelCompras({ hoje }: { hoje: string }) {
               </Painel>
               <Painel titulo={`Itens da faixa · ${faixa < FAIXAS.length ? FAIXAS[faixa][0] : 'Sem venda'}`} sub="lista de compra ordenada por curva e dias de estoque + pendentes">
                 <TabelaItens
+                  colunas={['sugestao']}
                   itens={itens
                     .filter((i) => (faixa < FAIXAS.length ? i.diasEstoque !== null && i.diasEstoque > FAIXAS[faixa][1] && i.diasEstoque <= FAIXAS[faixa][2] : i.diasEstoque === null))
                     .sort((a, b) => a.curva.localeCompare(b.curva) || (a.diasEstoque ?? 0) - (b.diasEstoque ?? 0))}
@@ -404,7 +423,7 @@ export function PainelCompras({ hoje }: { hoje: string }) {
               </Painel>
             </div>
             <Painel titulo="Chegadas de hoje até domingo">
-              <TabelaItens itens={itens.filter((i) => i.chegada).sort((a, b) => (a.chegada ?? '').localeCompare(b.chegada ?? ''))} colunas={['chegada']} />
+              <TabelaItens itens={itens.filter((i) => i.chegada && i.chegada <= domingo).sort((a, b) => (a.chegada ?? '').localeCompare(b.chegada ?? ''))} colunas={['chegada']} />
             </Painel>
           </>
         )}

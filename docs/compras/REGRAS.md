@@ -2,7 +2,8 @@
 
 Levantadas em 04/12/2026 das premissas escritas no artefato diário de Compras (o HTML gerado pelo outro analista).
 São a referência para os cálculos do módulo. Fonte dos dados: SIG2000 (coleta diária, ver [ESTRUTURA.md](ESTRUTURA.md))
-e o cadastro da planilha "ACOMPANHAMENTO GERAL – COMPRAS".
+e o cadastro da planilha (aba "matriz", ver [ESTRUTURA.md](ESTRUTURA.md#cadastro-da-planilha-07122026)).
+Implementadas em `src/lib/compras/calculo.ts` (07/12/2026).
 
 ## Agrupamento por IQS
 
@@ -13,11 +14,12 @@ e o cadastro da planilha "ACOMPANHAMENTO GERAL – COMPRAS".
 
 ## Origem de cada dado
 
-- **Da planilha:** comprador, família, IQS, curva ABC, Venda Casada (OBS), NOVO, fator de conversão de kit.
+- **Da planilha:** comprador, família, IQS (coluna "Código Compras"), Venda Casada e NOVO (coluna Observação).
+- **Curva ABC (07/12/2026):** a planilha não traz a curva; é calculada pelo valor vendido nos 7 meses, por grupo IQS: A até 80% do total acumulado, B até 95%, C o resto (e grupos sem venda).
 - **Do SIG:** estoque, pendentes, vendas, previsão de chegada, última entrada e última venda, fornecedor, custo.
 - "Todos" (filtro de comprador) não inclui a Sharlene nem itens sem comprador, que têm filtro próprio.
 - Estoque em R$ = estoque × custo de aquisição.
-- Códigos de kit com conversão própria: a quantidade é dividida pelo fator cadastrado na planilha (41 códigos no artefato).
+- Códigos de kit com conversão própria: a quantidade é dividida pelo fator cadastrado na planilha (41 códigos no artefato). **Ainda não aplicado:** a planilha atual não traz o fator.
 
 ## Pendentes e previsão de chegada
 
@@ -40,7 +42,7 @@ e o cadastro da planilha "ACOMPANHAMENTO GERAL – COMPRAS".
 
 ## Média diária e dias úteis
 
-- Dias úteis: sem sábados, domingos e feriados nacionais e do Rio de Janeiro (feriados em `cp_feriados`).
+- Dias úteis: sem sábados, domingos e feriados nacionais e do Rio de Janeiro. A rota do SIG só traz os nacionais (`cp_feriados`); o cálculo soma os do RJ (20/01 e 23/04).
 - **Média diária** = vendas dos 3 últimos meses fechados + mês atual ÷ dias úteis do período (até hoje).
 - Aba Famílias: colunas de venda = unidades de cada um dos 3 últimos meses fechados e do mês atual até hoje (parcial). "Média diária 3 meses" = total dos 3 meses fechados ÷ dias úteis deles, sem descontar venda atípica e sem o mês atual.
 - Dias de estoque = estoque ÷ média diária.

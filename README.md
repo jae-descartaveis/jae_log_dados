@@ -6,7 +6,7 @@ Portal web da **JAE Descartáveis** com um login único e três sistemas:
 |---|---|---|
 | **Monitoramento** | Em produção (Vercel) | Indicadores de entregas e devoluções: dashboard, comparativo, ao vivo, importação de planilhas, relatórios em PDF. |
 | **Agendamento** | Em produção (Vercel), primeira versão | Agendamento e recebimento de cargas de fornecedores: agenda, recebimento (baixa), ao vivo, dashboard, agendamento diário. |
-| **Compras** | Em estruturação (criado em 04/12/2026) | Gestão de compras junto aos fornecedores. Por enquanto: capa, acesso por usuário e tela inicial. |
+| **Compras** | Em implantação (criado em 04/12/2026) | Gestão de compras junto aos fornecedores: painel diário com estoque, vendas e pendentes do SIG2000 e cadastro da planilha do setor. |
 
 Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas liberados para ele. Se só tiver um, entra direto nele. A tela **Usuários** fica fora dos sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
 
@@ -49,7 +49,7 @@ Migrações: `npx supabase db push --remote` (aplica as novas de [supabase/migra
 | RLS do banco | `papel_atual()` / `papel_agendamento_atual()` / `papel_compras_atual()` | Toda tabela de dados libera leitura/escrita pelo papel no sistema dela. |
 | Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `usuarioCompras()`, `exigirAdmin()`. |
 | Sessão | [src/components/comum/SessaoDaAba.tsx](src/components/comum/SessaoDaAba.tsx) + [src/lib/supabase/cookies.ts](src/lib/supabase/cookies.ts) | F5/Ctrl+F5 mantém o login; fechar a guia (ou o navegador) pede login de novo. Uma segunda guia aberta herda o login da primeira. |
-| ERP SIG2000 | [src/lib/comum/sig2000.ts](src/lib/comum/sig2000.ts) | `sessaoSig()` / `consultar()`: leitura do SIG2000 (empresa 1). Por ora pelo servidor MCP (`SIG2000_MCP_URL`); a API REST, quando chegar, troca só este arquivo. Usado no PDF das Devoluções e, depois, no Compras. |
+| ERP SIG2000 | [src/lib/comum/sig2000.ts](src/lib/comum/sig2000.ts) | `sessaoSig()` / `consultar()`: leitura do SIG2000 (empresa 1). Por ora pelo servidor MCP (`SIG2000_MCP_URL`); a API REST, quando chegar, troca só este arquivo. Usado no PDF das Devoluções e na coleta do Compras. |
 | Ações de servidor | [src/lib/comum/acaoServidor.ts](src/lib/comum/acaoServidor.ts) | `chamarAcao()`: guia aberta antes de um deploy recebe "o sistema foi atualizado, recarregue" em vez de "Server Action ... was not found on the server". Fixar `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` na Vercel evita o erro. |
 | Redirecionamento | [src/middleware.ts](src/middleware.ts) | Sem login → `/login`; logado em `/login` → `/inicio`. |
 
@@ -81,7 +81,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 ├── scripts/
 │   ├── monitoramento/             cargas e robôs pelo terminal (npm run ...)
 │   ├── agendamento/               robôs do WMS e da NF-e
-│   └── compras/                   coleta do SIG2000 (npm run compras)
+│   └── compras/                   coleta do SIG2000 (npm run compras) e importação do cadastro (npm run compras-cadastro)
 ├── supabase/migrations/           schema SQL numerado (0001...), RLS
 └── src/
     ├── middleware.ts              exige login em todas as rotas
@@ -91,7 +91,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (portal)/              fora dos sistemas: inicio (Sistemas), conta, admin/usuarios
     │   ├── (monitoramento)/       dashboard, comparativo, ao-vivo, importar, relatorio (página do PDF)
     │   ├── (agendamento)/         layout (dados), agendamento (agenda), /dashboard, /ao-vivo, /recebimento, /relatorio, /movimentacao (+ /gerar, /historico), /devolucoes, /parametros
-    │   ├── (compras)/             compras (tela inicial do módulo, em estruturação)
+    │   ├── (compras)/             compras (painel e cadastro)
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
@@ -161,6 +161,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)` e `(compras)`
 | `checar-google` | `checar-google.ts` | Testa o acesso da conta de serviço |
 | `revisar-reentregas` | `revisar-reentregas.ts` | Revisão de reentregas paradas (gera CSV local) |
 | `compras` | `scripts/compras/coletar-sig.ts` | Coleta do SIG2000 para o Compras (`--carga-inicial=AAAA-MM-DD` carrega as vendas antigas; `--vendas=de:ate` relê um período) |
+| `compras-cadastro` | `scripts/compras/importar-cadastro.ts` | Importa a aba "matriz" do Excel do setor para `cp_cadastro` (`-- "dados-locais/ARQUIVO.xlsx" [--previa]`); o mesmo que a tela Cadastro |
 
 ### Agendamento
 
@@ -197,11 +198,12 @@ Ao criar arquivos novos do Agendamento, seguir o mesmo padrão: telas em `src/ap
 
 ### Compras
 
-**Situação:** criado em 04/12/2026, em estruturação. Já tem capa na tela Sistemas, acesso por usuário na tela Usuários (Leitor, Operador, Administrador), a tela inicial e a **coleta diária do SIG2000** (cadastro, estoque, fornecedores, pedidos em aberto, vendas, feriados) nas tabelas `cp_`, com compactação depois de 60 dias. Faltam os cálculos e as telas, que dependem da planilha de cadastro. Detalhes e próximos passos em [docs/compras/ESTRUTURA.md](docs/compras/ESTRUTURA.md).
+**Situação:** criado em 04/12/2026, em estruturação. Já tem capa na tela Sistemas, acesso por usuário na tela Usuários (Leitor, Operador, Administrador), a tela inicial e a **coleta diária do SIG2000** (cadastro, estoque, fornecedores, pedidos em aberto, vendas, feriados) nas tabelas `cp_`, com compactação depois de 60 dias. Desde 07/12/2026 o **painel** `/compras` mostra números reais (regras de [docs/compras/REGRAS.md](docs/compras/REGRAS.md)) e a tela **Cadastro** importa o Excel do setor. Detalhes e próximos passos em [docs/compras/ESTRUTURA.md](docs/compras/ESTRUTURA.md).
 
 | Tela / função | Arquivo |
 |---|---|
-| Tela inicial (`/compras`): estrutura visual com **dados ilustrativos** (4 abas do artefato), até os cálculos ficarem prontos | [src/app/(compras)/compras/page.tsx](src/app/(compras)/compras/page.tsx) · [components/compras/PainelCompras.tsx](src/components/compras/PainelCompras.tsx) · [lib/compras/exemplo.ts](src/lib/compras/exemplo.ts) |
+| Painel (`/compras`): 4 abas do artefato com os números calculados (posição, média, comprar, atípica, encalhados, curva ABC) | [src/app/(compras)/compras/page.tsx](src/app/(compras)/compras/page.tsx) · [components/compras/PainelCompras.tsx](src/components/compras/PainelCompras.tsx) · [lib/compras/calculo.ts](src/lib/compras/calculo.ts) · [lib/compras/tipos.ts](src/lib/compras/tipos.ts) |
+| Cadastro (`/compras/cadastro`, operador e administrador): importa a aba "matriz" do Excel (lido no navegador) | [src/app/(compras)/compras/cadastro/](src/app/(compras)/compras/cadastro/) · [lib/compras/cadastro.ts](src/lib/compras/cadastro.ts) · [scripts/compras/importar-cadastro.ts](scripts/compras/importar-cadastro.ts) · [supabase/migrations/0042_compras_cadastro.sql](supabase/migrations/0042_compras_cadastro.sql) |
 | Acesso: coluna `perfis.papel_compras` e `papel_compras_atual()` | [supabase/migrations/0034_compras_acesso.sql](supabase/migrations/0034_compras_acesso.sql) |
 | Coleta do SIG2000 (tabelas `cp_`, recontagem semana/mês, compactação) | [src/lib/compras/coleta.ts](src/lib/compras/coleta.ts) · [scripts/compras/coletar-sig.ts](scripts/compras/coletar-sig.ts) · [.github/workflows/compras-sig.yml](.github/workflows/compras-sig.yml) · [supabase/migrations/0038_compras_sig.sql](supabase/migrations/0038_compras_sig.sql) |
 | Capa da tela Sistemas | [public/sistemas/compras.webp](public/sistemas/compras.webp) |

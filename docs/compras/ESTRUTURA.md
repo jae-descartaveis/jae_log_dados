@@ -9,7 +9,8 @@ Criado em 04/12/2026 como terceiro sistema do portal (ao lado de Monitoramento e
 | Capa na tela Sistemas | `public/sistemas/compras.webp` |
 | Acesso por usuário (Leitor, Operador, Administrador ou sem acesso) | coluna `perfis.papel_compras` e função `papel_compras_atual()` (migração 0034); definido na tela Usuários |
 | Usuário logado no Compras | `usuarioCompras()` em `src/lib/supabase/servidor.ts` |
-| Tela inicial (`/compras`): por ora a **estrutura visual com dados ilustrativos** (04/12/2026), nas 4 abas do artefato (Visão geral, Famílias, Ações de compra, Excesso e encalhados), com filtro por comprador e as cores originais dos gráficos. Os dados de exemplo saem de `src/lib/compras/exemplo.ts` (inventados, semente fixa); quando os cálculos entrarem, esse arquivo sai | `src/app/(compras)/compras/page.tsx` · `src/components/compras/PainelCompras.tsx` |
+| Painel (`/compras`, 07/12/2026): as 4 abas do artefato (Visão geral, Famílias, Ações de compra, Excesso e encalhados) com **números reais**, calculados a cada abertura a partir da coleta do SIG2000 e do cadastro da planilha, pelas regras de [REGRAS.md](REGRAS.md). Filtro por comprador e as cores originais dos gráficos. Sem cadastro importado, a tela pede a importação | `src/app/(compras)/compras/page.tsx` · `src/components/compras/PainelCompras.tsx` · `src/lib/compras/calculo.ts` · `src/lib/compras/tipos.ts` |
+| Cadastro (`/compras/cadastro`, 07/12/2026, operador e administrador): importa a aba "matriz" do Excel do setor. O Excel é lido **no navegador** (tem ~4,5 MB, no limite de envio da Vercel) e só as linhas vão ao servidor, que confere e troca o cadastro inteiro. Também pelo terminal: `npm run compras-cadastro -- "dados-locais/ARQUIVO.xlsx" [--previa]` | `src/app/(compras)/compras/cadastro/` · `src/lib/compras/cadastro.ts` · `scripts/compras/importar-cadastro.ts` · tabelas `cp_cadastro` e `cp_cadastro_importacoes` (migração 0042) |
 | Menu do módulo | `src/components/comum/Topo.tsx` (área `compras`) |
 
 ## Padrão para os próximos arquivos
@@ -62,7 +63,23 @@ registrada em `cp_coletas` (início, fim, contagens, erro).
 - **Carga inicial** (uma vez): `npm run compras -- --carga-inicial=2026-06-01`, ou pelo GitHub (Actions → SIG2000 do Compras → Run workflow, campo "carga inicial"). Carrega as vendas mês a mês desde a data (cerca de 2,5 s por dia), para a média e a venda atípica terem 7 meses desde o primeiro dia.
 - **Limite:** pedidos com mais de 180 dias não aparecem (limite da rota).
 
+## Cadastro da planilha (07/12/2026)
+
+Arquivo do setor: "MODELO RELATORIO" (Excel, aba **matriz**). Colunas usadas, achadas pelo nome do cabeçalho:
+
+| Coluna da planilha | Campo em `cp_cadastro` |
+|---|---|
+| Código Reduzido | `codigo` (liga com `cp_produtos`) |
+| Código Compras | `codigo_compras`: é o grupo IQS (itens com o mesmo código contam como um) |
+| Comprador & Prazo de movimentação ("Ana / 25 dias") | `comprador`, `prazo_dias` e o texto original em `comprador_texto` |
+| Observação | `observacao` (VENDA CASADA e NOVO saem daqui) |
+| Fornecedor, Família | `fornecedor`, `familia` |
+| Filial | `marcacao` |
+
+As colunas de venda e custo da planilha são ignoradas: esses números vêm do SIG2000.
+
 ## A definir
 
-- **Cadastro da planilha** "ACOMPANHAMENTO GERAL – COMPRAS" (comprador, família, IQS, curva ABC, venda casada, NOVO, fator de conversão de kit): o setor usa um **arquivo Excel**, não Google Sheets. Vai entrar pelo fluxo de importação (porta única), em tabela `cp_`.
-- **Cálculos e telas:** dependem do cadastro (os números agrupam pelo código IQS). Regras levantadas do artefato atual em [REGRAS.md](REGRAS.md).
+- **Fator de conversão de kit:** a planilha atual não traz; os kits contam pela unidade do SIG.
+- **Tela Pedido de Compra / Programação** (segundo artefato) e **sugestão de venda** (`gerencial_vendas`).
+- Troca do MCP pela API REST do SIG2000 quando chegar (só `src/lib/comum/sig2000.ts`).
