@@ -35,8 +35,11 @@ export function Devolucoes({
   podeAnalisar,
   nova,
   erroNova,
+  dataAviso,
 }: {
   hoje: string;
+  /** Vindo do sino (07/12/2026): o filtro inicial inclui este dia. */
+  dataAviso: string | null;
   podeEditar: boolean;
   /** Administrador ou Operador + Fiscal: marca Avaliado e Liberado (04/12 e 07/12/2026). */
   podeAnalisar: boolean;
@@ -44,8 +47,9 @@ export function Devolucoes({
   erroNova: string;
 }) {
   const router = useRouter();
-  const [de, setDe] = useState(somarDias(hoje, -30));
-  const [ate, setAte] = useState(hoje);
+  const inicio = somarDias(hoje, -30);
+  const [de, setDe] = useState(dataAviso && dataAviso < inicio ? dataAviso : inicio);
+  const [ate, setAte] = useState(dataAviso && dataAviso > hoje ? dataAviso : hoje);
   const [lista, setLista] = useState<Devolucao[] | null>(null);
   const [erro, setErro] = useState(erroNova);
   const [popup, setPopup] = useState<DevolucaoNova | null>(nova);

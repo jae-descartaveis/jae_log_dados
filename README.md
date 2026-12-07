@@ -95,9 +95,9 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
-    │   ├── comum/                 Topo, SessaoDaAba, SelecaoPeriodo (período dos dois dashboards), CampoMoeda (valor em R$ formatado ao digitar), CampoData (data sempre em DD/MM/AAAA, com calendário), pagina.module.css, painel.module.css, selecao.module.css
+    │   ├── comum/                 Topo, SessaoDaAba, SelecaoPeriodo (período dos dois dashboards), CampoMoeda (valor em R$ formatado ao digitar), CampoData (data sempre em DD/MM/AAAA, com calendário), notificacoes.module.css (sino dos dois sistemas), pagina.module.css, painel.module.css, selecao.module.css
     │   ├── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/
-    │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, AoVivo, PainelAgendamento, RelatorioDiario, Parametros, DadosAgendamento, movimentacao/ (Relatório de movimentação), devolucoes/ (Devoluções de item)
+    │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, AoVivo, PainelAgendamento, RelatorioDiario, Parametros, DadosAgendamento, NotificacoesAgendamento (sino), movimentacao/ (Relatório de movimentação), devolucoes/ (Devoluções de item)
     └── lib/
         ├── supabase/              clientes do Supabase, usuário logado, cookies de sessão
         ├── ui/                    cores.ts (tokens do CSS para o Chart.js)
@@ -136,6 +136,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)` e `(compras)`
 | Comparativo | [components/monitoramento/comparativo/Comparativo.tsx](src/components/monitoramento/comparativo/Comparativo.tsx) · [lib/monitoramento/dados/comparativo.ts](src/lib/monitoramento/dados/comparativo.ts) |
 | Ao vivo | [components/monitoramento/ao-vivo/AoVivo.tsx](src/components/monitoramento/ao-vivo/AoVivo.tsx) + `api/monitoramento/ao-vivo/` (dia, devoluções, vales, romaneios, enviar) |
 | Notificações (inconsistências das planilhas) | [components/monitoramento/Notificacoes.tsx](src/components/monitoramento/Notificacoes.tsx) + `api/monitoramento/notificacoes/` |
+| Notificações do Agendamento (sino; devolução liberada avisa os operadores) | [components/agendamento/NotificacoesAgendamento.tsx](src/components/agendamento/NotificacoesAgendamento.tsx) + [api/agendamento/notificacoes](src/app/api/agendamento/notificacoes/route.ts) · [lib/agendamento/notificacoesBanco.ts](src/lib/agendamento/notificacoesBanco.ts) |
 | Importar planilha (tela) | [src/app/(monitoramento)/importar/](src/app/(monitoramento)/importar/) |
 
 **Regras e dados** (`src/lib/monitoramento/`):

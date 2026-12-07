@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Devolucao, ItemDevolucao, ItemParaDevolver, MarcaDevolucao, NotaDevolucao } from './devolucoes';
+import { descricaoCurta, fmtQtd, type Devolucao, type ItemDevolucao, type ItemParaDevolver, type MarcaDevolucao, type NotaDevolucao } from './devolucoes';
+import { notificarOperadores } from './notificacoesBanco';
+import { fmtData } from './regras';
 
 /** Leitura e gravação das devoluções de item (04/12/2026), só no servidor. */
 
@@ -180,5 +182,20 @@ export async function marcarDevolucao(sb: SupabaseClient, id: number, marca: Mar
     .select(SELECT_DEVOLUCAO)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return data ? paraDevolucao(data as unknown as LinhaDevolucao) : null;
+  const nova = data ? paraDevolucao(data as unknown as LinhaDevolucao) : null;
+  // Liberado (07/12/2026): avisa os operadores do Agendamento pelo sino. Se o aviso falhar, a marcação vale do mesmo jeito.
+  if (nova && marca === 'liberada' && valor && !atual.liberadaEm) {
+    const itens = nova.itens.map((i) => `${descricaoCurta(i.descricao)} (${fmtQtd(i.quantidade)} ${i.unidade})`).join('; ');
+    await notificarOperadores(
+      sb,
+      {
+        tipo: 'devolucao_liberada',
+        titulo: `Devolução liberada · NF ${nova.nf ?? '—'}`,
+        texto: `${nova.fornecedor} · devolução de ${fmtData(nova.data)}: ${itens}. Liberada por ${usuario.nome}.`,
+        link: `/agendamento/devolucoes?data=${nova.data}`,
+      },
+      usuario.id,
+    ).catch((e) => console.error('Aviso de devolução liberada não enviado:', e));
+  }
+  return nova;
 }

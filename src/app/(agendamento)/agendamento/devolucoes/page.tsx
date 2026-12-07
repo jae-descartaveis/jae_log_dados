@@ -12,13 +12,15 @@ export const dynamic = 'force-dynamic';
  * Devoluções de item (04/12/2026). Vindo do Recebimento (?chave=<NF-e>&itens=1,3&agendamento=<id>), abre o
  * pop-up com os itens escolhidos já preenchidos.
  */
-export default async function PaginaDevolucoes({ searchParams }: { searchParams: Promise<{ chave?: string; itens?: string; agendamento?: string }> }) {
+export default async function PaginaDevolucoes({ searchParams }: { searchParams: Promise<{ chave?: string; itens?: string; agendamento?: string; data?: string }> }) {
   const usuario = await usuarioAgendamento();
   if (!usuario) redirect('/inicio');
   // Só operador e administrador acessam as Devoluções (04/12/2026).
   if (usuario.papel === 'leitor') redirect('/agendamento');
   const podeEditar = true;
-  const { chave, itens, agendamento } = await searchParams;
+  const { chave, itens, agendamento, data } = await searchParams;
+  // Vindo do sino (?data=, 07/12/2026): o filtro inclui o dia da devolução avisada.
+  const dataAviso = data && /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : null;
   let nova: DevolucaoNova | null = null;
   let erroNova = '';
   if (podeEditar && chave) {
@@ -41,7 +43,7 @@ export default async function PaginaDevolucoes({ searchParams }: { searchParams:
   return (
     <>
       <Topo usuario={usuario} ativo="devolucoes" sistema="agendamento" />
-      <Devolucoes hoje={hojeSP()} podeEditar={podeEditar} podeAnalisar={podeAnalisarDevolucao(usuario)} nova={nova} erroNova={erroNova} />
+      <Devolucoes key={dataAviso ?? ''} hoje={hojeSP()} dataAviso={dataAviso} podeEditar={podeEditar} podeAnalisar={podeAnalisarDevolucao(usuario)} nova={nova} erroNova={erroNova} />
     </>
   );
 }

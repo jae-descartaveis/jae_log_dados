@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
 import type { Papel, Sistema, UsuarioPortal } from '@/lib/supabase/servidor';
+import { NotificacoesAgendamento } from '@/components/agendamento/NotificacoesAgendamento';
 import { Notificacoes } from '@/components/monitoramento/Notificacoes';
 import s from './topo.module.css';
 
@@ -108,6 +109,8 @@ export function Topo({
           </nav>
         )}
         {sistema === 'monitoramento' && <Notificacoes usuarioId={usuario.id} />}
+        {/* Sino do Agendamento (07/12/2026): avisos gravados no banco (ex.: devolução liberada, para os operadores). */}
+        {sistema === 'agendamento' && (papel === 'operador' || papel === 'admin') && <NotificacoesAgendamento />}
         <Link href="/conta" className={s.usuario} aria-current={ativo === 'conta' ? 'page' : undefined} title="Minha conta">
           <UserAvatar size={20} />
           <span className={s.usuarioNome}>

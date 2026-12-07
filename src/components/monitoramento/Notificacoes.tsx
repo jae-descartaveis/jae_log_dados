@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Notificacao } from '@/app/api/monitoramento/notificacoes/route';
 import { textoDivergencia, type DivergenciaDia } from '@/lib/monitoramento/dados/conferencia-devolucoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
-import s from './notificacoes.module.css';
+import s from '@/components/comum/notificacoes.module.css';
 
 const TIPO: Record<string, string> = {
   rejeitada: 'Linha rejeitada',

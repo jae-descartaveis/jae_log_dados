@@ -207,6 +207,7 @@ Cada cartão do Ao vivo tem, no canto inferior direito, o botão pequeno **Ver N
   - **Ordem:** Liberado só pode ser marcado depois de Avaliado. Com Liberado marcado, o Avaliado fica travado até Liberado ser desmarcado. O servidor também confere essa ordem.
   - **Ao passar o mouse:** aparecem quem marcou e quando.
   - **Gravação:** feita pelo servidor (`PATCH /api/agendamento/devolucoes?id=` com `{ analisada }` ou `{ liberada }`), nas colunas `analisada_*` (Avaliado) e `liberada_*` (Liberado) de `ag_devolucoes`.
+  - **Aviso de Liberado** (07/12/2026, migração 0040): quando Liberado é marcado, todos os **operadores** ativos do Agendamento recebem um aviso no sino, exceto quem marcou. O aviso traz a NF, o fornecedor, a data da devolução, os itens com quantidade e quem liberou. Desmarcar e marcar de novo gera outro aviso.
 - **PDF:** segue o padrão do "Relatório de Entrada de Mercadorias" do SIG, em A4 paisagem, preto e branco.
   - A parte digitada vem do XML da NF-e: fornecedor (CNPJ e razão social), nome fantasia, documento, série, tipo de entrada (natureza), emissão, data da devolução, todos os itens da nota (item, código, descrição, un., CFOP, qtd., unitário e total; os itens devolvidos ficam com fundo cinza), Qtd. Total, Sub-Total, desconto, frete, outras despesas, ICMS, ICMS ST, IPI, Total da Nota e pesos.
   - O texto de observações da NF-e (informações complementares do fornecedor) não sai no PDF (04/12/2026): fica só o rótulo "Observações:".
@@ -216,3 +217,11 @@ Cada cartão do Ao vivo tem, no canto inferior direito, o botão pequeno **Ver N
   - **Estoque hoje** e **Custo hoje (Unitário e Médio)** ficam no lugar de Est. Inicial/Final e Custo Anterior: a API só dá o saldo e o custo do dia, sem histórico. O estoque vem na unidade do SIG, escrita ao lado (ex.: 9.043 PCT); a Qtd. continua na unidade da nota.
   - Se a NF ainda não foi lançada no SIG, ou o SIG não responde, o PDF sai só com o XML e essas colunas ficam em branco; um aviso aparece na tela (não sai na impressão). Acesso ao SIG: [lib/comum/sig2000.ts](../../src/lib/comum/sig2000.ts), hoje pelo servidor MCP (`SIG2000_MCP_URL`); a troca pela API REST muda só esse arquivo.
 - **Banco** (migração 0035): `ag_devolucoes` (data, chave da NF-e, agendamento e quem registrou) e `ag_devolucoes_itens` (item da NF-e, código, descrição, quantidade, unidade, motivo). O código e a descrição são gravados a partir da NF-e no banco, não do que veio da tela. A leitura é feita com a sessão do usuário (RLS do Agendamento). A gravação é feita só pelo servidor, para operador e administrador. Rota: [api/agendamento/devolucoes/route.ts](../../src/app/api/agendamento/devolucoes/route.ts).
+
+## Sino de notificações do Agendamento (07/12/2026)
+
+- **Onde:** na barra superior do Agendamento, ao lado do perfil. Aparece para o operador e o administrador.
+- **Contador:** o número em vermelho mostra os avisos ainda não lidos. O sino confere se há avisos novos a cada minuto.
+- **Painel:** clicar no sino abre os 30 avisos mais recentes. Os não lidos têm fundo amarelo e o selo NOVO.
+- **Abrir um aviso:** clicar no título marca o aviso como lido e abre a tela dele. O aviso de devolução liberada abre Devoluções com o dia da devolução dentro do filtro (`?data=`). **Marcar tudo como lido** zera o contador.
+- **Banco** (migração 0040): `ag_notificacoes`, com uma linha por pessoa avisada (tipo, título, texto, link, quando, lida em). Cada um lê só os próprios avisos (RLS), e a gravação é feita só pelo servidor. Novos tipos de aviso usam `notificarOperadores()` em [lib/agendamento/notificacoesBanco.ts](../../src/lib/agendamento/notificacoesBanco.ts).
