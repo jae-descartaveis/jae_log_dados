@@ -3,7 +3,7 @@
 import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Tooltip, type ChartOptions } from 'chart.js';
 import { useMemo, useState } from 'react';
 import { Bar } from 'react-chartjs-2';
-import { COR_POSICAO, COR_SERIES, CURVAS, FORA_DO_TODOS, POSICOES, SEM_COMPRADOR, type Chegada, type DadosCompras, type ItemCompras, type OpcoesReferencia, type Posicao } from '@/lib/compras/tipos';
+import { COR_POSICAO, COR_SERIES, CURVAS, FORA_DO_TODOS, POSICOES, SEM_COMPRADOR, type Chegada, type DadosCompras, type ItemCompras, type OpcoesReferencia, type Posicao, ORDEM_EVOLUCAO } from '@/lib/compras/tipos';
 import { COR } from '@/lib/ui/cores';
 import { SeletorReferencia } from './SeletorReferencia';
 import { TabelaCompras, fmt, type Coluna } from './TabelaCompras';
@@ -116,7 +116,7 @@ const SemPedido = () => <span className={s.semPedido}>Sem pedido</span>;
 function Variacao({ v }: { v: number | null }) {
   if (v === null) return <>–</>;
   return (
-    <span className={v >= 0 ? s.desce : s.sobe}>
+    <span className={v >= 0 ? s.positivo : s.sobe}>
       {v >= 0 ? '+' : ''}
       {fmt(v * 100, 1)}%
     </span>
@@ -200,52 +200,41 @@ export function PainelCompras({ dados, escolhas }: { dados: DadosCompras; escolh
   const okFamA = (i: ItemCompras) => !famA || (i.familia || '–') === famA;
 
   /* ---------------------------------------------------------------- Visão geral */
+  // Igual ao artefato original (pedido de 07/12/2026: manter os indicadores 100% como no HTML, pela continuidade).
   const visaoGeral = () => {
     const pos = (p: Posicao) => conta(itens, (i) => i.posicao === p);
-    const estoqueTotal = itens.reduce((t, i) => t + i.estoqueValor, 0);
-    const valorMes = (m: number) => itens.reduce((t, i) => t + i.vendasValor[m], 0);
-    // Venda do mês: até o 5º dia útil, o último mês fechado contra o anterior; depois, o mês atual por dia útil.
-    const du = dados.diasUteis;
-    const fechadoKpi = parcial && du.mesPassados <= 5;
-    const vendaKpi = fechadoKpi ? valorMes(5) : valorMes(6);
-    const varKpi = !parcial
-      ? pct(valorMes(6), valorMes(5))
-      : fechadoKpi
-        ? pct(valorMes(5), valorMes(4))
-        : du.mesPassados && du.porMes[5]
-          ? pct(valorMes(6) / du.mesPassados, valorMes(5) / du.porMes[5])
-          : null;
-    const estoquePos = (p: Posicao) => itens.filter((i) => i.posicao === p).reduce((t, i) => t + i.estoqueValor, 0);
+    // Valores em R$ (estoque e venda): em "Todos" entram todos os compradores com nome, inclusive a Sharlene
+    // (linha TOTAL do artefato); só os itens sem comprador ficam fora.
+    const doValor = todos.filter((i) => (comprador === 'TODOS' ? i.comprador !== SEM_COMPRADOR : i.comprador === comprador));
+    const valorMes = (l: ItemCompras[], m: number) => l.reduce((t, i) => t + i.vendasValor[m], 0);
+    // Venda do mês: o mês atual (parcial) contra o mês anterior cheio; sem dia útil passado no mês, o último fechado.
+    const fechadoKpi = !parcial || dados.diasUteis.mesPassados === 0;
+    const [mKpi, mBase] = parcial && fechadoKpi ? [5, 4] : [6, 5];
+    const vendaKpi = valorMes(doValor, mKpi);
+    const varKpi = pct(vendaKpi, valorMes(doValor, mBase));
+    const estoquePos = (p: Posicao) => doValor.filter((i) => i.posicao === p).reduce((t, i) => t + i.estoqueValor, 0);
     const POS6 = POSICOES.filter((p) => p !== 'NOVO');
     const series = comprador === 'TODOS' ? B6 : [comprador];
-    const valorComprador = (c: string, m: number) => todos.filter((i) => i.comprador === c).reduce((t, i) => t + i.vendasValor[m], 0);
-    const evolucao = [
-      ...COMPRADORES.map((c) => ({ nome: c, v: MESES.map((_, m) => valorComprador(c, m)), total: false })),
-      { nome: 'TOTAL', v: MESES.map((_, m) => todos.reduce((t, i) => t + i.vendasValor[m], 0)), total: true },
-    ];
+    const valorComprador = (c: string, m: number) => valorMes(todos.filter((i) => i.comprador === c), m);
+    const nomesEvo = [...ORDEM_EVOLUCAO.filter((c) => B6.includes(c)), ...B6.filter((c) => !ORDEM_EVOLUCAO.includes(c))];
+    const linhasEvo = nomesEvo.map((c) => ({ nome: c, v: MESES.map((_, m) => valorComprador(c, m)), total: false }));
+    const evolucao = [...linhasEvo, { nome: 'TOTAL', v: MESES.map((_, m) => linhasEvo.reduce((t, r) => t + r.v[m], 0)), total: true }];
     type Evo = (typeof evolucao)[number];
+    const mostraUltima = !parcial || dados.diasUteis.mesPassados > 0;
     const top = [...itens].sort((a, b) => b.vendas[5] - a.vendas[5]).slice(0, 10);
     return (
       <>
         <h3 className={s.secao}>Posição de estoque</h3>
         <div className={d.kpis}>
-          <Kpi rotulo="Itens no escopo" valor={fmt(itens.length)} ctx={comprador === 'TODOS' ? 'sem Sharlene' : comprador} />
+          <Kpi rotulo="Itens no escopo" valor={fmt(itens.length)} ctx={comprador === 'TODOS' ? 'sem Sharlene' : undefined} />
           <Kpi rotulo="Ruptura" valor={fmt(pos('RUPTURA'))} cor={COR_POSICAO.RUPTURA} />
           <Kpi rotulo="Crítico" valor={fmt(pos('CRÍTICO'))} cor={COR_POSICAO['CRÍTICO']} />
           <Kpi rotulo="Atenção" valor={fmt(pos('ATENÇÃO'))} cor={COR_POSICAO['ATENÇÃO']} />
-          <Kpi rotulo="Estoque" valor={mi(estoqueTotal)} ctx="R$ · custo de aquisição" cor={COR_POSICAO['ESTOQUE OK']} />
+          <Kpi rotulo="Estoque" valor={doValor.length ? mi(doValor.reduce((t, i) => t + i.estoqueValor, 0)) : '–'} ctx="R$ · custo de aquisição" cor={COR_POSICAO['ESTOQUE OK']} />
           <Kpi
-            rotulo={!parcial ? `Venda de ${M(6)}` : fechadoKpi ? `Venda de ${M(5)} (fechado)` : 'Venda do mês'}
-            valor={mi(vendaKpi)}
-            ctx={
-              varKpi === null ? (
-                'sem dados'
-              ) : (
-                <>
-                  <Variacao v={varKpi} /> vs. {!parcial ? M(5) : fechadoKpi ? M(4) : `${M(5)} (por dia útil)`}
-                </>
-              )
-            }
+            rotulo={fechadoKpi ? `Venda de ${M(mKpi)} (fechado)` : 'Venda do mês'}
+            valor={doValor.length ? mi(vendaKpi) : '–'}
+            ctx={varKpi === null ? 'sem dados' : `${varKpi >= 0 ? '+' : ''}${fmt(varKpi * 100, 1)}% vs. ${M(mBase)}${fechadoKpi ? '' : ' (parcial)'}`}
             cor={COR_POSICAO.EXCESSO}
           />
         </div>
@@ -286,7 +275,7 @@ export function PainelCompras({ dados, escolhas }: { dados: DadosCompras; escolh
               linhas={CURVAS.map((c) => ({ c, l: itens.filter((i) => i.curva === c) }))}
               colunas={[
                 { rotulo: 'Curva', valor: (r) => r.c, mostrar: (r) => <b>{r.c}</b> },
-                ...POSICOES.map((p) => ({ rotulo: ABREV[p], valor: (r: { l: ItemCompras[] }) => conta(r.l, (i) => i.posicao === p) })),
+                ...POSICOES.map((p) => ({ rotulo: p.slice(0, 4) + '.', valor: (r: { l: ItemCompras[] }) => conta(r.l, (i) => i.posicao === p) })),
                 { rotulo: 'Total', valor: (r) => r.l.length },
               ]}
               altura={300}
@@ -296,22 +285,22 @@ export function PainelCompras({ dados, escolhas }: { dados: DadosCompras; escolh
 
         <h3 className={s.secao}>Histórico de vendas</h3>
         <div className={d.g2}>
-          <Painel titulo={comprador === 'TODOS' ? 'Venda mensal por comprador' : `Venda mensal · ${comprador}`} sub={`R$${parcial ? ' · *mês em andamento' : ''}`}>
+          <Painel titulo={comprador === 'TODOS' ? 'Venda mensal por comprador' : `Venda mensal · ${comprador}`} sub="R$ · *mês em andamento">
             <Grafico
               data={{
                 labels: MESES,
                 datasets: series.map((c) => ({ label: c, data: MESES.map((_, m) => valorComprador(c, m)), backgroundColor: COR_SERIES[Math.max(0, B6.indexOf(c)) % COR_SERIES.length] })),
               }}
-              options={opcoesGrafico({ empilhado: true, eixo: (v) => fmt(v / 1e6, 1) + ' mi', dica: reais })}
+              options={opcoesGrafico({ empilhado: true, eixo: (v) => fmt(v / 1e6) + ' mi', dica: reais })}
             />
           </Painel>
-          <Painel titulo="Unidades vendidas por curva" sub={parcial ? '*mês em andamento' : undefined}>
+          <Painel titulo="Unidades vendidas por curva" sub="*mês em andamento">
             <Grafico
               data={{
                 labels: MESES,
                 datasets: CURVAS.map((c, k) => ({ label: `Curva ${c}`, data: MESES.map((_, m) => itens.filter((i) => i.curva === c).reduce((t, i) => t + i.vendas[m], 0)), backgroundColor: COR_CURVA[k] })),
               }}
-              options={opcoesGrafico({ empilhado: true, eixo: (v) => (v >= 1e3 ? fmt(v / 1e3, 0) + ' mil' : fmt(v)), dica: (v) => fmt(v) + ' un.' })}
+              options={opcoesGrafico({ empilhado: true, eixo: (v) => fmt(v / 1e3) + ' mil', dica: (v) => fmt(v) + ' un.' })}
             />
           </Painel>
         </div>
@@ -326,7 +315,11 @@ export function PainelCompras({ dados, escolhas }: { dados: DadosCompras; escolh
               { rotulo: 'Comprador', valor: (r: Evo) => r.nome },
               ...MESES.map((m, k) => ({ rotulo: m, valor: (r: Evo) => Math.round(r.v[k] / 1e3) })),
               { rotulo: `${M(5)}/${M(4)}`, valor: (r: Evo) => pct(r.v[5], r.v[4]), mostrar: (r: Evo) => <Variacao v={pct(r.v[5], r.v[4])} /> },
-              { rotulo: `${MESES[6]}/${M(5)}`, valor: (r: Evo) => (parcial ? null : pct(r.v[6], r.v[5])), mostrar: (r: Evo) => (parcial ? '–' : <Variacao v={pct(r.v[6], r.v[5])} />) },
+              {
+                rotulo: `${MESES[6]}/${M(5)}`,
+                valor: (r: Evo) => (mostraUltima ? pct(r.v[6], r.v[5]) : null),
+                mostrar: (r: Evo) => (mostraUltima ? <Variacao v={pct(r.v[6], r.v[5])} /> : '–'),
+              },
             ]}
             altura={360}
           />

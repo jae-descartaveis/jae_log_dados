@@ -113,3 +113,7 @@ export interface DadosCompras {
 /** Fora do filtro "Todos" (regra do artefato): têm filtro próprio. */
 export const FORA_DO_TODOS = ['Sharlene'];
 export const SEM_COMPRADOR = 'Sem comprador';
+/** Ordem dos compradores no artefato original (filtro, gráficos e cores); nomes novos entram antes da Sharlene. */
+export const ORDEM_COMPRADORES = ['Ana', 'Queiroz', 'Ricardo', 'Dayana', 'Zé', 'Sharlene'];
+/** Ordem das linhas da Evolução mensal por comprador no artefato original. */
+export const ORDEM_EVOLUCAO = ['Ana', 'Queiroz', 'Ricardo', 'Sharlene', 'Dayana', 'Zé'];

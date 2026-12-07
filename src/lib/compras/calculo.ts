@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { DIAS_DETALHADOS, FORA_DO_TODOS, SEM_COMPRADOR, type Curva, type DadosCompras, type ItemCompras, type OpcoesReferencia, type Posicao, type Referencia, type Chegada } from './tipos';
+import { DIAS_DETALHADOS, FORA_DO_TODOS, ORDEM_COMPRADORES, SEM_COMPRADOR, type Curva, type DadosCompras, type ItemCompras, type OpcoesReferencia, type Posicao, type Referencia, type Chegada } from './tipos';
 
 /**
  * Cálculo do Compras (07/12/2026), feito ao abrir a tela (cerca de 1.700 grupos: rápido). Lê as tabelas cp_
@@ -321,7 +321,9 @@ export async function calcularCompras(sb: SupabaseClient, hoje: string, ref: Ref
 
   const nomes = [...new Set(itens.map((i) => i.comprador))];
   const compradores = [
-    ...nomes.filter((c) => c !== SEM_COMPRADOR && !FORA_DO_TODOS.includes(c)).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    // Ordem do artefato original (Ana, Queiroz, Ricardo, Dayana, Zé); nomes novos depois, em ordem alfabética.
+    ...ORDEM_COMPRADORES.filter((c) => nomes.includes(c) && !FORA_DO_TODOS.includes(c)),
+    ...nomes.filter((c) => c !== SEM_COMPRADOR && !FORA_DO_TODOS.includes(c) && !ORDEM_COMPRADORES.includes(c)).sort((a, b) => a.localeCompare(b, 'pt-BR')),
     ...FORA_DO_TODOS.filter((c) => nomes.includes(c)),
     ...(nomes.includes(SEM_COMPRADOR) ? [SEM_COMPRADOR] : []),
   ];

@@ -142,11 +142,16 @@
 }
 
 .sobe {
-  color: #b42318;
+  color: #c23b32;
+  font-weight: 600;
+}
+/* Cores do artefato: variação positiva verde (--ok), negativa e venda atípica para cima vermelho (--bad), para baixo azul (--exc). */
+.positivo {
+  color: #2f8a66;
   font-weight: 600;
 }
 .desce {
-  color: #0b7366;
+  color: #4a6fa5;
   font-weight: 600;
 }
 .secao {
