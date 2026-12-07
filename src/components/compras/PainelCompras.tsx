@@ -3,7 +3,8 @@
 import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Tooltip, type ChartOptions } from 'chart.js';
 import { useMemo, useState } from 'react';
 import { Bar } from 'react-chartjs-2';
-import { COR_POSICAO, COR_SERIES, CURVAS, FORA_DO_TODOS, POSICOES, SEM_COMPRADOR, type DadosCompras, type ItemCompras, type Posicao } from '@/lib/compras/tipos';
+import { COR_POSICAO, COR_SERIES, CURVAS, FORA_DO_TODOS, POSICOES, SEM_COMPRADOR, type DadosCompras, type ItemCompras, type OpcoesReferencia, type Posicao } from '@/lib/compras/tipos';
+import { SeletorReferencia } from './SeletorReferencia';
 import { COR } from '@/lib/ui/cores';
 // Mesma base visual do dashboard do Monitoramento (abas, KPIs, painéis, tabelas).
 import d from '@/components/monitoramento/dashboard/dashboard.module.css';
@@ -136,7 +137,7 @@ Observação: ${i.observacao}` : i.descricao}>{i.descricao}</td>
  * Compras (07/12/2026): as 4 abas do artefato diário (Visão geral, Famílias, Ações de compra, Excesso e encalhados)
  * com os números calculados de verdade (coleta do SIG2000 + cadastro da planilha; regras em docs/compras/REGRAS.md).
  */
-export function PainelCompras({ dados }: { dados: DadosCompras }) {
+export function PainelCompras({ dados, escolhas }: { dados: DadosCompras; escolhas: OpcoesReferencia }) {
   const { hoje, meses: MESES } = dados;
   const todos = dados.itens;
   const COMPRADORES = dados.compradores;
@@ -159,11 +160,14 @@ export function PainelCompras({ dados }: { dados: DadosCompras }) {
   return (
     <>
       <div className={d.faixaInfo}>
-        Posição de {dados.dataEstoque ? dmy(dados.dataEstoque) : '—'} · {todos.length} grupos (Código Compras)
+        Posição de {dados.dataEstoque ? dmy(dados.dataEstoque) : '—'}
+        {dados.referencia.tipo === 'mes' && !MESES[6].endsWith('*') && <> (fechamento do mês)</>} · {todos.length} grupos (Código Compras)
+        {dados.historico && <> · <strong>pendentes, chegadas e custo são os de hoje</strong> (a coleta não guarda o histórico deles)</>}
         {dados.ultimoCadastro && <> · cadastro: {dados.ultimoCadastro.arquivo} ({dmy(dados.ultimoCadastro.em.slice(0, 10))})</>}
         {dados.ultimaColeta && <> · SIG2000 atualizado em {new Date(dados.ultimaColeta).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}</>} · curva ABC calculada pelo valor vendido nos 7 meses
       </div>
       <div className={d.filtros}>
+        <SeletorReferencia referencia={dados.referencia} hoje={hoje} opcoes={escolhas} />
         <div className={d.campo}>
           <span className="rotulo">Comprador</span>
           <div className={d.segmentado}>

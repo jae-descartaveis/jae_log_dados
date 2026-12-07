@@ -5,8 +5,9 @@ import { PainelCompras } from '@/components/compras/PainelCompras';
 import { Topo } from '@/components/comum/Topo';
 import s from '@/components/comum/pagina.module.css';
 import p from '@/components/comum/painel.module.css';
-import { calcularCompras } from '@/lib/compras/calculo';
+import { calcularCompras, opcoesReferencia } from '@/lib/compras/calculo';
 import { hojeSP } from '@/lib/compras/coleta';
+import type { OpcoesReferencia, Referencia } from '@/lib/compras/tipos';
 import { supabaseAdmin, usuarioCompras } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
@@ -17,20 +18,31 @@ export const dynamic = 'force-dynamic';
  * tela lia ~2,4 MB do Supabase. Usa a chave secreta porque o resultado é o mesmo para todo papel do Compras; o acesso
  * é conferido antes, por usuarioCompras().
  */
-const calcularGuardado = unstable_cache((hoje: string) => calcularCompras(supabaseAdmin(), hoje), ['compras-painel'], {
+const calcularGuardado = unstable_cache((hoje: string, ref: Referencia) => calcularCompras(supabaseAdmin(), hoje, ref), ['compras-painel'], {
   revalidate: 900,
   tags: ['compras'],
 });
+const opcoesGuardadas = unstable_cache((hoje: string) => opcoesReferencia(supabaseAdmin(), hoje), ['compras-opcoes'], { revalidate: 900, tags: ['compras'] });
 
 /**
  * Painel do Compras (07/12/2026): as 4 abas do artefato diário com os números calculados a partir da coleta do
  * SIG2000 e do cadastro da planilha (src/lib/compras/calculo.ts; regras em docs/compras/REGRAS.md).
  */
-export default async function PaginaCompras() {
+export default async function PaginaCompras({ searchParams }: { searchParams: Promise<{ dia?: string; mes?: string }> }) {
   const usuario = await usuarioCompras();
   if (!usuario) redirect('/inicio');
+  const hoje = hojeSP();
+  const { dia, mes } = await searchParams;
+  // Dia ou mês escolhido (07/12/2026): só vale o que está na lista de opções; o resto cai no dia de hoje.
+  const opcoes = await opcoesGuardadas(hoje).catch((): OpcoesReferencia => ({ dias: [], meses: [] }));
+  const ref: Referencia =
+    dia && dia !== hoje && opcoes.dias.includes(dia)
+      ? { tipo: 'dia', valor: dia }
+      : mes && opcoes.meses.includes(mes)
+        ? { tipo: 'mes', valor: mes }
+        : { tipo: 'dia', valor: hoje };
   let erro = '';
-  const dados = await calcularGuardado(hojeSP()).catch((e) => {
+  const dados = await calcularGuardado(hoje, ref).catch((e) => {
     erro = e instanceof Error ? e.message : String(e);
     return null;
   });
@@ -39,7 +51,7 @@ export default async function PaginaCompras() {
     <>
       <Topo usuario={usuario} ativo="cpInicio" sistema="compras" />
       {dados && !semCadastro ? (
-        <PainelCompras dados={dados} />
+        <PainelCompras dados={dados} escolhas={opcoes} />
       ) : (
         <main className={s.pagina}>
           <h1 className={s.titulo}>Compras</h1>

@@ -47,6 +47,15 @@ Implementadas em `src/lib/compras/calculo.ts` (07/12/2026).
 - Aba Famílias: colunas de venda = unidades de cada um dos 3 últimos meses fechados e do mês atual até hoje (parcial). "Média diária 3 meses" = total dos 3 meses fechados ÷ dias úteis deles, sem descontar venda atípica e sem o mês atual.
 - Dias de estoque = estoque ÷ média diária.
 
+## Dia ou mês escolhido
+
+Desde 07/12/2026 o painel pode mostrar outro dia ou um mês. Só usa o que a coleta já guarda; nada novo é armazenado.
+
+- **Dia D** (últimos 60 dias com estoque): a tela fica como se tivesse sido aberta em D. Usa o estoque do fim do dia D, e as vendas e os dias úteis vão até a véspera de D.
+- **Mês fechado M:** mostra a posição no fechamento do mês. Usa o estoque do último dia guardado de M, e M entra inteiro como o "mês atual": a média junta os 3 meses anteriores e M, e a projeção é a venda de M.
+- **Mês corrente:** igual ao dia de hoje.
+- **Pendentes, chegadas, custo e última entrada/venda** são sempre os da última coleta, porque a coleta não guarda o histórico deles. A tela avisa isso quando não é o dia de hoje.
+
 ## Comprar? e sugestão
 
 - Lead time de **40 dias + 5 de margem** para todos os itens.

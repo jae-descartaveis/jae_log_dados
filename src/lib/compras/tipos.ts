@@ -57,8 +57,21 @@ export interface ItemCompras {
   chegada: string | null;
 }
 
+/** O que o painel mostra (07/12/2026): um dia (AAAA-MM-DD) ou um mês (AAAA-MM). */
+export type Referencia = { tipo: 'dia'; valor: string } | { tipo: 'mes'; valor: string };
+/** Dias e meses com estoque guardado, do mais novo para o mais antigo. */
+export interface OpcoesReferencia {
+  dias: string[];
+  meses: string[];
+}
+/** Dias com detalhe diário (estoque e vendas por dia); igual à compactação de cp_compactar (migração 0038). */
+export const DIAS_DETALHADOS = 60;
+
 export interface DadosCompras {
   hoje: string;
+  referencia: Referencia;
+  /** true quando não é o dia de hoje: pendentes, custo e última entrada/venda continuam sendo os de agora. */
+  historico: boolean;
   /** Dia do retrato de estoque usado. */
   dataEstoque: string | null;
   meses: string[];
