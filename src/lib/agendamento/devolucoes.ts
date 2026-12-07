@@ -44,6 +44,24 @@ export interface RetornoDevolucao {
   usuarioNome: string;
 }
 
+/**
+ * Linha do tempo da devolução (07/12/2026). Cada ponto diz se a etapa já foi feita, por quem e quando.
+ * Para um ponto novo, acrescente um item aqui (na ordem em que acontece); a tela desenha a partir desta lista.
+ */
+export interface EtapaDevolucao {
+  chave: string;
+  nome: string;
+  /** null = etapa ainda não feita. */
+  feita: (x: Devolucao) => { em: string; por: string } | null;
+}
+
+export const ETAPAS_DEVOLUCAO: EtapaDevolucao[] = [
+  // Logística registra a devolução e ela sobe para revisão.
+  { chave: 'logistica', nome: 'Logística', feita: (x) => ({ em: x.criadoEm, por: x.usuarioNome }) },
+  // Fiscal devolve o PDF revisado (descida); vale o mais novo.
+  { chave: 'fiscal', nome: 'Fiscal', feita: (x) => (x.retornos[0] ? { em: x.retornos[0].enviadoEm, por: x.retornos[0].usuarioNome } : null) },
+];
+
 /** Tamanho máximo do PDF revisado (o mesmo limite do bucket, migração 0039). */
 export const RETORNO_MAX_BYTES = 20 * 1024 * 1024;
 
