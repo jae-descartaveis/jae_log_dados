@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Devolucao, ItemDevolucao, ItemParaDevolver, NotaDevolucao } from './devolucoes';
+import type { Devolucao, ItemDevolucao, ItemParaDevolver, NotaDevolucao, RetornoDevolucao } from './devolucoes';
 
 /** Leitura e gravação das devoluções de item (04/12/2026), só no servidor. */
 
@@ -79,10 +79,11 @@ interface LinhaDevolucao {
   analisada_em: string | null;
   analisada_por_nome: string | null;
   ag_nfe: { numero: number; emitente_nome: string | null; emitente_fantasia: string | null } | null;
+  ag_devolucoes_retornos: { id: number; nome_arquivo: string; tamanho: number; observacao: string; enviado_em: string; enviado_por: string | null; usuario_nome: string }[] | null;
   ag_devolucoes_itens: { n_item: number; codigo: string | null; descricao: string; quantidade: number; unidade: string; motivo: string }[];
 }
 
-const SELECT_DEVOLUCAO = 'id,data,chave,agendamento_id,criado_em,usuario_nome,analisada_em,analisada_por_nome,ag_nfe(numero,emitente_nome,emitente_fantasia),ag_devolucoes_itens(n_item,codigo,descricao,quantidade,unidade,motivo)';
+const SELECT_DEVOLUCAO = 'id,data,chave,agendamento_id,criado_em,usuario_nome,analisada_em,analisada_por_nome,ag_nfe(numero,emitente_nome,emitente_fantasia),ag_devolucoes_itens(n_item,codigo,descricao,quantidade,unidade,motivo),ag_devolucoes_retornos(id,nome_arquivo,tamanho,observacao,enviado_em,enviado_por,usuario_nome)';
 
 function paraDevolucao(l: LinhaDevolucao): Devolucao {
   return {
@@ -96,6 +97,9 @@ function paraDevolucao(l: LinhaDevolucao): Devolucao {
     fornecedor: l.ag_nfe?.emitente_nome ?? l.ag_nfe?.emitente_fantasia ?? '',
     analisadaEm: l.analisada_em,
     analisadaPorNome: l.analisada_por_nome,
+    retornos: [...(l.ag_devolucoes_retornos ?? [])]
+      .sort((a, b) => b.enviado_em.localeCompare(a.enviado_em))
+      .map((r): RetornoDevolucao => ({ id: Number(r.id), nomeArquivo: r.nome_arquivo, tamanho: Number(r.tamanho), observacao: r.observacao, enviadoEm: r.enviado_em, enviadoPor: r.enviado_por, usuarioNome: r.usuario_nome })),
     itens: [...(l.ag_devolucoes_itens ?? [])]
       .sort((a, b) => a.n_item - b.n_item)
       .map((i): ItemDevolucao => ({ nItem: i.n_item, codigo: i.codigo, descricao: i.descricao, quantidade: Number(i.quantidade), unidade: i.unidade, motivo: i.motivo })),

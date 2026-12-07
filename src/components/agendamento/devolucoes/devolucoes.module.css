@@ -78,6 +78,127 @@ table th.colAnalisada {
   text-align: right;
 }
 
+/* ---------- Subida e descida (07/12/2026) ---------- */
+.abas {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--borda);
+  margin: 0 0 16px;
+}
+.aba {
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding: 8px 0;
+  margin-bottom: -1px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--texto-sec);
+  cursor: pointer;
+}
+.aba[aria-selected='true'] {
+  color: var(--texto);
+  border-bottom-color: var(--jae-teal);
+}
+.aba span {
+  font-family: var(--fonte-mono);
+  font-weight: 400;
+  margin-left: 6px;
+}
+.barraDescida {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.barraDescida p {
+  margin: 0;
+}
+/* Semáforo (DESIGN.md): quadrado de 10px na cor + texto em maiúsculas 11px/600. */
+.situacaoOk,
+.situacaoPendente {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.situacaoOk::before,
+.situacaoPendente::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+}
+.situacaoOk {
+  color: var(--verde);
+}
+.situacaoOk::before {
+  background: var(--verde);
+}
+.situacaoPendente {
+  color: var(--amarelo);
+}
+.situacaoPendente::before {
+  background: var(--amarelo);
+}
+.retorno {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.retorno + .retorno {
+  margin-top: 4px;
+}
+.retorno a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--teal-700);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.retorno span {
+  margin: 0;
+}
+.botaoIcone {
+  display: inline-flex;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 2px;
+  color: var(--texto-sec);
+  cursor: pointer;
+}
+.botaoIcone:hover:not(:disabled) {
+  color: var(--vermelho);
+}
+.modalRetorno {
+  width: 620px;
+}
+.campoRetorno {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.campoRetorno select,
+.campoRetorno input {
+  box-sizing: border-box;
+  width: 100%;
+}
+.itensEscolhida {
+  margin: -4px 0 12px;
+}
+
 /* ---------- Folha ---------- */
 .folha {
   font-size: 8pt;
