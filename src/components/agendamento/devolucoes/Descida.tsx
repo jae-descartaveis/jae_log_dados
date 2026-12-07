@@ -3,7 +3,7 @@
 import { Checkmark, Close, DocumentPdf, TrashCan, Upload } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
-import { descricaoCurta, ETAPAS_DEVOLUCAO, RETORNO_MAX_BYTES, type Devolucao } from '@/lib/agendamento/devolucoes';
+import { descricaoCurta, RETORNO_MAX_BYTES, type Devolucao } from '@/lib/agendamento/devolucoes';
 import { fmtData } from '@/lib/agendamento/regras';
 import { supabaseNavegador } from '@/lib/supabase/navegador';
 import s from '../agendamento.module.css';
@@ -73,7 +73,7 @@ export function Descida({
               <th>NF</th>
               <th>Fornecedor</th>
               <th>Itens</th>
-              <th>Andamento</th>
+              <th>Situação</th>
               <th>PDF revisado</th>
               <th aria-label="Ações" />
             </tr>
@@ -92,7 +92,7 @@ export function Descida({
                     {itens}
                   </td>
                   <td>
-                    <LinhaDoTempo devolucao={x} />
+                    <span className={x.retornos.length ? d.situacaoOk : d.situacaoPendente}>{x.retornos.length ? 'Revisada' : 'Aguardando retorno'}</span>
                   </td>
                   <td>
                     {x.retornos.map((r) => (
@@ -148,29 +148,6 @@ export function Descida({
         />
       )}
     </>
-  );
-}
-
-/**
- * Linha do tempo da devolução (07/12/2026): um ponto por etapa de ETAPAS_DEVOLUCAO, ligados por um traço.
- * Feita: ponto cheio; a próxima a fazer: em destaque; as demais: vazias. Ao passar o mouse, quem e quando.
- */
-function LinhaDoTempo({ devolucao }: { devolucao: Devolucao }) {
-  const etapas = ETAPAS_DEVOLUCAO.map((e) => ({ ...e, feito: e.feita(devolucao) }));
-  const proxima = etapas.findIndex((e) => !e.feito);
-  return (
-    <ol className={d.linhaTempo} aria-label="Andamento da devolução">
-      {etapas.map((e, n) => {
-        const estado = e.feito ? 'feita' : n === proxima ? 'atual' : 'futura';
-        const titulo = e.feito ? `${e.nome}: ${e.feito.por || '—'} em ${quando(e.feito.em)}` : `${e.nome}: pendente`;
-        return (
-          <li key={e.chave} className={d.etapa} data-estado={estado} title={titulo} aria-label={titulo}>
-            <span className={d.ponto} aria-hidden />
-            <span className={d.nomeEtapa}>{e.nome}</span>
-          </li>
-        );
-      })}
-    </ol>
   );
 }
 

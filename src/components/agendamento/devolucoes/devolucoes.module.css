@@ -117,65 +117,35 @@ table th.colAnalisada {
 .barraDescida p {
   margin: 0;
 }
-/* Linha do tempo da devolução (07/12/2026): pontos quadrados ligados por um traço; cresce com novas etapas. */
-.linhaTempo {
-  display: flex;
-  list-style: none;
-  margin: 0;
-  padding: 4px 0;
-}
-.etapa {
-  position: relative;
-  display: flex;
-  flex-direction: column;
+/* Semáforo (DESIGN.md): quadrado de 10px na cor + texto em maiúsculas 11px/600. */
+.situacaoOk,
+.situacaoPendente {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-width: 72px;
+  gap: 6px;
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--texto-desab);
   white-space: nowrap;
 }
-/* Traço até o ponto anterior (verde quando esta etapa já foi feita). */
-.etapa + .etapa::before {
+.situacaoOk::before,
+.situacaoPendente::before {
   content: '';
-  position: absolute;
-  top: 5px;
-  right: 50%;
-  width: 100%;
-  height: 2px;
-  background: var(--borda-forte);
+  width: 10px;
+  height: 10px;
 }
-.etapa[data-estado='feita'] + .etapa[data-estado='feita']::before {
-  background: var(--verde);
-}
-.ponto {
-  position: relative;
-  z-index: 1;
-  box-sizing: border-box;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--borda-forte);
-  background: var(--superficie);
-}
-.etapa[data-estado='feita'] {
+.situacaoOk {
   color: var(--verde);
 }
-.etapa[data-estado='feita'] .ponto {
-  border-color: var(--verde);
+.situacaoOk::before {
   background: var(--verde);
 }
-.etapa[data-estado='atual'] {
+.situacaoPendente {
   color: var(--amarelo);
 }
-.etapa[data-estado='atual'] .ponto {
-  border-color: var(--amarelo);
-  background: var(--amarelo-bg);
-}
-.nomeEtapa {
-  line-height: 1;
+.situacaoPendente::before {
+  background: var(--amarelo);
 }
 .retorno {
   display: flex;
