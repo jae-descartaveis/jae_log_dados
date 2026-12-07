@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Devolucao, ItemDevolucao, ItemParaDevolver, NotaDevolucao } from './devolucoes';
+import type { Devolucao, ItemDevolucao, ItemParaDevolver, MarcaDevolucao, NotaDevolucao } from './devolucoes';
 
 /** Leitura e gravação das devoluções de item (04/12/2026), só no servidor. */
 
@@ -78,11 +78,13 @@ interface LinhaDevolucao {
   usuario_nome: string;
   analisada_em: string | null;
   analisada_por_nome: string | null;
+  liberada_em: string | null;
+  liberada_por_nome: string | null;
   ag_nfe: { numero: number; emitente_nome: string | null; emitente_fantasia: string | null } | null;
   ag_devolucoes_itens: { n_item: number; codigo: string | null; descricao: string; quantidade: number; unidade: string; motivo: string }[];
 }
 
-const SELECT_DEVOLUCAO = 'id,data,chave,agendamento_id,criado_em,usuario_nome,analisada_em,analisada_por_nome,ag_nfe(numero,emitente_nome,emitente_fantasia),ag_devolucoes_itens(n_item,codigo,descricao,quantidade,unidade,motivo)';
+const SELECT_DEVOLUCAO = 'id,data,chave,agendamento_id,criado_em,usuario_nome,analisada_em,analisada_por_nome,liberada_em,liberada_por_nome,ag_nfe(numero,emitente_nome,emitente_fantasia),ag_devolucoes_itens(n_item,codigo,descricao,quantidade,unidade,motivo)';
 
 function paraDevolucao(l: LinhaDevolucao): Devolucao {
   return {
@@ -96,6 +98,8 @@ function paraDevolucao(l: LinhaDevolucao): Devolucao {
     fornecedor: l.ag_nfe?.emitente_nome ?? l.ag_nfe?.emitente_fantasia ?? '',
     analisadaEm: l.analisada_em,
     analisadaPorNome: l.analisada_por_nome,
+    liberadaEm: l.liberada_em,
+    liberadaPorNome: l.liberada_por_nome,
     itens: [...(l.ag_devolucoes_itens ?? [])]
       .sort((a, b) => a.n_item - b.n_item)
       .map((i): ItemDevolucao => ({ nItem: i.n_item, codigo: i.codigo, descricao: i.descricao, quantidade: Number(i.quantidade), unidade: i.unidade, motivo: i.motivo })),
@@ -160,11 +164,18 @@ export async function gravarDevolucao(sb: SupabaseClient, nova: NovaDevolucao, u
   return id;
 }
 
-/** Marca ou desmarca a devolução como analisada (chave secreta, depois de conferir o perfil). Devolve a devolução. */
-export async function marcarAnalisada(sb: SupabaseClient, id: number, analisada: boolean, usuario: { id: string; nome: string }): Promise<Devolucao | null> {
+/**
+ * Marca ou desmarca Avaliado (analisada) ou Liberado (liberada) (chave secreta, depois de conferir o perfil).
+ * Ordem (07/12/2026): só libera o que já foi avaliado, e só desmarca Avaliado se não estiver liberado. Devolve a devolução.
+ */
+export async function marcarDevolucao(sb: SupabaseClient, id: number, marca: MarcaDevolucao, valor: boolean, usuario: { id: string; nome: string }): Promise<Devolucao | null> {
+  const atual = await lerDevolucao(sb, id);
+  if (!atual) return null;
+  if (marca === 'liberada' && valor && !atual.analisadaEm) throw new Error('Marque Avaliado antes de Liberado.');
+  if (marca === 'analisada' && !valor && atual.liberadaEm) throw new Error('Desmarque Liberado antes de tirar o Avaliado.');
   const { data, error } = await sb
     .from('ag_devolucoes')
-    .update(analisada ? { analisada_em: new Date().toISOString(), analisada_por: usuario.id, analisada_por_nome: usuario.nome } : { analisada_em: null, analisada_por: null, analisada_por_nome: null })
+    .update(valor ? { [`${marca}_em`]: new Date().toISOString(), [`${marca}_por`]: usuario.id, [`${marca}_por_nome`]: usuario.nome } : { [`${marca}_em`]: null, [`${marca}_por`]: null, [`${marca}_por_nome`]: null })
     .eq('id', id)
     .select(SELECT_DEVOLUCAO)
     .maybeSingle();

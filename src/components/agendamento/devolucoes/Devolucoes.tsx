@@ -5,12 +5,15 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { CampoData } from '@/components/comum/CampoData';
 import p from '@/components/comum/painel.module.css';
-import { descricaoCurta, fmtQtd, type Devolucao, type ItemParaDevolver, type NotaDevolucao } from '@/lib/agendamento/devolucoes';
+import { descricaoCurta, fmtQtd, type Devolucao, type ItemParaDevolver, type MarcaDevolucao, type NotaDevolucao } from '@/lib/agendamento/devolucoes';
 import { fmtData, somarDias } from '@/lib/agendamento/regras';
 import s from '../agendamento.module.css';
 import m from '../movimentacao/movimentacao.module.css';
 import { DocumentoDevolucao } from './DocumentoDevolucao';
 import d from './devolucoes.module.css';
+
+const SO_FISCAL = 'Só o administrador do Agendamento ou o Operador + Fiscal marca.';
+const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 
 /** Itens escolhidos no Recebimento, para o pop-up (montado no servidor a partir da NF-e). */
 export interface DevolucaoNova {
@@ -35,7 +38,7 @@ export function Devolucoes({
 }: {
   hoje: string;
   podeEditar: boolean;
-  /** Administrador ou Operador + Fiscal: marca a devolução como analisada (04/12/2026). */
+  /** Administrador ou Operador + Fiscal: marca Avaliado e Liberado (04/12 e 07/12/2026). */
   podeAnalisar: boolean;
   nova: DevolucaoNova | null;
   erroNova: string;
@@ -114,11 +117,12 @@ export function Devolucoes({
     }
   };
 
-  const analisar = async (x: Devolucao, analisada: boolean) => {
+  /** Avaliado (analisada) e Liberado (liberada), marcados pelos fiscais (07/12/2026). */
+  const marcar = async (x: Devolucao, marca: MarcaDevolucao, valor: boolean) => {
     setErro('');
     setOcupado(x.id);
     try {
-      const r = await fetch(`/api/agendamento/devolucoes?id=${x.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ analisada }) });
+      const r = await fetch(`/api/agendamento/devolucoes?id=${x.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [marca]: valor }) });
       const j = (await r.json()) as { devolucao?: Devolucao; erro?: string };
       if (!r.ok || !j.devolucao) throw new Error(j.erro ?? 'Erro ao marcar a devolução.');
       const nova = j.devolucao;
@@ -212,7 +216,8 @@ export function Devolucoes({
               <th>Unidade</th>
               <th>Motivo</th>
               <th aria-label="Ações" />
-              <th className={d.colAnalisada}>Analisada</th>
+              <th className={d.colAnalisada}>Avaliado</th>
+              <th className={d.colAnalisada}>Liberado</th>
             </tr>
           </thead>
           <tbody>
@@ -255,16 +260,38 @@ export function Devolucoes({
                         <input
                           type="checkbox"
                           checked={!!x.analisadaEm}
-                          disabled={!podeAnalisar || ocupado !== null}
-                          onChange={(e) => analisar(x, e.target.checked)}
+                          // Com Liberado marcado, o Avaliado fica travado (desmarque Liberado antes).
+                          disabled={!podeAnalisar || ocupado !== null || !!x.liberadaEm}
+                          onChange={(e) => marcar(x, 'analisada', e.target.checked)}
                           title={
                             x.analisadaEm
-                              ? `Analisada por ${x.analisadaPorNome || '—'} em ${new Date(x.analisadaEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}`
+                              ? `Avaliado por ${x.analisadaPorNome || '—'} em ${quando(x.analisadaEm)}`
                               : podeAnalisar
-                                ? 'Marcar como analisada'
-                                : 'Ainda não analisada. Só o administrador do Agendamento ou o Operador + Fiscal marca.'
+                                ? 'Marcar como avaliado'
+                                : `Ainda não avaliado. ${SO_FISCAL}`
                           }
-                          aria-label={`Devolução de ${fmtData(x.data)} da NF ${x.nf ?? '—'} analisada`}
+                          aria-label={`Devolução de ${fmtData(x.data)} da NF ${x.nf ?? '—'} avaliada`}
+                        />
+                      )}
+                    </td>
+                    <td className={d.colAnalisada}>
+                      {n === 0 && (
+                        <input
+                          type="checkbox"
+                          checked={!!x.liberadaEm}
+                          // Só libera o que já foi avaliado.
+                          disabled={!podeAnalisar || ocupado !== null || !x.analisadaEm}
+                          onChange={(e) => marcar(x, 'liberada', e.target.checked)}
+                          title={
+                            x.liberadaEm
+                              ? `Liberado por ${x.liberadaPorNome || '—'} em ${quando(x.liberadaEm)}`
+                              : !podeAnalisar
+                                ? `Ainda não liberado. ${SO_FISCAL}`
+                                : x.analisadaEm
+                                  ? 'Marcar como liberado'
+                                  : 'Marque Avaliado antes de Liberado.'
+                          }
+                          aria-label={`Devolução de ${fmtData(x.data)} da NF ${x.nf ?? '—'} liberada`}
                         />
                       )}
                     </td>

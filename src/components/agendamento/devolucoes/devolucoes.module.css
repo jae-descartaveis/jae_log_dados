@@ -7,7 +7,7 @@
 .primeiraLinha td {
   border-top: 2px solid var(--borda-forte);
 }
-/* Coluna Analisada, na extrema direita (04/12/2026). */
+/* Colunas Avaliado e Liberado, na extrema direita (04/12 e 07/12/2026). */
 .colAnalisada {
   width: 1%;
   text-align: center;

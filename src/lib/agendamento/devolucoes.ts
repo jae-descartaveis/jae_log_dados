@@ -26,12 +26,18 @@ export interface Devolucao {
   nf: number | null;
   fornecedor: string;
   itens: ItemDevolucao[];
-  /** Marcada como analisada (administrador ou Operador + Fiscal, 04/12/2026); null = ainda não. */
+  /** "Avaliado" na tela (antes "Analisada"; administrador ou Operador + Fiscal, 04/12/2026); null = ainda não. */
   analisadaEm: string | null;
   analisadaPorNome: string | null;
+  /** "Liberado" (07/12/2026): mesmo perfil, só depois de avaliada; null = ainda não. */
+  liberadaEm: string | null;
+  liberadaPorNome: string | null;
 }
 
-/** Quem marca a devolução como analisada: administrador do Agendamento ou Operador + Fiscal (04/12/2026). */
+/** Caixas de seleção da devolução marcadas pelos fiscais (07/12/2026). */
+export type MarcaDevolucao = 'analisada' | 'liberada';
+
+/** Quem marca Avaliado e Liberado: administrador do Agendamento ou Operador + Fiscal (04/12/2026). */
 export const podeAnalisarDevolucao = (u: { papel: string; fiscalAgendamento: boolean }) => u.papel === 'admin' || u.fiscalAgendamento;
 
 /** Dados da NF-e para o PDF (cabeçalho, itens e totais), lidos de ag_nfe e ag_nfe_itens. */
