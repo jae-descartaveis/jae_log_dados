@@ -2,12 +2,14 @@ import { unstable_cache } from 'next/cache';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { PainelCompras } from '@/components/compras/PainelCompras';
+import { SeletorReferencia } from '@/components/compras/SeletorReferencia';
+import d from '@/components/monitoramento/dashboard/dashboard.module.css';
 import { Topo } from '@/components/comum/Topo';
 import s from '@/components/comum/pagina.module.css';
 import p from '@/components/comum/painel.module.css';
 import { calcularCompras, opcoesReferencia } from '@/lib/compras/calculo';
-import { hojeSP } from '@/lib/compras/coleta';
-import type { OpcoesReferencia, Referencia } from '@/lib/compras/tipos';
+import { hojeSP, somarDiasIso } from '@/lib/compras/coleta';
+import { DIAS_DETALHADOS, type OpcoesReferencia, type Referencia } from '@/lib/compras/tipos';
 import { supabaseAdmin, usuarioCompras } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
@@ -33,14 +35,31 @@ export default async function PaginaCompras({ searchParams }: { searchParams: Pr
   if (!usuario) redirect('/inicio');
   const hoje = hojeSP();
   const { dia, mes } = await searchParams;
-  // Dia ou mês escolhido (07/12/2026): só vale o que está na lista de opções; o resto cai no dia de hoje.
+  // Dia ou mês escolhido (07/12/2026). Dia: qualquer data do calendário dentro dos últimos 60 dias; se não houver
+  // estoque guardado nela, a tela avisa e mantém o calendário. Mês: só os que têm estoque guardado.
   const opcoes = await opcoesGuardadas(hoje).catch((): OpcoesReferencia => ({ dias: [], meses: [] }));
+  const diaValido = !!dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) && !Number.isNaN(Date.parse(dia)) && dia <= hoje && dia > somarDiasIso(hoje, -DIAS_DETALHADOS);
   const ref: Referencia =
-    dia && dia !== hoje && opcoes.dias.includes(dia)
-      ? { tipo: 'dia', valor: dia }
+    diaValido && dia !== hoje
+      ? { tipo: 'dia', valor: dia! }
       : mes && opcoes.meses.includes(mes)
         ? { tipo: 'mes', valor: mes }
         : { tipo: 'dia', valor: hoje };
+  if (ref.tipo === 'dia' && ref.valor !== hoje && !opcoes.dias.includes(ref.valor))
+    return (
+      <>
+        <Topo usuario={usuario} ativo="cpInicio" sistema="compras" />
+        <div className={d.filtros}>
+          <SeletorReferencia referencia={ref} hoje={hoje} opcoes={opcoes} />
+        </div>
+        <main className={s.pagina}>
+          <p className={s.sub}>
+            Não há estoque guardado para {ref.valor.split('-').reverse().join('/')} (a coleta não rodou nesse dia, ou o dia é de antes do início da
+            coleta). {opcoes.dias.length ? `Dias com dados: ${opcoes.dias.map((x) => x.slice(8, 10) + '/' + x.slice(5, 7)).join(', ')}.` : ''}
+          </p>
+        </main>
+      </>
+    );
   let erro = '';
   const dados = await calcularGuardado(hoje, ref).catch((e) => {
     erro = e instanceof Error ? e.message : String(e);

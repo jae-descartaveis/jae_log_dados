@@ -14,3 +14,21 @@
   height: 10px;
   display: inline-block;
 }
+
+/* Calendário do dia (07/12/2026): mesmo tamanho e borda dos selects da barra de filtros. */
+.data {
+  height: 34px;
+  min-width: 150px;
+  padding: 0 8px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 0;
+  background: var(--superficie);
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+}
+.data:focus {
+  outline: none;
+  border: 2px solid var(--jae-teal);
+  padding: 0 7px;
+}
