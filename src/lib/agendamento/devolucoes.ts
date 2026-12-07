@@ -29,23 +29,7 @@ export interface Devolucao {
   /** Marcada como analisada (administrador ou Operador + Fiscal, 04/12/2026); null = ainda não. */
   analisadaEm: string | null;
   analisadaPorNome: string | null;
-  /** Descida (07/12/2026): PDFs revisados que voltaram para esta devolução, do mais novo para o mais antigo. */
-  retornos: RetornoDevolucao[];
 }
-
-/** Descida (07/12/2026): PDF revisado anexado a uma devolução que subiu. O arquivo fica no Storage. */
-export interface RetornoDevolucao {
-  id: number;
-  nomeArquivo: string;
-  tamanho: number;
-  observacao: string;
-  enviadoEm: string;
-  enviadoPor: string | null;
-  usuarioNome: string;
-}
-
-/** Tamanho máximo do PDF revisado (o mesmo limite do bucket, migração 0039). */
-export const RETORNO_MAX_BYTES = 20 * 1024 * 1024;
 
 /** Quem marca a devolução como analisada: administrador do Agendamento ou Operador + Fiscal (04/12/2026). */
 export const podeAnalisarDevolucao = (u: { papel: string; fiscalAgendamento: boolean }) => u.papel === 'admin' || u.fiscalAgendamento;

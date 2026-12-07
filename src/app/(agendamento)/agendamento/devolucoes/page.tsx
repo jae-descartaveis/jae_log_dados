@@ -41,7 +41,7 @@ export default async function PaginaDevolucoes({ searchParams }: { searchParams:
   return (
     <>
       <Topo usuario={usuario} ativo="devolucoes" sistema="agendamento" />
-      <Devolucoes hoje={hojeSP()} podeEditar={podeEditar} podeAnalisar={podeAnalisarDevolucao(usuario)} nova={nova} erroNova={erroNova} usuarioId={usuario.id} admin={usuario.papel === 'admin'} />
+      <Devolucoes hoje={hojeSP()} podeEditar={podeEditar} podeAnalisar={podeAnalisarDevolucao(usuario)} nova={nova} erroNova={erroNova} />
     </>
   );
 }

@@ -89,13 +89,9 @@ export async function DELETE(req: Request) {
   if (usuario.papel === 'leitor') return NextResponse.json({ erro: SEM_PERMISSAO }, { status: 403 });
   const id = Number(new URL(req.url).searchParams.get('id'));
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ erro: 'Devolução inválida.' }, { status: 400 });
-  const sb = supabaseAdmin();
-  // PDFs revisados (descida, 07/12/2026): os registros caem junto (cascade); os arquivos saem do Storage.
-  const { data: retornos } = await sb.from('ag_devolucoes_retornos').select('caminho').eq('devolucao_id', id);
-  const { data, error } = await sb.from('ag_devolucoes').delete().eq('id', id).select('id');
+  const { data, error } = await supabaseAdmin().from('ag_devolucoes').delete().eq('id', id).select('id');
   if (error) return NextResponse.json({ erro: error.message }, { status: 500 });
   if (!data?.length) return NextResponse.json({ erro: 'Devolução não encontrada.' }, { status: 404 });
-  if (retornos?.length) await sb.storage.from('devolucoes').remove(retornos.map((r) => r.caminho));
   return NextResponse.json({ ok: true });
 }
 

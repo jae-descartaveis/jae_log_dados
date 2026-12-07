@@ -9,7 +9,6 @@ import { descricaoCurta, fmtQtd, type Devolucao, type ItemParaDevolver, type Not
 import { fmtData, somarDias } from '@/lib/agendamento/regras';
 import s from '../agendamento.module.css';
 import m from '../movimentacao/movimentacao.module.css';
-import { Descida } from './Descida';
 import { DocumentoDevolucao } from './DocumentoDevolucao';
 import d from './devolucoes.module.css';
 
@@ -33,14 +32,9 @@ export function Devolucoes({
   podeAnalisar,
   nova,
   erroNova,
-  usuarioId,
-  admin,
 }: {
   hoje: string;
   podeEditar: boolean;
-  /** Descida (07/12/2026): quem anexou ou o administrador remove o PDF revisado. */
-  usuarioId: string;
-  admin: boolean;
   /** Administrador ou Operador + Fiscal: marca a devolução como analisada (04/12/2026). */
   podeAnalisar: boolean;
   nova: DevolucaoNova | null;
@@ -54,8 +48,6 @@ export function Devolucoes({
   const [popup, setPopup] = useState<DevolucaoNova | null>(nova);
   const [aberta, setAberta] = useState<{ devolucao: Devolucao; nota: NotaDevolucao | null; avisoSig: string } | null>(null);
   const [ocupado, setOcupado] = useState<number | null>(null);
-  /** Subida: devolução registrada, vai para revisão. Descida: o PDF revisado que volta (07/12/2026). */
-  const [aba, setAba] = useState<'subida' | 'descida'>('subida');
 
   const buscar = useCallback(async (de: string, ate: string) => {
     setLista(null);
@@ -178,21 +170,9 @@ export function Devolucoes({
         <div>
           <h1 className={s.titulo}>Devoluções</h1>
           <p className={s.sub}>
-            {aba === 'subida'
-              ? 'Itens devolvidos ao fornecedor, enviados para revisão. Para registrar, abra os itens da NF no Recebimento e clique em Devolução de Item.'
-              : 'PDFs revisados que voltaram. Anexe o PDF e escolha a devolução que subiu.'}
+            Itens devolvidos ao fornecedor. Para registrar, abra os itens da NF no Recebimento e clique em Devolução de Item.
           </p>
         </div>
-      </div>
-
-      <div className={d.abas} role="tablist" aria-label="Subida e descida">
-        <button type="button" role="tab" className={d.aba} aria-selected={aba === 'subida'} onClick={() => setAba('subida')}>
-          Subida
-        </button>
-        <button type="button" role="tab" className={d.aba} aria-selected={aba === 'descida'} onClick={() => setAba('descida')}>
-          Descida
-          {lista && <span title="Aguardando o PDF revisado neste período">{lista.filter((x) => !x.retornos.length).length}</span>}
-        </button>
       </div>
 
       <form
@@ -220,87 +200,83 @@ export function Devolucoes({
 
       {erro && <div className={p.erro}>{erro}</div>}
 
-      {aba === 'descida' ? (
-        <Descida lista={lista} usuarioId={usuarioId} admin={admin} onMudou={(x) => setLista((l) => (l ?? []).map((y) => (y.id === x.id ? x : y)))} />
-      ) : (
-        <div className={s.tabelaCaixa} style={{ minHeight: 0, maxHeight: 'none' }}>
-          <table className={s.tabela}>
-            <thead>
-              <tr>
-                <th>Data da devolução</th>
-                <th>NF</th>
-                <th>Fornecedor</th>
-                <th>Item</th>
-                <th data-num>Quantidade</th>
-                <th>Unidade</th>
-                <th>Motivo</th>
-                <th aria-label="Ações" />
-                <th className={d.colAnalisada}>Analisada</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(lista ?? []).map((x) => (
-                <Fragment key={x.id}>
-                  {x.itens.map((i, n) => (
-                    <tr key={i.nItem} className={n === 0 ? d.primeiraLinha : undefined}>
-                      <td>{n === 0 ? fmtData(x.data) : ''}</td>
-                      <td className="mono">{n === 0 ? (x.nf ?? '—') : ''}</td>
-                      <td className={d.texto} title={x.fornecedor}>
-                        {n === 0 ? x.fornecedor : ''}
-                      </td>
-                      <td className={d.texto} title={i.descricao}>
-                        {descricaoCurta(i.descricao)}
-                      </td>
-                      <td data-num>{fmtQtd(i.quantidade)}</td>
-                      <td>{i.unidade}</td>
-                      <td className={d.texto} title={i.motivo}>
-                        {i.motivo}
-                      </td>
-                      <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                        {n === 0 && (
-                          <>
-                            <button className={p.botao} onClick={() => abrirPdf(x.id)} disabled={ocupado !== null}>
-                              <DocumentPdf size={16} /> Ver PDF
-                            </button>
-                            {podeEditar && (
-                              <>
-                                {' '}
-                                <button className={p.botao} onClick={() => apagar(x)} disabled={ocupado !== null} aria-label={`Apagar a devolução de ${fmtData(x.data)}`} title="Apagar">
-                                  <TrashCan size={16} />
-                                </button>
-                              </>
-                            )}
-                          </>
-                        )}
-                      </td>
-                      <td className={d.colAnalisada}>
-                        {n === 0 && (
-                          <input
-                            type="checkbox"
-                            checked={!!x.analisadaEm}
-                            disabled={!podeAnalisar || ocupado !== null}
-                            onChange={(e) => analisar(x, e.target.checked)}
-                            title={
-                              x.analisadaEm
-                                ? `Analisada por ${x.analisadaPorNome || '—'} em ${new Date(x.analisadaEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}`
-                                : podeAnalisar
-                                  ? 'Marcar como analisada'
-                                  : 'Ainda não analisada. Só o administrador do Agendamento ou o Operador + Fiscal marca.'
-                            }
-                            aria-label={`Devolução de ${fmtData(x.data)} da NF ${x.nf ?? '—'} analisada`}
-                          />
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-          {lista === null && <div className={s.vazio}>Lendo as devoluções…</div>}
-          {lista !== null && lista.length === 0 && <div className={s.vazio}>Nenhuma devolução neste período.</div>}
-        </div>
-      )}
+      <div className={s.tabelaCaixa} style={{ minHeight: 0, maxHeight: 'none' }}>
+        <table className={s.tabela}>
+          <thead>
+            <tr>
+              <th>Data da devolução</th>
+              <th>NF</th>
+              <th>Fornecedor</th>
+              <th>Item</th>
+              <th data-num>Quantidade</th>
+              <th>Unidade</th>
+              <th>Motivo</th>
+              <th aria-label="Ações" />
+              <th className={d.colAnalisada}>Analisada</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(lista ?? []).map((x) => (
+              <Fragment key={x.id}>
+                {x.itens.map((i, n) => (
+                  <tr key={i.nItem} className={n === 0 ? d.primeiraLinha : undefined}>
+                    <td>{n === 0 ? fmtData(x.data) : ''}</td>
+                    <td className="mono">{n === 0 ? (x.nf ?? '—') : ''}</td>
+                    <td className={d.texto} title={x.fornecedor}>
+                      {n === 0 ? x.fornecedor : ''}
+                    </td>
+                    <td className={d.texto} title={i.descricao}>
+                      {descricaoCurta(i.descricao)}
+                    </td>
+                    <td data-num>{fmtQtd(i.quantidade)}</td>
+                    <td>{i.unidade}</td>
+                    <td className={d.texto} title={i.motivo}>
+                      {i.motivo}
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                      {n === 0 && (
+                        <>
+                          <button className={p.botao} onClick={() => abrirPdf(x.id)} disabled={ocupado !== null}>
+                            <DocumentPdf size={16} /> Ver PDF
+                          </button>
+                          {podeEditar && (
+                            <>
+                              {' '}
+                              <button className={p.botao} onClick={() => apagar(x)} disabled={ocupado !== null} aria-label={`Apagar a devolução de ${fmtData(x.data)}`} title="Apagar">
+                                <TrashCan size={16} />
+                              </button>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </td>
+                    <td className={d.colAnalisada}>
+                      {n === 0 && (
+                        <input
+                          type="checkbox"
+                          checked={!!x.analisadaEm}
+                          disabled={!podeAnalisar || ocupado !== null}
+                          onChange={(e) => analisar(x, e.target.checked)}
+                          title={
+                            x.analisadaEm
+                              ? `Analisada por ${x.analisadaPorNome || '—'} em ${new Date(x.analisadaEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}`
+                              : podeAnalisar
+                                ? 'Marcar como analisada'
+                                : 'Ainda não analisada. Só o administrador do Agendamento ou o Operador + Fiscal marca.'
+                          }
+                          aria-label={`Devolução de ${fmtData(x.data)} da NF ${x.nf ?? '—'} analisada`}
+                        />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+        {lista === null && <div className={s.vazio}>Lendo as devoluções…</div>}
+        {lista !== null && lista.length === 0 && <div className={s.vazio}>Nenhuma devolução neste período.</div>}
+      </div>
 
       {popup && (
         <PopupDevolucao
