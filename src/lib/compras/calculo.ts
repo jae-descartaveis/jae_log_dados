@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { DIAS_DETALHADOS, FORA_DO_TODOS, SEM_COMPRADOR, type Curva, type DadosCompras, type ItemCompras, type OpcoesReferencia, type Posicao, type Referencia } from './tipos';
+import { DIAS_DETALHADOS, FORA_DO_TODOS, SEM_COMPRADOR, type Curva, type DadosCompras, type ItemCompras, type OpcoesReferencia, type Posicao, type Referencia, type Chegada } from './tipos';
 
 /**
  * Cálculo do Compras (07/12/2026), feito ao abrir a tela (cerca de 1.700 grupos: rápido). Lê as tabelas cp_
@@ -33,6 +33,7 @@ const CHAVE: Record<string, string[]> = {
   cp_vendas_mes: ['mes', 'codigo'],
   cp_vendas_dia: ['data', 'codigo'],
   cp_feriados: ['data'],
+  cp_fornecedores: ['codigo'],
 };
 
 /** Todas as linhas de uma consulta, em páginas de 1.000 (limite do banco), lidas em paralelo e em ordem fixa. */
@@ -73,6 +74,7 @@ interface Cad {
   codigo: string;
   codigo_compras: number;
   comprador: string | null;
+  prazo_dias: number | null;
   observacao: string | null;
   fornecedor: string | null;
   familia: string | null;
@@ -98,21 +100,22 @@ export async function calcularCompras(sb: SupabaseClient, hoje: string, ref: Ref
   const dataEstoque = (ultimoEstoque?.data as string | undefined) ?? null;
   if (!dataEstoque && diaRef !== hoje) throw new Error(`Não há estoque guardado para ${ref.valor.split('-').reverse().join('/')}.`);
 
-  const [cadastro, produtos, estoque, pendentes, vendasMes, vendasHoje, feriados, coleta, importacao] = await Promise.all([
-    todas<Cad>(sb, 'cp_cadastro', 'codigo,codigo_compras,comprador,observacao,fornecedor,familia'),
+  const [cadastro, produtos, estoque, pendentes, vendasMes, vendasHoje, feriados, fornecedores, coleta, importacao] = await Promise.all([
+    todas<Cad>(sb, 'cp_cadastro', 'codigo,codigo_compras,comprador,prazo_dias,observacao,fornecedor,familia'),
     todas<{ codigo: string; descricao: string; custo_aquisicao: number | null; ultima_entrada: string | null; ultima_venda: string | null }>(
       sb,
       'cp_produtos',
       'codigo,descricao,custo_aquisicao,ultima_entrada,ultima_venda',
     ),
     dataEstoque ? todas<{ codigo: string; estoque: number }>(sb, 'cp_estoque', 'codigo,estoque', (q) => q.eq('data', dataEstoque)) : Promise.resolve([]),
-    todas<{ codigo: string | null; saldo: number; previsao: string | null }>(sb, 'cp_pendentes', 'codigo,saldo,previsao'),
+    todas<{ codigo: string | null; saldo: number; previsao: string | null; fornecedor_cod: number | null }>(sb, 'cp_pendentes', 'codigo,saldo,previsao,fornecedor_cod'),
     todas<{ mes: string; codigo: string; quantidade: number; valor: number }>(sb, 'cp_vendas_mes', 'mes,codigo,quantidade,valor', (q) => q.gte('mes', mesesIni[0])),
     // Dias do "mês atual" depois do corte (o próprio dia escolhido em diante): saem da coluna do mês.
     corte >= fimMes
       ? Promise.resolve([])
       : todas<{ codigo: string; quantidade: number }>(sb, 'cp_vendas_dia', 'codigo,quantidade', (q) => q.gt('data', corte).lte('data', fimMes)),
     todas<{ data: string }>(sb, 'cp_feriados', 'data'),
+    todas<{ codigo: number; razao: string; fantasia: string }>(sb, 'cp_fornecedores', 'codigo,razao,fantasia'),
     sb.from('cp_coletas').select('fim').eq('ok', true).order('id', { ascending: false }).limit(1).maybeSingle(),
     sb.from('cp_cadastro_importacoes').select('em,arquivo,itens').order('id', { ascending: false }).limit(1).maybeSingle(),
   ]);
@@ -132,6 +135,7 @@ export async function calcularCompras(sb: SupabaseClient, hoje: string, ref: Ref
     media: contar(mesDe(diaRef, -3), corte), // 3 meses fechados + mês atual até o corte (véspera)
     mesPassados: contar(m0, corte),
     mes: contar(m0, fimMes),
+    porMes: mesesIni.map((m) => contar(m, somarDias(mesDe(m, 1), -1))),
   };
 
   const prod = new Map(produtos.map((p) => [p.codigo, p]));
@@ -147,6 +151,7 @@ export async function calcularCompras(sb: SupabaseClient, hoje: string, ref: Ref
   // Vendas por item e mês (o mês atual só até o corte: sem o dia escolhido nem os seguintes).
   const iMes = new Map(mesesIni.map((m, i) => [m, i]));
   const vend = new Map<string, number[]>();
+  const vendR = new Map<string, number[]>();
   const valor = new Map<string, number>();
   for (const v of vendasMes) {
     const i = iMes.get(v.mes);
@@ -154,11 +159,20 @@ export async function calcularCompras(sb: SupabaseClient, hoje: string, ref: Ref
     const l = vend.get(v.codigo) ?? Array(7).fill(0);
     l[i] += Number(v.quantidade);
     vend.set(v.codigo, l);
+    const r = vendR.get(v.codigo) ?? Array(7).fill(0);
+    r[i] += Number(v.valor);
+    vendR.set(v.codigo, r);
     valor.set(v.codigo, (valor.get(v.codigo) ?? 0) + Number(v.valor));
   }
+  // Dias depois do corte: saem da quantidade e, proporcionalmente ao preço médio do mês, do valor.
   for (const v of vendasHoje) {
     const l = vend.get(v.codigo);
-    if (l) l[6] = Math.max(0, l[6] - Number(v.quantidade));
+    if (!l) continue;
+    const q = Number(v.quantidade);
+    const r = vendR.get(v.codigo)!;
+    const preco = l[6] > 0 ? r[6] / l[6] : 0;
+    l[6] = Math.max(0, l[6] - q);
+    r[6] = Math.max(0, r[6] - q * preco);
   }
 
   // Grupos IQS (Código Compras).
@@ -168,6 +182,7 @@ export async function calcularCompras(sb: SupabaseClient, hoje: string, ref: Ref
   const itens: (ItemCompras & { _valor: number })[] = [];
   for (const [grupo, membros] of grupos) {
     const vendas = Array(7).fill(0) as number[];
+    const vendasValor = Array(7).fill(0) as number[];
     let estoqueG = 0;
     let estoqueValor = 0;
     let pendG = 0;
@@ -182,6 +197,7 @@ export async function calcularCompras(sb: SupabaseClient, hoje: string, ref: Ref
       pendG += pend.get(m.codigo) ?? 0;
       valorG += valor.get(m.codigo) ?? 0;
       (vend.get(m.codigo) ?? []).forEach((q, i) => (vendas[i] += q));
+      (vendR.get(m.codigo) ?? []).forEach((q, i) => (vendasValor[i] += q));
       const c = chegada.get(m.codigo);
       if (c && (!chegadaG || c < chegadaG)) chegadaG = c;
       const p = prod.get(m.codigo);
@@ -231,6 +247,8 @@ export async function calcularCompras(sb: SupabaseClient, hoje: string, ref: Ref
     }
 
     const comprar = posicao !== 'VENDA CASADA' && media > 0 && diasComPendentes! < LEAD_TIME;
+    const diaTela = fechado ? fimMes : diaRef;
+    const semVendaDias = ultimaVenda ? Math.max(0, Math.round((Date.parse(diaTela) - Date.parse(ultimaVenda)) / 864e5)) : null;
     itens.push({
       grupo,
       codigo: exibido.codigo,
@@ -249,6 +267,12 @@ export async function calcularCompras(sb: SupabaseClient, hoje: string, ref: Ref
       diasEstoque,
       diasComPendentes,
       vendas,
+      vendasValor: vendasValor.map((v) => Math.round(v * 100) / 100),
+      mesesComVenda,
+      mediaBase,
+      comparado: x,
+      leadTime: membros.find((m) => m.prazo_dias)?.prazo_dias ?? null,
+      semVendaDias,
       projecao,
       comprar,
       sugestao: comprar ? Math.max(0, Math.ceil(media * LEAD_TIME - estoqueG - pendG)) : 0,
@@ -270,6 +294,31 @@ export async function calcularCompras(sb: SupabaseClient, hoje: string, ref: Ref
     i.curva = curva;
   }
 
+  // Previsão de chegada: linhas de pedido em aberto de itens do cadastro, de hoje em diante (pendentes são os de agora).
+  const grupoDe = new Map(cadastro.map((c) => [c.codigo, c.codigo_compras]));
+  const itemDo = new Map(itens.map((i) => [i.grupo, i]));
+  // Nome fantasia, ou a razão social quando o fantasia vem vazio ou mascarado ("********") do SIG.
+  const valido = (t: string | null) => (t && !/^[*\s]*$/.test(t) ? t.trim() : '');
+  const nomeForn = new Map(fornecedores.map((f) => [f.codigo, valido(f.fantasia) || valido(f.razao)]));
+  const chegadas: Chegada[] = [];
+  for (const p of pendentes) {
+    if (!p.codigo || !p.previsao || p.previsao < hoje || Number(p.saldo) <= 0) continue;
+    const g = grupoDe.get(p.codigo);
+    const it = g === undefined ? undefined : itemDo.get(g);
+    if (!it) continue;
+    chegadas.push({
+      data: p.previsao,
+      codigo: p.codigo,
+      grupo: it.grupo,
+      descricao: prod.get(p.codigo)?.descricao?.trim() || p.codigo,
+      comprador: it.comprador,
+      familia: it.familia,
+      fornecedor: (p.fornecedor_cod ? nomeForn.get(p.fornecedor_cod) : '') || it.fornecedor,
+      quantidade: Number(p.saldo),
+    });
+  }
+  chegadas.sort((a, b) => a.data.localeCompare(b.data) || a.descricao.localeCompare(b.descricao, 'pt-BR'));
+
   const nomes = [...new Set(itens.map((i) => i.comprador))];
   const compradores = [
     ...nomes.filter((c) => c !== SEM_COMPRADOR && !FORA_DO_TODOS.includes(c)).sort((a, b) => a.localeCompare(b, 'pt-BR')),
@@ -286,6 +335,8 @@ export async function calcularCompras(sb: SupabaseClient, hoje: string, ref: Ref
     compradores,
     itens: itens.map(({ _valor, ...i }) => i).sort((a, b) => a.descricao.localeCompare(b.descricao, 'pt-BR')),
     diasUteis,
+    atipicaMesAtual: diasUteis.mesPassados > 5,
+    chegadas,
     ultimaColeta: (coleta.data?.fim as string | undefined) ?? null,
     ultimoCadastro: importacao.data ? { em: importacao.data.em as string, arquivo: importacao.data.arquivo as string, itens: Number(importacao.data.itens) } : null,
   };

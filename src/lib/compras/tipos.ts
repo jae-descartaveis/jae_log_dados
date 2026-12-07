@@ -44,6 +44,17 @@ export interface ItemCompras {
   diasComPendentes: number | null;
   /** Unidades vendidas nos meses da tela (o último é o mês atual, parcial). */
   vendas: number[];
+  /** Valor vendido (R$) nos mesmos meses. */
+  vendasValor: number[];
+  /** Meses com venda, dos 7. */
+  mesesComVenda: number;
+  /** Venda atípica: média dos meses de base e o valor comparado (projeção do mês atual ou último mês fechado). */
+  mediaBase: number;
+  comparado: number;
+  /** Prazo de movimentação do comprador na planilha ("Ana / 25 dias"), mostrado como LT na lista de compra. */
+  leadTime: number | null;
+  /** Dias desde a última venda (até o dia da tela). */
+  semVendaDias: number | null;
   /** Mês atual projetado (vendido até ontem ÷ dias úteis passados × dias úteis do mês). */
   projecao: number;
   comprar: boolean;
@@ -55,6 +66,18 @@ export interface ItemCompras {
   ultimaVenda: string | null;
   /** Próxima chegada prevista (de hoje em diante). */
   chegada: string | null;
+}
+
+/** Linha de pedido em aberto com previsão de entrega (código do cadastro). */
+export interface Chegada {
+  data: string;
+  codigo: string;
+  grupo: number;
+  descricao: string;
+  comprador: string;
+  familia: string;
+  fornecedor: string;
+  quantidade: number;
 }
 
 /** O que o painel mostra (07/12/2026): um dia (AAAA-MM-DD) ou um mês (AAAA-MM). */
@@ -77,8 +100,12 @@ export interface DadosCompras {
   meses: string[];
   compradores: string[];
   itens: ItemCompras[];
-  /** Dias úteis: do período da média, passados no mês atual e do mês atual inteiro. */
-  diasUteis: { media: number; mesPassados: number; mes: number };
+  /** Dias úteis: do período da média, passados no mês atual, do mês atual inteiro e de cada um dos 7 meses. */
+  diasUteis: { media: number; mesPassados: number; mes: number; porMes: number[] };
+  /** Venda atípica: true = projeção do mês atual × 6 fechados; false = último fechado × 5 anteriores (até o 5º dia útil). */
+  atipicaMesAtual: boolean;
+  /** Linhas de pedido em aberto com previsão de hoje em diante (Previsão de chegada). */
+  chegadas: Chegada[];
   ultimaColeta: string | null;
   ultimoCadastro: { em: string; arquivo: string; itens: number } | null;
 }

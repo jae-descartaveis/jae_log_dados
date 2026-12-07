@@ -32,3 +32,144 @@
   border: 2px solid var(--jae-teal);
   padding: 0 7px;
 }
+
+/* Tabelas do Compras (07/12/2026): ferramentas, ordenação e linha de filtros (TabelaCompras.tsx). */
+.ferramentas {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 8px;
+}
+.ferramenta {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  color: var(--texto-sec);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ferramenta:hover {
+  color: var(--texto);
+}
+.ferramenta[data-on] {
+  border-color: var(--teal-700);
+  color: var(--teal-700);
+}
+.aviso {
+  font-size: 12px;
+  color: var(--texto-sec);
+  margin-right: auto;
+}
+.tabela th.ordenavel {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.seta {
+  font-style: normal;
+  font-size: 10px;
+  margin-left: 4px;
+  color: var(--texto-sec);
+}
+.linhaFiltro th {
+  padding: 4px 6px;
+  background: var(--superficie);
+}
+.linhaFiltro input,
+.linhaFiltro select {
+  width: 100%;
+  min-width: 56px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--borda);
+  border-radius: 0;
+  background: var(--superficie);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 400;
+}
+.linhaFiltro [data-on] {
+  border-color: var(--teal-700);
+  background: #eef7f5;
+}
+.clicavel {
+  cursor: pointer;
+}
+.total td {
+  font-weight: 700;
+  border-top: 2px solid var(--borda-forte);
+}
+.rodape {
+  font-size: 12px;
+  color: var(--texto-sec);
+  padding: 8px 0 0;
+}
+
+/* Etiquetas: posição cheia (Critério do encalhe) e "Sem pedido" em contorno. */
+.tag {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+  white-space: nowrap;
+}
+.semPedido {
+  display: inline-block;
+  padding: 0 5px;
+  margin-left: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid var(--borda-forte);
+  color: var(--texto-sec);
+  white-space: nowrap;
+}
+
+/* Barra de posição na tabela de famílias. */
+.barraPos {
+  display: flex;
+  width: 120px;
+  height: 10px;
+  background: var(--borda);
+}
+.barraPos i {
+  display: block;
+  height: 100%;
+}
+
+.sobe {
+  color: #b42318;
+  font-weight: 600;
+}
+.desce {
+  color: #0b7366;
+  font-weight: 600;
+}
+.secao {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+  margin: 8px 0 -4px;
+}
+.premissas {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--texto-sec);
+}
+.premissas p {
+  margin: 0 0 8px;
+}
+
+/* Filtro de família que vale para a aba Ações de compra inteira. */
+.filtroAba {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
