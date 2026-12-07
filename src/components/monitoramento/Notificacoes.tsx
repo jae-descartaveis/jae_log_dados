@@ -3,6 +3,7 @@
 import { Close, Notification, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useIntervaloVisivel } from '@/components/comum/useIntervaloVisivel';
 import type { Notificacao } from '@/app/api/monitoramento/notificacoes/route';
 import { textoDivergencia, type DivergenciaDia } from '@/lib/monitoramento/dados/conferencia-devolucoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
@@ -53,10 +54,9 @@ export function Notificacoes({ usuarioId }: { usuarioId: string }) {
     } catch {
       /* armazenamento indisponível: tudo aparece como novo */
     }
-    carregar();
-    const t = setInterval(carregar, 5 * 60_000); // revisa a cada 5 min
-    return () => clearInterval(t);
-  }, [carregar, chaveVisto, chaveDivs]);
+  }, [chaveVisto, chaveDivs]);
+  // Revisa a cada 5 min, só com a aba visível (07/12/2026).
+  useIntervaloVisivel(carregar, 5 * 60_000);
 
   useEffect(() => {
     if (!aberto) return;

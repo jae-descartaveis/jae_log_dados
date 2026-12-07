@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { gravarCadastro, validarLinhas } from '@/lib/compras/cadastro';
 import { supabaseAdmin, usuarioCompras } from '@/lib/supabase/servidor';
 
@@ -12,6 +12,7 @@ export async function salvarCadastro(linhas: unknown, arquivo: string): Promise<
   if (!usuario || usuario.papel === 'leitor') return { ok: false, erro: 'Só o operador ou o administrador do Compras importa o cadastro.' };
   try {
     const r = await gravarCadastro(supabaseAdmin(), validarLinhas(linhas), { arquivo: String(arquivo).slice(0, 200), usuario: usuario.nome });
+    revalidateTag('compras');
     revalidatePath('/compras');
     return { ok: true, ...r };
   } catch (e) {

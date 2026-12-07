@@ -4,6 +4,7 @@ import { CheckmarkOutline, Close, Notification } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useIntervaloVisivel } from '@/components/comum/useIntervaloVisivel';
 import s from '@/components/comum/notificacoes.module.css';
 import type { NotificacaoAgendamento } from '@/lib/agendamento/notificacoes';
 
@@ -29,11 +30,8 @@ export function NotificacoesAgendamento() {
     }
   }, []);
 
-  useEffect(() => {
-    carregar();
-    const t = setInterval(carregar, 60_000);
-    return () => clearInterval(t);
-  }, [carregar]);
+  // A cada 1 min, só com a aba visível (07/12/2026): o sino fica em todas as telas e abas esquecidas consumiam a noite toda.
+  useIntervaloVisivel(carregar, 60_000);
 
   useEffect(() => {
     if (!aberto) return;
