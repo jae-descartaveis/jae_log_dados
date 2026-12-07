@@ -79,7 +79,10 @@ export async function coletarCompras(sb: SupabaseClient, o: OpcoesColeta = {}): 
   const faz = (p: NonNullable<OpcoesColeta['so']>[number]) => !o.so || o.so.includes(p);
   const log = o.log ?? (() => {});
   const resumo: ResumoColeta = {};
-  const { data: reg } = await sb.from('cp_coletas').insert({ origem: o.origem ?? '' }).select('id').single();
+  if (!process.env.SIG2000_MCP_URL) throw new Error('SIG2000_MCP_URL não configurado (no GitHub: Settings → Secrets and variables → Actions).');
+  const { data: reg, error: erroReg } = await sb.from('cp_coletas').insert({ origem: o.origem ?? '' }).select('id').single();
+  // Sem o registro, nada mais grava: para já, com a causa (ex.: migração 0038 não aplicada, segredo do banco errado).
+  if (erroReg) throw new Error(`Não consegui gravar no banco (cp_coletas): ${erroReg.message}. Confira se a migração 0038 está aplicada e os segredos SUPABASE_URL / SUPABASE_SECRET_KEY.`);
   const idColeta = reg?.id as number | undefined;
   try {
     const sig = await sessaoSig();
