@@ -19,6 +19,6 @@ export async function POST(req: Request) {
   const data = new URL(req.url).searchParams.get('data') ?? hojeSP();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return NextResponse.json({ erro: 'Data inválida.' }, { status: 400 });
   const sb = supabaseAdmin();
-  const res = await sincronizarWms(sb, data);
+  const res = await sincronizarWms(sb, data, { modo: 'tela' });
   return NextResponse.json({ ...res, equipe: await lerEquipe(sb, hojeSP()) });
 }

@@ -227,11 +227,25 @@ export function contagensDoWms(lista: NfWms[]): ContagemNF[] {
   });
 }
 
+/** Limite de cada chamada ao WMS (o Protheus às vezes trava a conexão). Na tela, menor: a rota tem 30 s. */
+const LIMITE_MS = 30_000;
+const LIMITE_TELA_MS = 12_000;
+
+/** Robô: 3 tentativas com 5 s e 15 s de espera. Tela: 2 tentativas com 2 s (ela repete a cada minuto). */
+export type ModoWms = 'robo' | 'tela';
+const esperar = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+/** Token salvo em ag_wms_token, se ainda vale por mais de 2 minutos. */
+async function tokenSalvo(sb: SupabaseClient): Promise<string | null> {
+  const { data } = await sb.from('ag_wms_token').select('token, expira_em').eq('id', 1).maybeSingle();
+  return data && new Date(data.expira_em).getTime() - Date.now() > 120_000 ? (data.token as string) : null;
+}
+
 /** Token do WMS (vale 1 hora), reaproveitado entre execuções pela tabela ag_wms_token. */
-async function token(sb: SupabaseClient, renovar = false): Promise<string> {
+async function token(sb: SupabaseClient, renovar = false, recusado: string | null = null, limiteMs = LIMITE_MS): Promise<string> {
   if (!renovar) {
-    const { data } = await sb.from('ag_wms_token').select('token, expira_em').eq('id', 1).maybeSingle();
-    if (data && new Date(data.expira_em).getTime() - Date.now() > 120_000) return data.token as string;
+    const salvo = await tokenSalvo(sb);
+    if (salvo && salvo !== recusado) return salvo;
   }
   const usuario = process.env.WMS_USUARIO;
   const senha = process.env.WMS_SENHA;
@@ -240,25 +254,58 @@ async function token(sb: SupabaseClient, renovar = false): Promise<string> {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ username: usuario, password: senha }),
+    signal: AbortSignal.timeout(limiteMs),
   });
   const j = (await r.json().catch(() => ({}))) as { access_token?: string; expires_in?: number };
-  if (!r.ok || !j.access_token) throw new Error(`Login no WMS recusado (${r.status}).`);
+  if (!r.ok || !j.access_token) {
+    // Robô e telas renovam o login ao mesmo tempo (07/12/2026): se outro já renovou, usa o dele.
+    const outro = await tokenSalvo(sb);
+    if (outro && outro !== recusado) return outro;
+    throw new Error(`Login no WMS recusado (${r.status}).`);
+  }
   await sb.from('ag_wms_token').upsert({ id: 1, token: j.access_token, expira_em: new Date(Date.now() + (j.expires_in ?? 3600) * 1000).toISOString() });
   return j.access_token;
 }
 
-/** Conferências de NF de entrada de um dia (AAAA-MM-DD). */
-export async function consultarWms(sb: SupabaseClient, dia: string): Promise<NfWms[]> {
+/**
+ * Conferências de NF de entrada de um dia (AAAA-MM-DD).
+ * Até 3 tentativas (07/12/2026): o robô falhava de vez em quando na hora de renovar o login (ex.: 09:26 e 14:26 de
+ * 07/12) ou numa resposta instável do Protheus. Agora: token recusado (401) → novo login; falha de rede, tempo
+ * esgotado ou erro 5xx → espera 5 s / 15 s e tenta de novo. Erro 4xx que não seja 401 não repete.
+ */
+export async function consultarWms(sb: SupabaseClient, dia: string, modo: ModoWms = 'robo'): Promise<NfWms[]> {
+  const tentativas = modo === 'robo' ? 3 : 2;
+  const limiteMs = modo === 'robo' ? LIMITE_MS : LIMITE_TELA_MS;
   const d = dia.replace(/-/g, '');
   const url = `${API}/conferencia_nf_entrada/status?empresa=${EMPRESA}&filial=${FILIAL}&dataIni=${d}&dataFim=${d}`;
-  for (const renovar of [false, true]) {
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${await token(sb, renovar)}` }, cache: 'no-store' });
-    if (r.status === 401 && !renovar) continue;
-    if (!r.ok) throw new Error(`WMS respondeu ${r.status}.`);
-    const j = await r.json().catch(() => []);
-    return Array.isArray(j) ? (j as NfWms[]) : [];
+  let renovar = false;
+  let recusado: string | null = null;
+  let ultimoErro = 'Erro ao consultar o WMS.';
+  for (let tentativa = 1; tentativa <= tentativas; tentativa++) {
+    if (tentativa > 1) await esperar(modo === 'tela' ? 2_000 : tentativa === 2 ? 5_000 : 15_000);
+    try {
+      const t = await token(sb, renovar, recusado, limiteMs);
+      const r = await fetch(url, { headers: { Authorization: `Bearer ${t}` }, cache: 'no-store', signal: AbortSignal.timeout(limiteMs) });
+      if (r.status === 401) {
+        renovar = true;
+        recusado = t;
+        ultimoErro = 'WMS recusou o login (401).';
+        continue;
+      }
+      if (r.status >= 500) {
+        ultimoErro = `WMS respondeu ${r.status}.`;
+        continue;
+      }
+      if (!r.ok) throw Object.assign(new Error(`WMS respondeu ${r.status}.`), { definitivo: true });
+      const j = await r.json().catch(() => []);
+      return Array.isArray(j) ? (j as NfWms[]) : [];
+    } catch (e) {
+      if ((e as { definitivo?: boolean }).definitivo) throw e;
+      const msg = e instanceof Error ? (e.name === 'TimeoutError' ? `WMS não respondeu em ${limiteMs / 1000} s` : e.message) : String(e);
+      ultimoErro = msg;
+    }
   }
-  return [];
+  throw new Error(`${ultimoErro} (${tentativas} tentativas)`);
 }
 
 export interface ResultadoSincronizacao {
@@ -291,7 +338,7 @@ const horaSP = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { time
  * Consulta o WMS e grava início/fim da contagem nas notas do dia e no recebimento de cada carro.
  * `sb` precisa da chave secreta (grava nas tabelas ag_* sem passar pelo papel do usuário).
  */
-export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { forcar?: boolean } = {}): Promise<ResultadoSincronizacao> {
+export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { forcar?: boolean; modo?: ModoWms } = {}): Promise<ResultadoSincronizacao> {
   const { data: ultima } = await sb.from('ag_wms_sincronizacao').select('*').eq('dia', dia).maybeSingle();
   if (!opcoes.forcar && ultima && Date.now() - new Date(ultima.executado_em).getTime() < INTERVALO_MIN_MS) {
     return { dia, executadoEm: ultima.executado_em, pulado: true, ok: ultima.ok, nfsWms: ultima.nfs_wms, nfsCasadas: ultima.nfs_casadas, atualizadas: 0, erro: ultima.erro };
@@ -301,7 +348,7 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
   await sb.from('ag_wms_sincronizacao').upsert({ dia, executado_em: agora, ok: ultima?.ok ?? true, nfs_wms: ultima?.nfs_wms ?? 0, nfs_casadas: ultima?.nfs_casadas ?? 0, erro: ultima?.erro ?? null });
 
   try {
-    const contagens = contagensDoWms(await consultarWms(sb, dia));
+    const contagens = contagensDoWms(await consultarWms(sb, dia, opcoes.modo));
     const porNF = new Map(contagens.filter((c) => c.nf).map((c) => [c.nf, c]));
 
     const { data: ags, error: e1 } = await sb.from('ag_agendamentos').select('id, data_agenda, tipo_carga, local, estado, fornecedor').eq('data_agenda', dia).neq('estado', 'cancelado');
@@ -442,6 +489,8 @@ export async function sincronizarWms(sb: SupabaseClient, dia: string, opcoes: { 
   } catch (e) {
     const erro = e instanceof Error ? e.message : 'Erro ao consultar o WMS.';
     await sb.from('ag_wms_sincronizacao').upsert({ dia, executado_em: agora, ok: false, nfs_wms: ultima?.nfs_wms ?? 0, nfs_casadas: ultima?.nfs_casadas ?? 0, erro });
+    // Último erro do dia, que o sucesso seguinte não apaga (migração 0044; sem ela, o update falha e é ignorado).
+    await sb.from('ag_wms_sincronizacao').update({ ultimo_erro: erro, ultimo_erro_em: agora }).eq('dia', dia);
     return { dia, executadoEm: agora, pulado: false, ok: false, nfsWms: ultima?.nfs_wms ?? 0, nfsCasadas: ultima?.nfs_casadas ?? 0, atualizadas: 0, erro };
   }
 }
