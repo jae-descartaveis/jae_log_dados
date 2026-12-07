@@ -31,6 +31,13 @@ const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; ca
     href: '/compras',
     capa: '/sistemas/compras.webp',
   },
+  {
+    id: 'estoque',
+    nome: 'Estoque',
+    descricao: 'Endereçamento de picking dos galpões GP 85, GP 101 e GP 661, com descrição, estoque e último recebimento do SIG.',
+    href: '/estoque/picking',
+    capa: '/sistemas/estoque.webp',
+  },
 ];
 
 /** Tela logo depois do login: o usuário escolhe em qual sistema entrar. Só aparecem os sistemas liberados para ele. */

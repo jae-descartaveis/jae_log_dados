@@ -1,0 +1,291 @@
+/* Estoque (07/12/2026): tela Picking. Segue o DESIGN.md: cantos retos, Source Sans 3 / Source Code Pro, tokens CSS. */
+
+.cabecalho {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.cabecalho .sub {
+  margin-bottom: 0;
+}
+
+/* ---------- Abas dos galpões (DESIGN.md: sublinhado de 3px teal, sem fundo) ---------- */
+.abas {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--borda);
+  margin-bottom: 12px;
+}
+.aba {
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 8px 0;
+  margin-bottom: -1px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--texto-sec);
+  cursor: pointer;
+}
+.aba[aria-selected='true'] {
+  color: var(--texto);
+  border-bottom-color: var(--jae-teal);
+}
+
+/* ---------- Filtros ---------- */
+.filtros {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+.filtros label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.filtros input,
+.filtros select {
+  height: 34px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  padding: 0 8px;
+}
+.filtros input {
+  width: 300px;
+  max-width: 100%;
+}
+.filtros input:focus,
+.filtros select:focus {
+  outline: none;
+  border: 2px solid var(--jae-teal);
+  padding: 0 7px;
+}
+.contagem {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--texto-sec);
+  align-self: center;
+}
+
+/* ---------- Tabela ---------- */
+.tabelaCaixa {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  overflow: auto;
+  max-height: calc(100vh - 300px);
+  min-height: 240px;
+}
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.tabela th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--superficie-alt);
+  border-bottom: 1px solid var(--borda-forte);
+  height: 32px;
+  padding: 0 10px;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--texto-sec);
+}
+.tabela th[data-num],
+.tabela td[data-num] {
+  text-align: right;
+}
+.tabela td {
+  height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--borda);
+  white-space: nowrap;
+}
+.tabela td[data-num],
+.mono {
+  font-family: var(--fonte-mono);
+}
+.tabela tbody tr:hover td {
+  background: var(--teal-50);
+}
+/* Nova rua: linha mais forte em cima, para separar as ruas. */
+.tabela tr[data-nova-rua='true'] td {
+  border-top: 2px solid var(--borda-forte);
+}
+.descricao {
+  max-width: 380px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.semDado {
+  color: var(--texto-desab);
+}
+.acoes {
+  text-align: right;
+}
+.botaoIcone {
+  display: inline-flex;
+  background: none;
+  border: 0;
+  padding: 4px;
+  color: var(--texto-sec);
+  cursor: pointer;
+}
+.botaoIcone:hover:not(:disabled) {
+  color: var(--texto);
+}
+.botaoIcone[data-perigo]:hover:not(:disabled) {
+  color: var(--vermelho);
+}
+.vazio {
+  padding: 24px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--texto-sec);
+}
+
+/* Semáforo (DESIGN.md): quadrado de 10px na cor + texto em maiúsculas 11px/600. */
+.selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--fonte-sans);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.selo::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+}
+.selo[data-tipo='disponivel'] {
+  color: var(--verde);
+}
+.selo[data-tipo='repetido'] {
+  color: var(--amarelo);
+  margin-left: 8px;
+}
+
+/* ---------- Pop-up da posição ---------- */
+.modalFundo {
+  position: fixed;
+  inset: 0;
+  background: rgb(30 36 34 / 0.35);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.modal {
+  width: 560px;
+  max-width: calc(100% - 32px);
+  background: var(--superficie);
+  border: 1px solid var(--borda-forte);
+  border-top: 3px solid var(--jae-teal);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.modal h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.modal p {
+  font-size: 13px;
+  color: var(--texto-sec);
+}
+.modal label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.modal input {
+  height: 34px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  padding: 0 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.modal input:focus {
+  outline: none;
+  border: 2px solid var(--jae-teal);
+  padding: 0 7px;
+}
+.endereco {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.endereco input {
+  font-family: var(--fonte-mono);
+  text-align: right;
+}
+.campoCodigo input {
+  font-family: var(--fonte-mono);
+  width: 180px;
+}
+/* Dados do SIG ao digitar o código. */
+.produto {
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--jae-teal);
+  background: var(--superficie-alt);
+  padding: 8px 10px;
+  font-size: 13px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+}
+.produto dt {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--texto-sec);
+  align-self: center;
+}
+.produto dd {
+  margin: 0;
+}
+.produto[data-estado='erro'] {
+  border-left-color: var(--vermelho);
+  background: var(--vermelho-bg);
+  display: block;
+}
+.produto[data-estado='lendo'] {
+  display: block;
+  color: var(--texto-sec);
+}
+.modalAcoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+@media (max-width: 700px) {
+  .endereco {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .filtros input {
+    width: 100%;
+  }
+}

@@ -18,7 +18,8 @@
     "devolucoes": "tsx scripts/monitoramento/devolucoes-google.ts",
     "ocorrencias": "tsx scripts/monitoramento/ocorrencias-google.ts",
     "compras": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/compras/coletar-sig.ts",
-    "compras-cadastro": "tsx --env-file-if-exists=.env.local scripts/compras/importar-cadastro.ts"
+    "compras-cadastro": "tsx --env-file-if-exists=.env.local scripts/compras/importar-cadastro.ts",
+    "estoque-picking": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/estoque/importar-picking.ts"
   },
   "dependencies": {
     "@carbon/icons-react": "^11.53.0",

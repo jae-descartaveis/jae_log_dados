@@ -1,4 +1,4 @@
-import { Apps, Compare, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Logout, Printer, Return, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
+import { Apps, Compare, DataTable, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Logout, Printer, Return, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
 import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
@@ -11,11 +11,11 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
-type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro';
+type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estImportar';
 type Area = Sistema | 'portal';
 
-const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', portal: 'Sistemas de Logística JAE' };
-const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', compras: '/compras', portal: '/inicio' };
+const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', portal: 'Sistemas de Logística JAE' };
+const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', compras: '/compras', estoque: '/estoque/picking', portal: '/inicio' };
 
 interface Item {
   id: Secao;
@@ -55,6 +55,12 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
     return [
       { id: 'cpInicio', href: '/compras', rotulo: 'Painel', Icone: Dashboard, visivel: true },
       { id: 'cpCadastro', href: '/compras/cadastro', rotulo: 'Cadastro', Icone: Upload, visivel: papel === 'admin' || papel === 'operador' },
+    ];
+  // Estoque (07/12/2026): Picking (endereçamento dos galpões) e importação da planilha do galpão (administrador).
+  if (area === 'estoque')
+    return [
+      { id: 'estPicking', href: '/estoque/picking', rotulo: 'Picking', Icone: DataTable, visivel: true },
+      { id: 'estImportar', href: '/estoque/importar', rotulo: 'Importar', Icone: Upload, visivel: papel === 'admin' },
     ];
   return [
     { id: 'sistemas', href: '/inicio', rotulo: 'Sistemas', Icone: Apps, visivel: true },

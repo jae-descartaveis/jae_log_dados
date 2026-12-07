@@ -32,6 +32,7 @@ export default async function PaginaUsuarios() {
         monitoramento: p && p.acesso_monitoramento ? (p.papel as Papel) : null,
         agendamento: p?.papel_agendamento === 'operador' && p?.fiscal_agendamento === true ? ('fiscal' as const) : ((p?.papel_agendamento as Papel | null | undefined) ?? null),
         compras: (p?.papel_compras as Papel | null | undefined) ?? null,
+        estoque: (p?.papel_estoque as Papel | null | undefined) ?? null,
         administrador: p?.administrador === true,
         ativo: p ? (p.ativo as boolean) : null,
         ultimoAcesso: u.last_sign_in_at ?? null,
