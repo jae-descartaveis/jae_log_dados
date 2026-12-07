@@ -19,10 +19,15 @@ export type LadoRua = Retangulo & { rua: number; lado: 'impar' | 'par' };
 /** Corredor da rua, onde vai o nome. */
 export type Corredor = Retangulo & { rua: number };
 /**
- * Área sem picking (recebimento, escritório...) ou bloco ainda sem rua. linhas > 0 desenha as caixas; pontos desenha um
- * polígono no lugar do retângulo; nomeY põe o nome em outra altura; uma quebra de linha no nome vira duas linhas.
+ * Área sem picking (recebimento, escritório...) ou bloco ainda sem rua. linhas > 0 desenha as caixas; alt é a altura
+ * no desenho 3D (padrão: parede baixa); uma quebra de linha no nome vira duas linhas.
  */
-export type Area = Retangulo & { nome?: string; linhas?: number; pontos?: string; nomeY?: number };
+export type Area = Retangulo & { nome?: string; linhas?: number; alt?: number };
+
+/** Alturas no desenho 3D (mesma unidade das coordenadas). */
+export const ALTURA_ESTANTE = 22;
+export const ALTURA_AREA = 6;
+export const ALTURA_BLOCO = 14;
 
 export type LayoutGalpao = {
   galpao: Galpao;
@@ -65,7 +70,9 @@ const GP85: LayoutGalpao = {
   ],
   areas: [
     { nome: 'ESTOQUE\nCONFINADO', x: 22, y: 38, w: 75, h: 22 },
-    { nome: 'PAPELARIA CONFINADA', x: 212, y: 38, w: 190, h: 44, nomeY: 48, pontos: '212,38 402,38 402,58 288,58 288,82 212,82' },
+    // Papelaria confinada é um L no desenho: dois blocos.
+    { nome: 'PAPELARIA CONFINADA', x: 212, y: 38, w: 190, h: 20 },
+    { x: 212, y: 58, w: 76, h: 24 },
     { nome: 'TÚNEL', x: 97, y: 322, w: 75, h: 25 },
   ],
   predios: { 1: 26, 2: 28, 3: 28, 4: 28 },
@@ -107,16 +114,16 @@ const GP661: LayoutGalpao = {
   lados: [],
   corredores: [],
   areas: [
-    { x: 20, y: 52, w: 455, h: 26 },
-    { x: 475, y: 52, w: 38, h: 116, linhas: 9 },
-    { x: 513, y: 52, w: 265, h: 103 },
-    { x: 20, y: 104, w: 150, h: 26 },
-    { x: 20, y: 130, w: 113, h: 182 },
-    { x: 133, y: 130, w: 37, h: 182 },
-    { x: 210, y: 104, w: 265, h: 26 },
-    { x: 210, y: 130, w: 265, h: 65 },
-    { x: 210, y: 247, w: 265, h: 65 },
-    { x: 513, y: 247, w: 265, h: 25 },
+    { x: 20, y: 52, w: 455, h: 26, alt: ALTURA_BLOCO },
+    { x: 475, y: 52, w: 38, h: 116, linhas: 9, alt: ALTURA_ESTANTE },
+    { x: 513, y: 52, w: 265, h: 103, alt: ALTURA_BLOCO },
+    { x: 20, y: 104, w: 150, h: 26, alt: ALTURA_BLOCO },
+    { x: 20, y: 130, w: 113, h: 182, alt: ALTURA_BLOCO },
+    { x: 133, y: 130, w: 37, h: 182, alt: ALTURA_BLOCO },
+    { x: 210, y: 104, w: 265, h: 26, alt: ALTURA_BLOCO },
+    { x: 210, y: 130, w: 265, h: 65, alt: ALTURA_BLOCO },
+    { x: 210, y: 247, w: 265, h: 65, alt: ALTURA_BLOCO },
+    { x: 513, y: 247, w: 265, h: 25, alt: ALTURA_BLOCO },
   ],
   predios: {},
 };

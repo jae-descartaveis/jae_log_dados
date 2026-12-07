@@ -1,20 +1,59 @@
-import { caixaDoPredio, LAYOUTS, linhasDaRua, type Area } from '@/lib/estoque/layouts';
+import { ALTURA_AREA, ALTURA_ESTANTE, caixaDoPredio, LAYOUTS, linhasDaRua, type Retangulo } from '@/lib/estoque/layouts';
 import type { Galpao } from '@/lib/estoque/picking';
 import e from './estoque.module.css';
 
-/** Texto em pé (letra embaixo de letra), como no desenho do galpão. */
-const emPe = { writingMode: 'vertical-rl', textOrientation: 'upright' } as const;
+/*
+ * Projeção do desenho 3D (07/12/2026): a planta do galpão gira 30° e é vista de cima, inclinada (achatamento 0,58), com
+ * as estantes levantadas. Quem está mais embaixo e à direita na planta fica mais perto de quem olha.
+ */
+const GIRO = Math.PI / 6;
+const COS = Math.cos(GIRO);
+const SEN = Math.sin(GIRO);
+const ACHATA = 0.58;
+const ESPESSURA_PISO = 8;
+const MARGEM_PISO = 10;
 
-function NomeArea({ a }: { a: Area }) {
-  if (!a.nome) return null;
-  const vertical = a.h > a.w * 1.5;
-  const linhas = a.nome.split('\n');
-  const x = a.x + a.w / 2;
-  const y = (a.nomeY ?? a.y + a.h / 2) - ((linhas.length - 1) * 10) / 2;
+type Ponto = [number, number];
+const proj = (x: number, y: number, z = 0): Ponto => [x * COS - y * SEN, (x * SEN + y * COS) * ACHATA - z];
+const pts = (l: Ponto[]) => l.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ');
+/** Profundidade: maior = mais perto. Usada para desenhar de trás para a frente. */
+const profundidade = (r: Retangulo) => (r.x + r.w / 2) * SEN + (r.y + r.h / 2) * COS;
+
+type Tipo = 'estante' | 'area' | 'alvo';
+type Caixa3d = Retangulo & { z: number; alt: number; tipo: Tipo; linhas?: number; nome?: string };
+
+/** Uma caixa em 3D: tampa, frente (lado de baixo da planta) e lado direito, que são as faces viradas para quem olha. */
+function Prisma({ c }: { c: Caixa3d }) {
+  const { x, y, w, h } = c;
+  const z0 = c.z;
+  const z1 = c.z + c.alt;
+  const tampa = [proj(x, y, z1), proj(x + w, y, z1), proj(x + w, y + h, z1), proj(x, y + h, z1)];
+  const frente = [proj(x, y + h, z0), proj(x + w, y + h, z0), proj(x + w, y + h, z1), proj(x, y + h, z1)];
+  const lado = [proj(x + w, y, z0), proj(x + w, y + h, z0), proj(x + w, y + h, z1), proj(x + w, y, z1)];
+  const cls = c.tipo === 'alvo' ? e.mapaAlvo : c.tipo === 'estante' ? e.mapaEstante : e.mapaArea;
   return (
-    <text x={x} y={y} className={e.mapaTexto} textAnchor="middle" dominantBaseline="central" style={vertical ? emPe : undefined}>
+    <g className={cls}>
+      <polygon points={pts(frente)} className={e.mapaFrente} />
+      <polygon points={pts(lado)} className={e.mapaLado} />
+      <polygon points={pts(tampa)} className={e.mapaTampa} />
+      {c.linhas &&
+        c.linhas > 1 &&
+        Array.from({ length: c.linhas - 1 }, (_, k) => {
+          const yy = y + ((k + 1) * h) / c.linhas!;
+          const [a, b] = [proj(x, yy, z1), proj(x + w, yy, z1)];
+          return <line key={k} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className={e.mapaDivisa} />;
+        })}
+    </g>
+  );
+}
+
+function Rotulo({ x, y, z, texto, classe }: { x: number; y: number; z: number; texto: string; classe: string }) {
+  const linhas = texto.split('\n');
+  const [px, py] = proj(x, y, z);
+  return (
+    <text x={px} y={py - ((linhas.length - 1) * 9) / 2} className={classe} textAnchor="middle" dominantBaseline="central">
       {linhas.map((t, i) => (
-        <tspan key={i} x={x} dy={i ? 10 : 0}>
+        <tspan key={i} x={px} dy={i ? 9 : 0}>
           {t}
         </tspan>
       ))}
@@ -23,47 +62,68 @@ function NomeArea({ a }: { a: Area }) {
 }
 
 /**
- * Desenho de um galpão (07/12/2026), a partir de lib/estoque/layouts.ts. Com `destaque`, pinta a rua e a caixa do
- * prédio do endereço. Sem destaque, é o desenho simples (usado na escolha do galpão).
+ * Desenho 3D de um galpão (07/12/2026), a partir de lib/estoque/layouts.ts: piso, estantes levantadas (com as caixas dos
+ * prédios na tampa) e áreas. Com `destaque`, pinta o corredor da rua e levanta a caixa do prédio do endereço em teal.
  */
 export function MapaGalpao({ galpao, destaque, titulo }: { galpao: Galpao; destaque?: { rua: number; predio: number } | null; titulo?: string }) {
   const l = LAYOUTS[galpao];
-  const caixa = destaque ? caixaDoPredio(l, destaque.rua, destaque.predio) : null;
+  const alvo = destaque ? caixaDoPredio(l, destaque.rua, destaque.predio) : null;
+
+  const caixas: Caixa3d[] = [
+    ...l.areas.map((a): Caixa3d => ({ ...a, z: 0, alt: a.alt ?? ALTURA_AREA, tipo: a.linhas ? 'estante' : 'area' })),
+    ...l.lados.map((r): Caixa3d => ({ ...r, z: 0, alt: ALTURA_ESTANTE, tipo: 'estante', linhas: linhasDaRua(l, r.rua) })),
+  ].sort((a, b) => profundidade(a) - profundidade(b));
+
+  // Piso: o retângulo do galpão com margem, com espessura na frente e à direita.
+  const p0 = { x: -MARGEM_PISO, y: -MARGEM_PISO, w: l.largura + 2 * MARGEM_PISO, h: l.altura + 2 * MARGEM_PISO };
+  const piso: Caixa3d = { ...p0, z: -ESPESSURA_PISO, alt: ESPESSURA_PISO, tipo: 'area' };
+
+  // Enquadramento: os cantos do piso (embaixo) e o topo das estantes (com folga para o alvo).
+  const cantos: Ponto[] = [];
+  for (const [cx, cy] of [
+    [p0.x, p0.y],
+    [p0.x + p0.w, p0.y],
+    [p0.x, p0.y + p0.h],
+    [p0.x + p0.w, p0.y + p0.h],
+  ])
+    cantos.push(proj(cx, cy, -ESPESSURA_PISO), proj(cx, cy, ALTURA_ESTANTE + 12));
+  const xs = cantos.map((c) => c[0]);
+  const ys = cantos.map((c) => c[1]);
+  const vb = [Math.min(...xs) - 4, Math.min(...ys) - 4, Math.max(...xs) - Math.min(...xs) + 8, Math.max(...ys) - Math.min(...ys) + 8];
+
   return (
-    <svg className={e.mapa} viewBox={`0 0 ${l.largura} ${l.altura}`} role="img" aria-label={titulo ?? `Layout do GP ${galpao}`}>
-      {l.areas.map((a, i) => (
-        <g key={`a${i}`}>
-          {a.pontos ? <polygon points={a.pontos} className={e.mapaArea} /> : <rect x={a.x} y={a.y} width={a.w} height={a.h} className={e.mapaArea} />}
-          {a.linhas &&
-            Array.from({ length: a.linhas - 1 }, (_, k) => (
-              <line key={k} x1={a.x} x2={a.x + a.w} y1={a.y + ((k + 1) * a.h) / a.linhas!} y2={a.y + ((k + 1) * a.h) / a.linhas!} className={e.mapaDivisa} />
-            ))}
-          <NomeArea a={a} />
-        </g>
+    <svg className={e.mapa} viewBox={vb.map((n) => n.toFixed(1)).join(' ')} preserveAspectRatio="xMidYMid meet" role="img" aria-label={titulo ?? `Layout do GP ${galpao}`}>
+      <g className={e.mapaPiso}>
+        <Prisma c={piso} />
+      </g>
+      {l.corredores
+        .filter((c) => c.rua === destaque?.rua)
+        .map((c) => (
+          <polygon
+            key={`c${c.rua}`}
+            className={e.mapaCorredorAtivo}
+            points={pts([proj(c.x, c.y), proj(c.x + c.w, c.y), proj(c.x + c.w, c.y + c.h), proj(c.x, c.y + c.h)])}
+          />
+        ))}
+      {caixas.map((c, i) => (
+        <Prisma key={i} c={c} />
       ))}
-      {l.corredores.map((c) => {
-        const ativo = destaque?.rua === c.rua;
-        return (
-          <g key={`c${c.rua}`}>
-            {ativo && <rect x={c.x} y={c.y} width={c.w} height={c.h} className={e.mapaCorredorAtivo} />}
-            <text x={c.x + c.w / 2} y={c.y + c.h / 2} className={e.mapaRua} data-ativo={ativo} textAnchor="middle" dominantBaseline="central" style={emPe}>
-              RUA {c.rua}
-            </text>
-          </g>
-        );
-      })}
-      {l.lados.map((r, i) => {
-        const n = linhasDaRua(l, r.rua);
-        return (
-          <g key={`l${i}`}>
-            <rect x={r.x} y={r.y} width={r.w} height={r.h} className={e.mapaEstante} />
-            {Array.from({ length: n - 1 }, (_, k) => (
-              <line key={k} x1={r.x} x2={r.x + r.w} y1={r.y + ((k + 1) * r.h) / n} y2={r.y + ((k + 1) * r.h) / n} className={e.mapaDivisa} />
-            ))}
-          </g>
-        );
-      })}
-      {caixa && <rect x={caixa.x} y={caixa.y} width={caixa.w} height={caixa.h} className={e.mapaAlvo} />}
+      {alvo && <Prisma c={{ ...alvo, z: 0, alt: ALTURA_ESTANTE + 10, tipo: 'alvo' }} />}
+      {l.areas
+        .filter((a) => a.nome)
+        .map((a, i) => (
+          <Rotulo key={`n${i}`} x={a.x + a.w / 2} y={a.y + a.h / 2} z={a.alt ?? ALTURA_AREA} texto={a.nome!} classe={e.mapaTexto} />
+        ))}
+      {l.corredores.map((c) => (
+        <Rotulo
+          key={`r${c.rua}`}
+          x={c.x + c.w / 2}
+          y={c.y + c.h / 2}
+          z={0}
+          texto={`RUA ${c.rua}`}
+          classe={c.rua === destaque?.rua ? `${e.mapaRua} ${e.mapaRuaAtiva}` : e.mapaRua}
+        />
+      ))}
     </svg>
   );
 }

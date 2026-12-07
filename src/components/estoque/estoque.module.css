@@ -290,42 +290,82 @@
   }
 }
 
-/* ---------- Layout dos galpões (desenho em SVG, lib/estoque/layouts.ts) ---------- */
+/* ---------- Layout dos galpões em 3D (MapaGalpao.tsx; desenho em lib/estoque/layouts.ts) ---------- */
 .mapa {
   display: block;
   width: 100%;
   height: auto;
   font-family: var(--fonte-sans);
 }
-.mapaArea,
-.mapaEstante {
-  fill: var(--superficie);
+.mapa polygon {
   stroke: var(--texto);
-  stroke-width: 1.5;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+/* Faces: tampa clara, frente média, lado escuro (luz vindo de cima e da esquerda). */
+.mapaEstante .mapaTampa {
+  fill: var(--superficie);
+}
+.mapaEstante .mapaFrente {
+  fill: #d9dcd6;
+}
+.mapaEstante .mapaLado {
+  fill: #b9bdb6;
+}
+.mapaArea .mapaTampa {
+  fill: var(--superficie-alt);
+}
+.mapaArea .mapaFrente {
+  fill: #e2e1dc;
+}
+.mapaArea .mapaLado {
+  fill: #cfcec8;
+}
+.mapaPiso .mapaTampa {
+  fill: #f1f0ec;
+  stroke: var(--borda-forte);
+}
+.mapaPiso .mapaFrente,
+.mapaPiso .mapaLado {
+  fill: #dcdbd5;
+  stroke: var(--borda-forte);
 }
 .mapaDivisa {
-  stroke: var(--texto);
-  stroke-width: 1;
+  stroke: var(--texto-sec);
+  stroke-width: 0.6;
 }
 .mapaTexto {
-  font-size: 9px;
+  font-size: 8px;
+  font-weight: 600;
   fill: var(--texto-sec);
 }
 .mapaRua {
-  font-size: 13px;
+  font-size: 10px;
   font-weight: 600;
   fill: var(--texto);
+  paint-order: stroke;
+  stroke: #f1f0ec;
+  stroke-width: 3px;
 }
-.mapaRua[data-ativo='true'] {
-  fill: var(--teal-800);
+.mapaRuaAtiva {
+  fill: var(--teal-900);
 }
 .mapaCorredorAtivo {
-  fill: var(--teal-50);
-}
-.mapaAlvo {
   fill: var(--jae-teal);
+  fill-opacity: 0.35;
+  stroke: none !important;
+}
+.mapaAlvo .mapaTampa {
+  fill: var(--jae-teal);
+}
+.mapaAlvo .mapaFrente {
+  fill: var(--teal-700);
+}
+.mapaAlvo .mapaLado {
+  fill: var(--teal-800);
+}
+.mapaAlvo polygon {
   stroke: var(--teal-900);
-  stroke-width: 2;
 }
 .modalMapa {
   width: 720px;
@@ -337,12 +377,11 @@
   box-sizing: border-box;
 }
 
-/* Aba Galpões: os três desenhos lado a lado; o do mouse fica destacado e o clique abre o galpão. */
+/* Aba Galpões: os três desenhos lado a lado, do mesmo tamanho; o do mouse fica destacado e o clique abre o galpão. */
 .galpoes {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.6fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-  align-items: start;
 }
 .galpaoCartao {
   display: flex;
@@ -355,6 +394,12 @@
   text-align: left;
   cursor: pointer;
 }
+/* Mesma largura e altura nos três: o desenho se ajusta dentro da caixa. */
+.galpaoCartao .mapa {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  height: auto;
+}
 .galpaoCartao:hover,
 .galpaoCartao:focus-visible {
   border-color: var(--jae-teal);
@@ -362,12 +407,17 @@
   background: var(--teal-50);
   outline: none;
 }
-.galpaoCartao:hover .mapaArea,
-.galpaoCartao:hover .mapaEstante,
-.galpaoCartao:focus-visible .mapaArea,
-.galpaoCartao:focus-visible .mapaEstante {
+.galpaoCartao:hover .mapaEstante .mapaTampa,
+.galpaoCartao:focus-visible .mapaEstante .mapaTampa {
   fill: var(--teal-50);
-  stroke: var(--teal-800);
+}
+.galpaoCartao:hover .mapaEstante .mapaFrente,
+.galpaoCartao:focus-visible .mapaEstante .mapaFrente {
+  fill: #9fdcd2;
+}
+.galpaoCartao:hover .mapaEstante .mapaLado,
+.galpaoCartao:focus-visible .mapaEstante .mapaLado {
+  fill: var(--jae-teal);
 }
 .galpaoNome {
   font-size: 14px;

@@ -9,7 +9,7 @@ Módulo criado em 07/12/2026. É o quarto sistema do portal, com capa na tela Si
 
 Substitui a aba **PICKING** das planilhas "GP 85 / GP 101 / GP 661 Armazenagem & Endereçamento" (cópias locais em `dados-locais/estoque/`, fora do git).
 
-- **Aba Galpões** (a primeira, e onde a tela abre): o desenho dos três galpões lado a lado. Passar o mouse destaca o galpão; clicar abre a aba dele.
+- **Aba Galpões** (a primeira, e onde a tela abre): o desenho 3D dos três galpões lado a lado, os três com a mesma largura e altura. Passar o mouse destaca o galpão (estantes em teal); clicar abre a aba dele.
 - **Abas dos galpões:** GP 85, GP 101 e GP 661. O endereço `?galpao=101` abre direto na aba.
 - **Lista:** uma linha por posição de picking, em ordem de endereço, com uma linha mais forte separando as ruas.
   - **Endereço:** rua-prédio-nível-apto (ex.: `01-05-00-01`). Ao passar o mouse aparecem o endereço completo `85 . 1 . 5 . 0 . 1` e quem alterou por último.
@@ -38,6 +38,7 @@ Substitui a aba **PICKING** das planilhas "GP 85 / GP 101 / GP 661 Armazenagem &
 
 O desenho de cada galpão fica em [lib/estoque/layouts.ts](../../src/lib/estoque/layouts.ts). Ele foi redesenhado a partir das imagens "LAYOUT GALPÃO 85 / 101 / 661 JAE" do setor, nas mesmas coordenadas.
 
+- **3D:** a planta gira 30° e é vista de cima, inclinada. As estantes ficam em pé, com as caixas dos prédios na tampa, e as áreas (recebimento, escritório...) são paredes baixas. No "Ver endereço", o corredor da rua fica pintado e a caixa do prédio sobe em teal, acima das estantes. O desenho fica em [components/estoque/MapaGalpao.tsx](../../src/components/estoque/MapaGalpao.tsx).
 - **Estantes:** cada estante é dividida em lados de rua. Uma estante dupla tem o lado par da rua da esquerda e o lado ímpar da rua da direita.
 - **Prédios:** cada prédio é uma caixa. Os prédios 1 e 2 ficam na primeira linha, o 3 e o 4 na segunda, e assim por diante. O número de linhas de cada rua vem do maior prédio da rua no WMS (07/12/2026).
 - **A confirmar com o setor:** o lado ímpar fica à esquerda do corredor e o prédio 1 fica em cima. Para inverter, mude `IMPAR_A_ESQUERDA` ou `PREDIO_1_EM_CIMA` no arquivo.
