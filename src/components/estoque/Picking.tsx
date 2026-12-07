@@ -1,6 +1,6 @@
 'use client';
 
-import { Add, Checkmark, Close, Edit, TrashCan } from '@carbon/icons-react';
+import { Add, Checkmark, Close, Edit, Location, TrashCan } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import s from '@/components/comum/pagina.module.css';
@@ -17,7 +17,9 @@ import {
   type PosicaoPicking,
   type ProdutoSig,
 } from '@/lib/estoque/picking';
+import { LAYOUTS, ruasDesenhadas } from '@/lib/estoque/layouts';
 import e from './estoque.module.css';
+import { MapaGalpao } from './MapaGalpao';
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 const chaveEnd = (x: PosicaoPicking) => fmtEndereco(x);
@@ -26,10 +28,13 @@ const chaveEnd = (x: PosicaoPicking) => fmtEndereco(x);
  * Picking do Estoque (07/12/2026): as posições de picking de cada galpão (abas GP 85, GP 101 e GP 661), no lugar da
  * aba PICKING das planilhas. Descrição, estoque e último recebimento vêm da última coleta do SIG2000 na lista; ao
  * digitar um código no pop-up, direto do SIG. Operador e administrador criam, editam e apagam posições.
+ *
+ * Sem galpão escolhido, a tela abre no desenho dos três galpões (aba Galpões): passar o mouse destaca, clicar abre.
+ * Em cada posição, "Ver endereço" mostra o desenho do galpão com a rua e o prédio marcados.
  */
-export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao; podeEditar: boolean }) {
+export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao | null; podeEditar: boolean }) {
   const router = useRouter();
-  const [galpao, setGalpao] = useState<Galpao>(galpaoInicial);
+  const [galpao, setGalpao] = useState<Galpao | null>(galpaoInicial);
   const [lista, setLista] = useState<PosicaoPicking[] | null>(null);
   const [erro, setErro] = useState('');
   const [busca, setBusca] = useState('');
@@ -37,6 +42,7 @@ export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao; 
   const [situacao, setSituacao] = useState<'' | 'ocupadas' | 'disponiveis'>('');
   const [editando, setEditando] = useState<PosicaoPicking | 'nova' | null>(null);
   const [ocupado, setOcupado] = useState<number | null>(null);
+  const [vendo, setVendo] = useState<PosicaoPicking | null>(null);
 
   const carregar = useCallback(async (g: Galpao) => {
     setErro('');
@@ -53,13 +59,13 @@ export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao; 
 
   useEffect(() => {
     setLista(null);
-    carregar(galpao);
+    if (galpao) carregar(galpao);
   }, [galpao, carregar]);
 
-  const trocarGalpao = (g: Galpao) => {
+  const trocarGalpao = (g: Galpao | null) => {
     setGalpao(g);
     setRua('');
-    router.replace(`/estoque/picking?galpao=${g}`, { scroll: false });
+    router.replace(g ? `/estoque/picking?galpao=${g}` : '/estoque/picking', { scroll: false });
   };
 
   const ruas = useMemo(() => [...new Set((lista ?? []).map((x) => x.rua))].sort((a, b) => a - b), [lista]);
@@ -116,7 +122,7 @@ export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao; 
             19:00); ao digitar um código, na hora.
           </p>
         </div>
-        {podeEditar && (
+        {podeEditar && galpao && (
           <button className={p.botaoPrim} onClick={() => setEditando('nova')}>
             <Add size={16} /> Nova posição
           </button>
@@ -124,6 +130,9 @@ export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao; 
       </div>
 
       <div className={e.abas} role="tablist" aria-label="Galpões">
+        <button type="button" role="tab" className={e.aba} aria-selected={galpao === null} onClick={() => trocarGalpao(null)}>
+          Galpões
+        </button>
         {GALPOES.map((g) => (
           <button key={g} type="button" role="tab" className={e.aba} aria-selected={g === galpao} onClick={() => trocarGalpao(g)}>
             GP {g}
@@ -131,114 +140,144 @@ export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao; 
         ))}
       </div>
 
-      <div className={e.filtros}>
-        <label>
-          <span className="rotulo">Buscar</span>
-          <input value={busca} onChange={(x) => setBusca(x.target.value)} placeholder="Código, descrição ou endereço (01-05-00-01)" aria-label="Buscar" />
-        </label>
-        <label>
-          <span className="rotulo">Rua</span>
-          <select value={rua} onChange={(x) => setRua(x.target.value)} aria-label="Rua">
-            <option value="">Todas</option>
-            {ruas.map((r) => (
-              <option key={r} value={r}>
-                {String(r).padStart(2, '0')}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span className="rotulo">Situação</span>
-          <select value={situacao} onChange={(x) => setSituacao(x.target.value as typeof situacao)} aria-label="Situação">
-            <option value="">Todas</option>
-            <option value="ocupadas">Ocupadas</option>
-            <option value="disponiveis">Disponíveis</option>
-          </select>
-        </label>
-        {lista && (
-          <span className={e.contagem}>
-            {filtrada.length === total ? `${total} posições` : `${filtrada.length} de ${total} posições`} · {disponiveis} disponíveis
-          </span>
-        )}
-      </div>
+      {galpao === null && <EscolhaGalpao onAbrir={trocarGalpao} />}
 
-      {erro && <div className={p.erro}>{erro}</div>}
+      {galpao !== null && (
+        <>
+          <div className={e.filtros}>
+            <label>
+              <span className="rotulo">Buscar</span>
+              <input value={busca} onChange={(x) => setBusca(x.target.value)} placeholder="Código, descrição ou endereço (01-05-00-01)" aria-label="Buscar" />
+            </label>
+            <label>
+              <span className="rotulo">Rua</span>
+              <select value={rua} onChange={(x) => setRua(x.target.value)} aria-label="Rua">
+                <option value="">Todas</option>
+                {ruas.map((r) => (
+                  <option key={r} value={r}>
+                    {String(r).padStart(2, '0')}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="rotulo">Situação</span>
+              <select value={situacao} onChange={(x) => setSituacao(x.target.value as typeof situacao)} aria-label="Situação">
+                <option value="">Todas</option>
+                <option value="ocupadas">Ocupadas</option>
+                <option value="disponiveis">Disponíveis</option>
+              </select>
+            </label>
+            {lista && (
+              <span className={e.contagem}>
+                {filtrada.length === total ? `${total} posições` : `${filtrada.length} de ${total} posições`} · {disponiveis} disponíveis
+              </span>
+            )}
+          </div>
 
-      <div className={e.tabelaCaixa}>
-        <table className={e.tabela}>
-          <thead>
-            <tr>
-              <th>Endereço</th>
-              <th>Lado</th>
-              <th>Código</th>
-              <th>Descrição</th>
-              <th data-num>Estoque</th>
-              <th>Último recebimento</th>
-              {podeEditar && <th aria-label="Ações" />}
-            </tr>
-          </thead>
-          <tbody>
-            {filtrada.map((x, i) => (
-              <tr key={x.id} data-nova-rua={i > 0 && filtrada[i - 1].rua !== x.rua}>
-                <td className={e.mono} title={`${fmtEnderecoCompleto(x)} · alterado por ${x.usuarioNome || '—'} em ${quando(x.atualizadoEm)}`}>
-                  {fmtEndereco(x)}
-                  {repetidos.has(chaveEnd(x)) && (
-                    <span className={e.selo} data-tipo="repetido" title="Mais de uma posição neste endereço">
-                      Repetido
-                    </span>
-                  )}
-                </td>
-                <td>{ladoDaRua(x.predio)}</td>
-                <td className={e.mono}>
-                  {x.codigo ?? (
-                    <span className={e.selo} data-tipo="disponivel">
-                      Disponível
-                    </span>
-                  )}
-                </td>
-                <td className={e.descricao} title={x.produto?.descricao}>
-                  {x.codigo ? x.produto?.descricao || <span className={e.semDado}>Sem dados na última coleta do SIG</span> : ''}
-                </td>
-                <td data-num>{x.produto ? `${fmtQtd(x.produto.estoque)}${x.produto.unidade ? ` ${x.produto.unidade}` : ''}` : ''}</td>
-                <td>
-                  {x.produto?.ultimaEntrada
-                    ? `${fmtDataIso(x.produto.ultimaEntrada)}${x.produto.ultimaEntradaQtd !== null ? ` · ${fmtQtd(x.produto.ultimaEntradaQtd)}` : ''}`
-                    : ''}
-                </td>
-                {podeEditar && (
-                  <td className={e.acoes}>
-                    <button className={e.botaoIcone} onClick={() => setEditando(x)} disabled={ocupado !== null} aria-label={`Editar ${fmtEndereco(x)}`} title="Editar">
-                      <Edit size={16} />
-                    </button>
-                    <button
-                      className={e.botaoIcone}
-                      data-perigo
-                      onClick={() => apagar(x)}
-                      disabled={ocupado !== null}
-                      aria-label={`Apagar ${fmtEndereco(x)}`}
-                      title="Apagar"
-                    >
-                      <TrashCan size={16} />
-                    </button>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {lista === null && <div className={e.vazio}>Lendo o endereçamento…</div>}
-        {lista !== null && total === 0 && <div className={e.vazio}>Nenhuma posição cadastrada no GP {galpao}.</div>}
-        {lista !== null && total > 0 && filtrada.length === 0 && <div className={e.vazio}>Nenhuma posição com esse filtro.</div>}
-      </div>
+          {erro && <div className={p.erro}>{erro}</div>}
 
-      {editando && (
+          <div className={e.tabelaCaixa}>
+            <table className={e.tabela}>
+              <thead>
+                <tr>
+                  <th>Endereço</th>
+                  <th>Lado</th>
+                  <th>Código</th>
+                  <th>Descrição</th>
+                  <th data-num>Estoque</th>
+                  <th>Último recebimento</th>
+                  <th aria-label="Ações" />
+                </tr>
+              </thead>
+              <tbody>
+                {filtrada.map((x, i) => (
+                  <tr key={x.id} data-nova-rua={i > 0 && filtrada[i - 1].rua !== x.rua}>
+                    <td className={e.mono} title={`${fmtEnderecoCompleto(x)} · alterado por ${x.usuarioNome || '—'} em ${quando(x.atualizadoEm)}`}>
+                      {fmtEndereco(x)}
+                      {repetidos.has(chaveEnd(x)) && (
+                        <span className={e.selo} data-tipo="repetido" title="Mais de uma posição neste endereço">
+                          Repetido
+                        </span>
+                      )}
+                    </td>
+                    <td>{ladoDaRua(x.predio)}</td>
+                    <td className={e.mono}>
+                      {x.codigo ?? (
+                        <span className={e.selo} data-tipo="disponivel">
+                          Disponível
+                        </span>
+                      )}
+                    </td>
+                    <td className={e.descricao} title={x.produto?.descricao}>
+                      {x.codigo ? x.produto?.descricao || <span className={e.semDado}>Sem dados na última coleta do SIG</span> : ''}
+                    </td>
+                    <td data-num>{x.produto ? `${fmtQtd(x.produto.estoque)}${x.produto.unidade ? ` ${x.produto.unidade}` : ''}` : ''}</td>
+                    <td>
+                      {x.produto?.ultimaEntrada
+                        ? `${fmtDataIso(x.produto.ultimaEntrada)}${x.produto.ultimaEntradaQtd !== null ? ` · ${fmtQtd(x.produto.ultimaEntradaQtd)}` : ''}`
+                        : ''}
+                    </td>
+                    <td className={e.acoes}>
+                      <button
+                        className={e.botaoIcone}
+                        onClick={() => setVendo(x)}
+                        aria-label={`Ver endereço ${fmtEndereco(x)} no layout`}
+                        title="Ver endereço no layout"
+                      >
+                        <Location size={16} />
+                      </button>
+                      {podeEditar && (
+                        <>
+                          <button
+                            className={e.botaoIcone}
+                            onClick={() => setEditando(x)}
+                            disabled={ocupado !== null}
+                            aria-label={`Editar ${fmtEndereco(x)}`}
+                            title="Editar"
+                          >
+                            <Edit size={16} />
+                          </button>
+                          <button
+                            className={e.botaoIcone}
+                            data-perigo
+                            onClick={() => apagar(x)}
+                            disabled={ocupado !== null}
+                            aria-label={`Apagar ${fmtEndereco(x)}`}
+                            title="Apagar"
+                          >
+                            <TrashCan size={16} />
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {lista === null && <div className={e.vazio}>Lendo o endereçamento…</div>}
+            {lista !== null && total === 0 && <div className={e.vazio}>Nenhuma posição cadastrada no GP {galpao}.</div>}
+            {lista !== null && total > 0 && filtrada.length === 0 && <div className={e.vazio}>Nenhuma posição com esse filtro.</div>}
+          </div>
+        </>
+      )}
+
+      {vendo && (
+        <PopupEndereco
+          posicao={vendo}
+          repetidas={(lista ?? []).filter((y) => y.id !== vendo.id && y.codigo && y.codigo === vendo.codigo)}
+          onFechar={() => setVendo(null)}
+        />
+      )}
+
+      {editando && galpao && (
         <PopupPosicao
           galpao={galpao}
           posicao={editando === 'nova' ? null : editando}
           onFechar={() => setEditando(null)}
           onSalvou={() => {
             setEditando(null);
-            carregar(galpao);
+            if (galpao) carregar(galpao);
           }}
         />
       )}
@@ -287,8 +326,15 @@ function PopupPosicao({ galpao, posicao, onFechar, onSalvou }: { galpao: Galpao;
     ev.preventDefault();
     setErro('');
     const num = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : NaN);
-    const posicaoNova = { rua: num(end.rua), predio: num(end.predio), nivel: num(end.nivel), apto: num(end.apto), codigo: codigo.trim() ? normalizarCodigo(codigo) : '' };
-    if ([posicaoNova.rua, posicaoNova.predio, posicaoNova.nivel, posicaoNova.apto].some(Number.isNaN)) return setErro('Preencha rua, prédio, nível e apartamento com números.');
+    const posicaoNova = {
+      rua: num(end.rua),
+      predio: num(end.predio),
+      nivel: num(end.nivel),
+      apto: num(end.apto),
+      codigo: codigo.trim() ? normalizarCodigo(codigo) : '',
+    };
+    if ([posicaoNova.rua, posicaoNova.predio, posicaoNova.nivel, posicaoNova.apto].some(Number.isNaN))
+      return setErro('Preencha rua, prédio, nível e apartamento com números.');
     if (posicaoNova.codigo === null) return setErro('Código inválido. Use o código reduzido do SIG (ex.: 000479-0).');
     if (codigo.trim() && prod.tipo === 'erro') return setErro(prod.mensagem);
     setSalvando(true);
@@ -315,14 +361,21 @@ function PopupPosicao({ galpao, posicao, onFechar, onSalvou }: { galpao: Galpao;
   const campo = (k: keyof typeof end, rotulo: string) => (
     <label>
       <span className="rotulo">{rotulo}</span>
-      <input inputMode="numeric" value={end[k]} onChange={(x) => setEnd((v) => ({ ...v, [k]: x.target.value.replace(/\D/g, '').slice(0, 3) }))} aria-label={rotulo} />
+      <input
+        inputMode="numeric"
+        value={end[k]}
+        onChange={(x) => setEnd((v) => ({ ...v, [k]: x.target.value.replace(/\D/g, '').slice(0, 3) }))}
+        aria-label={rotulo}
+      />
     </label>
   );
 
   return (
     <div className={e.modalFundo} onMouseDown={(x) => x.target === x.currentTarget && !salvando && onFechar()}>
       <form className={e.modal} role="dialog" aria-modal="true" aria-labelledby="titulo-posicao" onSubmit={salvar} noValidate>
-        <h2 id="titulo-posicao">{posicao ? `Editar posição ${fmtEndereco(posicao)}` : 'Nova posição'} · GP {galpao}</h2>
+        <h2 id="titulo-posicao">
+          {posicao ? `Editar posição ${fmtEndereco(posicao)}` : 'Nova posição'} · GP {galpao}
+        </h2>
         <p>Endereço da posição de picking. Deixe o código em branco para uma posição disponível.</p>
         <div className={e.endereco}>
           {campo('rua', 'Rua')}
@@ -385,6 +438,59 @@ function PopupPosicao({ galpao, posicao, onFechar, onSalvou }: { galpao: Galpao;
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** Aba Galpões: o desenho dos três galpões. Passar o mouse destaca; clicar abre o galpão. */
+function EscolhaGalpao({ onAbrir }: { onAbrir: (g: Galpao) => void }) {
+  return (
+    <div className={e.galpoes}>
+      {GALPOES.map((g) => (
+        <button key={g} type="button" className={e.galpaoCartao} onClick={() => onAbrir(g)}>
+          <span className={e.galpaoNome}>GP {g}</span>
+          <MapaGalpao galpao={g} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** "Ver endereço": o desenho do galpão com a rua e o prédio da posição marcados. */
+function PopupEndereco({ posicao, repetidas, onFechar }: { posicao: PosicaoPicking; repetidas: PosicaoPicking[]; onFechar: () => void }) {
+  useEffect(() => {
+    const tecla = (x: KeyboardEvent) => x.key === 'Escape' && onFechar();
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [onFechar]);
+  const l = LAYOUTS[posicao.galpao];
+  const desenhada = ruasDesenhadas(l).has(posicao.rua);
+  const rua = String(posicao.rua).padStart(2, '0');
+  return (
+    <div className={e.modalFundo} onMouseDown={(x) => x.target === x.currentTarget && onFechar()}>
+      <div className={`${e.modal} ${e.modalMapa}`} role="dialog" aria-modal="true" aria-labelledby="titulo-endereco">
+        <h2 id="titulo-endereco">
+          {fmtEndereco(posicao)} · GP {posicao.galpao}
+        </h2>
+        <p>
+          Rua {rua} · prédio {posicao.predio} (lado {ladoDaRua(posicao.predio).toLowerCase()}) · nível {posicao.nivel} · apartamento {posicao.apto} ·{' '}
+          {posicao.codigo ? `${posicao.codigo} ${posicao.produto?.descricao ?? ''}`.trim() : 'posição disponível'}
+        </p>
+        <MapaGalpao galpao={posicao.galpao} destaque={posicao} titulo={`Layout do GP ${posicao.galpao} com a rua ${rua} marcada`} />
+        {!desenhada && (
+          <div className={e.produto} data-estado="lendo">
+            {l.corredores.length
+              ? `A rua ${rua} não está no desenho do GP ${posicao.galpao}.`
+              : `O desenho do GP ${posicao.galpao} ainda não tem o nome das ruas.`}
+          </div>
+        )}
+        {repetidas.length > 0 && <p>O mesmo produto também está em {repetidas.map((y) => fmtEndereco(y)).join(', ')}.</p>}
+        <div className={e.modalAcoes}>
+          <button type="button" className={p.botao} onClick={onFechar} autoFocus>
+            <Close size={16} /> Fechar
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

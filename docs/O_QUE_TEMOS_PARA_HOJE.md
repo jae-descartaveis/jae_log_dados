@@ -32,6 +32,10 @@ Se algo estiver vermelho: abra a execução, copie a mensagem de erro (sem segre
 | # | Item | Bloqueia |
 |---|---|---|
 | 69 | **Documento de revisão dos gráficos e indicadores do Dashboard**: você manda um documento com todas as mudanças visuais; o Claude aplica. | Revisão visual do Dashboard |
+| 86 | **Estoque: rodar as migrações e a carga inicial do Picking** (07/12): `npx supabase db push --remote` (0041, 0043, 0044 e as seguintes) e `npm run estoque-picking -- "dados-locais/estoque/GP 85 Armazenagem & Endereçamento.xlsm" "dados-locais/estoque/GP 101 Armazenagem & Endereçamento.xlsx" "dados-locais/estoque/GP 661 Armazenagem & Endereçamento.xlsx"`. Depois, o deploy manual na Vercel. | Estoque no ar; erro do Avaliado/Liberado em Devoluções |
+| 87 | **Estoque × WMS: caminho da tela de picking no WMS** (ex.: "Cadastros → Endereços → Picking") e um horário para o Claude abrir o Chrome e você navegar, com **uma alteração real de teste** numa posição (depois desfeita), para ver como o WMS grava. | Sincronização com o WMS e a aba Divergências |
+| 88 | **Estoque: segunda feature do módulo**: você citou duas features iniciais e só descreveu o Picking. | Segunda tela do Estoque |
+| 89 | **Estoque: completar o layout dos galpões** (07/12). (a) **GP 661**: o desenho não tem o nome das ruas; dizer qual bloco é cada rua (20 a 26). (b) **Ruas fora do desenho**: GP 85 ruas 05, 06, 08, 09 e 10 (381 das 675 posições) e GP 101 ruas 55, 56 e 57; onde ficam? (c) **Confirmar o sentido**: o lado ímpar fica à esquerda do corredor e o prédio 1 em cima? | "Ver endereço" marcar todas as posições |
 | 59 | **Retornos sem NF (21 operações): apontar qual NF voltou.** As NFs de cada romaneio estão no arquivo `dados-locais/item59-retornos-sem-nf.csv` (fora do git; abre no Excel). **Cancelamento**: a NF continua no romaneio, então a equipe aponta qual da lista voltou. **Reentrega**: o Fusion tira a NF do romaneio original e ela não aparece na lista; a equipe precisa apontar pelo canhoto. Tentei achar candidatas pelo código do pedido, mas deu 65 por operação: não ajuda. | Motivo desses retornos |
 
 ## Para você conferir

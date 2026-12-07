@@ -9,6 +9,7 @@ Módulo criado em 07/12/2026. É o quarto sistema do portal, com capa na tela Si
 
 Substitui a aba **PICKING** das planilhas "GP 85 / GP 101 / GP 661 Armazenagem & Endereçamento" (cópias locais em `dados-locais/estoque/`, fora do git).
 
+- **Aba Galpões** (a primeira, e onde a tela abre): o desenho dos três galpões lado a lado. Passar o mouse destaca o galpão; clicar abre a aba dele.
 - **Abas dos galpões:** GP 85, GP 101 e GP 661. O endereço `?galpao=101` abre direto na aba.
 - **Lista:** uma linha por posição de picking, em ordem de endereço, com uma linha mais forte separando as ruas.
   - **Endereço:** rua-prédio-nível-apto (ex.: `01-05-00-01`). Ao passar o mouse aparecem o endereço completo `85 . 1 . 5 . 0 . 1` e quem alterou por último.
@@ -29,8 +30,21 @@ Substitui a aba **PICKING** das planilhas "GP 85 / GP 101 / GP 661 Armazenagem &
   - **Código inexistente:** se o código não existe no SIG, não grava.
   - **Endereço ocupado:** se o endereço já tem outra posição no galpão, a tela avisa e pede confirmação. Um endereço com dois produtos fica marcado como REPETIDO.
   - **Mudar o endereçamento:** é editar a posição. Para trocar o endereço, mude os números; para trocar o produto, mude o código.
+- **Ver endereço** (todos, ícone de local em cada linha): pop-up com o desenho do galpão, a rua pintada e a caixa do prédio marcada, mais o endereço por extenso e os outros endereços do mesmo produto no galpão.
 - **Apagar** (operador e administrador): lixeira com confirmação.
 - **Leitor:** só consulta.
+
+### Layout dos galpões
+
+O desenho de cada galpão fica em [lib/estoque/layouts.ts](../../src/lib/estoque/layouts.ts). Ele foi redesenhado a partir das imagens "LAYOUT GALPÃO 85 / 101 / 661 JAE" do setor, nas mesmas coordenadas.
+
+- **Estantes:** cada estante é dividida em lados de rua. Uma estante dupla tem o lado par da rua da esquerda e o lado ímpar da rua da direita.
+- **Prédios:** cada prédio é uma caixa. Os prédios 1 e 2 ficam na primeira linha, o 3 e o 4 na segunda, e assim por diante. O número de linhas de cada rua vem do maior prédio da rua no WMS (07/12/2026).
+- **A confirmar com o setor:** o lado ímpar fica à esquerda do corredor e o prédio 1 fica em cima. Para inverter, mude `IMPAR_A_ESQUERDA` ou `PREDIO_1_EM_CIMA` no arquivo.
+- **Fora do desenho:** as ruas abaixo não aparecem nas imagens. No pop-up, elas aparecem com o aviso "não está no desenho".
+  - GP 85: ruas 05, 06, 08, 09 e 10 (381 das 675 posições);
+  - GP 101: ruas 55, 56 e 57;
+  - GP 661: o desenho não tem o nome das ruas (20 a 26), então ainda não marca nada.
 
 ### De onde vêm descrição, estoque e último recebimento
 
@@ -89,9 +103,9 @@ Base inicial, das planilhas de 27/11 a 02/12/2026:
 
 | O quê | Onde |
 |---|---|
-| Tela Picking | [src/app/(estoque)/estoque/picking/page.tsx](../../src/app/(estoque)/estoque/picking/page.tsx) · [components/estoque/Picking.tsx](../../src/components/estoque/Picking.tsx) · [components/estoque/estoque.module.css](../../src/components/estoque/estoque.module.css) |
+| Tela Picking | [src/app/(estoque)/estoque/picking/page.tsx](../../src/app/(estoque)/estoque/picking/page.tsx) · [components/estoque/Picking.tsx](../../src/components/estoque/Picking.tsx) · [components/estoque/MapaGalpao.tsx](../../src/components/estoque/MapaGalpao.tsx) · [components/estoque/estoque.module.css](../../src/components/estoque/estoque.module.css) |
 | APIs | [api/estoque/picking](../../src/app/api/estoque/picking/route.ts) (listar, criar, editar, apagar) · [api/estoque/produto](../../src/app/api/estoque/produto/route.ts) (produto pelo código) |
-| Regras e tipos | [lib/estoque/picking.ts](../../src/lib/estoque/picking.ts) |
+| Regras e tipos | [lib/estoque/picking.ts](../../src/lib/estoque/picking.ts) · [lib/estoque/layouts.ts](../../src/lib/estoque/layouts.ts) (desenho dos galpões) |
 | Banco | [lib/estoque/pickingBanco.ts](../../src/lib/estoque/pickingBanco.ts) · [lib/estoque/produtoSig.ts](../../src/lib/estoque/produtoSig.ts) |
 | Importação | [src/app/(estoque)/estoque/importar/](../../src/app/(estoque)/estoque/importar/) · [lib/estoque/planilha.ts](../../src/lib/estoque/planilha.ts) · [scripts/estoque/importar-picking.ts](../../scripts/estoque/importar-picking.ts) |
 | Migração | [supabase/migrations/0043_estoque.sql](../../supabase/migrations/0043_estoque.sql) |

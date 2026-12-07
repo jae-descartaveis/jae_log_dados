@@ -222,7 +222,7 @@ Ao criar arquivos novos do Compras: telas em `src/app/(compras)/compras/`, APIs 
 
 | O quê | Onde |
 |---|---|
-| Picking (`/estoque/picking`): abas GP 85, GP 101 e GP 661; criar, editar e apagar posições; descrição, estoque e último recebimento do SIG2000 | [src/app/(estoque)/estoque/picking/page.tsx](src/app/(estoque)/estoque/picking/page.tsx) · [components/estoque/Picking.tsx](src/components/estoque/Picking.tsx) · [api/estoque/](src/app/api/estoque/) · [lib/estoque/](src/lib/estoque/) |
+| Picking (`/estoque/picking`): aba Galpões com o desenho dos três galpões (mouse destaca, clique abre); abas GP 85, GP 101 e GP 661; criar, editar e apagar posições; descrição, estoque e último recebimento do SIG2000; **Ver endereço** mostra a posição no desenho do galpão | [src/app/(estoque)/estoque/picking/page.tsx](src/app/(estoque)/estoque/picking/page.tsx) · [components/estoque/Picking.tsx](src/components/estoque/Picking.tsx) · [components/estoque/MapaGalpao.tsx](src/components/estoque/MapaGalpao.tsx) · [lib/estoque/layouts.ts](src/lib/estoque/layouts.ts) · [api/estoque/](src/app/api/estoque/) · [lib/estoque/](src/lib/estoque/) |
 | Importar (`/estoque/importar`, administrador): aba PICKING da planilha do galpão (lida no navegador) | [src/app/(estoque)/estoque/importar/](src/app/(estoque)/estoque/importar/) · [lib/estoque/planilha.ts](src/lib/estoque/planilha.ts) · [scripts/estoque/importar-picking.ts](scripts/estoque/importar-picking.ts) |
 | Acesso e tabelas: `perfis.papel_estoque`, `est_picking`, `est_importacoes` | [supabase/migrations/0043_estoque.sql](supabase/migrations/0043_estoque.sql) |
 | Capa da tela Sistemas | [public/sistemas/estoque.webp](public/sistemas/estoque.webp) |
