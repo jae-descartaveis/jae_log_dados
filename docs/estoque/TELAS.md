@@ -39,9 +39,10 @@ Substitui a aba **PICKING** das planilhas "GP 85 / GP 101 / GP 661 Armazenagem &
 O desenho de cada galpão fica em [lib/estoque/layouts.ts](../../src/lib/estoque/layouts.ts). Ele foi redesenhado a partir das imagens "LAYOUT GALPÃO 85 / 101 / 661 JAE" do setor, nas mesmas coordenadas.
 
 - **3D:** a planta gira 30° e é vista de cima, inclinada. As estantes ficam em pé, com as caixas dos prédios na tampa, e as áreas (recebimento, escritório...) são paredes baixas. No "Ver endereço", o corredor da rua fica pintado e a caixa do prédio sobe em teal, acima das estantes. O desenho fica em [components/estoque/MapaGalpao.tsx](../../src/components/estoque/MapaGalpao.tsx).
-- **Estantes:** cada estante é dividida em lados de rua. Uma estante dupla tem o lado par da rua da esquerda e o lado ímpar da rua da direita.
+- **Estantes:** cada estante é dividida em lados de rua. Uma estante dupla tem o lado ímpar da rua da esquerda e o lado par da rua da direita.
 - **Prédios:** cada prédio é uma caixa. Os prédios 1 e 2 ficam na primeira linha, o 3 e o 4 na segunda, e assim por diante. O número de linhas de cada rua vem do maior prédio da rua no WMS (07/12/2026).
-- **A confirmar com o setor:** o lado ímpar fica à esquerda do corredor e o prédio 1 fica em cima. Para inverter, mude `IMPAR_A_ESQUERDA` ou `PREDIO_1_EM_CIMA` no arquivo.
+- **Lados:** o lado par fica à esquerda do corredor e o ímpar à direita (confirmado pelo setor em 08/12/2026; `IMPAR_A_ESQUERDA = false`).
+- **A confirmar com o setor:** o prédio 1 fica em cima. Para inverter, mude `PREDIO_1_EM_CIMA` no arquivo.
 - **Fora do desenho:** as ruas abaixo não aparecem nas imagens. No pop-up, elas aparecem com o aviso "não está no desenho".
   - GP 85: ruas 05, 06, 08, 09 e 10 (381 das 675 posições);
   - GP 101: ruas 55, 56 e 57;

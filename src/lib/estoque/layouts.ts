@@ -1,8 +1,8 @@
 /**
  * Layout dos galpões (07/12/2026), redesenhado dos desenhos "LAYOUT GALPÃO 85 / 101 / 661 JAE" enviados pelo setor.
  * As coordenadas são as do desenho (pixels da imagem). Cada estante de picking é dividida em lados de rua: o lado
- * ímpar fica à esquerda do corredor e o par à direita, e o prédio 1 fica em cima (a confirmar com o setor; para
- * inverter, mude IMPAR_A_ESQUERDA ou PREDIO_1_EM_CIMA). Um prédio ocupa uma caixa: prédios 1 e 2 na primeira linha,
+ * par fica à esquerda do corredor e o ímpar à direita (confirmado pelo setor em 08/12/2026), e o prédio 1 fica em cima
+ * (a confirmar; para inverter, mude PREDIO_1_EM_CIMA). Um prédio ocupa uma caixa: prédios 1 e 2 na primeira linha,
  * 3 e 4 na segunda, e assim por diante.
  *
  * Ruas que não estão no desenho (GP 85: 05, 06, 08, 09, 10; GP 101: 55, 56, 57; GP 661: todas) aparecem como
@@ -10,7 +10,7 @@
  */
 import type { Galpao } from './picking';
 
-export const IMPAR_A_ESQUERDA = true;
+export const IMPAR_A_ESQUERDA = false;
 export const PREDIO_1_EM_CIMA = true;
 
 export type Retangulo = { x: number; y: number; w: number; h: number };
