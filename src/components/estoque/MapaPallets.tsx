@@ -6,16 +6,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import s from '@/components/comum/pagina.module.css';
 import p from '@/components/comum/painel.module.css';
 import { chaveEndereco, fmtEnderecoWms, OCUPADO, VAZIO, type EstadoEndereco, type MapaPallets as Mapa, type ProdutoEndereco } from '@/lib/estoque/pallets';
-import { GALPOES, fmtQtd, ladoDaRua, type Galpao } from '@/lib/estoque/picking';
+import { GALPOES, fmtQtd, ladoDaRua, normalizarCodigo, type Galpao, type ProdutoSig } from '@/lib/estoque/picking';
 import e from './estoque.module.css';
 import m from './pallets.module.css';
 
 type PosPicking = { rua: number; predio: number; nivel: number; apto: number; codigo: string | null; descricao: string | null };
-type PosPorta = PosPicking & { status: string | null; lastro: number | null; altura: number | null; plt: number | null };
-type Dados = { mapa: Mapa | null; picking: PosPicking[]; portaPalete: PosPorta[]; validadeMs: number };
+type Dados = { mapa: Mapa | null; picking: PosPicking[]; validadeMs: number };
 
-/** O que a planilha diz de um endereço: posição do Picking ou do Porta-palete. */
-type Planilha = { origem: 'picking' | 'porta'; codigo: string | null; descricao: string | null; status?: string | null; lastro?: number | null; altura?: number | null; plt?: number | null };
+/** O que o nosso sistema diz de um endereço: a posição do Picking. */
+type Planilha = { origem: 'picking'; codigo: string | null; descricao: string | null };
 type Celula = { r: number; p: number; n: number; a: number; estado: EstadoEndereco; fonte: 'planilha' | 'wms'; produtosWms: number; noWms: boolean; planilha: Planilha[] };
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
@@ -26,11 +25,13 @@ const NOME_ESTADO = ['Vazio', 'Ocupado', 'Empenhado'] as const;
 const ESTADO_CSS = ['vazio', 'ocupado', 'empenhado'] as const;
 
 /**
- * Mapa de pallets do Estoque (08/12/2026), no modelo da tela "Mapa de Pallets" do WMS Nexus. A base consolidada é a
- * planilha do galpão: a estrutura (todos os endereços) vem do WMS e, onde a planilha tem dado (Picking nos três
- * galpões; PORTA PALETE no GP 85), vale a planilha. Os demais endereços mostram o WMS, hachurados ("do WMS").
- * Indicadores, ruas e prédios contam o mapa assim combinado; saldo e empenho só existem no WMS.
- * A tela lê o WMS de novo ao abrir, se a leitura tem mais de 1 hora, ou no botão "Atualizar do WMS".
+ * Mapa de pallets do Estoque (08/12/2026), no modelo da tela "Mapa de Pallets" do WMS Nexus, sem mexer em nada lá.
+ * O consolidado é o nosso sistema, que junta três fontes:
+ *  - posições de picking: as do nosso Picking (editadas aqui), por cima do WMS;
+ *  - pallets aéreos e o resto dos endereços: lidos do WMS, porque entradas e mudanças de endereço são feitas no coletor
+ *    (o robô lê de hora em hora das 7h às 19h; o botão "Atualizar do WMS" lê na hora);
+ *  - saldo do produto: do SIG ao vivo no pop-up do endereço e na busca por código, comparado com a soma do WMS.
+ * A aba PORTA PALETE da planilha não entra mais no mapa (decisão de 08/12/2026: os aéreos vêm do WMS).
  */
 export function MapaPallets({ galpaoInicial }: { galpaoInicial: Galpao }) {
   const router = useRouter();
@@ -72,7 +73,7 @@ export function MapaPallets({ galpaoInicial }: { galpaoInicial: Galpao }) {
         if (!j.mapa || Date.now() - new Date(j.mapa.lidoEm).getTime() > j.validadeMs) atualizarWms(g);
       } catch (x) {
         setErro(x instanceof Error ? x.message : 'Erro ao ler o mapa.');
-        setDados({ mapa: null, picking: [], portaPalete: [], validadeMs: 0 });
+        setDados({ mapa: null, picking: [], validadeMs: 0 });
       }
     },
     [atualizarWms],
@@ -100,11 +101,10 @@ export function MapaPallets({ galpaoInicial }: { galpaoInicial: Galpao }) {
       const c = mapa.get(k) ?? { r: x.rua, p: x.predio, n: x.nivel, a: x.apto, estado: VAZIO, fonte: 'planilha', produtosWms: 0, noWms: false, planilha: [] };
       c.fonte = 'planilha';
       c.planilha.push(pl);
-      c.estado = c.planilha.some((y) => y.codigo || y.status === 'OCUPADO') ? OCUPADO : VAZIO;
+      c.estado = c.planilha.some((y) => y.codigo) ? OCUPADO : VAZIO;
       mapa.set(k, c);
     };
     for (const x of dados?.picking ?? []) porCima(x, { origem: 'picking', codigo: x.codigo, descricao: x.descricao });
-    for (const x of dados?.portaPalete ?? []) porCima(x, { origem: 'porta', codigo: x.codigo, descricao: x.descricao, status: x.status, lastro: x.lastro, altura: x.altura, plt: x.plt });
     return mapa;
   }, [dados]);
 
@@ -200,7 +200,7 @@ export function MapaPallets({ galpaoInicial }: { galpaoInicial: Galpao }) {
         <div>
           <h1 className={s.titulo}>Mapa de pallets</h1>
           <p className={s.sub}>
-            Planilha do galpão (Picking e Porta-palete) sobre a estrutura do WMS Nexus; onde a planilha não tem dado, vale o WMS.{' '}
+            Picking do sistema sobre os endereços e pallets do WMS Nexus (lidos de hora em hora, das 7h às 19h); saldo do SIG no endereço.{' '}
             {lendoWms ? 'Lendo o WMS…' : lidoEm ? `WMS lido em ${quando(lidoEm)}${dados?.mapa?.lidoPor ? ` (${dados.mapa.lidoPor})` : ''}.` : ''}
           </p>
         </div>
@@ -228,7 +228,7 @@ export function MapaPallets({ galpaoInicial }: { galpaoInicial: Galpao }) {
             <Indicador rotulo="Ocupados" valor={inteiro(ind.ocupados)} />
             <Indicador rotulo="Vagos" valor={inteiro(ind.vagos)} />
             <Indicador rotulo="Ocupação" valor={`${pct(ind.ocupados, ind.enderecos)}%`} />
-            <Indicador rotulo="Da planilha" valor={inteiro(ind.daPlanilha)} />
+            <Indicador rotulo="Posições de picking" valor={inteiro(ind.daPlanilha)} />
             <Indicador rotulo="Saldo no WMS" valor={resumoWms ? fmtQtd(resumoWms.saldo) : '—'} />
           </div>
 
@@ -263,6 +263,7 @@ export function MapaPallets({ galpaoInicial }: { galpaoInicial: Galpao }) {
                 </label>
                 <span className={m.achados}>{buscando ? 'Buscando…' : achados ? `${inteiro(achados.size)} endereço(s) com o produto` : ''}</span>
               </div>
+              {normalizarCodigo(busca.trim()) && <SaldoProdutos codigos={[normalizarCodigo(busca.trim())!]} />}
               <div className={m.predios}>
                 {predios.map((pr) => (
                   <div key={pr.predio} className={m.predio}>
@@ -275,7 +276,7 @@ export function MapaPallets({ galpaoInicial }: { galpaoInicial: Galpao }) {
                         <div className={m.aptos}>
                           {aptos.map((c) => {
                             const k = chaveEndereco(c.r, c.p, c.n, c.a);
-                            const pl = c.planilha.map((y) => y.codigo ?? (y.origem === 'picking' ? 'disponível' : (y.status?.toLowerCase() ?? 'vazio'))).join(', ');
+                            const pl = c.planilha.map((y) => y.codigo ?? 'disponível').join(', ');
                             return (
                               <button
                                 key={k}
@@ -285,7 +286,7 @@ export function MapaPallets({ galpaoInicial }: { galpaoInicial: Galpao }) {
                                 data-fonte={c.fonte}
                                 data-picking={c.planilha.some((y) => y.origem === 'picking') || undefined}
                                 data-apagado={(achados && !achados.has(k)) || undefined}
-                                title={`${fmtEnderecoWms(galpao, c.r, c.p, c.n, c.a)} · ${NOME_ESTADO[c.estado]} · ${c.fonte === 'planilha' ? `planilha: ${pl}` : `do WMS${c.produtosWms ? `, ${c.produtosWms} produto(s)` : ''}`}${c.noWms ? '' : ' · fora do WMS'}`}
+                                title={`${fmtEnderecoWms(galpao, c.r, c.p, c.n, c.a)} · ${NOME_ESTADO[c.estado]} · ${c.fonte === 'planilha' ? `picking: ${pl}` : `do WMS${c.produtosWms ? `, ${c.produtosWms} produto(s)` : ''}`}${c.noWms ? '' : ' · fora do WMS'}`}
                                 onClick={() => setAberta(c)}
                               >
                                 {dois(c.a)}
@@ -310,12 +311,12 @@ export function MapaPallets({ galpaoInicial }: { galpaoInicial: Galpao }) {
                   Vazio
                 </span>
                 <span className={m.legendaItem} data-estado="ocupado" data-fonte="wms">
-                  Do WMS (sem dado na planilha)
+                  Do WMS (sem posição de picking)
                 </span>
                 <span className={m.legendaItem} data-picking>
                   Posição de picking
                 </span>
-                <span className={m.legendaDica}>Clique no apartamento para ver a planilha e o WMS.</span>
+                <span className={m.legendaDica}>Clique no apartamento para ver o picking, o WMS e o saldo do SIG.</span>
               </div>
             </section>
 
@@ -335,11 +336,11 @@ export function MapaPallets({ galpaoInicial }: { galpaoInicial: Galpao }) {
                   <dd>{inteiro(ind.ocupados)}</dd>
                   <dt>Vagos</dt>
                   <dd>{inteiro(ind.vagos)}</dd>
-                  <dt>Da planilha</dt>
+                  <dt>Posições de picking</dt>
                   <dd>{inteiro(ind.daPlanilha)}</dd>
-                  <dt>Só do WMS</dt>
+                  <dt>Do WMS</dt>
                   <dd>{inteiro(ind.enderecos - ind.daPlanilha)}</dd>
-                  <dt>Planilha fora do WMS</dt>
+                  <dt>Picking fora do WMS</dt>
                   <dd>{inteiro(ind.foraDoWms)}</dd>
                   <dt>Empenhados (WMS)</dt>
                   <dd>{resumoWms ? inteiro(resumoWms.empenhados) : '—'}</dd>
@@ -381,7 +382,7 @@ function Indicador({ rotulo, valor }: { rotulo: string; valor: string }) {
   );
 }
 
-/** Endereço: o que diz a planilha (base consolidada) e o que diz o WMS (última leitura). */
+/** Endereço: o Picking do sistema, o que diz o WMS (última leitura) e o saldo do SIG × WMS dos produtos. */
 function PopupEndereco({ galpao, c, onFechar }: { galpao: Galpao; c: Celula; onFechar: () => void }) {
   const [produtos, setProdutos] = useState<ProdutoEndereco[] | null>(null);
   const [erro, setErro] = useState('');
@@ -416,35 +417,27 @@ function PopupEndereco({ galpao, c, onFechar }: { galpao: Galpao; c: Celula; onF
           {!c.noWms && ' · endereço não cadastrado no WMS'}
         </p>
 
-        <span className="rotulo">Planilha (base consolidada)</span>
+        <span className="rotulo">Picking (sistema)</span>
         {c.planilha.length === 0 ? (
-          <div className={e.vazio}>A planilha não tem este endereço; o mapa mostra o WMS.</div>
+          <div className={e.vazio}>Não é posição de picking; o endereço mostra o WMS.</div>
         ) : (
           <div className={m.tabelaCaixa}>
             <table className={e.tabela}>
               <thead>
                 <tr>
-                  <th>Aba</th>
                   <th>Código</th>
                   <th>Descrição</th>
-                  <th>Status</th>
-                  <th data-num>Lastro</th>
-                  <th data-num>Altura</th>
-                  <th data-num>PLT</th>
+                  <th>Situação</th>
                 </tr>
               </thead>
               <tbody>
                 {c.planilha.map((y, i) => (
                   <tr key={i}>
-                    <td>{y.origem === 'picking' ? 'PICKING' : 'PORTA PALETE'}</td>
                     <td className={e.mono}>{y.codigo ?? ''}</td>
                     <td className={e.descricao} title={y.descricao ?? ''}>
                       {y.descricao ?? ''}
                     </td>
-                    <td>{y.origem === 'picking' ? (y.codigo ? 'OCUPADO' : 'DISPONÍVEL') : (y.status ?? '')}</td>
-                    <td data-num>{y.lastro ?? ''}</td>
-                    <td data-num>{y.altura ?? ''}</td>
-                    <td data-num>{y.plt ?? ''}</td>
+                    <td>{y.codigo ? 'OCUPADO' : 'DISPONÍVEL'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -455,7 +448,7 @@ function PopupEndereco({ galpao, c, onFechar }: { galpao: Galpao; c: Celula; onF
         <span className="rotulo">WMS (última leitura)</span>
         {divergente && (
           <div className={e.produto} data-estado="erro">
-            {codigosPlanilha.length ? 'O WMS não tem aqui o produto que a planilha diz.' : 'A planilha diz vazio, mas o WMS tem produto aqui.'} Veja a aba Divergências.
+            {codigosPlanilha.length ? 'O WMS não tem aqui o produto do Picking.' : 'O Picking diz disponível, mas o WMS tem produto aqui.'} Veja a aba Divergências.
           </div>
         )}
         {erro && <div className={p.erro}>{erro}</div>}
@@ -491,12 +484,94 @@ function PopupEndereco({ galpao, c, onFechar }: { galpao: Galpao; c: Celula; onF
             </table>
           </div>
         )}
+        {produtos !== null && (codigosPlanilha.length > 0 || produtos.length > 0) && (
+          <>
+            <span className="rotulo">Saldo do produto: SIG × WMS</span>
+            <SaldoProdutos codigos={[...new Set([...codigosPlanilha, ...produtos.map((y) => y.codigo)])]} />
+          </>
+        )}
         <div className={e.modalAcoes}>
           <button type="button" className={p.botao} onClick={onFechar} autoFocus>
             <Close size={16} /> Fechar
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+type Saldo = { sig: ProdutoSig | null; erroSig: string; wms: { total: number; porGalpao: Record<string, number> } | null };
+
+/**
+ * Saldo de cada produto: SIG ao vivo (a mesma consulta do pop-up do Picking; se o SIG não responder, a última coleta)
+ * × soma do saldo nos endereços do WMS dos três galpões (última leitura). O SIG é o estoque da empresa (almoxarifado
+ * AMC), sem separar galpão; a diferença é o que está no SIG e não está endereçado no WMS (ou o contrário).
+ */
+function SaldoProdutos({ codigos }: { codigos: string[] }) {
+  const chave = codigos.join(',');
+  const [saldos, setSaldos] = useState<Record<string, Saldo> | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    setSaldos(null);
+    const lista = chave.split(',').filter(Boolean).slice(0, 12);
+    (async () => {
+      const [tot, ...sigs] = await Promise.all([
+        fetch(`/api/estoque/pallets?totais=${encodeURIComponent(lista.join(','))}`, { cache: 'no-store' })
+          .then((r) => r.json() as Promise<{ totais?: Record<string, Saldo['wms']> }>)
+          .catch(() => ({ totais: undefined })),
+        ...lista.map((c) =>
+          fetch(`/api/estoque/produto?codigo=${encodeURIComponent(c)}`, { cache: 'no-store' })
+            .then((r) => r.json() as Promise<{ produto?: ProdutoSig; erro?: string }>)
+            .catch(() => ({ erro: 'SIG não respondeu.' }) as { produto?: ProdutoSig; erro?: string }),
+        ),
+      ]);
+      if (!vivo) return;
+      setSaldos(Object.fromEntries(lista.map((c, i) => [c, { sig: sigs[i].produto ?? null, erroSig: sigs[i].produto ? '' : (sigs[i].erro ?? ''), wms: tot.totais?.[c] ?? null }])));
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [chave]);
+  if (!saldos) return <div className={e.vazio}>Lendo o saldo no SIG…</div>;
+  return (
+    <div className={m.tabelaCaixa}>
+      <table className={e.tabela}>
+        <thead>
+          <tr>
+            <th>Código</th>
+            <th>Descrição</th>
+            <th data-num>SIG (ao vivo)</th>
+            <th data-num>WMS (3 galpões)</th>
+            <th>Por galpão no WMS</th>
+            <th data-num>SIG − WMS</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Object.entries(saldos).map(([c, x]) => {
+            const sig = x.sig?.estoque ?? null;
+            const wms = x.wms?.total ?? 0;
+            const dif = sig === null ? null : Math.round((sig - wms) * 1000) / 1000;
+            return (
+              <tr key={c}>
+                <td className={e.mono}>{c}</td>
+                <td className={e.descricao} title={x.sig?.descricao ?? ''}>
+                  {x.sig?.descricao ?? <span className={e.semDado}>{x.erroSig || 'sem dado'}</span>}
+                </td>
+                <td data-num>{sig === null ? '' : `${fmtQtd(sig)}${x.sig?.unidade ? ` ${x.sig.unidade}` : ''}`}</td>
+                <td data-num>{fmtQtd(wms)}</td>
+                <td>
+                  {Object.entries(x.wms?.porGalpao ?? {})
+                    .map(([g, q]) => `GP ${g}: ${fmtQtd(q)}`)
+                    .join(' · ')}
+                </td>
+                <td data-num data-alerta={dif !== null && dif !== 0 ? '' : undefined}>
+                  {dif === null ? '' : fmtQtd(dif)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

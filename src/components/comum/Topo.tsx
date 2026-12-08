@@ -1,4 +1,4 @@
-import { Apps, Compare, DataTable, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Locked, Logout, Printer, Return, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
+import { Apps, Box, Compare, DataTable, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Logout, Printer, Return, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
 import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
@@ -61,8 +61,7 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
     return [
       { id: 'estPicking', href: '/estoque/picking', rotulo: 'Picking', Icone: DataTable, visivel: true },
       { id: 'estDivergencias', href: '/estoque/divergencias', rotulo: 'Divergências', Icone: Compare, visivel: true },
-      // Em espera desde 08/12/2026 (decisão do usuário): cadeado no menu e a tela só mostra o aviso.
-      { id: 'estPallets', href: '/estoque/pallets', rotulo: 'Mapa de pallets', titulo: 'Mapa de pallets: em espera', Icone: Locked, visivel: true },
+      { id: 'estPallets', href: '/estoque/pallets', rotulo: 'Mapa de pallets', Icone: Box, visivel: true },
       { id: 'estImportar', href: '/estoque/importar', rotulo: 'Importar', Icone: Upload, visivel: papel === 'admin' },
     ];
   return [

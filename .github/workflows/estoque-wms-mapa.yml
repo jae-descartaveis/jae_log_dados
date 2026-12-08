@@ -1,0 +1,39 @@
+# WMS → Mapa de pallets do Estoque (08/12/2026, em teste): de hora em hora, das 07h às 19h (São Paulo), de segunda a
+# sábado, lê do WMS o mapa de endereços dos três galpões (produto, lote, saldo e empenho por endereço). Só leitura.
+# Segredos: SUPABASE_URL, SUPABASE_SECRET_KEY, WMS_USUARIO, WMS_SENHA (os mesmos do WMS do Agendamento).
+name: WMS do Mapa de pallets
+
+on:
+  schedule:
+    - cron: '0 10-22 * * 1-6' # 07:00 a 19:00 em São Paulo (UTC-3)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: estoque-wms-mapa
+  cancel-in-progress: false
+
+jobs:
+  ler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Ler o mapa do WMS
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          WMS_USUARIO: ${{ secrets.WMS_USUARIO }}
+          WMS_SENHA: ${{ secrets.WMS_SENHA }}
+        run: npx tsx scripts/estoque/wms-mapa.ts

@@ -165,6 +165,21 @@ export async function produtosDoEndereco(sb: SupabaseClient, galpao: Galpao, e: 
   return (data ?? []).map(linhaProduto);
 }
 
+/** Saldo no WMS de cada produto, somando os endereços dos três galpões (última leitura de cada galpão). */
+export async function totaisWms(sb: SupabaseClient, codigos: string[]): Promise<Record<string, { total: number; porGalpao: Record<string, number> }>> {
+  const lista = [...new Set(codigos)].slice(0, 50);
+  const saida: Record<string, { total: number; porGalpao: Record<string, number> }> = {};
+  if (!lista.length) return saida;
+  const { data, error } = await sb.from('est_wms_posicoes').select('galpao, codigo, saldo').in('codigo', lista).limit(20_000);
+  if (error) throw new Error(error.message);
+  for (const l of data ?? []) {
+    const x = (saida[l.codigo] ??= { total: 0, porGalpao: {} });
+    x.total += Number(l.saldo) || 0;
+    x.porGalpao[l.galpao] = (x.porGalpao[l.galpao] ?? 0) + (Number(l.saldo) || 0);
+  }
+  return saida;
+}
+
 /** Endereços de um produto, pelo código (com ou sem hífen) ou por parte da descrição. Até 500 linhas. */
 export async function buscarProduto(sb: SupabaseClient, galpao: Galpao, texto: string) {
   const t = texto.trim().replace(/[%,()]/g, ' ').trim();

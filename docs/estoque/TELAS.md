@@ -69,36 +69,40 @@ A coluna "ULTIMO REC" da planilha vinha de outra planilha (RESUMO). No sistema, 
 
 ## Mapa de pallets (`/estoque/pallets`, 08/12/2026)
 
-**Em espera desde 08/12/2026** (decisão do usuário): o menu mostra um cadeado e a tela mostra só o aviso. O código e a rota `api/estoque/pallets` continuam no projeto; para voltar, ver o comentário em `src/app/(estoque)/estoque/pallets/page.tsx`.
+Ficou em espera por algumas horas em 08/12/2026 e voltou no mesmo dia, com o desenho abaixo.
 
 Segunda feature do Estoque, no modelo da tela "Mapa de Pallets" do WMS Nexus. Mostra a ocupação de todos os endereços do galpão, e não só os de picking.
 
-**A base consolidada é a planilha** (decisão de 08/12/2026). O mapa usa o modelo do WMS (a estrutura: todos os endereços) e aplica os dados da planilha por cima:
+**O consolidado é o nosso sistema** (decisão de 08/12/2026): ele faz o papel que a planilha fazia, juntando saldo ao vivo, movimentação do WMS quase ao vivo e a facilidade de editar. Nada é mudado no WMS. Três fontes:
 
-- **Planilha:** o Picking nos três galpões (nível 0) e a aba PORTA PALETE no GP 85 (ruas 1 a 4, níveis 1 a 3). O GP 101 e o GP 661 não têm aba de pallets.
-- **Onde a planilha tem o endereço, vale a planilha:** ocupado se tem produto (ou STATUS OCUPADO no porta-palete), vazio se não tem.
-- **Onde a planilha não tem o endereço, vale o WMS**, com o apartamento hachurado ("do WMS").
-- **Endereço da planilha que o WMS não tem** também aparece (conta em "Planilha fora do WMS").
-- Saldo, empenho e os produtos com mais saldo só existem no WMS.
+| O quê | De onde vem | Por quê |
+|---|---|---|
+| Posições de picking (nível 0) | Tela Picking do sistema, por cima do WMS | É a designação, editada aqui |
+| Pallets aéreos e os demais endereços (produto, lote, saldo, empenho) | WMS, lido de hora em hora das 7h às 19h pelo robô e na hora pelo botão **Atualizar do WMS** | Entradas e mudanças de endereço continuam no coletor |
+| Saldo do produto | SIG ao vivo (a mesma consulta do pop-up do Picking; sem resposta do SIG, a última coleta do Compras) | É o estoque da empresa |
+
+- A aba PORTA PALETE da planilha **não entra mais** no mapa: os aéreos vêm do WMS. A importação da aba continua existindo, mas o mapa não a usa.
+- **Endereço de picking que o WMS não tem** também aparece (conta em "Picking fora do WMS").
+- **Reaproveitamento:** a leitura do WMS do Agendamento não serve aqui (ela traz a conferência por nota, sem endereço). O saldo do SIG reaproveita a consulta do Picking e a coleta do Compras.
 
 - **Abas dos galpões:** GP 85, GP 101 e GP 661 (`?galpao=101` abre direto).
-- **Indicadores** (do mapa combinado): endereços, ocupados, vagos, ocupação, endereços com dado da planilha e saldo no WMS.
+- **Indicadores** (do mapa combinado): endereços, ocupados, vagos, ocupação, posições de picking e saldo no WMS.
 - **Ruas** (coluna da esquerda): ocupados / endereços de cada rua, com barra. Clicar abre a rua.
 - **Prédios da rua** (centro): um quadro por prédio, com os níveis de cima para baixo e os apartamentos coloridos:
   - **Ocupado** (escuro): com saldo;
   - **Empenhado** (amarelo): com saldo e parte reservada (empenho; só nos endereços que vêm do WMS);
-  - **Hachurado:** sem dado na planilha, mostrando o WMS;
+  - **Hachurado:** sem posição de picking, mostrando o WMS;
   - **Vazio** (verde claro);
   - **Posição de picking** (canto teal): o endereço está na tela Picking.
-- **Filtros:** busca de produto (código ou descrição; na planilha e, nos endereços sem planilha, no WMS), que apaga os apartamentos sem o produto e mostra quantos achou em cada rua, e filtro de prédio.
+- **Filtros:** busca de produto (código ou descrição; no Picking e, nos demais endereços, no WMS; buscando um código, aparece o quadro de saldo SIG × WMS do produto), que apaga os apartamentos sem o produto e mostra quantos achou em cada rua, e filtro de prédio.
 - **Lateral:** ocupação, resumo e os 10 produtos com mais saldo no galpão. Clicar num produto busca onde ele está.
-- **Clique no apartamento:** pop-up com o que diz a planilha (aba, código, descrição, status, lastro, altura, PLT) e o que diz o WMS (código, descrição, unidade, saldo, empenho, priorização). Se os dois não batem, aparece o aviso de divergência.
+- **Clique no apartamento:** pop-up com a posição de picking (código, descrição, situação), o que diz o WMS (código, descrição, unidade, saldo, empenho, priorização) e o quadro **Saldo do produto: SIG × WMS**: saldo no SIG ao vivo, soma no WMS dos três galpões, quanto em cada galpão e a diferença (em vermelho se não é zero). O SIG não separa galpão, por isso a comparação soma os três. Se o Picking e o WMS não batem, aparece o aviso de divergência.
 
 De onde vêm os dados:
 
 - **Rota do WMS:** `nexus/v1/wms_endereco/portal?deposito=<galpão>&armazem=01&tipo=estoque`, a mesma da tela do Nexus (achada no código público do site em 08/12/2026). Uma linha por produto em endereço; endereço vazio vem sem produto. Só leitura, com o login e as tentativas do robô do Agendamento (`getNexus` em [lib/agendamento/wms.ts](../../src/lib/agendamento/wms.ts)).
-- **Porta única:** a leitura é guardada no banco e a tela lê do banco. A tela lê o WMS de novo ao abrir, se a leitura tem mais de 1 hora, ou no botão **Atualizar do WMS** (cerca de 1 s no GP 101). Duas leituras em menos de 1 minuto viram uma.
-- **Contagens diferentes das do Nexus**, de propósito: os números contam o mapa combinado (planilha por cima do WMS), e as ruas contam endereços ocupados / endereços, enquanto o Nexus conta linhas produto × endereço (ex.: rua 50 "380 / 653").
+- **Porta única:** a leitura é guardada no banco e a tela lê do banco. O robô [estoque-wms-mapa.yml](../../.github/workflows/estoque-wms-mapa.yml) ([scripts/estoque/wms-mapa.ts](../../scripts/estoque/wms-mapa.ts)) lê os três galpões de hora em hora, das 07h às 19h, de segunda a sábado (em teste desde 08/12/2026; o GP 661 leva cerca de 3 s). A tela lê sozinha só se a cópia passou de 70 minutos, e o botão **Atualizar do WMS** lê na hora. Duas leituras em menos de 1 minuto viram uma.
+- **Contagens diferentes das do Nexus**, de propósito: os números contam o mapa combinado (Picking por cima do WMS), e as ruas contam endereços ocupados / endereços, enquanto o Nexus conta linhas produto × endereço (ex.: rua 50 "380 / 653").
   - **Endereço repetido no WMS:** o 101.52.16.00.25 está cadastrado duas vezes, com códigos diferentes; aqui conta uma vez (3.373 endereços; o Nexus mostra 3.374).
 - **Ainda não tem:** a visão 3D e o zoom da tela do Nexus.
 

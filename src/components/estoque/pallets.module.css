@@ -386,3 +386,8 @@
 .legendaItem[data-fonte='wms'][data-estado='vazio']::before {
   background-image: repeating-linear-gradient(135deg, transparent 0 3px, rgb(11 115 102 / 0.18) 3px 5px);
 }
+/* Saldo SIG × WMS: diferença diferente de zero em vermelho (08/12/2026). */
+.tabelaCaixa td[data-alerta] {
+  color: var(--vermelho);
+  font-weight: 600;
+}

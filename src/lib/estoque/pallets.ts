@@ -54,4 +54,6 @@ export const fmtEnderecoWms = (galpao: number, rua: number, predio: number, nive
 export const chaveEndereco = (rua: number, predio: number, nivel: number, apto: number) => `${rua}-${predio}-${nivel}-${apto}`;
 
 /** Leitura vale 1 hora: depois disso a tela lê o WMS de novo ao abrir. */
-export const VALIDADE_MAPA_MS = 60 * 60 * 1000;
+// O robô (GitHub Actions) lê o WMS de hora em hora, das 7h às 19h; a tela só lê sozinha se a cópia passou de 70 min
+// (robô atrasado ou fora do horário).
+export const VALIDADE_MAPA_MS = 70 * 60 * 1000;
