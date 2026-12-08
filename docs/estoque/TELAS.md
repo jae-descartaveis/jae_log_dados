@@ -9,7 +9,7 @@ Módulo criado em 07/12/2026. É o quarto sistema do portal, com capa na tela Si
 
 Substitui a aba **PICKING** das planilhas "GP 85 / GP 101 / GP 661 Armazenagem & Endereçamento" (cópias locais em `dados-locais/estoque/`, fora do git).
 
-- **Aba Galpões** (a primeira, e onde a tela abre): o desenho 3D dos três galpões lado a lado, os três com a mesma largura e altura, com a logo da JAE pintada no piso, numa faixa na frente do galpão. Passar o mouse destaca o galpão (estantes em teal); clicar abre a aba dele.
+- **Aba Galpões** (a primeira, e onde a tela abre): a ilustração de cada galpão (imagens do setor, desde 08/12/2026, em `public/estoque/galpoes/gp-85.webp`, `gp-101.webp`, `gp-661.webp`), lado a lado, as três com a mesma largura e altura e sem corte (a sobra do cartão é a imagem desfocada). Passar o mouse destaca o cartão; clicar abre a aba do galpão. O "Ver endereço" continua com o desenho 3D, que marca a rua e o prédio.
 - **Abas dos galpões:** GP 85, GP 101 e GP 661. O endereço `?galpao=101` abre direto na aba.
 - **Lista:** uma linha por posição de picking, em ordem de endereço, com uma linha mais forte separando as ruas.
   - **Endereço:** rua-prédio-nível-apto (ex.: `01-05-00-01`). Ao passar o mouse aparecem o endereço completo `85 . 1 . 5 . 0 . 1` e quem alterou por último.

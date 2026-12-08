@@ -407,6 +407,34 @@
   background: var(--teal-50);
   outline: none;
 }
+/* Ilustração do galpão (08/12/2026): mesmo tamanho nos três; imagem inteira por cima dela mesma desfocada. */
+.galpaoImagem {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: #8cc63f;
+}
+.galpaoImagem::before {
+  content: '';
+  position: absolute;
+  inset: -20px;
+  background: var(--fundo) center / cover no-repeat;
+  filter: blur(18px) saturate(1.1);
+}
+.galpaoImagem img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: transform 0.15s ease;
+}
+.galpaoCartao:hover .galpaoImagem img,
+.galpaoCartao:focus-visible .galpaoImagem img {
+  transform: scale(1.02);
+}
 .galpaoCartao:hover .mapaEstante .mapaTampa,
 .galpaoCartao:focus-visible .mapaEstante .mapaTampa {
   fill: var(--teal-50);
