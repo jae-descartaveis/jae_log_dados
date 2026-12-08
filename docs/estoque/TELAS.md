@@ -130,6 +130,20 @@ Primeira medição (08/12/2026, antes da aba existir):
 | GP 101 | 62 | 32 | 24 | 39 | 112 |
 | GP 661 | 21 | 12 | 123 | 59 | 19 |
 
+### Gravar no WMS: o que existe (levantamento de 08/12/2026)
+
+Levantado no código público do site do WMS (jae.wmsnexus.com.br). Só a leitura do JavaScript da página; nenhuma gravação foi feita.
+
+| O quê | Rota | Serve para |
+|---|---|---|
+| Cadastro de endereços | `api/wms/v3/enderecos` (POST cria, PUT altera, DELETE apaga; a tela deles também importa em lote de um Excel) | Criar os endereços que a planilha tem e o WMS não (divergência "endereço não existe no WMS"). Campos: local (armazém), código, descrição, prioridade, depósito, rua, prédio, nível, apartamento |
+| Acerto de inventário rotativo | `inventario/rotativo/acerto` (entrada ou saída de quantidade num endereço, processada depois) | Corrigir o saldo de um produto num endereço. Mexe no estoque do WMS e do Protheus |
+| Transferência entre endereços | não está no site: é feita no app do coletor | Mudar um produto de endereço junto com o pallet |
+
+O que o WMS mostra num endereço é o **saldo** (estoque), não uma designação. Mudar o produto de um endereço no WMS sem mover o pallet de verdade deixa o WMS diferente do galpão. Por isso a correção de produto é uma transferência ou um acerto, e não um cadastro.
+
+Não achamos no site onde fica o "produto de picking do endereço" (se existe como cadastro); a coluna `priorizacao` do mapa (0 ou 200) pode ser isso. A confirmar com a Nexus.
+
 ## Importar (`/estoque/importar`, só administrador)
 
 Carrega as abas PICKING e PORTA PALETE (esta desde 08/12/2026, se a planilha tiver) de uma planilha "GP xx Armazenagem & Endereçamento" (.xlsx ou .xlsm).
