@@ -13,7 +13,7 @@ Levantamento das telas do sistema atual (programa instalado "Controle de Agendam
 | Recebimento (tela própria; botão Recebimento com a linha marcada) | **Recebimento** (`/agendamento/recebimento`), tela própria. Na Agenda, marcar a linha e clicar em **Recebimento** abre a tela com o bloco do agendamento preenchido | [Recebimento.tsx](../../src/components/agendamento/Recebimento.tsx) |
 | Pesquisar ("filtre com o número da coluna") e Filtrar | Campo **Buscar** único (fornecedor, OC, NF, senha, produto, placa) + filtros de dia, situação e local + ordenar clicando na coluna | Agenda.tsx |
 | Imprimir → "Deseja imprimir o agendamento diário?" | **Agendamento diário** (`/agendamento/relatorio?data=`), impressão pelo navegador em A4 paisagem | [RelatorioDiario.tsx](../../src/components/agendamento/RelatorioDiario.tsx) |
-| Parâmetros | **Parâmetros** (`/agendamento/parametros`, só administrador do sistema) | [Parametros.tsx](../../src/components/agendamento/Parametros.tsx) |
+| Parâmetros | **Parâmetros** (`/agendamento/parametros`, administrador e operador; operador desde 08/12/2026, migração 0045) | [Parametros.tsx](../../src/components/agendamento/Parametros.tsx) |
 | Excluir | Barra da Agenda → Excluir (linha marcada, com confirmação; 30/11/2026) ou painel do agendamento → Excluir, e também **Cancelar** (fica riscado) e **Reagendar** | [DetalheAgendamento.tsx](../../src/components/agendamento/DetalheAgendamento.tsx) |
 | Alterar senha (cadeado) | Minha conta (portal) | já existe |
 | Usuário (em Parâmetros) | Usuários (portal), com papel por sistema | já existe |
@@ -144,7 +144,7 @@ Itens das notas de entrada **desde o agendamento**, sem esperar a nota chegar no
 ## Migração oficial e extração da base (26/11/2026)
 
 - **Migração oficial:** a base foi atualizada pelo arquivo final do sistema antigo (`AgendamentoRM.sqlite`) com `importar-legado.ts`. Regra: o arquivo vence em tudo o que sabe (datas, fornecedor, NF, portão, previsão, baixa, recebido); quando o arquivo só diz "agendado" e o sistema novo já avançou (recebido, não entregue, cancelado, reagendado), fica o sistema novo; contagem do WMS, horários lançados e tempo por nota são preservados (notas atualizadas no lugar). Baixas vindas do antigo ficam como lançadas. `--comparar` mostra as diferenças sem gravar.
-- **Extração da base completa:** Parâmetros → "Exportar base completa (.xlsx)" (só admin). O arquivo é montado no navegador (passa de 7 MB, acima do limite de resposta da Vercel). Abas: **Notas** (uma linha por nota com agendamento, baixa e contagem do WMS: para filtros e tabela dinâmica) e uma aba por tabela do banco com os nomes originais das colunas (cópia de segurança). No computador: `npx tsx --env-file=.env.local scripts/agendamento/exportar-base.ts` (grava em `dados-locais/`).
+- **Extração da base completa:** Parâmetros → "Exportar base completa (.xlsx)" (administrador e operador). O arquivo é montado no navegador (passa de 7 MB, acima do limite de resposta da Vercel). Abas: **Notas** (uma linha por nota com agendamento, baixa e contagem do WMS: para filtros e tabela dinâmica) e uma aba por tabela do banco com os nomes originais das colunas (cópia de segurança). No computador: `npx tsx --env-file=.env.local scripts/agendamento/exportar-base.ts` (grava em `dados-locais/`).
 
 ## Mensagem para o fornecedor (26/11/2026)
 

@@ -6,11 +6,11 @@ import { supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
 
-/** Parâmetros do Agendamento: janela de recebimento e cadastros (só administrador do sistema). */
+/** Parâmetros do Agendamento: janela de recebimento e cadastros (administrador e operador; desde 08/12/2026 o operador também). */
 export default async function PaginaParametros() {
   const usuario = await usuarioAgendamento();
   if (!usuario) redirect('/inicio');
-  if (usuario.papel !== 'admin') redirect('/agendamento');
+  if (usuario.papel === 'leitor') redirect('/agendamento');
   const { cadastros, janela, conferentes } = await carregarCadastros(await supabaseServidor());
   return (
     <>

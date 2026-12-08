@@ -210,11 +210,10 @@ export async function excluirAgendamento(id: number): Promise<{ ok: true } | { e
   }
 }
 
-/** Parâmetros (só admin): janela de recebimento e listas de opção. Itens tirados da lista ficam inativos. */
+/** Parâmetros (administrador e operador, desde 08/12/2026; leitor não grava): janela de recebimento e listas de opção. Itens tirados da lista ficam inativos. */
 export async function salvarParametros(janela: JanelaRecebimento, cadastros: Cadastros, conferentes: Conferente[]): Promise<{ ok: true } | { erro: string }> {
   try {
-    const u = await podeGravar();
-    if (u.papel !== 'admin') throw new Error('Só o administrador do Agendamento altera os parâmetros.');
+    await podeGravar();
     const sb = await supabaseServidor();
     const { error } = await sb
       .from('ag_parametros')

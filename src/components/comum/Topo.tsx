@@ -48,7 +48,7 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'devolucoes', href: '/agendamento/devolucoes', rotulo: 'Devoluções', Icone: Return, visivel: papel === 'admin' || papel === 'operador' },
       { id: 'relatorio', href: '/agendamento/relatorio', rotulo: 'Agendamento diário', Icone: Printer, visivel: true },
       { id: 'movimentacao', href: '/agendamento/movimentacao', rotulo: 'Movimentação', titulo: 'Relatório de movimentação', Icone: DocumentSigned, visivel: true },
-      { id: 'parametros', href: '/agendamento/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' },
+      { id: 'parametros', href: '/agendamento/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' || papel === 'operador' },
     ];
   // Compras (07/12/2026): painel calculado e importação do cadastro da planilha (operador e administrador).
   if (area === 'compras')
