@@ -376,3 +376,13 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Endereço sem dado na planilha: mostra o WMS, hachurado (08/12/2026). */
+.apto[data-fonte='wms'],
+.legendaItem[data-fonte='wms']::before {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, rgb(255 255 255 / 0.45) 3px 5px);
+}
+.apto[data-fonte='wms'][data-estado='vazio'],
+.legendaItem[data-fonte='wms'][data-estado='vazio']::before {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, rgb(11 115 102 / 0.18) 3px 5px);
+}

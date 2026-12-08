@@ -43,7 +43,7 @@ export function ImportarPicking({ atuais }: { atuais: Record<number, number> }) 
     if (!lido) return;
     const antes = atuais[lido.galpao] ?? 0;
     if (antes && !window.confirm(`O GP ${lido.galpao} tem ${antes} posições no sistema. A importação apaga todas e grava as ${lido.linhas.length} da planilha. Continuar?`)) return;
-    iniciar(async () => setResp(await salvarPicking(lido.galpao, lido.linhas, arquivo?.name ?? '', lido.avisos)));
+    iniciar(async () => setResp(await salvarPicking(lido.galpao, lido.linhas, arquivo?.name ?? '', lido.avisos, lido.portaPalete)));
   };
 
   return (
@@ -57,7 +57,7 @@ export function ImportarPicking({ atuais }: { atuais: Record<number, number> }) 
       <button type="button" className={s.soltar} onClick={() => input.current?.click()} disabled={lendo || gravando}>
         <DocumentImport size={24} />
         <span>{arquivo ? arquivo.name : 'Clique para selecionar a planilha "GP xx Armazenagem & Endereçamento"'}</span>
-        <span className={s.dica}>{arquivo ? 'Clique para trocar o arquivo' : 'Usa a aba PICKING: CODIGO, DEP/GALPÃO, RUA, PRED, NIV, APT'}</span>
+        <span className={s.dica}>{arquivo ? 'Clique para trocar o arquivo' : 'Usa as abas PICKING (CODIGO, DEP/GALPÃO, RUA, PRED, NIV, APT) e PORTA PALETE, se houver'}</span>
       </button>
       <input ref={input} type="file" accept=".xlsx,.xlsm,.xls" hidden onChange={(e) => escolher(e.target.files?.[0])} />
 
@@ -92,6 +92,10 @@ export function ImportarPicking({ atuais }: { atuais: Record<number, number> }) 
               <tr>
                 <td>Produtos diferentes</td>
                 <td data-num>{new Set(lido.linhas.map((l) => l.codigo).filter(Boolean)).size}</td>
+              </tr>
+              <tr>
+                <td>Porta-palete</td>
+                <td data-num>{lido.portaPalete ? `${lido.portaPalete.length} posições (${lido.portaPalete.filter((x) => x.codigo).length} com produto)` : 'sem a aba'}</td>
               </tr>
               <tr>
                 <td>Hoje no sistema</td>

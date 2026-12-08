@@ -11,7 +11,7 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
-type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estPallets' | 'estImportar';
+type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estDivergencias' | 'estPallets' | 'estImportar';
 type Area = Sistema | 'portal';
 
 const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', portal: 'Sistemas de Logística JAE' };
@@ -60,6 +60,7 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
   if (area === 'estoque')
     return [
       { id: 'estPicking', href: '/estoque/picking', rotulo: 'Picking', Icone: DataTable, visivel: true },
+      { id: 'estDivergencias', href: '/estoque/divergencias', rotulo: 'Divergências', Icone: Compare, visivel: true },
       { id: 'estPallets', href: '/estoque/pallets', rotulo: 'Mapa de pallets', Icone: Box, visivel: true },
       { id: 'estImportar', href: '/estoque/importar', rotulo: 'Importar', Icone: Upload, visivel: papel === 'admin' },
     ];

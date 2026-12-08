@@ -89,8 +89,13 @@ export function montarMapa(galpao: Galpao, linhas: LinhaPortal[]): { resumo: Res
   return { resumo, produtos };
 }
 
-/** Lê o galpão no WMS e troca a cópia do banco. sb precisa da chave secreta. */
-export async function atualizarMapa(sb: SupabaseClient, galpao: Galpao, lidoPor: string | null, modo: 'robo' | 'tela' = 'tela'): Promise<MapaPallets> {
+/** Lê o galpão no WMS e troca a cópia do banco. sb precisa da chave secreta. Devolve o mapa e as linhas de produto. */
+export async function lerWmsEGravar(
+  sb: SupabaseClient,
+  galpao: Galpao,
+  lidoPor: string | null,
+  modo: 'robo' | 'tela' = 'tela',
+): Promise<{ mapa: MapaPallets; produtos: ProdutoEndereco[] }> {
   const t0 = Date.now();
   const j = await getNexus(sb, 'nexus/v1/wms_endereco/portal', { deposito: String(galpao), armazem: '01', tipo: 'estoque' }, { modo, limiteMs: 40_000 });
   const linhas = (Array.isArray(j) ? j : ((j as { data?: unknown; resultado?: unknown })?.data ?? (j as { resultado?: unknown })?.resultado)) as LinhaPortal[] | undefined;
@@ -121,7 +126,11 @@ export async function atualizarMapa(sb: SupabaseClient, galpao: Galpao, lidoPor:
   const lidoEm = new Date().toISOString();
   const { error: e2 } = await sb.from('est_wms_mapas').upsert({ galpao, lido_em: lidoEm, lido_por: lidoPor, duracao_ms: Date.now() - t0, resumo });
   if (e2) throw new Error(e2.message);
-  return { galpao, lidoEm, lidoPor, resumo };
+  return { mapa: { galpao, lidoEm, lidoPor, resumo }, produtos };
+}
+
+export async function atualizarMapa(sb: SupabaseClient, galpao: Galpao, lidoPor: string | null, modo: 'robo' | 'tela' = 'tela'): Promise<MapaPallets> {
+  return (await lerWmsEGravar(sb, galpao, lidoPor, modo)).mapa;
 }
 
 export async function lerMapa(sb: SupabaseClient, galpao: Galpao): Promise<MapaPallets | null> {

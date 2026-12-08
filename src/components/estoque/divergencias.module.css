@@ -1,0 +1,113 @@
+/* Estoque (08/12/2026): Divergências Picking × WMS. DESIGN.md: cantos retos, semáforo em quadrado. */
+.ultima {
+  font-size: 13px;
+  color: var(--texto-sec);
+  margin: 0 0 10px;
+}
+.situacoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin-bottom: 12px;
+  border: 1px solid var(--borda-forte);
+  width: fit-content;
+}
+.situacoes button {
+  background: var(--superficie);
+  border: 0;
+  border-right: 1px solid var(--borda-forte);
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.situacoes button:last-child {
+  border-right: 0;
+}
+.situacoes button[aria-selected='true'] {
+  background: var(--teal-50);
+  box-shadow: inset 0 -3px 0 var(--jae-teal);
+  font-weight: 600;
+}
+.conta {
+  font-family: var(--fonte-mono);
+  font-size: 12px;
+  color: var(--texto-sec);
+  margin-left: 4px;
+}
+.busca {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  border: 1px solid var(--borda-forte);
+  padding: 0 8px;
+  color: var(--texto-sec);
+}
+.busca:focus-within {
+  border: 2px solid var(--jae-teal);
+  padding: 0 7px;
+}
+.busca input {
+  border: 0 !important;
+  outline: none;
+  height: 100% !important;
+  padding: 0 !important;
+  width: 280px;
+}
+/* Semáforo (DESIGN.md): quadrado de 10px na cor + texto em maiúsculas. */
+.tipo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.tipo::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+}
+.tipo[data-tipo='produto_diferente'],
+.tipo[data-tipo='nao_existe'] {
+  color: var(--vermelho);
+}
+.tipo[data-tipo='disponivel_ocupado'],
+.tipo[data-tipo='sem_saldo'] {
+  color: var(--amarelo);
+}
+.tipo[data-tipo='so_wms'] {
+  color: var(--teal-800);
+}
+.produto {
+  white-space: normal !important;
+  max-width: 380px;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  line-height: 1.35;
+}
+.acoes {
+  white-space: nowrap;
+}
+.botoes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.botoes select {
+  height: 30px;
+  border: 1px solid var(--borda-forte);
+  font-family: var(--fonte-mono);
+  font-size: 12px;
+}
+.decidida {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--texto-sec);
+}

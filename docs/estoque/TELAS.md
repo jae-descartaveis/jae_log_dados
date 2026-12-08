@@ -70,36 +70,74 @@ A coluna "ULTIMO REC" da planilha vinha de outra planilha (RESUMO). No sistema, 
 
 Segunda feature do Estoque, no modelo da tela "Mapa de Pallets" do WMS Nexus. Mostra a ocupação de todos os endereços do galpão, e não só os de picking.
 
+**A base consolidada é a planilha** (decisão de 08/12/2026). O mapa usa o modelo do WMS (a estrutura: todos os endereços) e aplica os dados da planilha por cima:
+
+- **Planilha:** o Picking nos três galpões (nível 0) e a aba PORTA PALETE no GP 85 (ruas 1 a 4, níveis 1 a 3). O GP 101 e o GP 661 não têm aba de pallets.
+- **Onde a planilha tem o endereço, vale a planilha:** ocupado se tem produto (ou STATUS OCUPADO no porta-palete), vazio se não tem.
+- **Onde a planilha não tem o endereço, vale o WMS**, com o apartamento hachurado ("do WMS").
+- **Endereço da planilha que o WMS não tem** também aparece (conta em "Planilha fora do WMS").
+- Saldo, empenho e os produtos com mais saldo só existem no WMS.
+
 - **Abas dos galpões:** GP 85, GP 101 e GP 661 (`?galpao=101` abre direto).
-- **Indicadores:** endereços, ocupados, vagos, ocupação, SKUs e saldo total.
+- **Indicadores** (do mapa combinado): endereços, ocupados, vagos, ocupação, endereços com dado da planilha e saldo no WMS.
 - **Ruas** (coluna da esquerda): ocupados / endereços de cada rua, com barra. Clicar abre a rua.
 - **Prédios da rua** (centro): um quadro por prédio, com os níveis de cima para baixo e os apartamentos coloridos:
   - **Ocupado** (escuro): com saldo;
-  - **Empenhado** (amarelo): com saldo e parte reservada (empenho);
+  - **Empenhado** (amarelo): com saldo e parte reservada (empenho; só nos endereços que vêm do WMS);
+  - **Hachurado:** sem dado na planilha, mostrando o WMS;
   - **Vazio** (verde claro);
   - **Posição de picking** (canto teal): o endereço está na tela Picking.
-- **Filtros:** busca de produto (código ou descrição), que apaga os apartamentos sem o produto e mostra quantos achou em cada rua, e filtro de prédio.
+- **Filtros:** busca de produto (código ou descrição; na planilha e, nos endereços sem planilha, no WMS), que apaga os apartamentos sem o produto e mostra quantos achou em cada rua, e filtro de prédio.
 - **Lateral:** ocupação, resumo e os 10 produtos com mais saldo no galpão. Clicar num produto busca onde ele está.
-- **Clique no apartamento:** pop-up com os produtos do endereço no WMS (código, descrição, unidade, saldo, empenho, priorização). Se o endereço é de picking e o produto do Picking não está lá no WMS (ou o Picking diz disponível e o WMS tem produto), aparece o aviso de divergência.
+- **Clique no apartamento:** pop-up com o que diz a planilha (aba, código, descrição, status, lastro, altura, PLT) e o que diz o WMS (código, descrição, unidade, saldo, empenho, priorização). Se os dois não batem, aparece o aviso de divergência.
 
 De onde vêm os dados:
 
 - **Rota do WMS:** `nexus/v1/wms_endereco/portal?deposito=<galpão>&armazem=01&tipo=estoque`, a mesma da tela do Nexus (achada no código público do site em 08/12/2026). Uma linha por produto em endereço; endereço vazio vem sem produto. Só leitura, com o login e as tentativas do robô do Agendamento (`getNexus` em [lib/agendamento/wms.ts](../../src/lib/agendamento/wms.ts)).
 - **Porta única:** a leitura é guardada no banco e a tela lê do banco. A tela lê o WMS de novo ao abrir, se a leitura tem mais de 1 hora, ou no botão **Atualizar do WMS** (cerca de 1 s no GP 101). Duas leituras em menos de 1 minuto viram uma.
-- **Contagens diferentes das do Nexus**, de propósito:
-  - **SKUs:** aqui é o número de produtos diferentes com saldo (GP 101: 1.021). O Nexus mostra o número de linhas produto × endereço (2.641).
-  - **Ruas:** aqui é endereços ocupados / endereços. O Nexus conta linhas (ex.: rua 50 "380 / 653").
+- **Contagens diferentes das do Nexus**, de propósito: os números contam o mapa combinado (planilha por cima do WMS), e as ruas contam endereços ocupados / endereços, enquanto o Nexus conta linhas produto × endereço (ex.: rua 50 "380 / 653").
   - **Endereço repetido no WMS:** o 101.52.16.00.25 está cadastrado duas vezes, com códigos diferentes; aqui conta uma vez (3.373 endereços; o Nexus mostra 3.374).
 - **Ainda não tem:** a visão 3D e o zoom da tela do Nexus.
 
+## Divergências (`/estoque/divergencias`, 08/12/2026)
+
+Aba ao lado do Picking. Confronta o Picking (planilha, a base consolidada) com o WMS.
+
+- **Só quando alguém clica:** o botão **Comparar GP xx com o WMS** (operador e administrador) lê o WMS na hora e compara. Nada roda sozinho.
+- **Tipos de divergência** (posição a posição do Picking, mais o nível 0 do WMS):
+
+| Tipo | Quando |
+|---|---|
+| Produto diferente | A planilha diz um produto e o WMS tem outro produto com saldo no endereço |
+| Disponível × WMS ocupado | A planilha diz DISPONÍVEL e o WMS tem produto com saldo |
+| Sem saldo no WMS | A planilha diz um produto e o endereço está vazio no WMS |
+| Endereço não existe no WMS | O endereço do Picking não está cadastrado no WMS |
+| Picking só no WMS | Endereço de nível 0 com saldo no WMS que não está na planilha |
+
+  O WMS ter o produto da planilha junto com outros produtos no mesmo endereço não é divergência.
+- **Decisão** em cada divergência aberta:
+  - **Planilha certa:** fica em "Planilha certa: corrigir no WMS". A gravação no WMS ainda não existe (falta ver como o WMS grava); até lá, a lista serve para corrigir no WMS à mão.
+  - **WMS certo:** corrige o Picking na hora: troca o código, grava o produto do WMS, deixa a posição disponível, apaga a posição (endereço que não existe no WMS) ou cria a posição (picking só no WMS). Quando o WMS tem mais de um produto no endereço, escolhe-se qual.
+  - Quem decidiu e quando fica registrado.
+- **Comparação seguinte:** as abertas são refeitas do zero; as "planilha certa" que continuam iguais ficam esperando; as que sumiram (corrigidas no WMS) vão para **Resolvidas no WMS**.
+- **Filtros:** situação (abertas, planilha certa, WMS certo, resolvidas), tipo e busca por código, descrição ou endereço.
+
+Primeira medição (08/12/2026, antes da aba existir):
+
+| Galpão | Produto diferente | Disponível × ocupado | Sem saldo | Não existe | Só no WMS |
+|---|---|---|---|---|---|
+| GP 85 | 80 | 149 | 39 | 29 | 731 |
+| GP 101 | 62 | 32 | 24 | 39 | 112 |
+| GP 661 | 21 | 12 | 123 | 59 | 19 |
+
 ## Importar (`/estoque/importar`, só administrador)
 
-Carrega a aba PICKING de uma planilha "GP xx Armazenagem & Endereçamento" (.xlsx ou .xlsm).
+Carrega as abas PICKING e PORTA PALETE (esta desde 08/12/2026, se a planilha tiver) de uma planilha "GP xx Armazenagem & Endereçamento" (.xlsx ou .xlsm).
 
 - **Leitura:** o Excel é lido no navegador e só as posições vão ao servidor.
-- **Troca o galpão inteiro:** a importação apaga todas as posições do galpão e grava as da planilha. Antes, a tela pede confirmação mostrando quantas posições existem hoje.
+- **Troca o galpão inteiro:** a importação apaga todas as posições do galpão e grava as da planilha (o porta-palete também, se a planilha tem a aba; sem a aba, o porta-palete fica como está). Antes, a tela pede confirmação mostrando quantas posições existem hoje.
 - **Registro:** cada carga fica em `est_importacoes`.
-- **Terminal:** `npm run estoque-picking -- "dados-locais/estoque/GP 85 Armazenagem & Endereçamento.xlsm" [outros] [--previa]` faz o mesmo, com a mesma leitura e a mesma gravação (`lerPlanilhaPicking` e `importarGalpao`). Foi assim que entrou a base inicial.
+- **Terminal:** `npm run estoque-picking -- "dados-locais/estoque/GP 85 Armazenagem & Endereçamento.xlsm" [outros] [--previa]` faz o mesmo, com a mesma leitura e a mesma gravação (`lerPlanilhaPicking` e `importarGalpao`). Foi assim que entrou a base inicial. Com `--so-porta-palete`, grava só a aba PORTA PALETE e não mexe no Picking (que pode ter sido editado na tela).
 
 Regras de leitura:
 
@@ -118,12 +156,14 @@ Base inicial, das planilhas de 27/11 a 02/12/2026:
 | GP 101 | 736 | 58 | 668 |
 | GP 661 | 426 | 23 | 394 |
 
-## Banco (migrações 0043 e 0046)
+## Banco (migrações 0043, 0046 e 0047)
 
 - `perfis.papel_estoque` e `papel_estoque_atual()`: acesso ao módulo. Quem administra usuários já entra como administrador.
 - `est_picking`: galpão, rua, prédio, nível, apto, código (null = disponível), quem alterou e quando. O endereço não é único, porque um mesmo endereço pode ter dois produtos.
 - `est_importacoes`: cargas da planilha (galpão, arquivo, posições, avisos, quem).
 - `est_wms_posicoes` (0046): cópia do WMS, uma linha por produto em endereço (código, descrição, unidade, saldo, empenho, priorização). Trocada a cada leitura do galpão.
+- `est_porta_palete` (0047): aba PORTA PALETE da planilha (galpão, endereço, código, status, lastro, altura, PLT).
+- `est_comparacoes` e `est_divergencias` (0047): cada comparação com o WMS e as divergências (tipo, endereço, código da planilha, produtos do WMS, situação, quem decidiu e quando).
 - `est_wms_mapas` (0046): resumo de cada galpão na última leitura (indicadores, ruas, estado de cada endereço, produtos com mais saldo), quando e por quem.
 - **Leitura:** RLS libera para quem tem papel no Estoque.
 - **Gravação:** só pelo servidor (chave secreta), depois de conferir o papel.
@@ -135,6 +175,7 @@ Base inicial, das planilhas de 27/11 a 02/12/2026:
 |---|---|
 | Tela Picking | [src/app/(estoque)/estoque/picking/page.tsx](../../src/app/(estoque)/estoque/picking/page.tsx) · [components/estoque/Picking.tsx](../../src/components/estoque/Picking.tsx) · [components/estoque/MapaGalpao.tsx](../../src/components/estoque/MapaGalpao.tsx) · [components/estoque/estoque.module.css](../../src/components/estoque/estoque.module.css) |
 | APIs | [api/estoque/picking](../../src/app/api/estoque/picking/route.ts) (listar, criar, editar, apagar) · [api/estoque/produto](../../src/app/api/estoque/produto/route.ts) (produto pelo código) |
+| Divergências | [src/app/(estoque)/estoque/divergencias/page.tsx](../../src/app/(estoque)/estoque/divergencias/page.tsx) · [components/estoque/Divergencias.tsx](../../src/components/estoque/Divergencias.tsx) · [api/estoque/divergencias](../../src/app/api/estoque/divergencias/route.ts) · [lib/estoque/divergencias.ts](../../src/lib/estoque/divergencias.ts) · [lib/estoque/divergenciasBanco.ts](../../src/lib/estoque/divergenciasBanco.ts) · [migração 0047](../../supabase/migrations/0047_estoque_porta_palete_divergencias.sql) |
 | Mapa de pallets | [src/app/(estoque)/estoque/pallets/page.tsx](../../src/app/(estoque)/estoque/pallets/page.tsx) · [components/estoque/MapaPallets.tsx](../../src/components/estoque/MapaPallets.tsx) · [components/estoque/pallets.module.css](../../src/components/estoque/pallets.module.css) · [api/estoque/pallets](../../src/app/api/estoque/pallets/route.ts) · [lib/estoque/pallets.ts](../../src/lib/estoque/pallets.ts) · [lib/estoque/palletsBanco.ts](../../src/lib/estoque/palletsBanco.ts) · [migração 0046](../../supabase/migrations/0046_estoque_mapa_pallets.sql) |
 | Regras e tipos | [lib/estoque/picking.ts](../../src/lib/estoque/picking.ts) · [lib/estoque/layouts.ts](../../src/lib/estoque/layouts.ts) (desenho dos galpões) |
 | Banco | [lib/estoque/pickingBanco.ts](../../src/lib/estoque/pickingBanco.ts) · [lib/estoque/produtoSig.ts](../../src/lib/estoque/produtoSig.ts) |
