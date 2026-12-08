@@ -407,28 +407,18 @@
   background: var(--teal-50);
   outline: none;
 }
-/* Ilustração do galpão (08/12/2026): mesmo tamanho nos três; imagem inteira por cima dela mesma desfocada. */
+/* Ilustração do galpão (08/12/2026): as três imagens já vêm no formato do cartão (4:3). */
 .galpaoImagem {
-  position: relative;
   display: block;
   width: 100%;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: #8cc63f;
-}
-.galpaoImagem::before {
-  content: '';
-  position: absolute;
-  inset: -20px;
-  background: var(--fundo) center / cover no-repeat;
-  filter: blur(18px) saturate(1.1);
 }
 .galpaoImagem img {
-  position: relative;
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   transition: transform 0.15s ease;
 }
 .galpaoCartao:hover .galpaoImagem img,

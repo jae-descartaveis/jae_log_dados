@@ -455,7 +455,8 @@ function PopupPosicao({ galpao, posicao, onFechar, onSalvou }: { galpao: Galpao;
 /** Aba Galpões: o desenho dos três galpões. Passar o mouse destaca; clicar abre o galpão. */
 /**
  * Entrada da aba Galpões: a ilustração de cada galpão (imagens enviadas pelo setor em 08/12/2026, em
- * public/estoque/galpoes). A imagem inteira aparece, sem corte; a sobra do cartão é a própria imagem desfocada.
+ * public/estoque/galpoes), as três no mesmo formato 4:3 (1600 × 1200): a ilustração inteira no centro e o verde da
+ * borda dela prolongado até completar o quadro.
  * O "Ver endereço" continua com o desenho 3D (MapaGalpao), que marca a rua e o prédio.
  */
 function EscolhaGalpao({ onAbrir }: { onAbrir: (g: Galpao) => void }) {
@@ -464,7 +465,7 @@ function EscolhaGalpao({ onAbrir }: { onAbrir: (g: Galpao) => void }) {
       {GALPOES.map((g) => (
         <button key={g} type="button" className={e.galpaoCartao} onClick={() => onAbrir(g)} aria-label={`Abrir o GP ${g}`}>
           <span className={e.galpaoNome}>GP {g}</span>
-          <span className={e.galpaoImagem} style={{ '--fundo': `url(/estoque/galpoes/gp-${g}.webp)` } as React.CSSProperties}>
+          <span className={e.galpaoImagem}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`/estoque/galpoes/gp-${g}.webp`} alt={`Layout do galpão ${g}`} />
           </span>
