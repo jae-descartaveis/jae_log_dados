@@ -1,6 +1,6 @@
 'use client';
 
-import { Add, Checkmark, Compare, Search } from '@carbon/icons-react';
+import { Checkmark, Compare, Search } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import s from '@/components/comum/pagina.module.css';
@@ -14,13 +14,11 @@ const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone
 const SITUACOES: SituacaoDivergencia[] = ['aberta', 'planilha', 'wms', 'resolvida'];
 const PRECISA_CODIGO: TipoDivergencia[] = ['produto_diferente', 'disponivel_ocupado', 'so_wms'];
 
-const podeCriar = (x: Divergencia) => x.tipo === 'nao_existe' && (x.situacao === 'aberta' || x.situacao === 'planilha');
-
 /**
  * Divergências do Estoque (08/12/2026): Picking (planilha, a base consolidada) × WMS, os três galpões na mesma lista
  * (filtro opcional por galpão). A comparação só roda no botão "Comparar com o WMS". Cada divergência aberta é
- * decidida: "Planilha certa" (fica para corrigir no WMS) ou "WMS certo" (o Picking é corrigido na hora). "Endereço não
- * existe no WMS" ainda tem "Criar no WMS", que cadastra o endereço lá. Quem decidiu e quando fica registrado.
+ * decidida: "Planilha certa" (fica para corrigir no WMS, à mão) ou "WMS certo" (o Picking é corrigido na hora). O sistema
+ * não grava nada no WMS (decisão de 08/12/2026). Quem decidiu e quando fica registrado.
  */
 export function Divergencias({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao | null; podeEditar: boolean }) {
   const router = useRouter();
@@ -28,7 +26,6 @@ export function Divergencias({ galpaoInicial, podeEditar }: { galpaoInicial: Gal
   const [lista, setLista] = useState<Divergencia[] | null>(null);
   const [comparacoes, setComparacoes] = useState<Comparacao[]>([]);
   const [comparando, setComparando] = useState('');
-  const [criando, setCriando] = useState('');
   const [erro, setErro] = useState('');
   const [situacao, setSituacao] = useState<SituacaoDivergencia>('aberta');
   const [tipo, setTipo] = useState<TipoDivergencia | ''>('');
@@ -80,39 +77,6 @@ export function Divergencias({ galpaoInicial, podeEditar }: { galpaoInicial: Gal
     await carregar();
   };
 
-  /** Cria no cadastro do WMS os endereços das divergências "não existe" (um por vez; nunca altera nem apaga lá). */
-  const criarNoWms = async (alvo: Divergencia[]) => {
-    if (!alvo.length) return;
-    const texto =
-      alvo.length === 1
-        ? `Criar o endereço GP ${alvo[0].galpao} ${fmtEndereco(alvo[0])} no cadastro do WMS?`
-        : `Criar ${alvo.length} endereços no cadastro do WMS (${[...new Set(alvo.map((x) => `GP ${x.galpao}`))].join(', ')})? Eles são criados um por vez; nada é alterado nem apagado no WMS.`;
-    if (!window.confirm(texto)) return;
-    setErro('');
-    const falhas: string[] = [];
-    let feitos = 0;
-    for (const x of alvo) {
-      setCriando(alvo.length > 1 ? `${feitos + falhas.length + 1} de ${alvo.length}` : fmtEndereco(x));
-      try {
-        const r = await fetch(`/api/estoque/divergencias?id=${x.id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ decisao: 'criar_wms' }),
-        });
-        const j = (await r.json()) as { ok?: boolean; erro?: string };
-        if (!r.ok || !j.ok) throw new Error(j.erro ?? 'Erro ao criar no WMS.');
-        feitos++;
-        setLista((l) =>
-          (l ?? []).map((y) => (y.id === x.id ? { ...y, situacao: 'resolvida', acao: 'criado_wms', decididoEm: new Date().toISOString(), decididoPor: 'você' } : y)),
-        );
-      } catch (y) {
-        falhas.push(`GP ${x.galpao} ${fmtEndereco(x)}: ${y instanceof Error ? y.message : 'erro'}`);
-        if (falhas.length >= 3 && feitos === 0) break; // o WMS está recusando tudo: para e mostra o motivo
-      }
-    }
-    setCriando('');
-    if (falhas.length) setErro(`${feitos} criado(s). Falhou: ${falhas.slice(0, 5).join(' · ')}${falhas.length > 5 ? ` e mais ${falhas.length - 5}` : ''}`);
-  };
 
   const decidirUma = async (x: Divergencia, decisao: 'planilha' | 'wms') => {
     const codigo = escolha[x.id] ?? x.wms[0]?.codigo ?? null;
@@ -167,8 +131,7 @@ export function Divergencias({ galpaoInicial, podeEditar }: { galpaoInicial: Gal
       );
     });
   }, [daSituacao, tipo, busca]);
-  const criaveis = useMemo(() => filtrada.filter(podeCriar), [filtrada]);
-  const ocupadoGeral = ocupado !== null || !!criando || !!comparando;
+  const ocupadoGeral = ocupado !== null || !!comparando;
   const ultimas = (galpao ? [galpao] : GALPOES).map((g) => ({ g, c: comparacoes.find((c) => c.galpao === g) ?? null }));
 
   return (
@@ -250,11 +213,6 @@ export function Divergencias({ galpaoInicial, podeEditar }: { galpaoInicial: Gal
           </span>
         </label>
         <span className={e.contagem}>{filtrada.length} divergência(s)</span>
-        {podeEditar && criaveis.length > 0 && (
-          <button className={p.botao} onClick={() => criarNoWms(criaveis)} disabled={ocupadoGeral} title="Cadastra no WMS os endereços que existem na planilha e não existem lá (os da lista filtrada)">
-            <Add size={16} /> {criando ? `Criando no WMS ${criando}…` : `Criar no WMS os ${criaveis.length} endereço(s) da lista`}
-          </button>
-        )}
       </div>
 
       <div className={e.tabelaCaixa}>
@@ -307,11 +265,6 @@ export function Divergencias({ galpaoInicial, podeEditar }: { galpaoInicial: Gal
                   {x.situacao === 'aberta' ? (
                     podeEditar ? (
                       <div className={d.botoes}>
-                        {podeCriar(x) && (
-                          <button className={p.botaoPrim} disabled={ocupadoGeral} onClick={() => criarNoWms([x])} title="Cadastra este endereço no WMS">
-                            Criar no WMS
-                          </button>
-                        )}
                         <button className={p.botao} disabled={ocupadoGeral} onClick={() => decidirUma(x, 'planilha')} title="A planilha está certa: fica para corrigir no WMS">
                           Planilha certa
                         </button>
@@ -331,21 +284,12 @@ export function Divergencias({ galpaoInicial, podeEditar }: { galpaoInicial: Gal
                     ) : (
                       <span className={e.semDado}>falta decidir</span>
                     )
-                  ) : x.situacao === 'planilha' && podeCriar(x) && podeEditar ? (
-                    <div className={d.botoes}>
-                      <button className={p.botaoPrim} disabled={ocupadoGeral} onClick={() => criarNoWms([x])} title="Cadastra este endereço no WMS">
-                        Criar no WMS
-                      </button>
-                      <span className={d.decidida}>
-                        Planilha certa{x.decididoPor && ` · ${x.decididoPor}`}
-                      </span>
-                    </div>
                   ) : (
                     <span className={d.decidida}>
-                      {(x.situacao !== 'resolvida' || x.acao === 'criado_wms') && <Checkmark size={14} />}
+                      {x.situacao !== 'resolvida' && <Checkmark size={14} />}
                       {x.situacao === 'planilha' && 'Planilha certa'}
                       {x.situacao === 'wms' && `WMS certo${x.wmsEscolhido ? ` (${x.wmsEscolhido})` : ''}`}
-                      {x.situacao === 'resolvida' && (x.acao === 'criado_wms' ? 'Criado no WMS' : 'Sumiu numa comparação')}
+                      {x.situacao === 'resolvida' && 'Sumiu numa comparação'}
                       {x.decididoPor && ` · ${x.decididoPor}`}
                       {x.decididoEm && ` · ${quando(x.decididoEm)}`}
                     </span>

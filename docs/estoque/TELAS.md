@@ -31,6 +31,7 @@ Substitui a aba **PICKING** das planilhas "GP 85 / GP 101 / GP 661 Armazenagem &
   - **Endereço ocupado:** se o endereço já tem outra posição no galpão, a tela avisa e pede confirmação. Um endereço com dois produtos fica marcado como REPETIDO.
   - **Mudar o endereçamento:** é editar a posição. Para trocar o endereço, mude os números; para trocar o produto, mude o código.
 - **Ver endereço** (todos, ícone de local em cada linha): pop-up com o desenho do galpão, a rua pintada e a caixa do prédio marcada, mais o endereço por extenso e os outros endereços do mesmo produto no galpão.
+- **Imprimir etiqueta** (todos, ícone de impressora nas linhas com produto; 08/12/2026): pop-up que pede altura, lastro, ponta, fração, chegada (hoje), validade, conferente e armazenista, mostra a prévia e imprime a **etiqueta de recebimento**, cópia da aba ETIQUETA ARMAZENAGEM da planilha do GP 85: mesmas colunas, linhas, fontes, cores, bordas, caixas e logo, em A4 paisagem a 62%, com as medidas tiradas do arquivo e do print da planilha. Da linha vêm a descrição, o código e o endereço (85 . 4 . 5 . 0 . 1). **Quantidade** = lastro × altura + ponta, a fórmula da planilha (G10 = J11*J10+J8). LOTE fica em branco. Conferente e armazenista ficam lembrados no navegador para a próxima etiqueta. Nada é gravado. Desenho em [lib/estoque/etiqueta.ts](../../src/lib/estoque/etiqueta.ts); pop-up em [components/estoque/EtiquetaRecebimento.tsx](../../src/components/estoque/EtiquetaRecebimento.tsx); logo em `public/estoque/etiqueta-logo.png` (o da planilha).
 - **Apagar** (operador e administrador): lixeira com confirmação.
 - **Leitor:** só consulta.
 
@@ -119,8 +120,7 @@ Aba ao lado do Picking. Confronta o Picking (planilha, a base consolidada) com o
 
   O WMS ter o produto da planilha junto com outros produtos no mesmo endereço não é divergência.
 - **Decisão** em cada divergência aberta:
-  - **Criar no WMS** (só "Endereço não existe no WMS"; liberado pelo usuário em 08/12/2026): cadastra o endereço no WMS (`api/wms/v3/enderecos`, POST) no mesmo formato dos que já existem lá: código `8504220001`, descrição `85.04.22.00.01`, armazém 01, prioridade 200 no nível 0 e 0 nos outros. Antes de criar, procura o endereço no WMS; se já existe, não cria de novo. Depois de criar, confere que ele aparece. Nunca altera nem apaga nada no WMS. A divergência vai para **Resolvidas** com "Criado no WMS", quem e quando. Há um botão por linha e um **Criar no WMS os n endereço(s) da lista**, que cria os da lista filtrada um por vez (pede confirmação; para se as três primeiras falharem).
-  - **Planilha certa:** fica em "Planilha certa: corrigir no WMS". Para produto e saldo, a correção no WMS é feita lá, à mão (ver abaixo); "endereço não existe" ainda pode ser criado pelo botão.
+  - **Planilha certa:** fica em "Planilha certa: corrigir no WMS". A correção no WMS é feita lá, à mão: o sistema só encontra as divergências e não grava nada no WMS (decisão de 08/12/2026).
   - **WMS certo:** corrige o Picking na hora: troca o código, grava o produto do WMS, deixa a posição disponível, apaga a posição (endereço que não existe no WMS) ou cria a posição (picking só no WMS). Quando o WMS tem mais de um produto no endereço, escolhe-se qual.
   - Quem decidiu e quando fica registrado.
 - **Comparação seguinte:** as abertas são refeitas do zero; as "planilha certa" que continuam iguais ficam esperando; as que sumiram (corrigidas no WMS) vão para **Resolvidas no WMS**.
@@ -144,7 +144,7 @@ Levantado no código público do site do WMS (jae.wmsnexus.com.br). Só a leitur
 | Acerto de inventário rotativo | `inventario/rotativo/acerto` (entrada ou saída de quantidade num endereço, processada depois) | Corrigir o saldo de um produto num endereço. Mexe no estoque do WMS e do Protheus |
 | Transferência entre endereços | não está no site: é feita no app do coletor | Mudar um produto de endereço junto com o pallet |
 
-Usado pelo sistema: só o **cadastro de endereços**, e só para criar (botão Criar no WMS, [lib/estoque/wmsEnderecos.ts](../../src/lib/estoque/wmsEnderecos.ts)). O acerto de inventário não é usado pelo sistema: mexe no estoque e fica no WMS, feito por quem faz o inventário.
+Usado pelo sistema: **nada**. Em 08/12/2026 chegou a existir um botão "Criar no WMS" (cadastro de endereços); o usuário decidiu tirar a subida ao WMS e ficar só com o encontro das divergências.
 
 O que o WMS mostra num endereço é o **saldo** (estoque), não uma designação. Mudar o produto de um endereço no WMS sem mover o pallet de verdade deixa o WMS diferente do galpão. Por isso a correção de produto é uma transferência ou um acerto, e não um cadastro.
 

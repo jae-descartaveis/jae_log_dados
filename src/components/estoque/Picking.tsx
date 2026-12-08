@@ -1,6 +1,6 @@
 'use client';
 
-import { Add, Checkmark, Close, Edit, Location, TrashCan } from '@carbon/icons-react';
+import { Add, Checkmark, Close, Edit, Location, Printer, TrashCan } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import s from '@/components/comum/pagina.module.css';
@@ -19,6 +19,7 @@ import {
 } from '@/lib/estoque/picking';
 import { LAYOUTS, ruasDesenhadas } from '@/lib/estoque/layouts';
 import e from './estoque.module.css';
+import { PopupEtiqueta } from './EtiquetaRecebimento';
 import { MapaGalpao } from './MapaGalpao';
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
@@ -30,7 +31,8 @@ const chaveEnd = (x: PosicaoPicking) => fmtEndereco(x);
  * digitar um código no pop-up, direto do SIG. Operador e administrador criam, editam e apagam posições.
  *
  * Sem galpão escolhido, a tela abre no desenho dos três galpões (aba Galpões): passar o mouse destaca, clicar abre.
- * Em cada posição, "Ver endereço" mostra o desenho do galpão com a rua e o prédio marcados.
+ * Em cada posição, "Ver endereço" mostra o desenho do galpão com a rua e o prédio marcados, e "Imprimir etiqueta" (posição
+ * com produto) abre o pop-up da etiqueta de recebimento da planilha (08/12/2026).
  */
 export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao | null; podeEditar: boolean }) {
   const router = useRouter();
@@ -43,6 +45,7 @@ export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao |
   const [editando, setEditando] = useState<PosicaoPicking | 'nova' | null>(null);
   const [ocupado, setOcupado] = useState<number | null>(null);
   const [vendo, setVendo] = useState<PosicaoPicking | null>(null);
+  const [etiqueta, setEtiqueta] = useState<PosicaoPicking | null>(null);
 
   const carregar = useCallback(async (g: Galpao) => {
     setErro('');
@@ -227,6 +230,11 @@ export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao |
                       >
                         <Location size={16} />
                       </button>
+                      {x.codigo && (
+                        <button className={e.botaoIcone} onClick={() => setEtiqueta(x)} aria-label={`Imprimir etiqueta de ${fmtEndereco(x)}`} title="Imprimir etiqueta de recebimento">
+                          <Printer size={16} />
+                        </button>
+                      )}
                       {podeEditar && (
                         <>
                           <button
@@ -269,6 +277,8 @@ export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao |
           onFechar={() => setVendo(null)}
         />
       )}
+
+      {etiqueta && <PopupEtiqueta posicao={etiqueta} onFechar={() => setEtiqueta(null)} />}
 
       {editando && galpao && (
         <PopupPosicao

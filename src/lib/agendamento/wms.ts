@@ -2,8 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { atualizarEquipePeloWms } from './equipe';
 
 /**
- * Integração com o WMS Nexus (API REST do TOTVS Protheus). Leitura, e a única gravação é enviarNexus (cadastro de
- * endereços do Estoque, 08/12/2026). Regras combinadas em 26/11/2026:
+ * Integração com o WMS Nexus (API REST do TOTVS Protheus), SÓ LEITURA. Regras combinadas em 26/11/2026:
  *  - a conferência do WMS é POR NF (uma linha por nota fiscal), e cada produto traz o horário em que foi lançado;
  *  - os conferentes lançam conforme contam: INÍCIO da contagem = primeiro produto lançado;
  *    FIM = último produto lançado, quando a conferência está CONCLUÍDA (regra de 27/11/2026, igual ao WMS):
@@ -311,36 +310,6 @@ export async function getNexus(
     }
   }
   throw new Error(`${ultimoErro} (${tentativas} tentativas)`);
-}
-
-/**
- * GRAVAÇÃO no WMS (08/12/2026; hoje só o cadastro de endereços do Estoque, autorizado pelo usuário). Uma tentativa
- * só: repete apenas se o login venceu (401), para nunca gravar em dobro. Empresa e filial vão na URL.
- */
-export async function enviarNexus(sb: SupabaseClient, caminho: string, metodo: 'POST' | 'PUT', corpo: unknown, limiteMs = 30_000): Promise<unknown> {
-  const url = `${API}/${caminho}?${new URLSearchParams({ empresa: EMPRESA, filial: FILIAL })}`;
-  let t = await token(sb, false, null, limiteMs);
-  for (let tentativa = 1; tentativa <= 2; tentativa++) {
-    const r = await fetch(url, {
-      method: metodo,
-      headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(corpo),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(limiteMs),
-    });
-    const j = await r.json().catch(() => null);
-    if (r.status === 401 && tentativa === 1) {
-      t = await token(sb, true, t, limiteMs);
-      continue;
-    }
-    if (!r.ok) {
-      const o = (j ?? {}) as Record<string, unknown>;
-      const msg = [o.errorMessage, o.message, o.mensagem, o.detail, o.error].find((x) => typeof x === 'string' && x.trim());
-      throw new Error(`WMS respondeu ${r.status}${msg ? `: ${String(msg).trim()}` : ''}.`);
-    }
-    return j;
-  }
-  throw new Error('WMS recusou o login (401).');
 }
 
 /** Conferências de NF de entrada de um dia (AAAA-MM-DD), com as tentativas de getNexus. */

@@ -433,3 +433,25 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Etiqueta de recebimento (08/12/2026): pop-up com os campos e a prévia da página A4. */
+.modalEtiqueta {
+  width: 620px;
+}
+.etiquetaCampos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.etiquetaPrevia {
+  border: 1px solid var(--borda-forte);
+  overflow: hidden;
+  margin: 0 auto;
+  background: #fff;
+}
+.etiquetaPrevia iframe {
+  border: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  display: block;
+}

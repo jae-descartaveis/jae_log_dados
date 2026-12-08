@@ -48,8 +48,6 @@ export interface Divergencia {
   decididoEm: string | null;
   decididoPor: string | null;
   wmsEscolhido: string | null;
-  /** 'criado_wms': o endereço foi criado no WMS pelo botão "Criar no WMS". */
-  acao: string | null;
 }
 
 export interface Comparacao {
