@@ -29,7 +29,8 @@ create table est_comparacoes (
 create index est_comparacoes_galpao on est_comparacoes (galpao, em desc);
 
 -- Divergências entre o Picking (planilha) e o WMS. situacao: aberta (falta decidir), planilha (a planilha está certa:
--- corrigir no WMS), wms (o WMS estava certo: o Picking foi corrigido), resolvida (sumiu numa comparação seguinte).
+-- corrigir no WMS), wms (o WMS estava certo: o Picking foi corrigido), resolvida (sumiu numa comparação seguinte ou foi
+-- corrigida no WMS pelo sistema: endereço criado com "Criar no WMS").
 create table est_divergencias (
   id bigint generated always as identity primary key,
   galpao smallint not null check (galpao in (85, 101, 661)),
@@ -48,7 +49,9 @@ create table est_divergencias (
   visto_em timestamptz not null default now(),
   decidido_em timestamptz,
   decidido_por text,
-  wms_escolhido text
+  wms_escolhido text,
+  -- O que foi feito: 'criado_wms' = endereço criado no cadastro do WMS pelo botão "Criar no WMS".
+  acao text
 );
 create index est_divergencias_galpao on est_divergencias (galpao, situacao);
 create index est_divergencias_assinatura on est_divergencias (galpao, assinatura);

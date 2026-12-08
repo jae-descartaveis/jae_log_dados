@@ -103,7 +103,8 @@ De onde vêm os dados:
 
 Aba ao lado do Picking. Confronta o Picking (planilha, a base consolidada) com o WMS.
 
-- **Só quando alguém clica:** o botão **Comparar GP xx com o WMS** (operador e administrador) lê o WMS na hora e compara. Nada roda sozinho.
+- **Os três galpões juntos:** a lista mostra GP 85, 101 e 661 ao mesmo tempo, com a coluna Galpão. O filtro de galpão (Todos, GP 85, GP 101, GP 661) é opcional; `?galpao=85` abre já filtrado. Cada galpão mostra a data da sua última comparação.
+- **Só quando alguém clica:** o botão **Comparar** (operador e administrador) lê o WMS na hora e compara. Com "Todos", compara os três galpões em sequência, um por vez. Nada roda sozinho.
 - **Tipos de divergência** (posição a posição do Picking, mais o nível 0 do WMS):
 
 | Tipo | Quando |
@@ -116,7 +117,8 @@ Aba ao lado do Picking. Confronta o Picking (planilha, a base consolidada) com o
 
   O WMS ter o produto da planilha junto com outros produtos no mesmo endereço não é divergência.
 - **Decisão** em cada divergência aberta:
-  - **Planilha certa:** fica em "Planilha certa: corrigir no WMS". A gravação no WMS ainda não existe (falta ver como o WMS grava); até lá, a lista serve para corrigir no WMS à mão.
+  - **Criar no WMS** (só "Endereço não existe no WMS"; liberado pelo usuário em 08/12/2026): cadastra o endereço no WMS (`api/wms/v3/enderecos`, POST) no mesmo formato dos que já existem lá: código `8504220001`, descrição `85.04.22.00.01`, armazém 01, prioridade 200 no nível 0 e 0 nos outros. Antes de criar, procura o endereço no WMS; se já existe, não cria de novo. Depois de criar, confere que ele aparece. Nunca altera nem apaga nada no WMS. A divergência vai para **Resolvidas** com "Criado no WMS", quem e quando. Há um botão por linha e um **Criar no WMS os n endereço(s) da lista**, que cria os da lista filtrada um por vez (pede confirmação; para se as três primeiras falharem).
+  - **Planilha certa:** fica em "Planilha certa: corrigir no WMS". Para produto e saldo, a correção no WMS é feita lá, à mão (ver abaixo); "endereço não existe" ainda pode ser criado pelo botão.
   - **WMS certo:** corrige o Picking na hora: troca o código, grava o produto do WMS, deixa a posição disponível, apaga a posição (endereço que não existe no WMS) ou cria a posição (picking só no WMS). Quando o WMS tem mais de um produto no endereço, escolhe-se qual.
   - Quem decidiu e quando fica registrado.
 - **Comparação seguinte:** as abertas são refeitas do zero; as "planilha certa" que continuam iguais ficam esperando; as que sumiram (corrigidas no WMS) vão para **Resolvidas no WMS**.
@@ -140,9 +142,13 @@ Levantado no código público do site do WMS (jae.wmsnexus.com.br). Só a leitur
 | Acerto de inventário rotativo | `inventario/rotativo/acerto` (entrada ou saída de quantidade num endereço, processada depois) | Corrigir o saldo de um produto num endereço. Mexe no estoque do WMS e do Protheus |
 | Transferência entre endereços | não está no site: é feita no app do coletor | Mudar um produto de endereço junto com o pallet |
 
+Usado pelo sistema: só o **cadastro de endereços**, e só para criar (botão Criar no WMS, [lib/estoque/wmsEnderecos.ts](../../src/lib/estoque/wmsEnderecos.ts)). O acerto de inventário não é usado pelo sistema: mexe no estoque e fica no WMS, feito por quem faz o inventário.
+
 O que o WMS mostra num endereço é o **saldo** (estoque), não uma designação. Mudar o produto de um endereço no WMS sem mover o pallet de verdade deixa o WMS diferente do galpão. Por isso a correção de produto é uma transferência ou um acerto, e não um cadastro.
 
-Não achamos no site onde fica o "produto de picking do endereço" (se existe como cadastro); a coluna `priorizacao` do mapa (0 ou 200) pode ser isso. A confirmar com a Nexus.
+Não achamos no site onde fica o "produto de picking do endereço" (se existe como cadastro). Decidido em 08/12/2026: não precisa.
+
+Observação: o endereço 101.52.16.00.25 está cadastrado duas vezes no WMS, uma delas com o código no formato errado (com pontos). Corrigir no WMS à mão.
 
 ## Importar (`/estoque/importar`, só administrador)
 

@@ -6,7 +6,7 @@ import { usuarioEstoque } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
 
-/** Divergências do Estoque (08/12/2026): Picking (planilha) × WMS. ?galpao=85|101|661 abre no galpão. */
+/** Divergências do Estoque (08/12/2026): Picking (planilha) × WMS. Os três galpões juntos; ?galpao=85|101|661 abre filtrado. */
 export default async function PaginaDivergencias({ searchParams }: { searchParams: Promise<{ galpao?: string }> }) {
   const usuario = await usuarioEstoque();
   if (!usuario) redirect('/inicio');
@@ -14,7 +14,7 @@ export default async function PaginaDivergencias({ searchParams }: { searchParam
   return (
     <>
       <Topo usuario={usuario} ativo="estDivergencias" sistema="estoque" />
-      <Divergencias galpaoInicial={ehGalpao(galpao) ? (Number(galpao) as (typeof GALPOES)[number]) : GALPOES[0]} podeEditar={usuario.papel !== 'leitor'} />
+      <Divergencias galpaoInicial={ehGalpao(galpao) ? (Number(galpao) as (typeof GALPOES)[number]) : null} podeEditar={usuario.papel !== 'leitor'} />
     </>
   );
 }

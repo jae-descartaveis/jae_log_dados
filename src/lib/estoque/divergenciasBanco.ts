@@ -3,6 +3,7 @@ import type { Comparacao, Divergencia, ProdutoWmsDiv, SituacaoDivergencia, TipoD
 import { lerWmsEGravar } from './palletsBanco';
 import type { Galpao } from './picking';
 import { produtosDoBanco } from './produtoSig';
+import { criarEnderecoWms } from './wmsEnderecos';
 
 /**
  * Divergências Picking (planilha) × WMS (08/12/2026, migração 0047). Só no servidor, com a chave secreta.
@@ -133,7 +134,7 @@ export async function compararGalpao(sb: SupabaseClient, galpao: Galpao, por: st
     const { error } = await sb.from('est_divergencias').update({ situacao: 'resolvida', visto_em: agora }).in('id', sumiram.slice(i, i + 500));
     if (error) throw new Error(error.message);
   }
-  return { id: Number(comp.id), em: comp.em as string, por, resumo };
+  return { id: Number(comp.id), galpao, em: comp.em as string, por, resumo };
 }
 
 interface LinhaDiv {
@@ -153,23 +154,32 @@ interface LinhaDiv {
   decidido_em: string | null;
   decidido_por: string | null;
   wms_escolhido: string | null;
+  acao: string | null;
 }
 
-export async function listarDivergencias(sb: SupabaseClient, galpao: Galpao): Promise<{ comparacao: Comparacao | null; divergencias: Divergencia[] }> {
-  const [{ data: comp, error: e0 }, linhas] = await Promise.all([
-    sb.from('est_comparacoes').select('id,em,por,resumo').eq('galpao', galpao).order('em', { ascending: false }).limit(1).maybeSingle(),
-    todas<LinhaDiv>((de, ate) => sb.from('est_divergencias').select('*').eq('galpao', galpao).order('rua').order('predio').order('nivel').order('apto').order('id').range(de, ate)),
+/** Divergências de um galpão ou de todos (galpao null), com a última comparação de cada galpão. */
+export async function listarDivergencias(sb: SupabaseClient, galpao: Galpao | null): Promise<{ comparacoes: Comparacao[]; divergencias: Divergencia[] }> {
+  const galpoes: Galpao[] = galpao ? [galpao] : [85, 101, 661];
+  const [comps, linhas] = await Promise.all([
+    Promise.all(galpoes.map((g) => sb.from('est_comparacoes').select('id,galpao,em,por,resumo').eq('galpao', g).order('em', { ascending: false }).limit(1).maybeSingle())),
+    todas<LinhaDiv>((de, ate) =>
+      sb.from('est_divergencias').select('*').in('galpao', galpoes).order('galpao').order('rua').order('predio').order('nivel').order('apto').order('id').range(de, ate),
+    ),
   ]);
-  if (e0) throw new Error(e0.message);
+  const erro = comps.find((c) => c.error);
+  if (erro?.error) throw new Error(erro.error.message);
   const produtos = await produtosDoBanco(
     sb,
     linhas.map((l) => l.planilha_codigo).filter((c): c is string => !!c),
   );
   return {
-    comparacao: comp ? { id: Number(comp.id), em: comp.em as string, por: (comp.por as string | null) ?? null, resumo: comp.resumo as Comparacao['resumo'] } : null,
+    comparacoes: comps
+      .map((c) => c.data)
+      .filter((c): c is NonNullable<typeof c> => !!c)
+      .map((c) => ({ id: Number(c.id), galpao: c.galpao as Galpao, em: c.em as string, por: (c.por as string | null) ?? null, resumo: c.resumo as Comparacao['resumo'] })),
     divergencias: linhas.map((l) => ({
       id: Number(l.id),
-      galpao,
+      galpao: l.galpao as Galpao,
       tipo: l.tipo,
       rua: l.rua,
       predio: l.predio,
@@ -185,8 +195,29 @@ export async function listarDivergencias(sb: SupabaseClient, galpao: Galpao): Pr
       decididoEm: l.decidido_em,
       decididoPor: l.decidido_por,
       wmsEscolhido: l.wms_escolhido,
+      acao: l.acao,
     })),
   };
+}
+
+/**
+ * "Criar no WMS" (08/12/2026): cria no cadastro do WMS o endereço que a planilha tem e o WMS não (só divergência
+ * nao_existe, aberta ou já decidida como "planilha certa"). Depois, a divergência fica resolvida.
+ */
+export async function criarNoWms(sb: SupabaseClient, id: number, usuario: { nome: string }): Promise<'criado' | 'ja_existia'> {
+  const { data: d, error } = await sb.from('est_divergencias').select('*').eq('id', id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!d) throw new Error('Divergência não encontrada.');
+  const l = d as LinhaDiv;
+  if (l.tipo !== 'nao_existe') throw new Error('Só endereço que não existe no WMS pode ser criado.');
+  if (l.situacao !== 'aberta' && l.situacao !== 'planilha') throw new Error('Esta divergência já foi resolvida.');
+  const r = await criarEnderecoWms(sb, l.galpao as Galpao, l);
+  const { error: e2 } = await sb
+    .from('est_divergencias')
+    .update({ situacao: 'resolvida', acao: 'criado_wms', decidido_em: new Date().toISOString(), decidido_por: usuario.nome })
+    .eq('id', id);
+  if (e2) throw new Error(e2.message);
+  return r;
 }
 
 /**
