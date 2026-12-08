@@ -68,6 +68,8 @@ A coluna "ULTIMO REC" da planilha vinha de outra planilha (RESUMO). No sistema, 
 
 ## Mapa de pallets (`/estoque/pallets`, 08/12/2026)
 
+**Em espera desde 08/12/2026** (decisão do usuário): o menu mostra um cadeado e a tela mostra só o aviso. O código e a rota `api/estoque/pallets` continuam no projeto; para voltar, ver o comentário em `src/app/(estoque)/estoque/pallets/page.tsx`.
+
 Segunda feature do Estoque, no modelo da tela "Mapa de Pallets" do WMS Nexus. Mostra a ocupação de todos os endereços do galpão, e não só os de picking.
 
 **A base consolidada é a planilha** (decisão de 08/12/2026). O mapa usa o modelo do WMS (a estrutura: todos os endereços) e aplica os dados da planilha por cima:
