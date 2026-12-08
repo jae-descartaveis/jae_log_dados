@@ -7,7 +7,7 @@ Portal web da **JAE Descartáveis** com um login único e três sistemas:
 | **Monitoramento** | Em produção (Vercel) | Indicadores de entregas e devoluções: dashboard, comparativo, ao vivo, importação de planilhas, relatórios em PDF. |
 | **Agendamento** | Em produção (Vercel), primeira versão | Agendamento e recebimento de cargas de fornecedores: agenda, recebimento (baixa), ao vivo, dashboard, agendamento diário. |
 | **Compras** | Em implantação (criado em 04/12/2026) | Gestão de compras junto aos fornecedores: painel diário com estoque, vendas e pendentes do SIG2000 e cadastro da planilha do setor. |
-| **Estoque** | Em implantação (criado em 07/12/2026) | Endereçamento de picking dos galpões GP 85, GP 101 e GP 661, com descrição, estoque e último recebimento do SIG2000. |
+| **Estoque** | Em implantação (criado em 07/12/2026) | Endereçamento de picking dos galpões GP 85, GP 101 e GP 661, com descrição, estoque e último recebimento do SIG2000, e o Mapa de pallets com a ocupação dos endereços no WMS Nexus. |
 
 Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas liberados para ele. Se só tiver um, entra direto nele. A tela **Usuários** fica fora dos sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
 
@@ -22,7 +22,7 @@ Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas l
 | [docs/VERCEL.md](docs/VERCEL.md) | Publicação na Vercel |
 | [docs/monitoramento/](docs/monitoramento/) | Regras de negócio, comparativo, corte das 22h, relatórios PDF/Fusion, sincronização Google |
 | [docs/compras/ESTRUTURA.md](docs/compras/ESTRUTURA.md) | O que já existe do Compras e o padrão dos próximos arquivos |
-| [docs/estoque/TELAS.md](docs/estoque/TELAS.md) | Telas e regras do Estoque (Picking e importação da planilha do galpão) |
+| [docs/estoque/TELAS.md](docs/estoque/TELAS.md) | Telas e regras do Estoque (Picking, Mapa de pallets e importação da planilha do galpão) |
 
 ---
 
@@ -223,6 +223,7 @@ Ao criar arquivos novos do Compras: telas em `src/app/(compras)/compras/`, APIs 
 | O quê | Onde |
 |---|---|
 | Picking (`/estoque/picking`): aba Galpões com o desenho 3D dos três galpões (mouse destaca, clique abre); abas GP 85, GP 101 e GP 661; criar, editar e apagar posições; descrição, estoque e último recebimento do SIG2000; **Ver endereço** mostra a posição no desenho do galpão | [src/app/(estoque)/estoque/picking/page.tsx](src/app/(estoque)/estoque/picking/page.tsx) · [components/estoque/Picking.tsx](src/components/estoque/Picking.tsx) · [components/estoque/MapaGalpao.tsx](src/components/estoque/MapaGalpao.tsx) · [lib/estoque/layouts.ts](src/lib/estoque/layouts.ts) · [api/estoque/](src/app/api/estoque/) · [lib/estoque/](src/lib/estoque/) |
+| Mapa de pallets (`/estoque/pallets`, 08/12/2026): ocupação de todos os endereços do WMS Nexus por galpão, rua, prédio, nível e apartamento (ocupado, empenhado, vazio, posição de picking), busca de produto e produtos do endereço; leitura do WMS guardada no banco (`est_wms_posicoes`, `est_wms_mapas`, migração 0046) | [components/estoque/MapaPallets.tsx](src/components/estoque/MapaPallets.tsx) · [lib/estoque/palletsBanco.ts](src/lib/estoque/palletsBanco.ts) · [api/estoque/pallets/route.ts](src/app/api/estoque/pallets/route.ts) |
 | Importar (`/estoque/importar`, administrador): aba PICKING da planilha do galpão (lida no navegador) | [src/app/(estoque)/estoque/importar/](src/app/(estoque)/estoque/importar/) · [lib/estoque/planilha.ts](src/lib/estoque/planilha.ts) · [scripts/estoque/importar-picking.ts](scripts/estoque/importar-picking.ts) |
 | Acesso e tabelas: `perfis.papel_estoque`, `est_picking`, `est_importacoes` | [supabase/migrations/0043_estoque.sql](supabase/migrations/0043_estoque.sql) |
 | Capa da tela Sistemas | [public/sistemas/estoque.webp](public/sistemas/estoque.webp) |

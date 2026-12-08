@@ -9,7 +9,7 @@ Módulo criado em 07/12/2026. É o quarto sistema do portal, com capa na tela Si
 
 Substitui a aba **PICKING** das planilhas "GP 85 / GP 101 / GP 661 Armazenagem & Endereçamento" (cópias locais em `dados-locais/estoque/`, fora do git).
 
-- **Aba Galpões** (a primeira, e onde a tela abre): o desenho 3D dos três galpões lado a lado, os três com a mesma largura e altura. Passar o mouse destaca o galpão (estantes em teal); clicar abre a aba dele.
+- **Aba Galpões** (a primeira, e onde a tela abre): o desenho 3D dos três galpões lado a lado, os três com a mesma largura e altura, com a logo da JAE pintada no piso, numa faixa na frente do galpão. Passar o mouse destaca o galpão (estantes em teal); clicar abre a aba dele.
 - **Abas dos galpões:** GP 85, GP 101 e GP 661. O endereço `?galpao=101` abre direto na aba.
 - **Lista:** uma linha por posição de picking, em ordem de endereço, com uma linha mais forte separando as ruas.
   - **Endereço:** rua-prédio-nível-apto (ex.: `01-05-00-01`). Ao passar o mouse aparecem o endereço completo `85 . 1 . 5 . 0 . 1` e quem alterou por último.
@@ -65,6 +65,32 @@ Esses dados não são gravados na posição; a posição guarda só o endereço 
 
 A coluna "ULTIMO REC" da planilha vinha de outra planilha (RESUMO). No sistema, o último recebimento é o do SIG.
 
+## Mapa de pallets (`/estoque/pallets`, 08/12/2026)
+
+Segunda feature do Estoque, no modelo da tela "Mapa de Pallets" do WMS Nexus. Mostra a ocupação de todos os endereços do galpão, e não só os de picking.
+
+- **Abas dos galpões:** GP 85, GP 101 e GP 661 (`?galpao=101` abre direto).
+- **Indicadores:** endereços, ocupados, vagos, ocupação, SKUs e saldo total.
+- **Ruas** (coluna da esquerda): ocupados / endereços de cada rua, com barra. Clicar abre a rua.
+- **Prédios da rua** (centro): um quadro por prédio, com os níveis de cima para baixo e os apartamentos coloridos:
+  - **Ocupado** (escuro): com saldo;
+  - **Empenhado** (amarelo): com saldo e parte reservada (empenho);
+  - **Vazio** (verde claro);
+  - **Posição de picking** (canto teal): o endereço está na tela Picking.
+- **Filtros:** busca de produto (código ou descrição), que apaga os apartamentos sem o produto e mostra quantos achou em cada rua, e filtro de prédio.
+- **Lateral:** ocupação, resumo e os 10 produtos com mais saldo no galpão. Clicar num produto busca onde ele está.
+- **Clique no apartamento:** pop-up com os produtos do endereço no WMS (código, descrição, unidade, saldo, empenho, priorização). Se o endereço é de picking e o produto do Picking não está lá no WMS (ou o Picking diz disponível e o WMS tem produto), aparece o aviso de divergência.
+
+De onde vêm os dados:
+
+- **Rota do WMS:** `nexus/v1/wms_endereco/portal?deposito=<galpão>&armazem=01&tipo=estoque`, a mesma da tela do Nexus (achada no código público do site em 08/12/2026). Uma linha por produto em endereço; endereço vazio vem sem produto. Só leitura, com o login e as tentativas do robô do Agendamento (`getNexus` em [lib/agendamento/wms.ts](../../src/lib/agendamento/wms.ts)).
+- **Porta única:** a leitura é guardada no banco e a tela lê do banco. A tela lê o WMS de novo ao abrir, se a leitura tem mais de 1 hora, ou no botão **Atualizar do WMS** (cerca de 1 s no GP 101). Duas leituras em menos de 1 minuto viram uma.
+- **Contagens diferentes das do Nexus**, de propósito:
+  - **SKUs:** aqui é o número de produtos diferentes com saldo (GP 101: 1.021). O Nexus mostra o número de linhas produto × endereço (2.641).
+  - **Ruas:** aqui é endereços ocupados / endereços. O Nexus conta linhas (ex.: rua 50 "380 / 653").
+  - **Endereço repetido no WMS:** o 101.52.16.00.25 está cadastrado duas vezes, com códigos diferentes; aqui conta uma vez (3.373 endereços; o Nexus mostra 3.374).
+- **Ainda não tem:** a visão 3D e o zoom da tela do Nexus.
+
 ## Importar (`/estoque/importar`, só administrador)
 
 Carrega a aba PICKING de uma planilha "GP xx Armazenagem & Endereçamento" (.xlsx ou .xlsm).
@@ -91,11 +117,13 @@ Base inicial, das planilhas de 27/11 a 02/12/2026:
 | GP 101 | 736 | 58 | 668 |
 | GP 661 | 426 | 23 | 394 |
 
-## Banco (migração 0043)
+## Banco (migrações 0043 e 0046)
 
 - `perfis.papel_estoque` e `papel_estoque_atual()`: acesso ao módulo. Quem administra usuários já entra como administrador.
 - `est_picking`: galpão, rua, prédio, nível, apto, código (null = disponível), quem alterou e quando. O endereço não é único, porque um mesmo endereço pode ter dois produtos.
 - `est_importacoes`: cargas da planilha (galpão, arquivo, posições, avisos, quem).
+- `est_wms_posicoes` (0046): cópia do WMS, uma linha por produto em endereço (código, descrição, unidade, saldo, empenho, priorização). Trocada a cada leitura do galpão.
+- `est_wms_mapas` (0046): resumo de cada galpão na última leitura (indicadores, ruas, estado de cada endereço, produtos com mais saldo), quando e por quem.
 - **Leitura:** RLS libera para quem tem papel no Estoque.
 - **Gravação:** só pelo servidor (chave secreta), depois de conferir o papel.
 - **Dados do produto:** a lista e a consulta usam a chave secreta, porque `cp_produtos` e `cp_estoque` são do Compras.
@@ -106,6 +134,7 @@ Base inicial, das planilhas de 27/11 a 02/12/2026:
 |---|---|
 | Tela Picking | [src/app/(estoque)/estoque/picking/page.tsx](../../src/app/(estoque)/estoque/picking/page.tsx) · [components/estoque/Picking.tsx](../../src/components/estoque/Picking.tsx) · [components/estoque/MapaGalpao.tsx](../../src/components/estoque/MapaGalpao.tsx) · [components/estoque/estoque.module.css](../../src/components/estoque/estoque.module.css) |
 | APIs | [api/estoque/picking](../../src/app/api/estoque/picking/route.ts) (listar, criar, editar, apagar) · [api/estoque/produto](../../src/app/api/estoque/produto/route.ts) (produto pelo código) |
+| Mapa de pallets | [src/app/(estoque)/estoque/pallets/page.tsx](../../src/app/(estoque)/estoque/pallets/page.tsx) · [components/estoque/MapaPallets.tsx](../../src/components/estoque/MapaPallets.tsx) · [components/estoque/pallets.module.css](../../src/components/estoque/pallets.module.css) · [api/estoque/pallets](../../src/app/api/estoque/pallets/route.ts) · [lib/estoque/pallets.ts](../../src/lib/estoque/pallets.ts) · [lib/estoque/palletsBanco.ts](../../src/lib/estoque/palletsBanco.ts) · [migração 0046](../../supabase/migrations/0046_estoque_mapa_pallets.sql) |
 | Regras e tipos | [lib/estoque/picking.ts](../../src/lib/estoque/picking.ts) · [lib/estoque/layouts.ts](../../src/lib/estoque/layouts.ts) (desenho dos galpões) |
 | Banco | [lib/estoque/pickingBanco.ts](../../src/lib/estoque/pickingBanco.ts) · [lib/estoque/produtoSig.ts](../../src/lib/estoque/produtoSig.ts) |
 | Importação | [src/app/(estoque)/estoque/importar/](../../src/app/(estoque)/estoque/importar/) · [lib/estoque/planilha.ts](../../src/lib/estoque/planilha.ts) · [scripts/estoque/importar-picking.ts](../../scripts/estoque/importar-picking.ts) |

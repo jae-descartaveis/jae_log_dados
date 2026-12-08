@@ -268,16 +268,21 @@ async function token(sb: SupabaseClient, renovar = false, recusado: string | nul
 }
 
 /**
- * Conferências de NF de entrada de um dia (AAAA-MM-DD).
- * Até 3 tentativas (07/12/2026): o robô falhava de vez em quando na hora de renovar o login (ex.: 09:26 e 14:26 de
- * 07/12) ou numa resposta instável do Protheus. Agora: token recusado (401) → novo login; falha de rede, tempo
- * esgotado ou erro 5xx → espera 5 s / 15 s e tenta de novo. Erro 4xx que não seja 401 não repete.
+ * GET numa rota do WMS (só leitura), com o login reaproveitado e as tentativas de 07/12/2026: token recusado (401) →
+ * novo login; falha de rede, tempo esgotado ou erro 5xx → espera e tenta de novo (robô: 3 vezes, 5 s e 15 s; tela: 2
+ * vezes, 2 s). Erro 4xx que não seja 401 não repete. Empresa e filial entram sozinhas. Usado pela conferência do
+ * Agendamento e pelo Mapa de pallets do Estoque (08/12/2026).
  */
-export async function consultarWms(sb: SupabaseClient, dia: string, modo: ModoWms = 'robo'): Promise<NfWms[]> {
+export async function getNexus(
+  sb: SupabaseClient,
+  caminho: string,
+  params: Record<string, string>,
+  opcoes: { modo?: ModoWms; limiteMs?: number } = {},
+): Promise<unknown> {
+  const modo = opcoes.modo ?? 'robo';
   const tentativas = modo === 'robo' ? 3 : 2;
-  const limiteMs = modo === 'robo' ? LIMITE_MS : LIMITE_TELA_MS;
-  const d = dia.replace(/-/g, '');
-  const url = `${API}/conferencia_nf_entrada/status?empresa=${EMPRESA}&filial=${FILIAL}&dataIni=${d}&dataFim=${d}`;
+  const limiteMs = opcoes.limiteMs ?? (modo === 'robo' ? LIMITE_MS : LIMITE_TELA_MS);
+  const url = `${API}/${caminho}?${new URLSearchParams({ empresa: EMPRESA, filial: FILIAL, ...params })}`;
   let renovar = false;
   let recusado: string | null = null;
   let ultimoErro = 'Erro ao consultar o WMS.';
@@ -297,8 +302,7 @@ export async function consultarWms(sb: SupabaseClient, dia: string, modo: ModoWm
         continue;
       }
       if (!r.ok) throw Object.assign(new Error(`WMS respondeu ${r.status}.`), { definitivo: true });
-      const j = await r.json().catch(() => []);
-      return Array.isArray(j) ? (j as NfWms[]) : [];
+      return await r.json().catch(() => null);
     } catch (e) {
       if ((e as { definitivo?: boolean }).definitivo) throw e;
       const msg = e instanceof Error ? (e.name === 'TimeoutError' ? `WMS não respondeu em ${limiteMs / 1000} s` : e.message) : String(e);
@@ -306,6 +310,13 @@ export async function consultarWms(sb: SupabaseClient, dia: string, modo: ModoWm
     }
   }
   throw new Error(`${ultimoErro} (${tentativas} tentativas)`);
+}
+
+/** Conferências de NF de entrada de um dia (AAAA-MM-DD), com as tentativas de getNexus. */
+export async function consultarWms(sb: SupabaseClient, dia: string, modo: ModoWms = 'robo'): Promise<NfWms[]> {
+  const d = dia.replace(/-/g, '');
+  const j = await getNexus(sb, 'conferencia_nf_entrada/status', { dataIni: d, dataFim: d }, { modo });
+  return Array.isArray(j) ? (j as NfWms[]) : [];
 }
 
 export interface ResultadoSincronizacao {

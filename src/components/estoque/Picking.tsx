@@ -449,7 +449,7 @@ function EscolhaGalpao({ onAbrir }: { onAbrir: (g: Galpao) => void }) {
       {GALPOES.map((g) => (
         <button key={g} type="button" className={e.galpaoCartao} onClick={() => onAbrir(g)}>
           <span className={e.galpaoNome}>GP {g}</span>
-          <MapaGalpao galpao={g} />
+          <MapaGalpao galpao={g} logo />
         </button>
       ))}
     </div>
