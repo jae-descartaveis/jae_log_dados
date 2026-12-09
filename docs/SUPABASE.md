@@ -17,7 +17,7 @@ Ao final, **você** controla a conta, as chaves e os usuários, e o Claude conse
    - **Region:** `South America (São Paulo)`. Deixa os dados no Brasil (LGPD) e com menor latência.
 4. Aguarde 1–2 minutos até o projeto ficar pronto.
 
-> No plano Free, o projeto **pausa após 7 dias sem uso** (é só reativar no painel). Para produção, o plano Pro remove isso e inclui backup diário.
+> **Situação atual (09/12/2026):** o `jae-dados` (ref `qnkuinphcjhtnrnjwoxq`, região us-east-1) está na organização **JAE do plano Pro**, da conta da empresa (`corgpzwowthyimxfxuer`), transferido da organização JAE Free original (`lgplrpwzwmnsruozkbbz`, hoje vazia). O Pro não pausa e tem backup diário. O plano vale **por organização**: projeto em outra organização não herda o Pro, e cada projeto a mais na organização Pro custa o servidor à parte (o crédito incluído cobre um). Endereço e chaves não mudaram com a transferência.
 
 ## 2. Copiar as chaves para o projeto
 
