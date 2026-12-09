@@ -24,7 +24,7 @@ Conferência em 18/11/2026: de 22/09 a 17/11 (39 dias), planilha Google e banco 
 
 Os valores ficam guardados criptografados no GitHub e só o agendamento consegue lê-los. **Não cole esses valores no chat.**
 
-1. Abra **github.com/jae-desenvolvimento/jae_log_dados** → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
+1. Abra **github.com/jae-descartaveis/jae_log_dados** → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
 2. Crie estes 4 segredos (nome exatamente como abaixo; o valor vem dos seus arquivos locais):
 
 | Nome do segredo | Valor |
