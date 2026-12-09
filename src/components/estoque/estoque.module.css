@@ -407,7 +407,8 @@
   background: var(--teal-50);
   outline: none;
 }
-/* Ilustração do galpão (08/12/2026): as três imagens já vêm no formato do cartão (4:3). */
+/* Ilustração do galpão (08/12/2026; refeita em 09/12/2026): as três vêm em 4:3, com fundo transparente, então o
+   fundo do cartão (e o destaque ao passar o mouse) aparece em volta do desenho, sem borda. */
 .galpaoImagem {
   display: block;
   width: 100%;
@@ -418,7 +419,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   transition: transform 0.15s ease;
 }
 .galpaoCartao:hover .galpaoImagem img,
