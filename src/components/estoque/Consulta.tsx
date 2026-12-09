@@ -1,6 +1,6 @@
 'use client';
 
-import { Close, Renew } from '@carbon/icons-react';
+import { Close, Edit, Renew } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import s from '@/components/comum/pagina.module.css';
@@ -8,6 +8,7 @@ import p from '@/components/comum/painel.module.css';
 import { CATEGORIAS, COR_CATEGORIA, fmtDias, fmtEnd, fmtMedia, type Categoria, type DetalheProduto, type ItemConsulta } from '@/lib/estoque/consolidado';
 import { GALPOES, fmtDataIso, fmtQtd, normalizarCodigo } from '@/lib/estoque/picking';
 import e from './estoque.module.css';
+import { PopupCapacidade } from './ParametrosPicking';
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 const moeda = (v: number | null) => (v === null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -20,7 +21,7 @@ const LIMITE = 300;
  * detalhe: SIG2000 (ao vivo, ou a última coleta), cadastro do Compras, giro, pedidos em aberto, posições de picking e
  * todos os endereços do WMS. É a junção dos dois sistemas; nada é gravado.
  */
-export function Consulta({ codigoInicial }: { codigoInicial: string | null }) {
+export function Consulta({ codigoInicial, podeEditar }: { codigoInicial: string | null; podeEditar: boolean }) {
   const router = useRouter();
   const [itens, setItens] = useState<ItemConsulta[] | null>(null);
   const [lidoEm, setLidoEm] = useState<Record<string, string>>({});
@@ -180,15 +181,17 @@ export function Consulta({ codigoInicial }: { codigoInicial: string | null }) {
         {filtrada.length > LIMITE && <div className={e.vazio}>Mostrando {LIMITE} de {filtrada.length} produtos: refine a busca para ver o resto.</div>}
       </div>
 
-      {aberto && <PainelProduto codigo={aberto} onFechar={() => abrir(null)} />}
+      {aberto && <PainelProduto codigo={aberto} podeEditar={podeEditar} onFechar={() => abrir(null)} />}
     </main>
   );
 }
 
 /** Detalhe do produto: SIG2000, Compras, giro, pedidos, Picking e WMS. */
-function PainelProduto({ codigo, onFechar }: { codigo: string; onFechar: () => void }) {
+function PainelProduto({ codigo, podeEditar, onFechar }: { codigo: string; podeEditar: boolean; onFechar: () => void }) {
   const [d, setD] = useState<DetalheProduto | null>(null);
   const [erro, setErro] = useState('');
+  const [editando, setEditando] = useState(false);
+  const [versao, setVersao] = useState(0);
   useEffect(() => {
     let vivo = true;
     setD(null);
@@ -204,12 +207,12 @@ function PainelProduto({ codigo, onFechar }: { codigo: string; onFechar: () => v
     return () => {
       vivo = false;
     };
-  }, [codigo]);
+  }, [codigo, versao]);
   useEffect(() => {
-    const tecla = (x: KeyboardEvent) => x.key === 'Escape' && onFechar();
+    const tecla = (x: KeyboardEvent) => x.key === 'Escape' && !editando && onFechar();
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
-  }, [onFechar]);
+  }, [onFechar, editando]);
 
   const sig = d?.sig;
   const totalWms = (d?.wms ?? []).reduce((t, w) => t + w.saldo, 0);
@@ -323,6 +326,23 @@ function PainelProduto({ codigo, onFechar }: { codigo: string; onFechar: () => v
 
               <section className={e.secao}>
                 <h3>Picking do sistema</h3>
+                <dl className={e.ficha}>
+                  <dt>Capacidade do picking</dt>
+                  <dd>
+                    <span className={e.capacidade} data-fonte={d.capacidade.definida !== null ? 'produto' : 'curva'}>
+                      {d.capacidade.definida !== null
+                        ? `${fmtQtd(d.capacidade.definida)} (definida no produto${d.capacidade.definidaPor ? ` por ${d.capacidade.definidaPor}` : ''})`
+                        : d.capacidade.porCurva > 0
+                          ? `${fmtQtd(d.capacidade.porCurva)} (curva ${d.giro.curva}: média diária × ${String(d.capacidade.diasCurva).replace('.', ',')} dias)`
+                          : 'sem venda no período: defina a capacidade para ter alerta'}
+                      {podeEditar && (
+                        <button className={e.botaoIcone} onClick={() => setEditando(true)} aria-label="Definir a capacidade do picking" title="Definir a capacidade do produto">
+                          <Edit size={14} />
+                        </button>
+                      )}
+                    </span>
+                  </dd>
+                </dl>
                 {d.picking.length ? (
                   <table className={e.tabela}>
                     <thead>
@@ -383,6 +403,21 @@ function PainelProduto({ codigo, onFechar }: { codigo: string; onFechar: () => v
           )}
         </div>
       </aside>
+      {editando && d && (
+        <PopupCapacidade
+          codigo={codigo}
+          descricao={d.sig?.descricao ?? codigo}
+          definida={d.capacidade.definida}
+          porCurva={d.capacidade.porCurva}
+          curva={d.giro.curva}
+          diasCurva={d.capacidade.diasCurva}
+          onFechar={() => setEditando(false)}
+          onSalvou={() => {
+            setEditando(false);
+            setVersao((v) => v + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

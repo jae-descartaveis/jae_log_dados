@@ -3,15 +3,17 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { hojeSP, somarDias } from '../agendamento/regras';
 import { todas } from '../compras/calculo';
 import {
-  DIAS_PICKING,
+  PARAMETROS_PADRAO,
   categoriaPorDias,
   fmtEnd,
   type AlertaAereo,
   type AlertaPicking,
+  type CapacidadeProduto,
   type Curva,
   type DetalheProduto,
   type EnderecoWms,
   type ItemConsulta,
+  type ParametrosPicking,
   type PosicaoAereo,
 } from './consolidado';
 import type { Galpao } from './picking';
@@ -23,6 +25,67 @@ import { produto as produtoSigAoVivo } from './produtoSig';
  * que o robô atualiza de hora em hora) e o Picking do sistema (est_picking). Nada é lido do WMS aqui. Regras em
  * consolidado.ts. A base fica 5 minutos na memória do servidor (abrir o detalhe de um produto não relê tudo).
  */
+
+// ---------- Parâmetros do picking (migração 0048) ----------
+
+/** Tabela que ainda não existe no banco (migração não rodou): a tela usa os valores padrão em vez de quebrar. */
+const semTabela = (e: { code?: string; message?: string } | null) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(e.message ?? ''));
+
+export async function lerParametros(sb: SupabaseClient): Promise<ParametrosPicking & { semMigracao?: boolean }> {
+  const { data, error } = await sb.from('est_parametros').select('dias_a,dias_b,dias_c,faixa_alerta,faixa_critica,atualizado_em,usuario_nome').eq('id', 1).maybeSingle();
+  if (semTabela(error)) return { ...PARAMETROS_PADRAO, semMigracao: true };
+  if (error) throw new Error(`est_parametros: ${error.message}`);
+  if (!data) return PARAMETROS_PADRAO;
+  return {
+    dias: { A: Number(data.dias_a), B: Number(data.dias_b), C: Number(data.dias_c) },
+    faixaAlerta: Number(data.faixa_alerta),
+    faixaCritica: Number(data.faixa_critica),
+    atualizadoEm: data.atualizado_em as string,
+    usuarioNome: (data.usuario_nome as string) ?? '',
+  };
+}
+
+export async function gravarParametros(sb: SupabaseClient, p: Pick<ParametrosPicking, 'dias' | 'faixaAlerta' | 'faixaCritica'>, usuarioNome: string) {
+  const { error } = await sb.from('est_parametros').upsert({
+    id: 1,
+    dias_a: p.dias.A,
+    dias_b: p.dias.B,
+    dias_c: p.dias.C,
+    faixa_alerta: p.faixaAlerta,
+    faixa_critica: p.faixaCritica,
+    atualizado_em: new Date().toISOString(),
+    usuario_nome: usuarioNome,
+  });
+  if (semTabela(error)) throw new Error('Falta rodar a migração 0048 (parâmetros do picking) no banco.');
+  if (error) throw new Error(error.message);
+}
+
+/** Capacidades definidas à mão, por código. */
+export async function lerCapacidades(sb: SupabaseClient): Promise<Map<string, { capacidade: number; atualizadoEm: string; usuarioNome: string }>> {
+  const { data, error } = await sb.from('est_capacidade_picking').select('codigo,capacidade,atualizado_em,usuario_nome').limit(10_000);
+  if (semTabela(error)) return new Map();
+  if (error) throw new Error(`est_capacidade_picking: ${error.message}`);
+  return new Map((data ?? []).map((x) => [x.codigo as string, { capacidade: Number(x.capacidade), atualizadoEm: x.atualizado_em as string, usuarioNome: (x.usuario_nome as string) ?? '' }]));
+}
+
+/** Lista para a tela de parâmetros, com a descrição do SIG. */
+export async function listarCapacidades(sb: SupabaseClient): Promise<CapacidadeProduto[]> {
+  const [caps, b] = await Promise.all([lerCapacidades(sb), carregarBase(sb)]);
+  return [...caps]
+    .map(([codigo, c]) => ({ codigo, descricao: b.produtos.get(codigo)?.descricao || codigo, ...c }))
+    .sort((x, y) => x.codigo.localeCompare(y.codigo));
+}
+
+/** Define (capacidade > 0) ou tira (null) a capacidade do picking de um produto. */
+export async function gravarCapacidade(sb: SupabaseClient, codigo: string, capacidade: number | null, usuarioNome: string) {
+  const q =
+    capacidade === null
+      ? sb.from('est_capacidade_picking').delete().eq('codigo', codigo)
+      : sb.from('est_capacidade_picking').upsert({ codigo, capacidade, atualizado_em: new Date().toISOString(), usuario_nome: usuarioNome });
+  const { error } = await q;
+  if (semTabela(error)) throw new Error('Falta rodar a migração 0048 (parâmetros do picking) no banco.');
+  if (error) throw new Error(error.message);
+}
 
 const mesDe = (iso: string, n: number) => {
   const d = new Date(`${iso.slice(0, 7)}-01T12:00:00Z`);
@@ -149,7 +212,11 @@ const descricaoDe = (b: BaseEstoque, codigo: string, wmsUm = '') => ({
  * Picking abaixo de 75% (e de 50%) da capacidade de referência, por produto e galpão, com o saldo do aéreo do mesmo
  * galpão para repor. Saldo do picking = WMS no nível 0 do galpão (ver AlertaPicking).
  */
-export function alertasPicking(b: BaseEstoque): AlertaPicking[] {
+export function alertasPicking(
+  b: BaseEstoque,
+  par: ParametrosPicking = PARAMETROS_PADRAO,
+  caps: Map<string, { capacidade: number }> = new Map(),
+): AlertaPicking[] {
   const chao = new Map<string, EnderecoWms[]>(); // galpão|código -> linhas do nível 0
   const aereo = new Map<string, EnderecoWms[]>(); // galpão|código -> endereços do aéreo com saldo
   for (const w of b.wms) {
@@ -168,12 +235,13 @@ export function alertasPicking(b: BaseEstoque): AlertaPicking[] {
   const saida: AlertaPicking[] = [];
   for (const [k, p] of posicoes) {
     const g = giroDe(b, p.codigo);
-    const capacidade = g.media * DIAS_PICKING[g.curva];
+    const definida = caps.get(p.codigo)?.capacidade;
+    const capacidade = definida ?? g.media * par.dias[g.curva];
     if (capacidade <= 0) continue;
     const doChao = chao.get(k) ?? [];
     const saldoPicking = Math.max(0, doChao.reduce((t, w) => t + w.saldo, 0));
     const percentual = (saldoPicking / capacidade) * 100;
-    if (percentual >= 75) continue;
+    if (percentual >= par.faixaAlerta) continue;
     const doAereo = (aereo.get(k) ?? []).sort((x, y) => y.saldo - x.saldo);
     const d = descricaoDe(b, p.codigo, doChao[0]?.um ?? doAereo[0]?.um);
     saida.push({
@@ -186,7 +254,8 @@ export function alertasPicking(b: BaseEstoque): AlertaPicking[] {
       saldoPicking,
       capacidade: Math.ceil(capacidade),
       percentual,
-      faixa: percentual < 50 ? 50 : 75,
+      faixa: percentual < par.faixaCritica ? 'critica' : 'alerta',
+      capacidadeFonte: definida ? 'produto' : 'curva',
       curva: g.curva,
       media: g.media,
       saldoAereo: doAereo.reduce((t, x) => t + x.saldo, 0),
@@ -271,7 +340,7 @@ export function listaConsulta(b: BaseEstoque): ItemConsulta[] {
 /** Detalhe de um produto: SIG ao vivo (ou a última coleta), cadastro do Compras, giro, pedidos em aberto, Picking e WMS. */
 export async function detalheProduto(sb: SupabaseClient, codigo: string): Promise<DetalheProduto> {
   const b = await carregarBase(sb);
-  const [vivo, prod, cad, pend] = await Promise.all([
+  const [vivo, prod, cad, pend, par, caps] = await Promise.all([
     produtoSigAoVivo(sb, codigo),
     sb
       .from('cp_produtos')
@@ -280,6 +349,8 @@ export async function detalheProduto(sb: SupabaseClient, codigo: string): Promis
       .maybeSingle(),
     sb.from('cp_cadastro').select('codigo_compras,comprador,familia,fornecedor,observacao').eq('codigo', codigo).maybeSingle(),
     sb.from('cp_pendentes').select('pedido,previsao,saldo').eq('codigo', codigo).gt('saldo', 0).order('previsao'),
+    lerParametros(sb),
+    lerCapacidades(sb),
   ]);
   for (const r of [prod, cad, pend]) if (r.error) throw new Error(r.error.message);
   const g = giroDe(b, codigo);
@@ -323,6 +394,13 @@ export async function detalheProduto(sb: SupabaseClient, codigo: string): Promis
       dias: g.media > 0 && estoque !== null ? estoque / g.media : null,
       categoria: categoriaPorDias(estoque ?? 0, g.media),
       vendas: b.meses.map((mes, i) => ({ mes, quantidade: g.vendas[i] })),
+    },
+    capacidade: {
+      definida: caps.get(codigo)?.capacidade ?? null,
+      definidaPor: caps.get(codigo)?.usuarioNome ?? '',
+      definidaEm: caps.get(codigo)?.atualizadoEm ?? null,
+      porCurva: Math.ceil(g.media * par.dias[g.curva]),
+      diasCurva: par.dias[g.curva],
     },
     pendentes: (pend.data ?? []).map((x) => ({ pedido: Number(x.pedido), previsao: x.previsao ?? null, saldo: Number(x.saldo) })),
     picking: b.picking

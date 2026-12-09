@@ -1,23 +1,25 @@
 'use client';
 
-import { Renew } from '@carbon/icons-react';
+import { Edit, Renew, Settings } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import s from '@/components/comum/pagina.module.css';
 import p from '@/components/comum/painel.module.css';
-import { CATEGORIAS, COR_CATEGORIA, fmtDias, fmtMedia, type AlertaAereo, type AlertaPicking, type Categoria, type Curva } from '@/lib/estoque/consolidado';
+import { CATEGORIAS, COR_CATEGORIA, fmtDias, fmtMedia, type AlertaAereo, type AlertaPicking, type Categoria, type ParametrosPicking } from '@/lib/estoque/consolidado';
 import { GALPOES, fmtQtd } from '@/lib/estoque/picking';
 import e from './estoque.module.css';
+import { PopupCapacidade, PopupParametros } from './ParametrosPicking';
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
-const COR_FAIXA = { 50: COR_CATEGORIA.RUPTURA, 75: COR_CATEGORIA.ATENÇÃO } as const;
+const COR_FAIXA = { critica: COR_CATEGORIA.RUPTURA, alerta: COR_CATEGORIA.ATENÇÃO } as const;
+const pct = (n: number) => `${String(n).replace('.', ',')}%`;
 const linkProduto = (codigo: string) => `/estoque/consulta?codigo=${encodeURIComponent(codigo)}`;
 
 interface Dados {
   picking: AlertaPicking[];
   aereo: AlertaAereo[];
   lidoEm: Record<string, string>;
-  diasPicking: Record<Curva, number>;
+  parametros: ParametrosPicking;
 }
 
 /**
@@ -25,15 +27,18 @@ interface Dados {
  *  - Picking: produtos com o saldo de chão (WMS, nível 0) abaixo de 75% ou de 50% da capacidade de referência (média
  *    diária × dias da curva), com o saldo do aéreo do mesmo galpão para repor;
  *  - Aéreo: dias de estoque do pulmão (saldo no aéreo ÷ média diária), nas faixas do Compras.
- * Regras em lib/estoque/consolidado.ts.
+ * Regras em lib/estoque/consolidado.ts. Parâmetros (dias por curva e faixas) no botão Parâmetros, e a capacidade de
+ * um produto no lápis da coluna Capacidade (operador e administrador; 09/12/2026).
  */
-export function Alertas() {
+export function Alertas({ podeEditar }: { podeEditar: boolean }) {
   const [dados, setDados] = useState<Dados | null>(null);
   const [erro, setErro] = useState('');
   const [lendo, setLendo] = useState(false);
   const [vista, setVista] = useState<'picking' | 'aereo'>('picking');
   const [galpao, setGalpao] = useState('');
-  const [faixa, setFaixa] = useState<'' | '50' | '75'>('');
+  const [faixa, setFaixa] = useState<'' | 'critica' | 'alerta'>('');
+  const [vendoParametros, setVendoParametros] = useState(false);
+  const [capacidade, setCapacidade] = useState<AlertaPicking | null>(null);
   const [categoria, setCategoria] = useState<'' | Categoria>('');
   const [busca, setBusca] = useState('');
 
@@ -58,7 +63,7 @@ export function Alertas() {
   const t = busca.trim().toUpperCase();
   const casa = (x: { codigo: string; descricao: string }) => !t || x.codigo.includes(t) || x.descricao.toUpperCase().includes(t);
   const picking = useMemo(
-    () => (dados?.picking ?? []).filter((x) => (!galpao || x.galpao === Number(galpao)) && (!faixa || x.faixa === Number(faixa)) && casa(x)),
+    () => (dados?.picking ?? []).filter((x) => (!galpao || x.galpao === Number(galpao)) && (!faixa || x.faixa === faixa) && casa(x)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [dados, galpao, faixa, t],
   );
@@ -68,7 +73,7 @@ export function Alertas() {
     [dados, galpao, categoria, t],
   );
   const doGalpao = <T extends { galpao: number }>(l: T[]) => l.filter((x) => !galpao || x.galpao === Number(galpao));
-  const contaFaixa = (f: 50 | 75) => doGalpao(dados?.picking ?? []).filter((x) => x.faixa === f).length;
+  const contaFaixa = (f: 'critica' | 'alerta') => doGalpao(dados?.picking ?? []).filter((x) => x.faixa === f).length;
   const contaCategoria = (c: Categoria) => doGalpao(dados?.aereo ?? []).filter((x) => x.categoria === c).length;
   const leituras = dados ? GALPOES.filter((g) => dados.lidoEm[g]).map((g) => `GP ${g} ${quando(dados.lidoEm[g])}`) : [];
 
@@ -78,13 +83,18 @@ export function Alertas() {
         <div>
           <h1 className={s.titulo}>Alerta de saldo</h1>
           <p className={s.sub}>
-            Picking abaixo de 75% e de 50% da capacidade de referência, para repor do pulmão; e os dias de estoque do aéreo, nas faixas do Compras. Saldos da última
+            Picking abaixo das faixas da capacidade de referência (Parâmetros), para repor do pulmão; e os dias de estoque do aéreo, nas faixas do Compras. Saldos da última
             leitura do WMS{leituras.length ? ` (${leituras.join(' · ')})` : ''}; vendas e estoque da última coleta do SIG2000.
           </p>
         </div>
-        <button className={p.botao} onClick={() => carregar(true)} disabled={lendo}>
-          <Renew size={16} /> {lendo ? 'Calculando…' : 'Recalcular'}
-        </button>
+        <div className={e.botoesCabecalho}>
+          <button className={p.botao} onClick={() => setVendoParametros(true)}>
+            <Settings size={16} /> Parâmetros
+          </button>
+          <button className={p.botao} onClick={() => carregar(true)} disabled={lendo}>
+            <Renew size={16} /> {lendo ? 'Calculando…' : 'Recalcular'}
+          </button>
+        </div>
       </div>
 
       <div className={e.abas} role="tablist" aria-label="Vistas">
@@ -116,9 +126,15 @@ export function Alertas() {
           <label>
             <span className="rotulo">Faixa</span>
             <select value={faixa} onChange={(x) => setFaixa(x.target.value as typeof faixa)} aria-label="Faixa">
-              <option value="">Abaixo de 75% ({dados ? contaFaixa(50) + contaFaixa(75) : 0})</option>
-              <option value="50">Abaixo de 50% ({dados ? contaFaixa(50) : 0})</option>
-              <option value="75">Entre 50% e 75% ({dados ? contaFaixa(75) : 0})</option>
+              <option value="">
+                Abaixo de {pct(dados?.parametros.faixaAlerta ?? 75)} ({dados ? contaFaixa('critica') + contaFaixa('alerta') : 0})
+              </option>
+              <option value="critica">
+                Abaixo de {pct(dados?.parametros.faixaCritica ?? 50)} ({dados ? contaFaixa('critica') : 0})
+              </option>
+              <option value="alerta">
+                Entre {pct(dados?.parametros.faixaCritica ?? 50)} e {pct(dados?.parametros.faixaAlerta ?? 75)} ({dados ? contaFaixa('alerta') : 0})
+              </option>
             </select>
           </label>
         ) : (
@@ -137,7 +153,7 @@ export function Alertas() {
         {dados && (
           <span className={e.contagem}>
             {vista === 'picking'
-              ? `Capacidade de referência = média diária × dias da curva (A ${dados.diasPicking.A}, B ${dados.diasPicking.B}, C ${dados.diasPicking.C})`
+              ? `Capacidade = a definida no produto ou média diária × dias da curva (A ${dados.parametros.dias.A}, B ${dados.parametros.dias.B}, C ${dados.parametros.dias.C})`
               : 'Dias = saldo no aéreo ÷ média diária · faixas do Compras: ruptura < 1, crítico < 10, atenção < 40, ok < 65'}
           </span>
         )}
@@ -183,13 +199,26 @@ export function Alertas() {
                   </td>
                   <td>{x.curva}</td>
                   <td data-num>{fmtMedia(x.media)}</td>
-                  <td data-num>{fmtQtd(x.capacidade)}</td>
+                  <td data-num>
+                    <span
+                      className={e.capacidade}
+                      data-fonte={x.capacidadeFonte}
+                      title={x.capacidadeFonte === 'produto' ? 'Capacidade definida no produto' : `Média diária × ${dados?.parametros.dias[x.curva]} dias (curva ${x.curva})`}
+                    >
+                      {fmtQtd(x.capacidade)}
+                      {podeEditar && (
+                        <button className={e.botaoIcone} onClick={() => setCapacidade(x)} aria-label={`Definir a capacidade de ${x.codigo}`} title="Definir a capacidade do produto">
+                          <Edit size={14} />
+                        </button>
+                      )}
+                    </span>
+                  </td>
                   <td data-num>
                     {fmtQtd(x.saldoPicking)}
                     {x.um ? ` ${x.um}` : ''}
                   </td>
                   <td data-num>
-                    <span className={e.selo} style={{ color: COR_FAIXA[x.faixa] }} title={x.faixa === 50 ? 'Abaixo de 50%' : 'Abaixo de 75%'}>
+                    <span className={e.selo} style={{ color: COR_FAIXA[x.faixa] }} title={`Abaixo de ${pct(x.faixa === 'critica' ? (dados?.parametros.faixaCritica ?? 50) : (dados?.parametros.faixaAlerta ?? 75))}`}>
                       {Math.floor(x.percentual)}%
                     </span>
                   </td>
@@ -245,6 +274,32 @@ export function Alertas() {
         {!dados && !erro && <div className={e.vazio}>Calculando os alertas…</div>}
         {dados && (vista === 'picking' ? picking : aereo).length === 0 && <div className={e.vazio}>Nenhum produto com esse filtro.</div>}
       </div>
+
+      {vendoParametros && (
+        <PopupParametros
+          podeEditar={podeEditar}
+          onFechar={() => setVendoParametros(false)}
+          onSalvou={() => {
+            setVendoParametros(false);
+            carregar();
+          }}
+        />
+      )}
+      {capacidade && (
+        <PopupCapacidade
+          codigo={capacidade.codigo}
+          descricao={capacidade.descricao}
+          definida={capacidade.capacidadeFonte === 'produto' ? capacidade.capacidade : null}
+          porCurva={capacidade.capacidadeFonte === 'curva' ? capacidade.capacidade : Math.ceil(capacidade.media * (dados?.parametros.dias[capacidade.curva] ?? 0))}
+          curva={capacidade.curva}
+          diasCurva={dados?.parametros.dias[capacidade.curva]}
+          onFechar={() => setCapacidade(null)}
+          onSalvou={() => {
+            setCapacidade(null);
+            carregar();
+          }}
+        />
+      )}
     </main>
   );
 }

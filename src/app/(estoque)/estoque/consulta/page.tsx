@@ -14,7 +14,7 @@ export default async function PaginaConsulta({ searchParams }: { searchParams: P
   return (
     <>
       <Topo usuario={usuario} ativo="estConsulta" sistema="estoque" />
-      <Consulta codigoInicial={normalizarCodigo(codigo ?? '')} />
+      <Consulta codigoInicial={normalizarCodigo(codigo ?? '')} podeEditar={usuario.papel !== 'leitor'} />
     </>
   );
 }

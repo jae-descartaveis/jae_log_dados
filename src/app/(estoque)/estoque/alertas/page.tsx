@@ -12,7 +12,7 @@ export default async function PaginaAlertas() {
   return (
     <>
       <Topo usuario={usuario} ativo="estAlertas" sistema="estoque" />
-      <Alertas />
+      <Alertas podeEditar={usuario.papel !== 'leitor'} />
     </>
   );
 }

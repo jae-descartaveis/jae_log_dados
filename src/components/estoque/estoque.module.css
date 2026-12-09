@@ -558,3 +558,45 @@
   font-size: 11px;
   color: var(--texto-sec);
 }
+
+/* Parâmetros do picking (09/12/2026). */
+.modalLargo {
+  width: 760px;
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+.campoSufixo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--texto-sec);
+}
+.subtitulo {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--texto-sec);
+  border-bottom: 1px solid var(--borda);
+  padding-bottom: 4px;
+  margin-top: 4px;
+}
+.listaModal {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--borda);
+}
+.capacidade {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.capacidade[data-fonte='produto'] {
+  font-weight: 600;
+  color: var(--teal-800);
+}
+.botoesCabecalho {
+  display: flex;
+  gap: 8px;
+}
