@@ -273,6 +273,7 @@ export function Picking({ galpaoInicial, podeEditar }: { galpaoInicial: Galpao |
       {vendo && (
         <PopupEndereco
           posicao={vendo}
+          descricao={vendo.produto?.descricao}
           repetidas={(lista ?? []).filter((y) => y.id !== vendo.id && y.codigo && y.codigo === vendo.codigo)}
           onFechar={() => setVendo(null)}
         />
@@ -460,7 +461,7 @@ function PopupPosicao({ galpao, posicao, onFechar, onSalvou }: { galpao: Galpao;
  * o logo de cima à esquerda. Ao passar o mouse, uma máscara teal cobre o desenho com o número do galpão em fonte grande.
  * O "Ver endereço" continua com o desenho 3D (MapaGalpao), que marca a rua e o prédio.
  */
-function EscolhaGalpao({ onAbrir }: { onAbrir: (g: Galpao) => void }) {
+export function EscolhaGalpao({ onAbrir }: { onAbrir: (g: Galpao) => void }) {
   return (
     <div className={e.galpoes}>
       {GALPOES.map((g) => (
@@ -479,8 +480,20 @@ function EscolhaGalpao({ onAbrir }: { onAbrir: (g: Galpao) => void }) {
   );
 }
 
-/** "Ver endereço": o desenho do galpão com a rua e o prédio da posição marcados. */
-function PopupEndereco({ posicao, repetidas, onFechar }: { posicao: PosicaoPicking; repetidas: PosicaoPicking[]; onFechar: () => void }) {
+type EnderecoGalpao = { galpao: Galpao; rua: number; predio: number; nivel: number; apto: number };
+
+/** "Ver endereço": o desenho do galpão com a rua e o prédio da posição marcados (Picking e Aéreo). */
+export function PopupEndereco({
+  posicao,
+  descricao,
+  repetidas,
+  onFechar,
+}: {
+  posicao: EnderecoGalpao & { codigo: string | null };
+  descricao?: string | null;
+  repetidas: EnderecoGalpao[];
+  onFechar: () => void;
+}) {
   useEffect(() => {
     const tecla = (x: KeyboardEvent) => x.key === 'Escape' && onFechar();
     window.addEventListener('keydown', tecla);
@@ -497,7 +510,7 @@ function PopupEndereco({ posicao, repetidas, onFechar }: { posicao: PosicaoPicki
         </h2>
         <p>
           Rua {rua} · prédio {posicao.predio} (lado {ladoDaRua(posicao.predio).toLowerCase()}) · nível {posicao.nivel} · apartamento {posicao.apto} ·{' '}
-          {posicao.codigo ? `${posicao.codigo} ${posicao.produto?.descricao ?? ''}`.trim() : 'posição disponível'}
+          {posicao.codigo ? `${posicao.codigo} ${descricao ?? ''}`.trim() : 'posição disponível'}
         </p>
         <MapaGalpao galpao={posicao.galpao} destaque={posicao} titulo={`Layout do GP ${posicao.galpao} com a rua ${rua} marcada`} />
         {!desenhada && (

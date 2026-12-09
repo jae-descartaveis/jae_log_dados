@@ -496,3 +496,65 @@
   pointer-events: none;
   display: block;
 }
+
+/* Consulta e Alerta de saldo (09/12/2026). */
+.linhaClicavel {
+  cursor: pointer;
+}
+.tabela tr[aria-selected='true'] td {
+  background: var(--teal-50);
+}
+.tabela a {
+  color: var(--teal-800);
+}
+.secao {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.secao h3 {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--texto-sec);
+  border-bottom: 1px solid var(--borda);
+  padding-bottom: 4px;
+}
+.ficha {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+.ficha dt {
+  color: var(--texto-sec);
+}
+.vendas {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  align-items: end;
+  gap: 6px;
+  margin-top: 4px;
+}
+.vendas > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.vendasValor {
+  font-family: var(--fonte-mono);
+  font-size: 11px;
+}
+.vendasBarra {
+  width: 100%;
+  background: var(--jae-teal);
+}
+.vendasBarra[data-atual='true'] {
+  background: var(--borda-forte);
+}
+.vendasMes {
+  font-size: 11px;
+  color: var(--texto-sec);
+}

@@ -22,7 +22,7 @@ Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas l
 | [docs/VERCEL.md](docs/VERCEL.md) | Publicação na Vercel |
 | [docs/monitoramento/](docs/monitoramento/) | Regras de negócio, comparativo, corte das 22h, relatórios PDF/Fusion, sincronização Google |
 | [docs/compras/ESTRUTURA.md](docs/compras/ESTRUTURA.md) | O que já existe do Compras e o padrão dos próximos arquivos |
-| [docs/estoque/TELAS.md](docs/estoque/TELAS.md) | Telas e regras do Estoque (Picking, Mapa de pallets e importação da planilha do galpão) |
+| [docs/estoque/TELAS.md](docs/estoque/TELAS.md) | Telas e regras do Estoque (Picking, Aéreo, Mapa de pallets, Alerta de saldo, Consulta e Divergências) |
 
 ---
 
@@ -97,7 +97,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (monitoramento)/       dashboard, comparativo, ao-vivo, importar, relatorio (página do PDF)
     │   ├── (agendamento)/         layout (dados), agendamento (agenda), /dashboard, /ao-vivo, /recebimento, /relatorio, /movimentacao (+ /gerar, /historico), /devolucoes, /parametros
     │   ├── (compras)/             compras (painel e cadastro)
-    │   ├── (estoque)/             estoque (picking e importar)
+    │   ├── (estoque)/             estoque (picking, aéreo, pallets, alertas, consulta, divergências)
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
@@ -226,7 +226,7 @@ Ao criar arquivos novos do Compras: telas em `src/app/(compras)/compras/`, APIs 
 | Picking (`/estoque/picking`): aba Galpões com o desenho 3D dos três galpões (mouse destaca, clique abre); abas GP 85, GP 101 e GP 661; criar, editar e apagar posições; descrição, estoque e último recebimento do SIG2000; **Ver endereço** mostra a posição no desenho do galpão; **Imprimir etiqueta** de recebimento (cópia da aba ETIQUETA ARMAZENAGEM da planilha) | [src/app/(estoque)/estoque/picking/page.tsx](src/app/(estoque)/estoque/picking/page.tsx) · [components/estoque/Picking.tsx](src/components/estoque/Picking.tsx) · [components/estoque/MapaGalpao.tsx](src/components/estoque/MapaGalpao.tsx) · [components/estoque/EtiquetaRecebimento.tsx](src/components/estoque/EtiquetaRecebimento.tsx) · [lib/estoque/etiqueta.ts](src/lib/estoque/etiqueta.ts) · [lib/estoque/layouts.ts](src/lib/estoque/layouts.ts) · [api/estoque/](src/app/api/estoque/) · [lib/estoque/](src/lib/estoque/) |
 | Divergências (`/estoque/divergencias`, 08/12/2026): Picking (planilha) × WMS dos três galpões juntos (filtro opcional), só no botão Comparar; nada é gravado no WMS; cada divergência decidida como "Planilha certa" (corrigir no WMS) ou "WMS certo" (corrige o Picking); migração 0047 | [components/estoque/Divergencias.tsx](src/components/estoque/Divergencias.tsx) · [lib/estoque/divergenciasBanco.ts](src/lib/estoque/divergenciasBanco.ts) · [api/estoque/divergencias/route.ts](src/app/api/estoque/divergencias/route.ts) |
 | Mapa de pallets (`/estoque/pallets`, 08/12/2026): Picking do sistema sobre os endereços e pallets do WMS Nexus (robô de hora em hora, 07h–19h) e saldo do SIG ao vivo × soma do WMS; ocupação de todos os endereços por galpão, rua, prédio, nível e apartamento (ocupado, empenhado, vazio, posição de picking), busca de produto e produtos do endereço; leitura do WMS guardada no banco (`est_wms_posicoes`, `est_wms_mapas`, migração 0046) | [components/estoque/MapaPallets.tsx](src/components/estoque/MapaPallets.tsx) · [lib/estoque/palletsBanco.ts](src/lib/estoque/palletsBanco.ts) · [api/estoque/pallets/route.ts](src/app/api/estoque/pallets/route.ts) · [scripts/estoque/wms-mapa.ts](scripts/estoque/wms-mapa.ts) · [.github/workflows/estoque-wms-mapa.yml](.github/workflows/estoque-wms-mapa.yml) |
-| Importar (`/estoque/importar`, administrador): abas PICKING e PORTA PALETE da planilha do galpão (lidas no navegador) | [src/app/(estoque)/estoque/importar/](src/app/(estoque)/estoque/importar/) · [lib/estoque/planilha.ts](src/lib/estoque/planilha.ts) · [scripts/estoque/importar-picking.ts](scripts/estoque/importar-picking.ts) |
+| Aéreo (`/estoque/aereo`, 09/12/2026): pulmão do WMS (nível 1+) por galpão, no formato do Picking, só leitura. Alerta de saldo (`/estoque/alertas`): picking abaixo de 75% / 50% da capacidade de referência (média diária × dias da curva A 5, B 12, C 20) com o aéreo para repor, e dias de estoque do aéreo nas faixas do Compras. Consulta (`/estoque/consulta`): todos os produtos, SIG × WMS, com detalhe (SIG ao vivo, Compras, pedidos, picking e endereços do WMS). A tela Importar saiu (carga pelo terminal) | [components/estoque/Aereo.tsx](src/components/estoque/Aereo.tsx) · [components/estoque/Alertas.tsx](src/components/estoque/Alertas.tsx) · [components/estoque/Consulta.tsx](src/components/estoque/Consulta.tsx) · [lib/estoque/consolidado.ts](src/lib/estoque/consolidado.ts) · [lib/estoque/consolidadoBanco.ts](src/lib/estoque/consolidadoBanco.ts) · [api/estoque/](src/app/api/estoque/) · [lib/estoque/planilha.ts](src/lib/estoque/planilha.ts) · [scripts/estoque/importar-picking.ts](scripts/estoque/importar-picking.ts) |
 | Acesso e tabelas: `perfis.papel_estoque`, `est_picking`, `est_importacoes` | [supabase/migrations/0043_estoque.sql](supabase/migrations/0043_estoque.sql) |
 | Capa da tela Sistemas | [public/sistemas/estoque.webp](public/sistemas/estoque.webp) |
 

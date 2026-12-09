@@ -2,8 +2,8 @@ import * as XLSX from 'xlsx';
 import { ehGalpao, erroEndereco, fmtEndereco, normalizarCodigo, type Galpao, type NovaPosicao } from './picking';
 
 /**
- * Leitura das abas PICKING e PORTA PALETE (esta desde 08/12/2026) das planilhas "GP xx Armazenagem & Endereçamento" (07/12/2026). Roda no navegador (tela
- * Estoque → Importar: só as linhas vão ao servidor) e no terminal (scripts/estoque/importar-picking.ts).
+ * Leitura das abas PICKING e PORTA PALETE (esta desde 08/12/2026) das planilhas "GP xx Armazenagem & Endereçamento" (07/12/2026). Roda no terminal
+ * (scripts/estoque/importar-picking.ts); a tela Estoque → Importar, que lia no navegador, saiu em 09/12/2026.
  *
  * As colunas são achadas pelo nome do cabeçalho, porque cada galpão tem uma ordem diferente: CODIGO, DEP ou GALPÃO,
  * RUA, PRED, NIV, APT. Descrição, saldo, lado, último recebimento e as demais colunas da planilha não são lidas: vêm

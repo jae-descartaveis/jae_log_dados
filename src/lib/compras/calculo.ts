@@ -34,10 +34,13 @@ const CHAVE: Record<string, string[]> = {
   cp_vendas_dia: ['data', 'codigo'],
   cp_feriados: ['data'],
   cp_fornecedores: ['codigo'],
+  // Estoque (09/12/2026, lib/estoque/consolidadoBanco.ts) usa o mesmo leitor.
+  est_picking: ['id'],
+  est_wms_posicoes: ['id'],
 };
 
 /** Todas as linhas de uma consulta, em páginas de 1.000 (limite do banco), lidas em paralelo e em ordem fixa. */
-async function todas<T>(sb: SupabaseClient, tabela: string, colunas: string, filtro: (q: any) => any = (q) => q): Promise<T[]> {
+export async function todas<T>(sb: SupabaseClient, tabela: string, colunas: string, filtro: (q: any) => any = (q) => q): Promise<T[]> {
   const chave = CHAVE[tabela];
   if (!chave) throw new Error(`${tabela}: falta a chave de ordenação em calculo.ts`);
   const ordenar = (q: any) => chave.reduce((x, c) => x.order(c, { ascending: true }), q);

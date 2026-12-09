@@ -106,6 +106,57 @@ De onde vêm os dados:
   - **Endereço repetido no WMS:** o 101.52.16.00.25 está cadastrado duas vezes, com códigos diferentes; aqui conta uma vez (3.373 endereços; o Nexus mostra 3.374).
 - **Ainda não tem:** a visão 3D e o zoom da tela do Nexus.
 
+## Menus (09/12/2026)
+
+Na ordem da barra: **Picking**, **Aéreo**, **Mapa de pallets**, **Alerta de saldo**, **Consulta** e **Divergências**. A tela **Importar** saiu; a carga da planilha do galpão continua pelo terminal (ver "Carga da planilha" abaixo). Aéreo, Alerta de saldo e Consulta são só leitura e juntam o SIG2000 com o WMS: nada é gravado em nenhum dos dois.
+
+### Base comum (Aéreo, Alerta de saldo e Consulta)
+
+- **WMS:** a última leitura guardada no banco (`est_wms_posicoes`, robô de hora em hora, a mesma do Mapa de pallets). Nenhuma dessas telas lê o WMS na hora.
+- **SIG2000:** a coleta do Compras (`cp_produtos`, `cp_estoque`, `cp_vendas_mes`, `cp_vendas_dia`, `cp_feriados`). Só o detalhe da Consulta consulta o SIG na hora.
+- **Picking × aéreo:** picking é o nível 0 (a aba PICKING das planilhas só tem nível 0); **aéreo (pulmão) é do nível 1 para cima**.
+- **Média diária:** como no Compras, vendas dos 3 meses fechados + mês atual até ontem ÷ dias úteis do mesmo período (sem sábado, domingo e feriados), só que por código (o Compras agrupa por Código Compras).
+- **Curva ABC:** pelo valor vendido nos 7 meses, por código (A até 80% do total, B até 95%, C o resto), como no Compras.
+- **Dias de estoque e categorias:** as faixas do Compras: ruptura (< 1 dia ou sem saldo), crítico (< 10), atenção (< 40), estoque ok (< 65), excesso (65 ou mais). Sem venda no período = **sem giro**.
+- **Cópia de 5 minutos:** o servidor guarda a base por 5 minutos (abrir o detalhe de um produto não relê tudo). O botão Recalcular / Recarregar relê na hora.
+- Código em [lib/estoque/consolidado.ts](../../src/lib/estoque/consolidado.ts) (regras e tipos) e [lib/estoque/consolidadoBanco.ts](../../src/lib/estoque/consolidadoBanco.ts) (leitura).
+
+## Aéreo (`/estoque/aereo`, 09/12/2026)
+
+Mesmo formato do Picking, para os endereços de pulmão.
+
+- **Aba Galpões:** as mesmas ilustrações do Picking; clicar abre o galpão. `?galpao=101` abre direto.
+- **Lista:** uma linha por produto em endereço do WMS do nível 1 para cima, em ordem de endereço, mais os endereços vazios da última leitura ("Vazio"). Colunas: endereço, lado, código, descrição, saldo WMS (com a unidade), empenho, dias (saldo do endereço ÷ média diária) e estoque do SIG.
+- **Filtros:** busca (código, descrição ou endereço), rua, nível e situação (ocupadas ou vazias).
+- **Ver endereço:** o mesmo pop-up do Picking, com a rua e o prédio marcados no desenho e os outros endereços do mesmo produto no galpão.
+- **Só leitura:** quem muda o pulmão é o WMS. O GP 661 quase não tem aéreo no WMS (8 linhas em 09/12/2026).
+
+## Alerta de saldo (`/estoque/alertas`, 09/12/2026)
+
+Duas vistas, com filtro de galpão e busca:
+
+- **Picking (reposição):** um alerta por produto e galpão quando o saldo do picking fica **abaixo de 75%** (amarelo) ou **abaixo de 50%** (vermelho) da capacidade de referência. Mostra os endereços de picking do sistema, a curva, a média diária, a capacidade, o saldo, o percentual e, para repor, o saldo do aéreo no mesmo galpão e os 3 endereços com mais saldo ("sem aéreo" quando o pulmão não tem o produto).
+  - **Capacidade de referência** = média diária × dias da curva: **A 5, B 12, C 20 dias**, do quadro "Classificação ABC / DD.Estoque" da aba Apoio da planilha do GP 85. As colunas CAP. PICKING, MAX PICKING e MINIMO PICKING da aba PICKING existem, mas estão vazias nas três planilhas. Mudar em `DIAS_PICKING` de [consolidado.ts](../../src/lib/estoque/consolidado.ts).
+  - **Saldo do picking** = saldo do produto no **nível 0 do galpão** no WMS (todos os endereços de chão), e não só no endereço do sistema: em 09/12/2026, de 285 produtos sem saldo no endereço do sistema, 218 tinham o produto em outro endereço de chão no WMS. Quando é assim, a linha mostra **WMS em outro endereço** (passar o mouse mostra quais); o acerto é na tela Divergências.
+  - Produto sem venda no período não tem capacidade e não entra.
+- **Aéreo (dias de estoque):** um alerta por produto e galpão com saldo no aéreo: saldo no aéreo, endereços, média diária, **dias de estoque do pulmão** (saldo no aéreo ÷ média diária), **categoria** do Compras e estoque do SIG. Ordem: ruptura primeiro, depois crítico, atenção, ok, excesso e sem giro.
+- Clicar no código abre o produto na Consulta.
+- Primeira leitura (09/12/2026): 166 alertas de picking (112 abaixo de 50%, 43 com aéreo para repor) e 681 produtos no aéreo.
+
+## Consulta (`/estoque/consulta`, 09/12/2026)
+
+Todos os produtos com saldo no SIG, no WMS ou com endereço de picking (cerca de 2.900 em 09/12/2026), numa busca direta.
+
+- **Lista:** código, descrição, estoque SIG, WMS picking (nível 0), WMS aéreo (com o número de endereços), **SIG − WMS**, endereços de picking do sistema, curva, média diária, dias de estoque (pelo saldo do SIG) e categoria. Mostra até 300 linhas; a busca filtra as demais.
+- **Busca:** código (aceita 4790 ou 479-0), descrição ou endereço de picking. **Mostrar:** todos, com endereço de picking, com saldo no aéreo, com saldo no SIG e nada no WMS, ou SIG diferente do WMS. Filtro de categoria.
+- **Detalhe** (clicar na linha; `?codigo=000479-0` abre direto): painel lateral com
+  - **Saldo:** estoque SIG (ao vivo), total no WMS, SIG − WMS, picking e aéreo por galpão, dias de estoque e categoria;
+  - **SIG2000:** grupo/subgrupo, situação/tipo, cadastro, custo de aquisição, preço, último recebimento e última venda;
+  - **Compras:** comprador, família, fornecedor, Código Compras, observação, curva e média, vendas dos 7 meses (barras) e pedidos em aberto com a previsão;
+  - **Picking do sistema:** endereços e o saldo do WMS em cada um;
+  - **Endereços no WMS:** todos os endereços do produto nos três galpões (picking ou aéreo, nível, saldo, empenho).
+- O SIG não separa galpão: a comparação SIG × WMS soma os três galpões.
+
 ## Divergências (`/estoque/divergencias`, 08/12/2026)
 
 Aba ao lado do Picking. Confronta o Picking (planilha, a base consolidada) com o WMS.
@@ -156,14 +207,13 @@ Não achamos no site onde fica o "produto de picking do endereço" (se existe co
 
 Observação: o endereço 101.52.16.00.25 está cadastrado duas vezes no WMS, uma delas com o código no formato errado (com pontos). Corrigir no WMS à mão.
 
-## Importar (`/estoque/importar`, só administrador)
+## Carga da planilha (terminal)
 
-Carrega as abas PICKING e PORTA PALETE (esta desde 08/12/2026, se a planilha tiver) de uma planilha "GP xx Armazenagem & Endereçamento" (.xlsx ou .xlsm).
+A tela Importar saiu do menu em 09/12/2026. A carga das abas PICKING e PORTA PALETE de uma planilha "GP xx Armazenagem & Endereçamento" (.xlsx ou .xlsm) continua pelo terminal.
 
-- **Leitura:** o Excel é lido no navegador e só as posições vão ao servidor.
-- **Troca o galpão inteiro:** a importação apaga todas as posições do galpão e grava as da planilha (o porta-palete também, se a planilha tem a aba; sem a aba, o porta-palete fica como está). Antes, a tela pede confirmação mostrando quantas posições existem hoje.
+- **Troca o galpão inteiro:** a importação apaga todas as posições do galpão e grava as da planilha (o porta-palete também, se a planilha tem a aba; sem a aba, o porta-palete fica como está).
 - **Registro:** cada carga fica em `est_importacoes`.
-- **Terminal:** `npm run estoque-picking -- "dados-locais/estoque/GP 85 Armazenagem & Endereçamento.xlsm" [outros] [--previa]` faz o mesmo, com a mesma leitura e a mesma gravação (`lerPlanilhaPicking` e `importarGalpao`). Foi assim que entrou a base inicial. Com `--so-porta-palete`, grava só a aba PORTA PALETE e não mexe no Picking (que pode ter sido editado na tela).
+- **Comando:** `npm run estoque-picking -- "dados-locais/estoque/GP 85 Armazenagem & Endereçamento.xlsm" [outros] [--previa]` (`lerPlanilhaPicking` e `importarGalpao`). `--previa` só mostra o que seria gravado. Foi assim que entrou a base inicial. Com `--so-porta-palete`, grava só a aba PORTA PALETE e não mexe no Picking (que pode ter sido editado na tela).
 
 Regras de leitura:
 
@@ -205,6 +255,7 @@ Base inicial, das planilhas de 27/11 a 02/12/2026:
 | Mapa de pallets | [src/app/(estoque)/estoque/pallets/page.tsx](../../src/app/(estoque)/estoque/pallets/page.tsx) · [components/estoque/MapaPallets.tsx](../../src/components/estoque/MapaPallets.tsx) · [components/estoque/pallets.module.css](../../src/components/estoque/pallets.module.css) · [api/estoque/pallets](../../src/app/api/estoque/pallets/route.ts) · [lib/estoque/pallets.ts](../../src/lib/estoque/pallets.ts) · [lib/estoque/palletsBanco.ts](../../src/lib/estoque/palletsBanco.ts) · [migração 0046](../../supabase/migrations/0046_estoque_mapa_pallets.sql) |
 | Regras e tipos | [lib/estoque/picking.ts](../../src/lib/estoque/picking.ts) · [lib/estoque/layouts.ts](../../src/lib/estoque/layouts.ts) (desenho dos galpões) |
 | Banco | [lib/estoque/pickingBanco.ts](../../src/lib/estoque/pickingBanco.ts) · [lib/estoque/produtoSig.ts](../../src/lib/estoque/produtoSig.ts) |
-| Importação | [src/app/(estoque)/estoque/importar/](../../src/app/(estoque)/estoque/importar/) · [lib/estoque/planilha.ts](../../src/lib/estoque/planilha.ts) · [scripts/estoque/importar-picking.ts](../../scripts/estoque/importar-picking.ts) |
+| Aéreo, Alerta de saldo e Consulta | [components/estoque/Aereo.tsx](../../src/components/estoque/Aereo.tsx) · [components/estoque/Alertas.tsx](../../src/components/estoque/Alertas.tsx) · [components/estoque/Consulta.tsx](../../src/components/estoque/Consulta.tsx) · [api/estoque/aereo](../../src/app/api/estoque/aereo/route.ts) · [api/estoque/alertas](../../src/app/api/estoque/alertas/route.ts) · [api/estoque/consulta](../../src/app/api/estoque/consulta/route.ts) · [lib/estoque/consolidado.ts](../../src/lib/estoque/consolidado.ts) · [lib/estoque/consolidadoBanco.ts](../../src/lib/estoque/consolidadoBanco.ts) |
+| Carga da planilha (terminal) | [lib/estoque/planilha.ts](../../src/lib/estoque/planilha.ts) · [scripts/estoque/importar-picking.ts](../../scripts/estoque/importar-picking.ts) |
 | Migração | [supabase/migrations/0043_estoque.sql](../../supabase/migrations/0043_estoque.sql) |
 | Capa | [public/sistemas/estoque.webp](../../public/sistemas/estoque.webp) |

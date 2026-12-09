@@ -1,4 +1,4 @@
-import { Apps, Box, Compare, DataTable, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Logout, Printer, Return, Settings, Upload, UserAdmin, UserAvatar } from '@carbon/icons-react';
+import { Apps, Box, Compare, DataTable, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Layers, Logout, Printer, Return, Search, Settings, Upload, UserAdmin, UserAvatar, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
@@ -11,7 +11,7 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
-type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estDivergencias' | 'estPallets' | 'estImportar';
+type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias';
 type Area = Sistema | 'portal';
 
 const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', portal: 'Sistemas de Logística JAE' };
@@ -56,13 +56,16 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'cpInicio', href: '/compras', rotulo: 'Painel', Icone: Dashboard, visivel: true },
       { id: 'cpCadastro', href: '/compras/cadastro', rotulo: 'Cadastro', Icone: Upload, visivel: papel === 'admin' || papel === 'operador' },
     ];
-  // Estoque (07/12/2026): Picking (endereçamento dos galpões) e importação da planilha do galpão (administrador).
+  // Estoque (09/12/2026): Picking, Aéreo, Mapa de pallets, Alerta de saldo, Consulta e Divergências. A tela Importar saiu
+  // (a carga da planilha do galpão continua pelo terminal: npm run estoque-picking).
   if (area === 'estoque')
     return [
       { id: 'estPicking', href: '/estoque/picking', rotulo: 'Picking', Icone: DataTable, visivel: true },
-      { id: 'estDivergencias', href: '/estoque/divergencias', rotulo: 'Divergências', Icone: Compare, visivel: true },
+      { id: 'estAereo', href: '/estoque/aereo', rotulo: 'Aéreo', Icone: Layers, visivel: true },
       { id: 'estPallets', href: '/estoque/pallets', rotulo: 'Mapa de pallets', Icone: Box, visivel: true },
-      { id: 'estImportar', href: '/estoque/importar', rotulo: 'Importar', Icone: Upload, visivel: papel === 'admin' },
+      { id: 'estAlertas', href: '/estoque/alertas', rotulo: 'Alerta de saldo', Icone: WarningAlt, visivel: true },
+      { id: 'estConsulta', href: '/estoque/consulta', rotulo: 'Consulta', Icone: Search, visivel: true },
+      { id: 'estDivergencias', href: '/estoque/divergencias', rotulo: 'Divergências', Icone: Compare, visivel: true },
     ];
   return [
     { id: 'sistemas', href: '/inicio', rotulo: 'Sistemas', Icone: Apps, visivel: true },

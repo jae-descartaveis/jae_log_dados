@@ -76,7 +76,7 @@ export async function ocupantes(sb: SupabaseClient, galpao: Galpao, p: NovaPosic
 }
 
 /**
- * Importação da planilha do galpão (tela Importar e scripts/estoque/importar-picking.ts): troca TODAS as posições
+ * Importação da planilha do galpão (scripts/estoque/importar-picking.ts; a tela Importar saiu em 09/12/2026): troca TODAS as posições
  * do galpão pelas da planilha e registra a carga em est_importacoes. Se a planilha tem a aba PORTA PALETE
  * (portaPalete não nulo, 08/12/2026), troca também as posições de porta-palete do galpão; sem a aba, elas ficam como estão.
  */
