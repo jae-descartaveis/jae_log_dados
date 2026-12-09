@@ -16,10 +16,10 @@ const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'o
 const LIMITE = 300;
 
 /**
- * Consulta do Estoque (09/12/2026): todos os produtos com saldo no SIG, no WMS ou com endereço de picking, em uma
- * busca direta (código, descrição ou endereço), com o saldo do SIG ao lado do WMS (picking e aéreo). Clicar abre o
- * detalhe: SIG2000 (ao vivo, ou a última coleta), cadastro do Compras, giro, pedidos em aberto, posições de picking e
- * todos os endereços do WMS. É a junção dos dois sistemas; nada é gravado.
+ * Consulta do Estoque (09/12/2026): todos os produtos com saldo no SIG, no aéreo do WMS ou com endereço de picking, em
+ * uma busca direta (código, descrição ou endereço). Picking = endereços da planilha + saldo do SIG; do WMS só o aéreo
+ * (decisão do usuário: saldo e endereço de picking do WMS não interessam). Clicar abre o detalhe: SIG2000 (ao vivo, ou a
+ * última coleta), cadastro do Compras, giro, pedidos em aberto, picking e aéreo. Nada é gravado.
  */
 export function Consulta({ codigoInicial, podeEditar }: { codigoInicial: string | null; podeEditar: boolean }) {
   const router = useRouter();
@@ -28,7 +28,7 @@ export function Consulta({ codigoInicial, podeEditar }: { codigoInicial: string 
   const [erro, setErro] = useState('');
   const [lendo, setLendo] = useState(false);
   const [busca, setBusca] = useState(codigoInicial ?? '');
-  const [onde, setOnde] = useState<'' | 'picking' | 'aereo' | 'semWms' | 'diferenca'>('');
+  const [onde, setOnde] = useState<'' | 'picking' | 'aereo' | 'semPicking'>('');
   const [categoria, setCategoria] = useState<'' | Categoria>('');
   const [aberto, setAberto] = useState<string | null>(codigoInicial);
 
@@ -62,8 +62,7 @@ export function Consulta({ codigoInicial, podeEditar }: { codigoInicial: string 
     return (itens ?? []).filter((x) => {
       if (onde === 'picking' && !x.picking.length) return false;
       if (onde === 'aereo' && x.wmsAereo <= 0) return false;
-      if (onde === 'semWms' && (x.wmsPicking + x.wmsAereo > 0 || !(x.estoqueSig ?? 0))) return false;
-      if (onde === 'diferenca' && (x.estoqueSig === null || Math.abs(x.estoqueSig - x.wmsPicking - x.wmsAereo) < 0.001)) return false;
+      if (onde === 'semPicking' && (x.picking.length > 0 || !((x.estoqueSig ?? 0) > 0))) return false;
       if (categoria && x.categoria !== categoria) return false;
       if (!t) return true;
       return x.codigo.includes(t) || (codigo !== null && x.codigo === codigo) || x.descricao.toUpperCase().includes(t) || x.picking.some((e) => e.includes(t));
@@ -78,8 +77,8 @@ export function Consulta({ codigoInicial, podeEditar }: { codigoInicial: string 
         <div>
           <h1 className={s.titulo}>Consulta</h1>
           <p className={s.sub}>
-            Todos os produtos com saldo no SIG2000, no WMS ou com endereço de picking: o saldo do SIG ao lado do WMS (picking e aéreo). Clique na linha para ver os
-            detalhes. WMS da última leitura{leituras.length ? ` (${leituras.join(' · ')})` : ''}; SIG da última coleta (o detalhe consulta o SIG na hora).
+            Todos os produtos com saldo no SIG2000, no aéreo ou com endereço de picking. Picking: endereços da planilha e saldo do SIG; aéreo: WMS da última
+            leitura{leituras.length ? ` (${leituras.join(' · ')})` : ''}. Clique na linha para ver os detalhes (o detalhe consulta o SIG na hora).
           </p>
         </div>
         <button className={p.botao} onClick={() => carregar(true)} disabled={lendo}>
@@ -105,8 +104,7 @@ export function Consulta({ codigoInicial, podeEditar }: { codigoInicial: string 
             <option value="">Todos</option>
             <option value="picking">Com endereço de picking</option>
             <option value="aereo">Com saldo no aéreo</option>
-            <option value="semWms">Com saldo no SIG e nada no WMS</option>
-            <option value="diferenca">SIG diferente do WMS</option>
+            <option value="semPicking">Com saldo no SIG e sem picking</option>
           </select>
         </label>
         <label>
@@ -136,9 +134,7 @@ export function Consulta({ codigoInicial, podeEditar }: { codigoInicial: string 
               <th>Código</th>
               <th>Descrição</th>
               <th data-num>Estoque SIG</th>
-              <th data-num>WMS picking</th>
-              <th data-num>WMS aéreo</th>
-              <th data-num>SIG − WMS</th>
+              <th data-num>Aéreo (WMS)</th>
               <th>Picking</th>
               <th>Curva</th>
               <th data-num>Média/dia</th>
@@ -148,7 +144,6 @@ export function Consulta({ codigoInicial, podeEditar }: { codigoInicial: string 
           </thead>
           <tbody>
             {filtrada.slice(0, LIMITE).map((x) => {
-              const dif = x.estoqueSig === null ? null : x.estoqueSig - x.wmsPicking - x.wmsAereo;
               return (
                 <tr key={x.codigo} className={e.linhaClicavel} onClick={() => abrir(x.codigo)} aria-selected={aberto === x.codigo}>
                   <td className={e.mono}>{x.codigo}</td>
@@ -159,9 +154,7 @@ export function Consulta({ codigoInicial, podeEditar }: { codigoInicial: string 
                     {fmtQtd(x.estoqueSig)}
                     {x.unidade ? ` ${x.unidade}` : ''}
                   </td>
-                  <td data-num>{x.wmsPicking ? fmtQtd(x.wmsPicking) : ''}</td>
                   <td data-num>{x.wmsAereo ? `${fmtQtd(x.wmsAereo)} (${x.aereoEnderecos})` : ''}</td>
-                  <td data-num>{dif === null || Math.abs(dif) < 0.001 ? '' : fmtQtd(Math.round(dif * 1000) / 1000)}</td>
                   <td className={e.mono}>{x.picking.join(', ')}</td>
                   <td>{x.curva}</td>
                   <td data-num>{fmtMedia(x.media)}</td>
@@ -186,7 +179,7 @@ export function Consulta({ codigoInicial, podeEditar }: { codigoInicial: string 
   );
 }
 
-/** Detalhe do produto: SIG2000, Compras, giro, pedidos, Picking e WMS. */
+/** Detalhe do produto: SIG2000, Compras, giro, pedidos, picking (planilha) e aéreo (WMS). */
 function PainelProduto({ codigo, podeEditar, onFechar }: { codigo: string; podeEditar: boolean; onFechar: () => void }) {
   const [d, setD] = useState<DetalheProduto | null>(null);
   const [erro, setErro] = useState('');
@@ -215,10 +208,9 @@ function PainelProduto({ codigo, podeEditar, onFechar }: { codigo: string; podeE
   }, [onFechar, editando]);
 
   const sig = d?.sig;
-  const totalWms = (d?.wms ?? []).reduce((t, w) => t + w.saldo, 0);
-  const porGalpao = GALPOES.map((g) => {
-    const l = (d?.wms ?? []).filter((w) => w.galpao === g);
-    return { g, picking: l.filter((w) => w.nivel === 0).reduce((t, w) => t + w.saldo, 0), aereo: l.filter((w) => w.nivel > 0).reduce((t, w) => t + w.saldo, 0), n: l.length };
+  const aereoPorGalpao = GALPOES.map((g) => {
+    const l = (d?.aereo ?? []).filter((w) => w.galpao === g);
+    return { g, saldo: l.reduce((t, w) => t + w.saldo, 0), n: l.length };
   }).filter((x) => x.n);
   const maxVenda = Math.max(1, ...(d?.giro.vendas ?? []).map((v) => v.quantidade));
 
@@ -235,7 +227,7 @@ function PainelProduto({ codigo, podeEditar, onFechar }: { codigo: string; podeE
         </div>
         <div className={p.corpo}>
           {erro && <div className={p.erro}>{erro}</div>}
-          {!d && !erro && <div className={e.vazio}>Consultando o SIG2000 e o WMS…</div>}
+          {!d && !erro && <div className={e.vazio}>Consultando o SIG2000…</div>}
           {d && (
             <>
               <section className={e.secao}>
@@ -245,12 +237,8 @@ function PainelProduto({ codigo, podeEditar, onFechar }: { codigo: string; podeE
                   <dd className={e.mono}>
                     {fmtQtd(sig?.estoque ?? null)} {sig?.unidade ?? ''}
                   </dd>
-                  <dt>Total no WMS</dt>
-                  <dd className={e.mono}>{fmtQtd(totalWms)}</dd>
-                  <dt>SIG − WMS</dt>
-                  <dd className={e.mono}>{sig?.estoque === null || sig?.estoque === undefined ? '—' : fmtQtd(Math.round((sig.estoque - totalWms) * 1000) / 1000)}</dd>
-                  {porGalpao.map((x) => (
-                    <FichaLinha key={x.g} rotulo={`GP ${x.g}`} valor={`picking ${fmtQtd(x.picking)} · aéreo ${fmtQtd(x.aereo)}`} />
+                  {aereoPorGalpao.map((x) => (
+                    <FichaLinha key={x.g} rotulo={`Aéreo GP ${x.g}`} valor={`${fmtQtd(x.saldo)} em ${x.n} ${x.n === 1 ? 'endereço' : 'endereços'}`} />
                   ))}
                   <dt>Dias de estoque</dt>
                   <dd>
@@ -325,7 +313,7 @@ function PainelProduto({ codigo, podeEditar, onFechar }: { codigo: string; podeE
               </section>
 
               <section className={e.secao}>
-                <h3>Picking do sistema</h3>
+                <h3>Picking</h3>
                 <dl className={e.ficha}>
                   <dt>Capacidade do picking</dt>
                   <dd>
@@ -349,7 +337,6 @@ function PainelProduto({ codigo, podeEditar, onFechar }: { codigo: string; podeE
                       <tr>
                         <th>GP</th>
                         <th>Endereço</th>
-                        <th data-num>Saldo WMS no endereço</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -357,7 +344,6 @@ function PainelProduto({ codigo, podeEditar, onFechar }: { codigo: string; podeE
                         <tr key={`${x.galpao}|${x.endereco}`}>
                           <td>{x.galpao}</td>
                           <td className={e.mono}>{x.endereco}</td>
-                          <td data-num>{fmtQtd(x.saldoWms)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -368,24 +354,24 @@ function PainelProduto({ codigo, podeEditar, onFechar }: { codigo: string; podeE
               </section>
 
               <section className={e.secao}>
-                <h3>Endereços no WMS</h3>
-                {d.wms.length ? (
+                <h3>Aéreo (WMS)</h3>
+                {d.aereo.length ? (
                   <table className={e.tabela}>
                     <thead>
                       <tr>
                         <th>GP</th>
                         <th>Endereço</th>
-                        <th>Onde</th>
+                        <th>Nível</th>
                         <th data-num>Saldo</th>
                         <th data-num>Empenho</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {d.wms.map((w, i) => (
+                      {d.aereo.map((w, i) => (
                         <tr key={i}>
                           <td>{w.galpao}</td>
                           <td className={e.mono}>{fmtEnd(w)}</td>
-                          <td>{w.nivel === 0 ? 'Picking (chão)' : `Aéreo (nível ${w.nivel})`}</td>
+                          <td>{w.nivel}</td>
                           <td data-num>
                             {fmtQtd(w.saldo)}
                             {w.um ? ` ${w.um}` : ''}
@@ -396,7 +382,7 @@ function PainelProduto({ codigo, podeEditar, onFechar }: { codigo: string; podeE
                     </tbody>
                   </table>
                 ) : (
-                  <p className={e.semDado}>Nenhum endereço com este produto na última leitura do WMS.</p>
+                  <p className={e.semDado}>Nada deste produto no aéreo na última leitura do WMS.</p>
                 )}
               </section>
             </>

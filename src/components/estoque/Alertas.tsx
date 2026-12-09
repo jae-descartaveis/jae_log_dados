@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import s from '@/components/comum/pagina.module.css';
 import p from '@/components/comum/painel.module.css';
 import { CATEGORIAS, COR_CATEGORIA, fmtDias, fmtMedia, type AlertaAereo, type AlertaPicking, type Categoria, type ParametrosPicking } from '@/lib/estoque/consolidado';
-import { GALPOES, fmtQtd } from '@/lib/estoque/picking';
+import { GALPOES, fmtQtd, type Galpao } from '@/lib/estoque/picking';
 import e from './estoque.module.css';
 import { PopupCapacidade, PopupParametros } from './ParametrosPicking';
 
@@ -63,7 +63,7 @@ export function Alertas({ podeEditar }: { podeEditar: boolean }) {
   const t = busca.trim().toUpperCase();
   const casa = (x: { codigo: string; descricao: string }) => !t || x.codigo.includes(t) || x.descricao.toUpperCase().includes(t);
   const picking = useMemo(
-    () => (dados?.picking ?? []).filter((x) => (!galpao || x.galpao === Number(galpao)) && (!faixa || x.faixa === faixa) && casa(x)),
+    () => (dados?.picking ?? []).filter((x) => (!galpao || x.galpoes.includes(Number(galpao) as Galpao)) && (!faixa || x.faixa === faixa) && casa(x)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [dados, galpao, faixa, t],
   );
@@ -73,7 +73,8 @@ export function Alertas({ podeEditar }: { podeEditar: boolean }) {
     [dados, galpao, categoria, t],
   );
   const doGalpao = <T extends { galpao: number }>(l: T[]) => l.filter((x) => !galpao || x.galpao === Number(galpao));
-  const contaFaixa = (f: 'critica' | 'alerta') => doGalpao(dados?.picking ?? []).filter((x) => x.faixa === f).length;
+  const pickingDoGalpao = (dados?.picking ?? []).filter((x) => !galpao || x.galpoes.includes(Number(galpao) as Galpao));
+  const contaFaixa = (f: 'critica' | 'alerta') => pickingDoGalpao.filter((x) => x.faixa === f).length;
   const contaCategoria = (c: Categoria) => doGalpao(dados?.aereo ?? []).filter((x) => x.categoria === c).length;
   const leituras = dados ? GALPOES.filter((g) => dados.lidoEm[g]).map((g) => `GP ${g} ${quando(dados.lidoEm[g])}`) : [];
 
@@ -83,8 +84,8 @@ export function Alertas({ podeEditar }: { podeEditar: boolean }) {
         <div>
           <h1 className={s.titulo}>Alerta de saldo</h1>
           <p className={s.sub}>
-            Picking abaixo das faixas da capacidade de referência (Parâmetros), para repor do pulmão; e os dias de estoque do aéreo, nas faixas do Compras. Saldos da última
-            leitura do WMS{leituras.length ? ` (${leituras.join(' · ')})` : ''}; vendas e estoque da última coleta do SIG2000.
+            Picking abaixo das faixas da capacidade de referência (Parâmetros), para repor do pulmão; e os dias de estoque do aéreo, nas faixas do Compras. Picking: endereços da planilha e saldo do SIG2000 (última coleta); aéreo: saldos da última leitura do WMS
+            {leituras.length ? ` (${leituras.join(' · ')})` : ''}; vendas da última coleta do SIG2000.
           </p>
         </div>
         <div className={e.botoesCabecalho}>
@@ -99,7 +100,7 @@ export function Alertas({ podeEditar }: { podeEditar: boolean }) {
 
       <div className={e.abas} role="tablist" aria-label="Vistas">
         <button type="button" role="tab" className={e.aba} aria-selected={vista === 'picking'} onClick={() => setVista('picking')}>
-          Picking (reposição){dados ? ` · ${doGalpao(dados.picking).length}` : ''}
+          Picking (reposição){dados ? ` · ${pickingDoGalpao.length}` : ''}
         </button>
         <button type="button" role="tab" className={e.aba} aria-selected={vista === 'aereo'} onClick={() => setVista('aereo')}>
           Aéreo (dias de estoque){dados ? ` · ${doGalpao(dados.aereo).length}` : ''}
@@ -173,7 +174,7 @@ export function Alertas({ podeEditar }: { podeEditar: boolean }) {
                 <th>Curva</th>
                 <th data-num>Média/dia</th>
                 <th data-num>Capacidade</th>
-                <th data-num>Saldo picking</th>
+                <th data-num>Saldo SIG</th>
                 <th data-num>%</th>
                 <th data-num>Aéreo</th>
                 <th>Repor de</th>
@@ -181,16 +182,9 @@ export function Alertas({ podeEditar }: { podeEditar: boolean }) {
             </thead>
             <tbody>
               {picking.map((x) => (
-                <tr key={`${x.galpao}|${x.codigo}`}>
-                  <td>{x.galpao}</td>
-                  <td className={e.mono} title={x.enderecosWmsFora.length ? `No WMS o produto está em ${x.enderecosWmsFora.join(', ')} (ver Divergências)` : undefined}>
-                    {x.enderecos.join(', ')}
-                    {x.enderecosWmsFora.length > 0 && (
-                      <span className={e.selo} data-tipo="repetido">
-                        WMS em outro endereço
-                      </span>
-                    )}
-                  </td>
+                <tr key={x.codigo}>
+                  <td>{x.galpoes.join(', ')}</td>
+                  <td className={e.mono}>{(x.galpoes.length > 1 ? x.enderecos : x.enderecos.map((n) => n.replace(/^GP \d+ · /, ''))).join(', ')}</td>
                   <td className={e.mono}>
                     <Link href={linkProduto(x.codigo)}>{x.codigo}</Link>
                   </td>

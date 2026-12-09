@@ -4,13 +4,15 @@
  * banco); a leitura fica em consolidadoBanco.ts.
  *
  * Regras (docs/estoque/TELAS.md):
- *  - Aéreo (pulmão) = endereços do WMS do nível 1 para cima. Picking = nível 0 (a aba PICKING das planilhas só tem nível 0).
+ *  - Picking: endereços da planilha (est_picking, a tela Picking) e saldo do SIG2000. O WMS não entra no picking
+ *    (decisão do usuário, 09/12/2026: "não quero saber de saldo e endereço do WMS" no picking).
+ *  - Aéreo (pulmão) = endereços do WMS do nível 1 para cima (a única fonte do pulmão).
  *  - Média diária: como no Compras, vendas dos 3 meses fechados + mês atual até ontem ÷ dias úteis do mesmo período.
  *  - Curva ABC do código pelo valor vendido nos 7 meses (A até 80% do total, B até 95%, C o resto), como no Compras.
  *  - Capacidade de referência do picking = a definida no produto (est_capacidade_picking) ou, sem ela, média diária ×
  *    dias da curva (est_parametros; padrão da aba Apoio da planilha do GP 85: A 5, B 12, C 20). As colunas
  *    CAP./MAX/MÍNIMO PICKING da planilha estão vazias.
- *  - Alerta do picking: saldo do produto no nível 0 do galpão (WMS) abaixo das faixas dos parâmetros (padrão 75% e 50%).
+ *  - Alerta do picking: saldo do produto no SIG abaixo das faixas dos parâmetros (padrão 75% e 50%) da capacidade.
  *  - Alerta do aéreo: dias de estoque do pulmão (saldo no aéreo ÷ média diária) nas faixas do Compras.
  */
 import { COR_POSICAO } from '../compras/tipos';
@@ -78,17 +80,16 @@ export interface EnderecoWms {
   um: string;
 }
 
-/** Um produto na Consulta: o que o SIG e o WMS sabem dele, em uma linha. */
+/** Um produto na Consulta: SIG (saldo), planilha (picking) e WMS (aéreo), em uma linha. */
 export interface ItemConsulta {
   codigo: string;
   descricao: string;
   unidade: string | null;
   /** Saldo físico no AMC (SIG2000, última coleta); null = sem dado. */
   estoqueSig: number | null;
-  /** Soma do WMS nos três galpões, separada em picking (nível 0) e aéreo (nível 1+). */
-  wmsPicking: number;
+  /** Saldo no aéreo do WMS (nível 1+), somando os três galpões. */
   wmsAereo: number;
-  /** Endereços de picking do sistema (galpão e endereço 01-05-00-01). */
+  /** Endereços de picking da planilha (galpão e endereço 01-05-00-01). */
   picking: string[];
   /** Quantos endereços de aéreo o produto ocupa no WMS. */
   aereoEnderecos: number;
@@ -100,19 +101,17 @@ export interface ItemConsulta {
 }
 
 /**
- * Alerta de reposição do picking, um por produto e galpão. O saldo é o do WMS no nível 0 do galpão (todos os endereços
- * de chão do produto), porque o endereço de picking do WMS nem sempre é o do sistema (09/12/2026: em 218 de 285
- * produtos sem saldo no endereço do sistema, o WMS tinha o produto em outro endereço de chão).
+ * Alerta de reposição do picking, um por produto. Endereços da planilha (est_picking) e saldo do SIG2000 (o SIG não
+ * separa galpão: um produto com picking em dois galpões é um alerta só, com os dois endereços).
  */
 export interface AlertaPicking {
-  galpao: Galpao;
-  /** Endereços de picking do sistema (01-05-00-01). */
+  galpoes: Galpao[];
+  /** Endereços de picking da planilha ("GP 85 · 01-05-00-01"). */
   enderecos: string[];
-  /** Endereços de chão do WMS com saldo que não são os do sistema (ver Divergências). */
-  enderecosWmsFora: string[];
   codigo: string;
   descricao: string;
   um: string;
+  /** Saldo do SIG (AMC, última coleta). */
   saldoPicking: number;
   capacidade: number;
   percentual: number;
@@ -122,7 +121,7 @@ export interface AlertaPicking {
   capacidadeFonte: 'produto' | 'curva';
   curva: Curva;
   media: number;
-  /** De onde repor: saldo no aéreo do mesmo galpão e os endereços (os 3 de maior saldo). */
+  /** De onde repor: saldo no aéreo (WMS) e os endereços ("GP 85 · 02-18-01-02", os 3 de maior saldo). */
   saldoAereo: number;
   enderecosAereo: string[];
 }
@@ -182,8 +181,10 @@ export interface DetalheProduto {
   /** Capacidade do picking: a definida no produto e a calculada pela curva (média diária × dias da curva). */
   capacidade: { definida: number | null; definidaPor: string; definidaEm: string | null; porCurva: number; diasCurva: number };
   pendentes: { pedido: number; previsao: string | null; saldo: number }[];
-  picking: { galpao: Galpao; endereco: string; saldoWms: number }[];
-  wms: EnderecoWms[];
+  /** Endereços de picking da planilha. */
+  picking: { galpao: Galpao; endereco: string }[];
+  /** Endereços do aéreo no WMS (nível 1+). */
+  aereo: EnderecoWms[];
   lidoEm: Record<string, string>;
 }
 

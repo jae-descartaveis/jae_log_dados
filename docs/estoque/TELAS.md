@@ -135,30 +135,29 @@ Mesmo formato do Picking, para os endereços de pulmão.
 
 Duas vistas, com filtro de galpão e busca:
 
-- **Picking (reposição):** um alerta por produto e galpão quando o saldo do picking fica **abaixo da faixa de alerta** (amarelo, padrão 75%) ou **abaixo da faixa crítica** (vermelho, padrão 50%) da capacidade de referência. Mostra os endereços de picking do sistema, a curva, a média diária, a capacidade, o saldo, o percentual e, para repor, o saldo do aéreo no mesmo galpão e os 3 endereços com mais saldo ("sem aéreo" quando o pulmão não tem o produto).
+- **Picking (reposição):** um alerta por produto quando o saldo do picking fica **abaixo da faixa de alerta** (amarelo, padrão 75%) ou **abaixo da faixa crítica** (vermelho, padrão 50%) da capacidade de referência. Mostra os galpões e endereços de picking do sistema, a curva, a média diária, a capacidade, o saldo, o percentual e, para repor, o saldo do aéreo (WMS) e os 3 endereços com mais saldo ("sem aéreo" quando o pulmão não tem o produto).
   - **Capacidade de referência** = a **capacidade definida no produto**, se houver; senão, média diária × dias da curva (padrão **A 5, B 12, C 20 dias**, do quadro "Classificação ABC / DD.Estoque" da aba Apoio da planilha do GP 85). As colunas CAP. PICKING, MAX PICKING e MINIMO PICKING da aba PICKING existem, mas estão vazias nas três planilhas. A coluna Capacidade fica em negrito teal quando vem do produto.
   - **Parâmetros** (botão no topo da tela, 09/12/2026; operador e administrador gravam, leitor só vê): dias de estoque no picking de cada curva (A, B, C) e as duas faixas do alerta (alerta e crítica, em %, a crítica menor que a de alerta). Embaixo, a lista dos produtos com capacidade definida (com quem alterou), cada um com o lápis para editar. Tabela `est_parametros` (migração 0048); enquanto a migração não roda, valem os padrões e a tela avisa que não dá para gravar.
-  - **Capacidade do produto** (lápis na coluna Capacidade do alerta, ou no detalhe do produto na Consulta, seção "Picking do sistema"): quantidade que cabe no picking do produto, na unidade de venda. Vale no lugar da curva, também para produto sem venda no período. **Usar a curva** apaga a capacidade e volta ao cálculo. Tabela `est_capacidade_picking` (por código, vale para os três galpões).
+  - **Capacidade do produto** (lápis na coluna Capacidade do alerta, ou no detalhe do produto na Consulta, seção "Picking"): quantidade que cabe no picking do produto, na unidade de venda. Vale no lugar da curva, também para produto sem venda no período. **Usar a curva** apaga a capacidade e volta ao cálculo. Tabela `est_capacidade_picking` (por código, vale para os três galpões).
   - Parâmetros e capacidades valem na hora (não entram na cópia de 5 minutos).
-  - **Saldo do picking** = saldo do produto no **nível 0 do galpão** no WMS (todos os endereços de chão), e não só no endereço do sistema: em 09/12/2026, de 285 produtos sem saldo no endereço do sistema, 218 tinham o produto em outro endereço de chão no WMS. Quando é assim, a linha mostra **WMS em outro endereço** (passar o mouse mostra quais); o acerto é na tela Divergências.
+  - **Picking = planilha + SIG** (decisão do usuário, 09/12/2026: "não quero saber de saldo e endereço do WMS" no picking). Os endereços são os do sistema (carregados da aba PICKING) e o **saldo é o estoque do SIG2000** (última coleta), que não separa galpão: por isso o alerta é **por produto**, com todos os galpões onde ele tem picking. Do WMS, só o aéreo (para saber de onde repor).
   - Produto sem venda no período e sem capacidade definida não entra.
 - **Aéreo (dias de estoque):** um alerta por produto e galpão com saldo no aéreo: saldo no aéreo, endereços, média diária, **dias de estoque do pulmão** (saldo no aéreo ÷ média diária), **categoria** do Compras e estoque do SIG. Ordem: ruptura primeiro, depois crítico, atenção, ok, excesso e sem giro.
 - Clicar no código abre o produto na Consulta.
-- Primeira leitura (09/12/2026): 166 alertas de picking (135 abaixo de 50%, 43 com aéreo para repor) e 681 produtos no aéreo.
+- Leitura de 09/12/2026, já com o saldo do SIG: 270 alertas de picking (217 abaixo de 50%, 70 com aéreo para repor) e 681 produtos no aéreo.
 
 ## Consulta (`/estoque/consulta`, 09/12/2026)
 
-Todos os produtos com saldo no SIG, no WMS ou com endereço de picking (cerca de 2.900 em 09/12/2026), numa busca direta.
+Todos os produtos com saldo no SIG, no aéreo do WMS ou com endereço de picking (cerca de 2.250 em 09/12/2026), numa busca direta. Picking = endereços da planilha + saldo do SIG; do WMS só entra o aéreo.
 
-- **Lista:** código, descrição, estoque SIG, WMS picking (nível 0), WMS aéreo (com o número de endereços), **SIG − WMS**, endereços de picking do sistema, curva, média diária, dias de estoque (pelo saldo do SIG) e categoria. Mostra até 300 linhas; a busca filtra as demais.
-- **Busca:** código (aceita 4790 ou 479-0), descrição ou endereço de picking. **Mostrar:** todos, com endereço de picking, com saldo no aéreo, com saldo no SIG e nada no WMS, ou SIG diferente do WMS. Filtro de categoria.
+- **Lista:** código, descrição, estoque SIG, aéreo do WMS (com o número de endereços), endereços de picking do sistema, curva, média diária, dias de estoque (pelo saldo do SIG) e categoria. Mostra até 300 linhas; a busca filtra as demais.
+- **Busca:** código (aceita 4790 ou 479-0), descrição ou endereço de picking. **Mostrar:** todos, com endereço de picking, com saldo no aéreo, ou com saldo no SIG e sem picking. Filtro de categoria.
 - **Detalhe** (clicar na linha; `?codigo=000479-0` abre direto): painel lateral com
-  - **Saldo:** estoque SIG (ao vivo), total no WMS, SIG − WMS, picking e aéreo por galpão, dias de estoque e categoria;
+  - **Saldo:** estoque SIG (ao vivo), aéreo por galpão (saldo e número de endereços), dias de estoque e categoria;
   - **SIG2000:** grupo/subgrupo, situação/tipo, cadastro, custo de aquisição, preço, último recebimento e última venda;
   - **Compras:** comprador, família, fornecedor, Código Compras, observação, curva e média, vendas dos 7 meses (barras) e pedidos em aberto com a previsão;
-  - **Picking do sistema:** capacidade do picking (a definida no produto ou a da curva, com o lápis para definir) e os endereços com o saldo do WMS em cada um;
-  - **Endereços no WMS:** todos os endereços do produto nos três galpões (picking ou aéreo, nível, saldo, empenho).
-- O SIG não separa galpão: a comparação SIG × WMS soma os três galpões.
+  - **Picking:** capacidade do picking (a definida no produto ou a da curva, com o lápis para definir) e os endereços de picking do sistema por galpão;
+  - **Aéreo (WMS):** os endereços do produto do nível 1 para cima nos três galpões (nível, saldo, empenho).
 
 ## Divergências (`/estoque/divergencias`, 08/12/2026)
 

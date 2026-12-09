@@ -209,46 +209,40 @@ const descricaoDe = (b: BaseEstoque, codigo: string, wmsUm = '') => ({
 });
 
 /**
- * Picking abaixo de 75% (e de 50%) da capacidade de referência, por produto e galpão, com o saldo do aéreo do mesmo
- * galpão para repor. Saldo do picking = WMS no nível 0 do galpão (ver AlertaPicking).
+ * Picking abaixo das faixas da capacidade de referência, por produto: endereços da planilha (est_picking) e saldo do
+ * SIG; o WMS só entra para dizer de onde repor (aéreo, nível 1+).
  */
 export function alertasPicking(
   b: BaseEstoque,
   par: ParametrosPicking = PARAMETROS_PADRAO,
   caps: Map<string, { capacidade: number }> = new Map(),
 ): AlertaPicking[] {
-  const chao = new Map<string, EnderecoWms[]>(); // galpão|código -> linhas do nível 0
-  const aereo = new Map<string, EnderecoWms[]>(); // galpão|código -> endereços do aéreo com saldo
-  for (const w of b.wms) {
-    const k = `${w.galpao}|${w.codigo}`;
-    if (w.nivel === 0) chao.set(k, [...(chao.get(k) ?? []), w]);
-    else if (w.saldo > 0) aereo.set(k, [...(aereo.get(k) ?? []), w]);
-  }
-  const posicoes = new Map<string, { galpao: Galpao; codigo: string; enderecos: string[] }>();
+  if (!b.temEstoque) return [];
+  const aereo = new Map<string, EnderecoWms[]>(); // código -> endereços do aéreo com saldo
+  for (const w of b.wms) if (w.nivel > 0 && w.saldo > 0) aereo.set(w.codigo, [...(aereo.get(w.codigo) ?? []), w]);
+  const posicoes = new Map<string, { galpoes: Set<Galpao>; enderecos: string[] }>();
   for (const p of b.picking) {
-    if (!p.codigo || !b.lidoEm[String(p.galpao)]) continue;
-    const k = `${p.galpao}|${p.codigo}`;
-    const x = posicoes.get(k) ?? { galpao: p.galpao, codigo: p.codigo, enderecos: [] };
-    x.enderecos.push(fmtEnd(p));
-    posicoes.set(k, x);
+    if (!p.codigo) continue;
+    const x = posicoes.get(p.codigo) ?? { galpoes: new Set<Galpao>(), enderecos: [] };
+    x.galpoes.add(p.galpao);
+    x.enderecos.push(`GP ${p.galpao} · ${fmtEnd(p)}`);
+    posicoes.set(p.codigo, x);
   }
   const saida: AlertaPicking[] = [];
-  for (const [k, p] of posicoes) {
-    const g = giroDe(b, p.codigo);
-    const definida = caps.get(p.codigo)?.capacidade;
+  for (const [codigo, p] of posicoes) {
+    const g = giroDe(b, codigo);
+    const definida = caps.get(codigo)?.capacidade;
     const capacidade = definida ?? g.media * par.dias[g.curva];
     if (capacidade <= 0) continue;
-    const doChao = chao.get(k) ?? [];
-    const saldoPicking = Math.max(0, doChao.reduce((t, w) => t + w.saldo, 0));
+    const saldoPicking = Math.max(0, b.estoque.get(codigo) ?? 0);
     const percentual = (saldoPicking / capacidade) * 100;
     if (percentual >= par.faixaAlerta) continue;
-    const doAereo = (aereo.get(k) ?? []).sort((x, y) => y.saldo - x.saldo);
-    const d = descricaoDe(b, p.codigo, doChao[0]?.um ?? doAereo[0]?.um);
+    const doAereo = (aereo.get(codigo) ?? []).sort((x, y) => y.saldo - x.saldo);
+    const d = descricaoDe(b, codigo, doAereo[0]?.um);
     saida.push({
-      galpao: p.galpao,
+      galpoes: [...p.galpoes].sort((x, y) => x - y),
       enderecos: p.enderecos.sort(),
-      enderecosWmsFora: [...new Set(doChao.filter((w) => w.saldo > 0 && !p.enderecos.includes(fmtEnd(w))).map(fmtEnd))].sort(),
-      codigo: p.codigo,
+      codigo,
       descricao: d.descricao,
       um: d.um,
       saldoPicking,
@@ -259,10 +253,10 @@ export function alertasPicking(
       curva: g.curva,
       media: g.media,
       saldoAereo: doAereo.reduce((t, x) => t + x.saldo, 0),
-      enderecosAereo: doAereo.slice(0, 3).map(fmtEnd),
+      enderecosAereo: doAereo.slice(0, 3).map((w) => `GP ${w.galpao} · ${fmtEnd(w)}`),
     });
   }
-  return saida.sort((x, y) => x.percentual - y.percentual || x.galpao - y.galpao || x.enderecos[0].localeCompare(y.enderecos[0]));
+  return saida.sort((x, y) => x.percentual - y.percentual || x.enderecos[0].localeCompare(y.enderecos[0]));
 }
 
 /** Produtos com saldo no aéreo, por galpão, com os dias de estoque do pulmão nas faixas do Compras. */
@@ -297,7 +291,7 @@ export function alertasAereo(b: BaseEstoque): AlertaAereo[] {
     .sort((x, y) => ordem.indexOf(x.categoria) - ordem.indexOf(y.categoria) || (x.dias ?? 1e9) - (y.dias ?? 1e9) || x.codigo.localeCompare(y.codigo));
 }
 
-/** Todos os produtos com saldo no SIG, no WMS ou com endereço de picking: a lista da Consulta. */
+/** Todos os produtos com saldo no SIG, com endereço de picking (planilha) ou no aéreo (WMS): a lista da Consulta. */
 export function listaConsulta(b: BaseEstoque): ItemConsulta[] {
   const itens = new Map<string, ItemConsulta>();
   const item = (codigo: string) => {
@@ -311,7 +305,6 @@ export function listaConsulta(b: BaseEstoque): ItemConsulta[] {
         descricao: p?.descricao || codigo,
         unidade: p?.unidade ?? null,
         estoqueSig,
-        wmsPicking: 0,
         wmsAereo: 0,
         picking: [],
         aereoEnderecos: 0,
@@ -327,17 +320,16 @@ export function listaConsulta(b: BaseEstoque): ItemConsulta[] {
   for (const [codigo, q] of b.estoque) if (q > 0) item(codigo);
   for (const p of b.picking) if (p.codigo) item(p.codigo).picking.push(`GP ${p.galpao} · ${fmtEnd(p)}`);
   for (const w of b.wms) {
+    // Só o aéreo: o picking é da planilha, com o saldo do SIG.
+    if (w.nivel === 0) continue;
     const x = item(w.codigo);
-    if (w.nivel === 0) x.wmsPicking += w.saldo;
-    else {
-      x.wmsAereo += w.saldo;
-      if (w.saldo > 0) x.aereoEnderecos++;
-    }
+    x.wmsAereo += w.saldo;
+    if (w.saldo > 0) x.aereoEnderecos++;
   }
   return [...itens.values()].sort((x, y) => x.codigo.localeCompare(y.codigo));
 }
 
-/** Detalhe de um produto: SIG ao vivo (ou a última coleta), cadastro do Compras, giro, pedidos em aberto, Picking e WMS. */
+/** Detalhe de um produto: SIG ao vivo (ou a última coleta), cadastro do Compras, giro, pedidos em aberto, picking da planilha e aéreo do WMS. */
 export async function detalheProduto(sb: SupabaseClient, codigo: string): Promise<DetalheProduto> {
   const b = await carregarBase(sb);
   const [vivo, prod, cad, pend, par, caps] = await Promise.all([
@@ -355,7 +347,7 @@ export async function detalheProduto(sb: SupabaseClient, codigo: string): Promis
   for (const r of [prod, cad, pend]) if (r.error) throw new Error(r.error.message);
   const g = giroDe(b, codigo);
   const estoque = vivo.produto?.estoque ?? (b.temEstoque ? (b.estoque.get(codigo) ?? 0) : null);
-  const wms = b.wms.filter((w) => w.codigo === codigo).sort((x, y) => x.galpao - y.galpao || x.nivel - y.nivel || fmtEnd(x).localeCompare(fmtEnd(y)));
+  const aereo = b.wms.filter((w) => w.codigo === codigo && w.nivel > 0).sort((x, y) => x.galpao - y.galpao || x.nivel - y.nivel || fmtEnd(x).localeCompare(fmtEnd(y)));
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
   return {
     codigo,
@@ -403,14 +395,8 @@ export async function detalheProduto(sb: SupabaseClient, codigo: string): Promis
       diasCurva: par.dias[g.curva],
     },
     pendentes: (pend.data ?? []).map((x) => ({ pedido: Number(x.pedido), previsao: x.previsao ?? null, saldo: Number(x.saldo) })),
-    picking: b.picking
-      .filter((p) => p.codigo === codigo)
-      .map((p) => ({
-        galpao: p.galpao,
-        endereco: fmtEnd(p),
-        saldoWms: wms.filter((w) => w.galpao === p.galpao && fmtEnd(w) === fmtEnd(p)).reduce((t, w) => t + w.saldo, 0),
-      })),
-    wms,
+    picking: b.picking.filter((p) => p.codigo === codigo).map((p) => ({ galpao: p.galpao, endereco: fmtEnd(p) })),
+    aereo,
     lidoEm: b.lidoEm,
   };
 }
