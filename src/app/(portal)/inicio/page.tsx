@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic';
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
+// Ordem do grid (09/12/2026): Monitoramento, Estoque, Agendamento; embaixo Compras (Fiscal e Vendas entram depois).
 const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; capa: string }[] = [
   {
     id: 'monitoramento',
@@ -16,6 +17,13 @@ const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; ca
     descricao: 'Indicadores de entregas, devoluções e rotas: dashboard, comparativo e acompanhamento ao vivo.',
     href: '/dashboard',
     capa: '/sistemas/monitoramento.webp',
+  },
+  {
+    id: 'estoque',
+    nome: 'Estoque',
+    descricao: 'Endereçamento de picking dos galpões GP 85, GP 101 e GP 661, com descrição, estoque e último recebimento do SIG.',
+    href: '/estoque/picking',
+    capa: '/sistemas/estoque.webp',
   },
   {
     id: 'agendamento',
@@ -30,13 +38,6 @@ const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; ca
     descricao: 'Gestão de compras junto aos fornecedores. Módulo em estruturação.',
     href: '/compras',
     capa: '/sistemas/compras.webp',
-  },
-  {
-    id: 'estoque',
-    nome: 'Estoque',
-    descricao: 'Endereçamento de picking dos galpões GP 85, GP 101 e GP 661, com descrição, estoque e último recebimento do SIG.',
-    href: '/estoque/picking',
-    capa: '/sistemas/estoque.webp',
   },
 ];
 
