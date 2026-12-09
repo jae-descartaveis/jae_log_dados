@@ -1,6 +1,6 @@
 # API de NF-e → Agendamento: SÓ MANUAL (02/12/2026). A API só aceita conexões do Brasil e os servidores do GitHub
 # ficam nos EUA (o login dá "fetch failed"). O robô de verdade roda num computador da empresa, pelo Agendador de
-# Tarefas do Windows (scripts/agendamento/nfe-sincronizar.bat, às 9h, 10h30, 12h, 15h, 16h e 17h, de segunda a sábado).
+# Tarefas do Windows (scripts/agendamento/nfe-sincronizar.bat, às 9h, 10h30, 12h, 15h, 16h e 17h, de segunda a sexta).
 # Fica aqui para o dia em que a API liberar acesso de fora: basta voltar o schedule abaixo.
 #   schedule:
 #     - cron: "0 11-21 * * 1-6" # 08:00 a 18:00 em São Paulo (UTC-3)
