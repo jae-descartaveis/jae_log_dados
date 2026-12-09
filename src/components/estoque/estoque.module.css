@@ -407,8 +407,7 @@
   background: var(--teal-50);
   outline: none;
 }
-/* Ilustração do galpão (08/12/2026; refeita em 09/12/2026): as três vêm em 4:3, com fundo transparente, então o
-   fundo do cartão (e o destaque ao passar o mouse) aparece em volta do desenho, sem borda. */
+/* Ilustração do galpão (08/12/2026; refeita em 09/12/2026): as três vêm em 4:3 com o mesmo fundo verde contínuo. */
 .galpaoImagem {
   display: block;
   width: 100%;

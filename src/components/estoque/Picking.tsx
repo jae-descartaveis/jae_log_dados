@@ -455,8 +455,9 @@ function PopupPosicao({ galpao, posicao, onFechar, onSalvou }: { galpao: Galpao;
 /** Aba Galpões: o desenho dos três galpões. Passar o mouse destaca; clicar abre o galpão. */
 /**
  * Entrada da aba Galpões: a ilustração de cada galpão (imagens enviadas pelo setor em 08/12/2026, em
- * public/estoque/galpoes), as três no mesmo formato 4:3 (1600 × 1200) desde 09/12/2026: o fundo verde foi recortado
- * (fundo transparente, sem borda nem desfoque) e só ficou o logo de cima à esquerda.
+ * public/estoque/galpoes), as três no mesmo formato 4:3 (1600 × 1200) desde 09/12/2026: o desenho foi recortado do
+ * fundo original e posto sobre um degradê verde contínuo, igual nas três (sem borda esticada nem desfoque), e só ficou
+ * o logo de cima à esquerda.
  * O "Ver endereço" continua com o desenho 3D (MapaGalpao), que marca a rua e o prédio.
  */
 function EscolhaGalpao({ onAbrir }: { onAbrir: (g: Galpao) => void }) {

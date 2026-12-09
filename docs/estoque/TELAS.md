@@ -9,7 +9,7 @@ Módulo criado em 07/12/2026. É o quarto sistema do portal, com capa na tela Si
 
 Substitui a aba **PICKING** das planilhas "GP 85 / GP 101 / GP 661 Armazenagem & Endereçamento" (cópias locais em `dados-locais/estoque/`, fora do git).
 
-- **Aba Galpões** (a primeira, e onde a tela abre): a ilustração de cada galpão (imagens do setor, desde 08/12/2026, em `public/estoque/galpoes/gp-85.webp`, `gp-101.webp`, `gp-661.webp`), lado a lado, as três no mesmo formato 4:3 (1600 × 1200) e com o fundo verde recortado (09/12/2026): fundo transparente, sem borda nem desfoque, e um logo só (o de cima à esquerda; o de baixo à direita saiu). Passar o mouse destaca o cartão; clicar abre a aba do galpão. O "Ver endereço" continua com o desenho 3D, que marca a rua e o prédio.
+- **Aba Galpões** (a primeira, e onde a tela abre): a ilustração de cada galpão (imagens do setor, desde 08/12/2026, em `public/estoque/galpoes/gp-85.webp`, `gp-101.webp`, `gp-661.webp`), lado a lado, as três no mesmo formato 4:3 (1600 × 1200) com o mesmo fundo verde contínuo (09/12/2026: o desenho recortado do fundo original e posto sobre um degradê verde, sem borda esticada nem desfoque) e um logo só (o de cima à esquerda; o de baixo à direita saiu). Passar o mouse destaca o cartão; clicar abre a aba do galpão. O "Ver endereço" continua com o desenho 3D, que marca a rua e o prédio.
 - **Abas dos galpões:** GP 85, GP 101 e GP 661. O endereço `?galpao=101` abre direto na aba.
 - **Lista:** uma linha por posição de picking, em ordem de endereço, com uma linha mais forte separando as ruas.
   - **Endereço:** rua-prédio-nível-apto (ex.: `01-05-00-01`). Ao passar o mouse aparecem o endereço completo `85 . 1 . 5 . 0 . 1` e quem alterou por último.
