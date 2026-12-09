@@ -457,7 +457,7 @@ function PopupPosicao({ galpao, posicao, onFechar, onSalvou }: { galpao: Galpao;
  * Entrada da aba Galpões: a ilustração de cada galpão (imagens enviadas pelo setor em 08/12/2026, em
  * public/estoque/galpoes), as três no mesmo formato 4:3 (1600 × 1200) desde 09/12/2026: o desenho foi recortado do
  * fundo original e posto sobre um degradê verde contínuo, igual nas três (sem borda esticada nem desfoque), e só ficou
- * o logo de cima à esquerda.
+ * o logo de cima à esquerda. Ao passar o mouse, uma máscara teal cobre o desenho com o número do galpão em fonte grande.
  * O "Ver endereço" continua com o desenho 3D (MapaGalpao), que marca a rua e o prédio.
  */
 function EscolhaGalpao({ onAbrir }: { onAbrir: (g: Galpao) => void }) {
@@ -469,6 +469,9 @@ function EscolhaGalpao({ onAbrir }: { onAbrir: (g: Galpao) => void }) {
           <span className={e.galpaoImagem}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`/estoque/galpoes/gp-${g}.webp`} alt={`Layout do galpão ${g}`} />
+            <span className={e.galpaoMascara} aria-hidden="true">
+              GP {g}
+            </span>
           </span>
         </button>
       ))}

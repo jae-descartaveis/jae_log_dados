@@ -409,17 +409,40 @@
 }
 /* Ilustração do galpão (08/12/2026; refeita em 09/12/2026): as três vêm em 4:3 com o mesmo fundo verde contínuo. */
 .galpaoImagem {
+  position: relative;
   display: block;
   width: 100%;
   aspect-ratio: 4 / 3;
   overflow: hidden;
+}
+/* Máscara do hover (09/12/2026): escurece o desenho com o teal da marca e mostra o número do galpão grande. */
+.galpaoMascara {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(9, 92, 82, 0.62); /* --teal-800 */
+  color: #fff;
+  font-size: clamp(56px, 9vw, 120px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+}
+.galpaoCartao:hover .galpaoMascara,
+.galpaoCartao:focus-visible .galpaoMascara {
+  opacity: 1;
 }
 .galpaoImagem img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  transition: transform 0.15s ease;
+  transition: transform 0.12s ease;
 }
 .galpaoCartao:hover .galpaoImagem img,
 .galpaoCartao:focus-visible .galpaoImagem img {
