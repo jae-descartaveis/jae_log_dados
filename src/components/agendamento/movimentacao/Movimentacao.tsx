@@ -19,7 +19,7 @@ const INTERVALO_MS = 120_000;
 
 const MOTIVO: Record<Exclude<NotaMovimentacao['situacao'], 'ok'>, string> = {
   sem_nfe: 'NF-e ainda não chegou da contabilidade',
-  sem_xml: 'valores da NF-e chegam na próxima busca (9h, 12h, 15h ou 17h)',
+  sem_xml: 'valores da NF-e chegam na próxima busca (9h, 10h30, 12h, 15h, 16h ou 17h)',
   cancelada: 'NF-e cancelada',
 };
 
@@ -261,7 +261,7 @@ export function Movimentacao({ dataInicial, podeAssinar }: { dataInicial: string
         </div>
         <div className={m.barraAcoes} style={{ marginTop: 8 }}>
           <p className={s.rodapeTabela} style={{ margin: 0 }}>
-            {linhas.length} nota(s) no dia, {recebidas} recebida(s). Só dá para marcar as notas recebidas cujos valores da NF-e já vieram da contabilidade (o robô busca às 9h, 12h, 15h e 17h). Primeiro dia do relatório:{' '}
+            {linhas.length} nota(s) no dia, {recebidas} recebida(s). Só dá para marcar as notas recebidas cujos valores da NF-e já vieram da contabilidade (o robô busca às 9h, 10h30, 12h, 15h, 16h e 17h). Primeiro dia do relatório:{' '}
             {fmtData(INICIO_MOVIMENTACAO)}.{textoPausa(ativa)}
           </p>
           <button className={p.botaoPrim} onClick={gerar} disabled={!escolhidas.length}>
