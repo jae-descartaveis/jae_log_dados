@@ -3,7 +3,7 @@
 import { ChevronDown, ChevronRight, Close, Renew, Return, Send } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import type { NfeAgendamento } from '@/lib/agendamento/nfe';
+import type { NfeAgendamento, NotaParecida, PedidoNfe } from '@/lib/agendamento/nfe';
 import { fmtData, fmtMoeda, fmtNum, INICIO_NFE } from '@/lib/agendamento/regras';
 import s from './agendamento.module.css';
 
@@ -70,22 +70,22 @@ export function MenuNfe({
   );
 }
 
-/**
- * Botão "Buscar na contabilidade" (POST da rota). Desligado em 02/12/2026: a API só aceita conexões do Brasil e
- * a Vercel roda nos EUA. Os itens vêm só do robô no computador da empresa (scripts/agendamento/nfe-sincronizar.bat).
- * Religar quando a API liberar acesso de fora.
- */
-const BUSCA_NA_TELA = false;
-
 /** Resposta da rota por chave (nf|fornecedor|data): evita buscar de novo ao fechar e abrir o mesmo menu. */
 const memoria = new Map<string, NfeAgendamento>();
 
 const cnpj = (c: string | null) => (c && c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : c);
 const qtd = (n: number | null) => (n === null ? '—' : fmtNum(n, Number.isInteger(n) ? 0 : 2));
+const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+/** Enquanto o pedido está na fila, a tela pergunta de novo a cada N ms. */
+const ACOMPANHAR_MS = 10_000;
+/** Pedido parado na fila há mais que isso: o computador da empresa provavelmente está desligado. */
+const FILA_LENTA_MS = 5 * 60_000;
 
 /**
  * Itens da NF-e de uma nota do agendamento (API de NF-e da contabilidade, 02/12/2026). Aberto pelo número
- * da NF na tabela de notas (painel da Agenda e bloco do Recebimento). Lê do banco; o botão busca na API.
+ * da NF na tabela de notas (painel da Agenda e bloco do Recebimento). Lê do banco.
+ * Botão "Buscar agora" (10/12/2026): registra um pedido que o robô do computador da empresa atende em até
+ * 2 minutos (a API não aceita conexões do servidor do site); a tela acompanha o pedido até terminar.
  */
 export function ItensNfe({ nf, fornecedor, dataAgenda, devolucao }: { nf: string; fornecedor: string; dataAgenda: string; devolucao?: { agendamentoId: number } }) {
   const chave = `${nf}|${fornecedor}|${dataAgenda}`;
@@ -93,58 +93,102 @@ export function ItensNfe({ nf, fornecedor, dataAgenda, devolucao }: { nf: string
   /** Devolução de Item (04/12/2026): itens marcados (null = fora do modo de escolha). */
   const [marcados, setMarcados] = useState<number[] | null>(null);
   const [nota, setNota] = useState<NfeAgendamento | null | undefined>(memoria.get(chave));
+  const [pedido, setPedido] = useState<PedidoNfe | null>(null);
+  const [parecidas, setParecidas] = useState<NotaParecida[]>([]);
   const [erro, setErro] = useState('');
-  const [buscando, setBuscando] = useState(false);
+  const [enviando, setEnviando] = useState(false);
   const url = `/api/agendamento/nfe?${new URLSearchParams({ nf, fornecedor, data: dataAgenda })}`;
+  const aberto = pedido?.situacao === 'pendente' || pedido?.situacao === 'rodando';
 
   const guardar = (n: NfeAgendamento | null) => {
     if (n && !n.semItens) memoria.set(chave, n);
     setNota(n);
   };
 
+  async function ler(vivo: () => boolean = () => true) {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      const j = await r.json();
+      if (!vivo()) return;
+      if (!r.ok) setErro(j.erro ?? `Erro ${r.status}`);
+      else {
+        guardar(j.nota);
+        setPedido(j.pedido ?? null);
+        setParecidas(j.parecidas ?? []);
+      }
+    } catch {
+      if (vivo()) setErro('Falha de conexão.');
+    }
+  }
+
   useEffect(() => {
     if (memoria.has(chave)) return;
     let vivo = true;
-    fetch(url)
-      .then(async (r) => {
-        const j = await r.json();
-        if (!vivo) return;
-        if (!r.ok) setErro(j.erro ?? `Erro ${r.status}`);
-        else guardar(j.nota);
-      })
-      .catch(() => vivo && setErro('Falha de conexão.'));
+    ler(() => vivo);
     return () => {
       vivo = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chave]);
 
+  // Pedido na fila: acompanha até o robô terminar.
+  useEffect(() => {
+    if (!aberto) return;
+    let vivo = true;
+    const t = setInterval(() => ler(() => vivo), ACOMPANHAR_MS);
+    return () => {
+      vivo = false;
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto, chave]);
+
   async function buscarAgora() {
-    setBuscando(true);
+    setEnviando(true);
     setErro('');
     try {
       const r = await fetch(url, { method: 'POST' });
       const j = await r.json();
       if (!r.ok) setErro(j.erro ?? `Erro ${r.status}`);
-      else {
-        guardar(j.nota);
-        if (j.erro) setErro(j.erro);
-      }
+      else setPedido(j.pedido);
     } catch {
       setErro('Falha de conexão.');
     }
-    setBuscando(false);
+    setEnviando(false);
   }
 
-  const botao = (rotulo: string) =>
-    !BUSCA_NA_TELA ? (
-      <span className={s.nfeObs}>Os itens chegam pela sincronização com a contabilidade, às 9h, 10h30, 12h, 15h, 16h e 17h (de segunda a sexta).</span>
-    ) : (
-      <button type="button" className={s.acaoLinha} onClick={buscarAgora} disabled={buscando}>
-        <Renew size={14} />
-        {buscando ? 'Buscando na contabilidade…' : rotulo}
-      </button>
+  const botao = (rotulo: string) => {
+    if (pedido?.situacao === 'pendente') {
+      const lento = Date.now() - new Date(pedido.pedidoEm).getTime() > FILA_LENTA_MS;
+      return (
+        <span className={s.nfeObs}>
+          {lento
+            ? `Pedido das ${hora(pedido.pedidoEm)} ainda na fila: o computador da empresa que busca na contabilidade pode estar desligado.`
+            : `Pedido enviado às ${hora(pedido.pedidoEm)}. A busca na contabilidade começa em até 2 minutos.`}
+        </span>
+      );
+    }
+    if (pedido?.situacao === 'rodando') return <span className={s.nfeObs}>Buscando na contabilidade…</span>;
+    return (
+      <>
+        {pedido?.resultado && pedido.concluidoEm && (
+          <span className={s.nfeObs}>
+            Busca das {hora(pedido.concluidoEm)}: {pedido.resultado}
+          </span>
+        )}
+        <button
+          type="button"
+          className={s.acaoLinha}
+          onClick={buscarAgora}
+          disabled={enviando}
+          title="Pede ao robô da empresa para buscar esta nota na contabilidade agora (de segunda a sexta, das 7h às 19h)"
+        >
+          <Renew size={14} />
+          {enviando ? 'Enviando pedido…' : rotulo}
+        </button>
+      </>
     );
+  };
 
   if (nota === undefined && !erro) return <div className={s.nfeItens}>Carregando itens da nota…</div>;
 
@@ -152,10 +196,25 @@ export function ItensNfe({ nf, fornecedor, dataAgenda, devolucao }: { nf: string
     <div className={s.nfeItens}>
       {erro && <p className={s.nfeAviso} data-tom="vermelho">{erro}</p>}
       {!nota ? (
-        <div className={s.nfeLinha}>
-          <span>Nota ainda não disponível na contabilidade.</span>
-          {botao('Buscar na contabilidade')}
-        </div>
+        <>
+          <div className={s.nfeLinha}>
+            <span>Nota ainda não disponível na contabilidade.</span>
+            {botao('Buscar agora')}
+          </div>
+          {parecidas.length > 0 && (
+            <p className={s.nfeAviso} data-tom="amarelo">
+              Notas recentes deste fornecedor na contabilidade (confira se o número da NF no agendamento está certo):{' '}
+              {parecidas.map((p, i) => (
+                <span key={`${p.numero}-${p.serie}-${p.emissao}`}>
+                  {i > 0 && ' · '}
+                  <span className="mono">{p.numero}</span>
+                  {p.serie !== null && ` série ${p.serie}`} de {fmtData(p.emissao)}
+                  {p.cancelada && ' (cancelada)'}
+                </span>
+              ))}
+            </p>
+          )}
+        </>
       ) : (
         <>
           <dl className={s.nfeCabecalho}>
