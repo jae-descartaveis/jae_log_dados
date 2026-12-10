@@ -10,7 +10,7 @@ Portal web da **JAE Descartáveis** com um login único e três sistemas:
 | **Estoque** | Em implantação (criado em 07/12/2026) | Endereçamento de picking dos galpões GP 85, GP 101 e GP 661, com descrição, estoque e último recebimento do SIG2000, e o Mapa de pallets com a ocupação dos endereços no WMS Nexus. |
 | **Fiscal** | Em implantação (criado em 10/12/2026) | Tarefas do fiscal num só lugar: avaliar e liberar as devoluções e gerar e assinar o Relatório de movimentação. |
 
-Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas liberados para ele. Se só tiver um, entra direto nele. A tela **Usuários** fica fora dos sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
+Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com todos os sistemas (desde 10/12/2026): os liberados para ele abrem; os outros aparecem apagados, com cadeado no botão Acessar. A tela **Usuários** fica fora dos sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
 
 > **Deploy automático ligado** (religado em 25/11/2026): cada `git push` na `main` publica na Vercel. As migrações do Supabase continuam sendo aplicadas à parte (`npx supabase db push --remote`) antes do envio.
 

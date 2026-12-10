@@ -141,9 +141,9 @@ export function Topo({
             <span className={s.sub}>{legenda}</span>
           </span>
         </Link>
-        {/* Com mais de um sistema liberado (25/11/2026), Sair abre duas opções: voltar ao menu de sistemas ou desconectar.
-            Com um só, /inicio voltaria direto para ele, então Sair desconecta direto. */}
-        {sistema !== 'portal' && Object.values(usuario.papeis).filter(Boolean).length > 1 ? (
+        {/* Dentro de um sistema, Sair abre duas opções: voltar ao menu de sistemas ou desconectar (desde 10/12/2026 para todos,
+            porque a tela Sistemas mostra todos os sistemas e não pula mais direto para o único liberado). */}
+        {sistema !== 'portal' ? (
           <details className={s.menuSair}>
             <summary className={s.sair}>
               <Logout size={16} /> <span className={s.sairTexto}>Sair</span>
