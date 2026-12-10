@@ -3,18 +3,17 @@
 import { ChevronLeft, ChevronRight, DocumentSigned, Renew, RecentlyViewed } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CampoData } from '@/components/comum/CampoData';
 import p from '@/components/comum/painel.module.css';
 import { CAMPOS_VALOR, totalizar, type LinhaMovimentacao, type NotaMovimentacao } from '@/lib/agendamento/movimentacao';
 import { fmtData, INICIO_MOVIMENTACAO, somarDias } from '@/lib/agendamento/regras';
 import s from '../agendamento.module.css';
-import { useDadosAgendamento } from '../DadosAgendamento';
 import { textoPausa, useAtualizacaoAtiva } from '../SincronizacaoWms';
 import m from './movimentacao.module.css';
 
 const moeda = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-/** A agenda do dia se atualiza a cada 2 min (só com a aba visível e no horário de atualização). */
+/** As notas do dia se atualizam a cada 2 min (só com a aba visível e no horário de atualização). */
 const INTERVALO_MS = 120_000;
 
 const MOTIVO: Record<Exclude<NotaMovimentacao['situacao'], 'ok'>, string> = {
@@ -33,29 +32,17 @@ interface Linha {
  * Relatório de Movimentação (03/12/2026): notas do dia no padrão do relatório do SIG. As linhas começam
  * cinza (vindas da agenda) e ficam normais quando o Recebimento marca a carga como recebida; não entregues
  * e canceladas não aparecem. O fiscal marca as linhas conferidas e gera o relatório para assinar.
- * Baixo consumo: uma leitura das NF-e por dia escolhido (e pelo botão Atualizar); a situação das cargas
- * vem da agenda já carregada, atualizada só para o dia.
+ * Baixo consumo: uma leitura por dia escolhido, pelo botão Atualizar e a cada 2 min no dia de hoje ou antes. Desde
+ * 10/12/2026 a situação das cargas vem junto com as NF-e (a tela não depende da agenda carregada) e a tela fica no
+ * Fiscal (base = /fiscal/movimentacao).
  */
-export function Movimentacao({ dataInicial, podeAssinar }: { dataInicial: string; podeAssinar: boolean }) {
+export function Movimentacao({ dataInicial, hoje, podeAssinar, base }: { dataInicial: string; hoje: string; podeAssinar: boolean; base: string }) {
   const router = useRouter();
-  const { hoje, lista, garantir, atualizarPeriodo } = useDadosAgendamento();
   const ativa = useAtualizacaoAtiva();
   const [data, setData] = useState(dataInicial < INICIO_MOVIMENTACAO ? INICIO_MOVIMENTACAO : dataInicial);
   const [notas, setNotas] = useState<NotaMovimentacao[] | null>(null);
   const [erro, setErro] = useState('');
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
-
-  const doDia = useMemo(() => lista.filter((a) => a.dataAgenda === data), [lista, data]);
-  // Muda quando entra/sai carga ou nota no dia: aí vale ler as NF-e de novo.
-  const assinaturaDia = useMemo(
-    () =>
-      doDia
-        .filter((a) => a.estado !== 'cancelado' && a.estado !== 'nao_entregue')
-        .map((a) => `${a.id}:${a.notas.map((n) => n.nfNumero ?? '').join('|')}`)
-        .sort()
-        .join(','),
-    [doDia],
-  );
 
   const ler = useCallback(async (dia: string) => {
     setErro('');
@@ -70,31 +57,22 @@ export function Movimentacao({ dataInicial, podeAssinar }: { dataInicial: string
   }, []);
 
   useEffect(() => {
-    garantir(data).catch(() => undefined);
-  }, [data, garantir]);
-  useEffect(() => {
     setNotas(null);
     setMarcadas(new Set());
-  }, [data]);
-  useEffect(() => {
     ler(data);
-  }, [data, assinaturaDia, ler]);
-  // Situação das cargas (recebida ou não): só o dia escolhido, de tempos em tempos.
+  }, [data, ler]);
+  // Situação das cargas (recebida ou não) e NF-e novas: só o dia escolhido, de tempos em tempos.
   useEffect(() => {
     if (!ativa || data > hoje) return;
-    const t = setInterval(() => atualizarPeriodo(data, data), INTERVALO_MS);
+    const t = setInterval(() => ler(data), INTERVALO_MS);
     return () => clearInterval(t);
-  }, [ativa, data, hoje, atualizarPeriodo]);
+  }, [ativa, data, hoje, ler]);
 
-  const porId = new Map(doDia.map((a) => [a.id, a]));
+  // Cancelados e não entregues já vêm de fora (servidor).
   const linhas: Linha[] = (notas ?? [])
-    .flatMap((nota) => {
-      const a = porId.get(nota.agendamentoId);
-      if (!a || a.estado === 'cancelado' || a.estado === 'nao_entregue') return [];
-      return [{ nota, fornecedor: nota.linha?.fornecedor || a.fornecedor.toUpperCase(), recebida: a.estado === 'recebido' }];
-    })
+    .map((nota) => ({ nota, fornecedor: nota.linha?.fornecedor || nota.fornecedor.toUpperCase(), recebida: nota.recebida }))
     .sort((x, y) => x.fornecedor.localeCompare(y.fornecedor, 'pt-BR') || x.nota.nf.localeCompare(y.nota.nf, 'pt-BR', { numeric: true }));
-  // Só administrador do Agendamento e Operador + Fiscal marcam e assinam; os outros só veem.
+  // Só o Fiscal (operador e administrador) marca e assina; os outros só veem.
   const marcavel = (l: Linha) => podeAssinar && l.recebida && l.nota.situacao === 'ok' && !!l.nota.linha;
   const marcaveis = linhas.filter(marcavel);
   // Marcação só vale para linha que ainda pode ir ao relatório.
@@ -112,12 +90,9 @@ export function Movimentacao({ dataInicial, podeAssinar }: { dataInicial: string
     });
   const gerar = () => {
     const chaves = escolhidas.map((l) => l.nota.linha!.chave);
-    router.push(`/agendamento/movimentacao/gerar?data=${data}&chaves=${chaves.join(',')}`);
+    router.push(`${base}/gerar?data=${data}&chaves=${chaves.join(',')}`);
   };
-  const atualizar = () => {
-    atualizarPeriodo(data, data);
-    ler(data);
-  };
+  const atualizar = () => ler(data);
 
   return (
     <main className={s.pagina}>
@@ -130,7 +105,7 @@ export function Movimentacao({ dataInicial, podeAssinar }: { dataInicial: string
           </p>
         </div>
         <div className={s.acoes}>
-          <Link href="/agendamento/movimentacao/historico" className={p.botao}>
+          <Link href={`${base}/historico`} className={p.botao}>
             <RecentlyViewed size={16} /> Histórico
           </Link>
         </div>
@@ -200,7 +175,7 @@ export function Movimentacao({ dataInicial, podeAssinar }: { dataInicial: string
                         type="checkbox"
                         checked={ok && marcadas.has(v!.chave)}
                         disabled={!ok}
-                        title={ok ? undefined : !podeAssinar ? 'Só o administrador do Agendamento ou o Operador + Fiscal marca e assina o relatório' : !l.recebida ? 'Só dá para marcar depois que o Recebimento marcar a carga como recebida' : l.nota.situacao !== 'ok' ? `Ainda não dá para marcar: ${MOTIVO[l.nota.situacao]}` : undefined}
+                        title={ok ? undefined : !podeAssinar ? 'Só o operador ou o administrador do Fiscal marca e assina o relatório' : !l.recebida ? 'Só dá para marcar depois que o Recebimento marcar a carga como recebida' : l.nota.situacao !== 'ok' ? `Ainda não dá para marcar: ${MOTIVO[l.nota.situacao]}` : undefined}
                         onChange={() => ok && alternar(v!.chave)}
                         aria-label={`Incluir a NF ${l.nota.nf} no relatório`}
                       />

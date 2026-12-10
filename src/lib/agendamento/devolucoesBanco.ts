@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { descricaoCurta, fmtQtd, type Devolucao, type ItemDevolucao, type ItemParaDevolver, type MarcaDevolucao, type NotaDevolucao } from './devolucoes';
-import { notificarOperadores } from './notificacoesBanco';
+import { notificarFiscais, notificarOperadores } from './notificacoesBanco';
 import { fmtData } from './regras';
 
 /** Leitura e gravação das devoluções de item (04/12/2026), só no servidor. */
@@ -108,15 +108,29 @@ function paraDevolucao(l: LinhaDevolucao): Devolucao {
   };
 }
 
-/** Devoluções com data no período, da mais nova para a mais antiga. */
-export async function listarDevolucoes(sb: SupabaseClient, de: string, ate: string): Promise<Devolucao[]> {
+/**
+ * Devoluções com data no período, da mais nova para a mais antiga. Com soLiberadas (10/12/2026), só as já
+ * liberadas: a tabela de baixo das telas; as que aguardam liberação ficam em listarAguardando.
+ */
+export async function listarDevolucoes(sb: SupabaseClient, de: string, ate: string, soLiberadas = false): Promise<Devolucao[]> {
+  let q = sb.from('ag_devolucoes').select(SELECT_DEVOLUCAO).gte('data', de).lte('data', ate);
+  if (soLiberadas) q = q.not('liberada_em', 'is', null);
+  const { data, error } = await q
+    .order('data', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(1000);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as LinhaDevolucao[]).map(paraDevolucao);
+}
+
+/** Todas as devoluções ainda não liberadas (10/12/2026), sem filtro de data: a tabela de cima, da mais antiga para a mais nova. */
+export async function listarAguardando(sb: SupabaseClient): Promise<Devolucao[]> {
   const { data, error } = await sb
     .from('ag_devolucoes')
     .select(SELECT_DEVOLUCAO)
-    .gte('data', de)
-    .lte('data', ate)
-    .order('data', { ascending: false })
-    .order('id', { ascending: false })
+    .is('liberada_em', null)
+    .order('data', { ascending: true })
+    .order('id', { ascending: true })
     .limit(1000);
   if (error) throw new Error(error.message);
   return ((data ?? []) as unknown as LinhaDevolucao[]).map(paraDevolucao);
@@ -163,6 +177,18 @@ export async function gravarDevolucao(sb: SupabaseClient, nova: NovaDevolucao, u
     await sb.from('ag_devolucoes').delete().eq('id', id);
     throw new Error(e2.message);
   }
+  // Devolução nova (10/12/2026): avisa o Fiscal pelo sino. Se o aviso falhar, a devolução vale do mesmo jeito.
+  const lista = itens.map((i) => `${descricaoCurta(i.descricao)} (${fmtQtd(i.quantidade)} ${i.unidade})`).join('; ');
+  await notificarFiscais(
+    sb,
+    {
+      tipo: 'devolucao_nova',
+      titulo: `Devolução para liberar · NF ${nota.numero}`,
+      texto: `${nota.emitenteNome ?? nota.emitenteFantasia ?? ''} · devolução de ${fmtData(nova.data)}: ${lista}. Registrada por ${usuario.nome}.`,
+      link: `/fiscal/devolucoes?data=${nova.data}`,
+    },
+    usuario.id,
+  ).catch((e) => console.error('Aviso de devolução nova não enviado:', e));
   return id;
 }
 

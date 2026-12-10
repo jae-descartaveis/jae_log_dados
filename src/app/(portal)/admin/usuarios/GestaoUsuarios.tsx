@@ -17,6 +17,7 @@ export interface LinhaUsuario {
   agendamento: PapelAgendamento | null;
   compras: Papel | null;
   estoque: Papel | null;
+  fiscal: Papel | null;
   /** Gerencia usuários. */
   administrador: boolean;
   ativo: boolean | null; // null = conta sem perfil
@@ -26,13 +27,14 @@ export interface LinhaUsuario {
 
 const NOME_PAPEL: Record<PapelAgendamento, string> = { admin: 'Administrador', operador: 'Operador', fiscal: 'Operador + Fiscal', leitor: 'Leitor' };
 /** Opções de cada sistema: o Agendamento tem também Operador + Fiscal (04/12/2026). */
-type SistemaTela = 'monitoramento' | 'agendamento' | 'compras' | 'estoque';
-const SISTEMAS_TELA: SistemaTela[] = ['monitoramento', 'agendamento', 'compras', 'estoque'];
-const NOME_SISTEMA: Record<SistemaTela, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque' };
+type SistemaTela = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal';
+const SISTEMAS_TELA: SistemaTela[] = ['monitoramento', 'agendamento', 'compras', 'estoque', 'fiscal'];
+const NOME_SISTEMA: Record<SistemaTela, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal' };
 const OPCOES: Record<SistemaTela, PapelAgendamento[]> = {
   monitoramento: ['leitor', 'operador', 'admin'],
   compras: ['leitor', 'operador', 'admin'],
   estoque: ['leitor', 'operador', 'admin'],
+  fiscal: ['leitor', 'operador', 'admin'],
   agendamento: ['leitor', 'operador', 'fiscal', 'admin'],
 };
 const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca');
@@ -42,7 +44,7 @@ function Situacao({ u }: { u: LinhaUsuario }) {
   return u.ativo ? <span className={s.situacao} data-tipo="ativo">ATIVO</span> : <span className={s.situacao} data-tipo="inativo">INATIVO</span>;
 }
 
-type ColunaId = 'nome' | 'email' | 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
+type ColunaId = 'nome' | 'email' | 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
 const COLUNAS: { id: ColunaId; rotulo: string }[] = [
   { id: 'nome', rotulo: 'Nome' },
   { id: 'email', rotulo: 'E-mail' },
@@ -50,6 +52,7 @@ const COLUNAS: { id: ColunaId; rotulo: string }[] = [
   { id: 'agendamento', rotulo: 'Agendamento' },
   { id: 'compras', rotulo: 'Compras' },
   { id: 'estoque', rotulo: 'Estoque' },
+  { id: 'fiscal', rotulo: 'Fiscal' },
   { id: 'administrador', rotulo: 'Usuários' },
   { id: 'situacao', rotulo: 'Situação' },
   { id: 'ultimoAcesso', rotulo: 'Último acesso' },
@@ -68,6 +71,7 @@ function valorColuna(u: LinhaUsuario, c: ColunaId): string | number {
     case 'agendamento':
     case 'compras':
     case 'estoque':
+    case 'fiscal':
       return PESO_PAPEL(u.ativo === null ? null : u[c]);
     case 'administrador':
       return u.administrador ? 1 : 0;
@@ -282,6 +286,11 @@ const DESCRICAO: Record<SistemaTela, Partial<Record<PapelAgendamento, string>>> 
     leitor: 'Leitor: consulta o endereçamento',
     operador: 'Operador: também cria, edita e apaga endereços',
     admin: 'Administrador: também importa a planilha do galpão',
+  },
+  fiscal: {
+    leitor: 'Leitor: consulta devoluções e relatórios',
+    operador: 'Operador: também libera devoluções e assina o Relatório de movimentação',
+    admin: 'Administrador: o mesmo que o operador',
   },
 };
 

@@ -1,32 +1,40 @@
 import { NextResponse } from 'next/server';
+import type { SistemaSino } from '@/lib/agendamento/notificacoes';
 import { listarNotificacoes, marcarLidas } from '@/lib/agendamento/notificacoesBanco';
-import { supabaseAdmin, supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
+import { supabaseAdmin, supabaseServidor, usuarioAgendamento, usuarioFiscal } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
 
+/** ?sistema=fiscal para o sino do Fiscal (10/12/2026); sem ele, o do Agendamento. */
+async function acesso(req: Request) {
+  const sistema: SistemaSino = new URL(req.url).searchParams.get('sistema') === 'fiscal' ? 'fiscal' : 'agendamento';
+  const usuario = sistema === 'fiscal' ? await usuarioFiscal() : await usuarioAgendamento();
+  return { sistema, usuario };
+}
+
 /**
- * Sino do Agendamento (07/12/2026):
- *   GET                      -> { notificacoes }  as 30 mais recentes de quem está logado (RLS: só as próprias)
- *   PATCH { id } ou { todas } -> { ok }           marca como lida(s); sempre só as da própria pessoa
+ * Sino do Agendamento e do Fiscal (07/12/2026; Fiscal em 10/12/2026):
+ *   GET  ?sistema=                -> { notificacoes }  as 30 mais recentes de quem está logado no sistema (RLS: só as próprias)
+ *   PATCH ?sistema= { id } ou { todas } -> { ok }      marca como lida(s); sempre só as da própria pessoa
  */
-export async function GET() {
-  const usuario = await usuarioAgendamento();
-  if (!usuario) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
+export async function GET(req: Request) {
+  const { sistema, usuario } = await acesso(req);
+  if (!usuario) return NextResponse.json({ erro: 'Sem acesso a este sistema.' }, { status: 401 });
   try {
-    return NextResponse.json({ notificacoes: await listarNotificacoes(await supabaseServidor(), usuario.id) }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ notificacoes: await listarNotificacoes(await supabaseServidor(), usuario.id, sistema) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return NextResponse.json({ erro: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }
 }
 
 export async function PATCH(req: Request) {
-  const usuario = await usuarioAgendamento();
-  if (!usuario) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
+  const { sistema, usuario } = await acesso(req);
+  if (!usuario) return NextResponse.json({ erro: 'Sem acesso a este sistema.' }, { status: 401 });
   try {
     const b = (await req.json()) as { id?: unknown; todas?: unknown };
     const id = Number.isInteger(b.id) && Number(b.id) > 0 ? Number(b.id) : null;
     if (!id && b.todas !== true) throw new Error('Informe a notificação.');
-    await marcarLidas(supabaseAdmin(), usuario.id, id);
+    await marcarLidas(supabaseAdmin(), usuario.id, id, sistema);
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json({ erro: e instanceof Error ? e.message : String(e) }, { status: 400 });

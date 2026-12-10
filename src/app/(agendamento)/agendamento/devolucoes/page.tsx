@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation';
 import { Devolucoes, type DevolucaoNova } from '@/components/agendamento/devolucoes/Devolucoes';
 import { Topo } from '@/components/comum/Topo';
-import { podeAnalisarDevolucao } from '@/lib/agendamento/devolucoes';
 import { itensParaDevolver, notaDevolucao } from '@/lib/agendamento/devolucoesBanco';
 import { hojeSP } from '@/lib/agendamento/regras';
 import { supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
@@ -10,7 +9,8 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Devoluções de item (04/12/2026). Vindo do Recebimento (?chave=<NF-e>&itens=1,3&agendamento=<id>), abre o
- * pop-up com os itens escolhidos já preenchidos.
+ * pop-up com os itens escolhidos já preenchidos. Desde 10/12/2026 o Avaliado e o Liberado são marcados no Fiscal; aqui
+ * as marcas só aparecem, e as devoluções aguardando liberação ficam numa tabela em cima das liberadas.
  */
 export default async function PaginaDevolucoes({ searchParams }: { searchParams: Promise<{ chave?: string; itens?: string; agendamento?: string; data?: string }> }) {
   const usuario = await usuarioAgendamento();
@@ -43,7 +43,7 @@ export default async function PaginaDevolucoes({ searchParams }: { searchParams:
   return (
     <>
       <Topo usuario={usuario} ativo="devolucoes" sistema="agendamento" />
-      <Devolucoes key={dataAviso ?? ''} hoje={hojeSP()} dataAviso={dataAviso} podeEditar={podeEditar} podeAnalisar={podeAnalisarDevolucao(usuario)} nova={nova} erroNova={erroNova} />
+      <Devolucoes key={dataAviso ?? ''} modo="agendamento" hoje={hojeSP()} dataAviso={dataAviso} podeEditar={podeEditar} podeAnalisar={false} nova={nova} erroNova={erroNova} />
     </>
   );
 }

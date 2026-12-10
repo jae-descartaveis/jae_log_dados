@@ -306,3 +306,15 @@
   gap: 8px;
   margin-top: 4px;
 }
+
+/* Histórico (10/12/2026): dia até ontem com nota recebida e sem relatório assinado. */
+.linhaAguardando td {
+  background: var(--amarelo-bg);
+}
+.aguardando {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--amarelo);
+}

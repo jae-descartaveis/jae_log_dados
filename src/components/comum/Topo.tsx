@@ -11,11 +11,11 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
-type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias';
+type Secao = 'dashboard' | 'comparativo' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'fsDevolucoes' | 'fsMovimentacao';
 type Area = Sistema | 'portal';
 
-const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', portal: 'Sistemas de Logística JAE' };
-const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', compras: '/compras', estoque: '/estoque/picking', portal: '/inicio' };
+const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', portal: 'Sistemas de Logística JAE' };
+const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', compras: '/compras', estoque: '/estoque/picking', fiscal: '/fiscal/devolucoes', portal: '/inicio' };
 
 interface Item {
   id: Secao;
@@ -66,6 +66,12 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'estAlertas', href: '/estoque/alertas', rotulo: 'Alerta de saldo', Icone: WarningAlt, visivel: true },
       { id: 'estConsulta', href: '/estoque/consulta', rotulo: 'Consulta', Icone: Search, visivel: true },
       { id: 'estDivergencias', href: '/estoque/divergencias', rotulo: 'Divergências', Icone: Compare, visivel: true },
+    ];
+  // Fiscal (10/12/2026): as tarefas do fiscal que ficavam no Agendamento.
+  if (area === 'fiscal')
+    return [
+      { id: 'fsDevolucoes', href: '/fiscal/devolucoes', rotulo: 'Devoluções', Icone: Return, visivel: true },
+      { id: 'fsMovimentacao', href: '/fiscal/movimentacao', rotulo: 'Movimentação', titulo: 'Relatório de movimentação', Icone: DocumentSigned, visivel: true },
     ];
   return [
     { id: 'sistemas', href: '/inicio', rotulo: 'Sistemas', Icone: Apps, visivel: true },
@@ -126,6 +132,8 @@ export function Topo({
         {sistema === 'monitoramento' && <Notificacoes usuarioId={usuario.id} />}
         {/* Sino do Agendamento (07/12/2026): avisos gravados no banco (ex.: devolução liberada, para os operadores). */}
         {sistema === 'agendamento' && (papel === 'operador' || papel === 'admin') && <NotificacoesAgendamento />}
+        {/* Sino do Fiscal (10/12/2026): devolução nova para avaliar e liberar. */}
+        {sistema === 'fiscal' && (papel === 'operador' || papel === 'admin') && <NotificacoesAgendamento sistema="fiscal" />}
         <Link href="/conta" className={s.usuario} aria-current={ativo === 'conta' ? 'page' : undefined} title="Minha conta">
           <UserAvatar size={20} />
           <span className={s.usuarioNome}>

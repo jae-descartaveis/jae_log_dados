@@ -41,6 +41,7 @@ function lerAcessos(form: FormData) {
   const agendamento = lerPapelAgendamento(form.get('agendamento'));
   const compras = lerPapel(form.get('compras'));
   const estoque = lerPapel(form.get('estoque'));
+  const fiscal = lerPapel(form.get('fiscal'));
   return {
     // perfis.papel é obrigatório: sem acesso ao Monitoramento ele fica como leitor e acesso_monitoramento = false.
     papel: monitoramento ?? 'leitor',
@@ -48,6 +49,7 @@ function lerAcessos(form: FormData) {
     ...colunasAgendamento(agendamento),
     papel_compras: compras,
     papel_estoque: estoque,
+    papel_fiscal: fiscal,
     administrador: form.get('administrador') === 'on',
   };
 }
@@ -104,7 +106,7 @@ export async function atualizarUsuario(_: Resposta | null, form: FormData): Prom
 }
 
 /** Troca o papel de um usuário num sistema direto pela lista (null = sem acesso, exibido como "-"). */
-export async function alterarPapel(id: string, sistema: 'monitoramento' | 'agendamento' | 'compras' | 'estoque', papel: PapelAgendamento | null): Promise<Resposta> {
+export async function alterarPapel(id: string, sistema: 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal', papel: PapelAgendamento | null): Promise<Resposta> {
   try {
     await exigirAdmin();
     if (!id) return { ok: false, erro: 'Usuário não informado.' };
@@ -117,6 +119,8 @@ export async function alterarPapel(id: string, sistema: 'monitoramento' | 'agend
           ? { papel_compras: papel as Papel | null }
           : sistema === 'estoque'
             ? { papel_estoque: papel as Papel | null }
+            : sistema === 'fiscal'
+              ? { papel_fiscal: papel as Papel | null }
           : colunasAgendamento(papel);
     const { error } = await supabaseAdmin().from('perfis').update(campos).eq('id', id);
     if (error) return { ok: false, erro: error.message };

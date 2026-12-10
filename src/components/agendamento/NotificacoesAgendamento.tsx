@@ -6,16 +6,17 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIntervaloVisivel } from '@/components/comum/useIntervaloVisivel';
 import s from '@/components/comum/notificacoes.module.css';
-import type { NotificacaoAgendamento } from '@/lib/agendamento/notificacoes';
+import type { NotificacaoAgendamento, SistemaSino } from '@/lib/agendamento/notificacoes';
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 
 /**
  * Sino do Agendamento (07/12/2026), na barra superior. Mostra os avisos de quem está logado, gravados no banco
  * (ex.: devolução marcada como Liberado avisa os operadores). O contador são os não lidos; abrir um aviso o marca
- * como lido. Revisa a cada minuto.
+ * como lido. Revisa a cada minuto. Desde 10/12/2026 serve também ao Fiscal (sistema="fiscal": devolução nova para liberar).
  */
-export function NotificacoesAgendamento() {
+export function NotificacoesAgendamento({ sistema = 'agendamento' }: { sistema?: SistemaSino }) {
+  const api = `/api/agendamento/notificacoes?sistema=${sistema}`;
   const router = useRouter();
   const [lista, setLista] = useState<NotificacaoAgendamento[] | null>(null);
   const [aberto, setAberto] = useState(false);
@@ -23,12 +24,12 @@ export function NotificacoesAgendamento() {
 
   const carregar = useCallback(async () => {
     try {
-      const r = await fetch('/api/agendamento/notificacoes', { cache: 'no-store' });
+      const r = await fetch(api, { cache: 'no-store' });
       if (r.ok) setLista(((await r.json()) as { notificacoes: NotificacaoAgendamento[] }).notificacoes);
     } catch {
       /* sem rede: mantém o que já tinha */
     }
-  }, []);
+  }, [api]);
 
   // A cada 1 min, só com a aba visível (07/12/2026): o sino fica em todas as telas e abas esquecidas consumiam a noite toda.
   useIntervaloVisivel(carregar, 60_000);
@@ -50,7 +51,7 @@ export function NotificacoesAgendamento() {
   const marcar = async (corpo: { id: number } | { todas: true }) => {
     const agora = new Date().toISOString();
     setLista((l) => (l ?? []).map((n) => (!n.lidaEm && ('todas' in corpo || n.id === corpo.id) ? { ...n, lidaEm: agora } : n)));
-    await fetch('/api/agendamento/notificacoes', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }).catch(() => undefined);
+    await fetch(api, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }).catch(() => undefined);
   };
 
   const abrir = (n: NotificacaoAgendamento) => {
@@ -78,7 +79,7 @@ export function NotificacoesAgendamento() {
           <header className={s.cab}>
             <div>
               <strong>Notificações</strong>
-              <span>Avisos do Agendamento para você.</span>
+              <span>Avisos do {sistema === 'fiscal' ? 'Fiscal' : 'Agendamento'} para você.</span>
             </div>
             <button type="button" className={s.fechar} onClick={() => setAberto(false)} aria-label="Fechar">
               <Close size={16} />
@@ -119,7 +120,7 @@ export function NotificacoesAgendamento() {
           </div>
 
           <footer className={s.rodape}>
-            <Link href="/agendamento/devolucoes" onClick={() => setAberto(false)}>
+            <Link href={`/${sistema}/devolucoes`} onClick={() => setAberto(false)}>
               Ir para Devoluções
             </Link>
             <button type="button" onClick={() => marcar({ todas: true })} disabled={!naoLidas}>

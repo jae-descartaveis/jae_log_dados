@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { LinhaMovimentacao, NotaMovimentacao, SituacaoNfe } from './movimentacao';
+import { INICIO_MOVIMENTACAO, type DiaAguardando, type LinhaMovimentacao, type NotaMovimentacao, type SituacaoNfe } from './movimentacao';
 import { numeroNf, semelhancaFornecedor } from './nfe';
 import { somarDias } from './regras';
 
@@ -66,7 +66,7 @@ export async function notasDoDia(sb: SupabaseClient, dia: string): Promise<NotaM
     [...((a.ag_notas ?? []) as { nf_numero: string | null; ordem: number }[])]
       .sort((x, y) => x.ordem - y.ordem)
       .filter((n) => numeroNf(n.nf_numero))
-      .map((n) => ({ agendamentoId: Number(a.id), fornecedor: a.fornecedor as string, nf: n.nf_numero as string, numero: numeroNf(n.nf_numero)! })),
+      .map((n) => ({ agendamentoId: Number(a.id), fornecedor: a.fornecedor as string, recebida: a.estado === 'recebido', nf: n.nf_numero as string, numero: numeroNf(n.nf_numero)! })),
   );
   if (!notas.length) return [];
   const [{ data: nfes, error: e2 }, { data: rels, error: e3 }] = await Promise.all([
@@ -88,7 +88,7 @@ export async function notasDoDia(sb: SupabaseClient, dia: string): Promise<NotaM
       .sort((a, b) => b.s - a.s || Number(a.x.cancelada) - Number(b.x.cancelada) || b.x.emissao.localeCompare(a.x.emissao));
     const nfe = cand[0]?.x;
     const situacao: SituacaoNfe = !nfe ? 'sem_nfe' : nfe.cancelada ? 'cancelada' : !nfe.itens_em || nfe.icms === null ? 'sem_xml' : 'ok';
-    return { agendamentoId: n.agendamentoId, nf: n.nf, situacao, linha: nfe ? paraLinha(nfe) : null, relatada: !!nfe && relatadas.has(nfe.chave) };
+    return { agendamentoId: n.agendamentoId, nf: n.nf, fornecedor: n.fornecedor, recebida: n.recebida, situacao, linha: nfe ? paraLinha(nfe) : null, relatada: !!nfe && relatadas.has(nfe.chave) };
   });
 }
 
@@ -99,4 +99,27 @@ export async function linhasDasChaves(sb: SupabaseClient, chaves: string[]): Pro
   if (error) throw new Error(error.message);
   const por = new Map(((data ?? []) as LinhaNfe[]).filter((n) => !n.cancelada).map((n) => [n.chave, paraLinha(n)]));
   return chaves.map((c) => por.get(c)).filter((l): l is LinhaMovimentacao => !!l);
+}
+
+/**
+ * Dias do período, até ontem, com nota recebida e sem nenhum relatório assinado (10/12/2026). No dia 10 aparece o dia
+ * 9 (e os anteriores ainda sem relatório) até alguém assinar o relatório dele. Dia sem carga recebida não conta.
+ */
+export async function diasAguardando(sb: SupabaseClient, de: string, ate: string, hoje: string): Promise<DiaAguardando[]> {
+  const ini = de < INICIO_MOVIMENTACAO ? INICIO_MOVIMENTACAO : de;
+  const fim = ate < somarDias(hoje, -1) ? ate : somarDias(hoje, -1);
+  if (fim < ini) return [];
+  const [{ data: ags, error: e1 }, { data: rels, error: e2 }] = await Promise.all([
+    sb.from('ag_agendamentos').select('data_agenda, ag_notas(nf_numero)').eq('estado', 'recebido').gte('data_agenda', ini).lte('data_agenda', fim),
+    sb.from('ag_relatorios_movimentacao').select('data_de').gte('data_de', ini).lte('data_de', fim),
+  ]);
+  if (e1) throw new Error(e1.message);
+  if (e2) throw new Error(e2.message);
+  const comRelatorio = new Set((rels ?? []).map((r) => r.data_de as string));
+  const porDia = new Map<string, number>();
+  for (const a of ags ?? []) {
+    const n = ((a.ag_notas ?? []) as { nf_numero: string | null }[]).filter((x) => numeroNf(x.nf_numero)).length;
+    if (n && !comRelatorio.has(a.data_agenda as string)) porDia.set(a.data_agenda as string, (porDia.get(a.data_agenda as string) ?? 0) + n);
+  }
+  return [...porDia].map(([data, notas]) => ({ data, notas })).sort((x, y) => y.data.localeCompare(x.data));
 }

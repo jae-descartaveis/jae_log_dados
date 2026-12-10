@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
-// Ordem do grid (09/12/2026): Monitoramento, Estoque, Agendamento; embaixo Compras (Fiscal e Vendas entram depois).
+// Ordem do grid (09/12/2026): Monitoramento, Estoque, Agendamento; embaixo Compras e Fiscal (10/12/2026; Vendas entra depois).
 // Etiqueta temporária na capa (10/12/2026): Estoque em desenvolvimento, Compras em expansão. Tirar quando acabar.
 const ETIQUETA = { desenvolvimento: 'Em desenvolvimento', expansao: 'Em expansão' } as const;
 
@@ -43,6 +43,13 @@ const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; ca
     href: '/compras',
     capa: '/sistemas/compras.webp',
     etiqueta: 'expansao',
+  },
+  {
+    id: 'fiscal',
+    nome: 'Fiscal',
+    descricao: 'Avaliação e liberação das devoluções e o Relatório de movimentação para assinar, num só lugar.',
+    href: '/fiscal/devolucoes',
+    capa: '/sistemas/fiscal.webp',
   },
 ];
 

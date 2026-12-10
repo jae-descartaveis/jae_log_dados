@@ -40,7 +40,7 @@ export async function exigirAdmin(): Promise<UsuarioPortal> {
 }
 
 export type Papel = 'admin' | 'operador' | 'leitor';
-export type Sistema = 'monitoramento' | 'agendamento' | 'compras' | 'estoque';
+export type Sistema = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal';
 
 /** Usuário logado com perfil ativo, independente do sistema. */
 export interface UsuarioPortal {
@@ -67,7 +67,9 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
   if (!auth.user) return null;
   const colunas = 'nome, papel, ativo, administrador, acesso_monitoramento, papel_agendamento';
   const ler = (cols: string) => sb.from('perfis').select(cols).eq('id', auth.user!.id).maybeSingle();
-  let { data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque`);
+  let { data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal`);
+  // Banco ainda sem a migração 0049 (Fiscal): segue sem a coluna.
+  if (error && /papel_fiscal/.test(error.message)) ({ data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque`));
   // Banco ainda sem a migração 0043 (Estoque), 0034 (Compras) ou 0033 (Fiscal): segue sem a coluna nova em vez de tirar o acesso de todo mundo.
   if (error && /papel_estoque/.test(error.message)) ({ data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras`));
   if (error && /papel_compras/.test(error.message)) ({ data, error } = await ler(`${colunas}, fiscal_agendamento`));
@@ -82,6 +84,7 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
     fiscal_agendamento?: boolean | null;
     papel_compras?: string | null;
     papel_estoque?: string | null;
+    papel_fiscal?: string | null;
   } | null;
   if (!perfil || !perfil.ativo) return null;
   return {
@@ -95,6 +98,7 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
       agendamento: (perfil.papel_agendamento as Papel | null) ?? null,
       compras: (perfil.papel_compras as Papel | null | undefined) ?? null,
       estoque: (perfil.papel_estoque as Papel | null | undefined) ?? null,
+      fiscal: (perfil.papel_fiscal as Papel | null | undefined) ?? null,
     },
   };
 }
@@ -125,4 +129,27 @@ export async function usuarioEstoque(): Promise<Usuario | null> {
   const u = await usuarioPortal();
   if (!u || !u.papeis.estoque) return null;
   return { ...u, papel: u.papeis.estoque };
+}
+
+/** Usuário com acesso ao Fiscal (papel = papel nesse sistema, 10/12/2026). */
+export async function usuarioFiscal(): Promise<Usuario | null> {
+  const u = await usuarioPortal();
+  if (!u || !u.papeis.fiscal) return null;
+  return { ...u, papel: u.papeis.fiscal };
+}
+
+/**
+ * Fiscal (10/12/2026): administrador ou operador do Fiscal, ou, como antes, administrador do Agendamento ou
+ * Operador + Fiscal. Avalia e libera devoluções e assina o Relatório de movimentação.
+ */
+export const ehFiscal = (u: UsuarioPortal) =>
+  u.papeis.fiscal === 'admin' || u.papeis.fiscal === 'operador' || u.papeis.agendamento === 'admin' || u.fiscalAgendamento;
+
+/**
+ * Para as APIs que o Agendamento e o Fiscal dividem (devoluções, movimentação, assinatura): usuário com acesso a
+ * um dos dois. null se não tem nenhum.
+ */
+export async function usuarioAgendamentoOuFiscal(): Promise<UsuarioPortal | null> {
+  const u = await usuarioPortal();
+  return u && (u.papeis.agendamento || u.papeis.fiscal) ? u : null;
 }

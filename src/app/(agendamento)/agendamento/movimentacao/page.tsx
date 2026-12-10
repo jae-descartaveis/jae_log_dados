@@ -1,21 +1,22 @@
 import { redirect } from 'next/navigation';
-import { Movimentacao } from '@/components/agendamento/movimentacao/Movimentacao';
+import { HistoricoMovimentacao } from '@/components/agendamento/movimentacao/HistoricoMovimentacao';
 import { Topo } from '@/components/comum/Topo';
 import { hojeSP } from '@/lib/agendamento/regras';
-import { podeAssinarMovimentacao } from '@/lib/agendamento/movimentacao';
 import { usuarioAgendamento } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
 
-/** Relatório de movimentação (03/12/2026): notas do dia para o fiscal marcar e gerar o relatório. ?data=AAAA-MM-DD */
-export default async function PaginaMovimentacao({ searchParams }: { searchParams: Promise<{ data?: string }> }) {
+/**
+ * Relatório de movimentação no Agendamento (10/12/2026): só o histórico, para consulta, com os dias até ontem que
+ * aguardam relatório. Marcar, gerar e assinar ficam no Fiscal (/fiscal/movimentacao).
+ */
+export default async function PaginaMovimentacao() {
   const usuario = await usuarioAgendamento();
   if (!usuario) redirect('/inicio');
-  const { data } = await searchParams;
   return (
     <>
       <Topo usuario={usuario} ativo="movimentacao" sistema="agendamento" />
-      <Movimentacao dataInicial={data && /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : hojeSP()} podeAssinar={podeAssinarMovimentacao(usuario)} />
+      <HistoricoMovimentacao hoje={hojeSP()} podeEditar={false} base={null} />
     </>
   );
 }

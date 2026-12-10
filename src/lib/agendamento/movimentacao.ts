@@ -42,6 +42,9 @@ export type SituacaoNfe = 'ok' | 'sem_nfe' | 'sem_xml' | 'cancelada';
 export interface NotaMovimentacao {
   agendamentoId: number;
   nf: string;
+  /** Fornecedor da agenda (quando a NF-e ainda não chegou) e se o Recebimento já marcou a carga (10/12/2026: a tela não depende mais da agenda carregada). */
+  fornecedor: string;
+  recebida: boolean;
   situacao: SituacaoNfe;
   linha: LinhaMovimentacao | null;
   /** Já está num relatório assinado do mesmo dia. */
@@ -61,6 +64,12 @@ export interface RelatorioMovimentacao {
   assinatura?: string;
   linhas?: LinhaMovimentacao[];
   totais?: TotaisMovimentacao;
+}
+
+/** Dia sem relatório assinado, até ontem (10/12/2026): aparece no histórico como "Aguardando relatório". */
+export interface DiaAguardando {
+  data: string;
+  notas: number;
 }
 
 /**

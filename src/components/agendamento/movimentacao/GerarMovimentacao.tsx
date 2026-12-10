@@ -21,12 +21,15 @@ export function GerarMovimentacao({
   usuarioNome,
   usuarioEmail,
   podeEditar,
+  base,
 }: {
   data: string;
   chaves: string[];
   usuarioNome: string;
   usuarioEmail: string;
   podeEditar: boolean;
+  /** Onde fica a tela (10/12/2026: /fiscal/movimentacao). */
+  base: string;
 }) {
   const [linhas, setLinhas] = useState<LinhaMovimentacao[] | null>(null);
   const [erro, setErro] = useState('');
@@ -114,7 +117,7 @@ export function GerarMovimentacao({
     }
   };
 
-  const voltar = `/agendamento/movimentacao?data=${data}`;
+  const voltar = `${base}?data=${data}`;
   return (
     <main className={`${s.pagina} ${m.paginaDoc}`}>
       <div className={s.cabecalho} data-nao-imprimir>
@@ -132,7 +135,7 @@ export function GerarMovimentacao({
           </Link>
           {gravado && (
             <>
-              <Link href="/agendamento/movimentacao/historico" className={p.botao}>
+              <Link href={`${base}/historico`} className={p.botao}>
                 Histórico
               </Link>
               <button className={p.botaoPrim} onClick={() => window.print()}>
@@ -145,7 +148,7 @@ export function GerarMovimentacao({
 
       {!podeEditar && (
         <div className={p.erro} data-nao-imprimir>
-          Seu acesso ao Agendamento é só de leitura: dá para ver a folha, mas não assinar nem salvar.
+          Seu acesso ao Fiscal é só de leitura: dá para ver a folha, mas não assinar nem salvar.
         </div>
       )}
       {erro && (

@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
-import { podeAnalisarDevolucao } from '@/lib/agendamento/devolucoes';
-import { gravarDevolucao, lerDevolucao, listarDevolucoes, marcarDevolucao, notaDevolucao, type NovaDevolucao } from '@/lib/agendamento/devolucoesBanco';
+import { gravarDevolucao, lerDevolucao, listarAguardando, listarDevolucoes, marcarDevolucao, notaDevolucao, type NovaDevolucao } from '@/lib/agendamento/devolucoesBanco';
 import { sigDaNota } from '@/lib/agendamento/devolucoesSig';
 import { sigConfigurado } from '@/lib/comum/sig2000';
-import { supabaseAdmin, supabaseServidor, usuarioAgendamento } from '@/lib/supabase/servidor';
+import { ehFiscal, supabaseAdmin, supabaseServidor, usuarioAgendamento, usuarioAgendamentoOuFiscal, type UsuarioPortal } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,18 +11,22 @@ const SEM_PERMISSAO = 'Só o operador ou o administrador do Agendamento registra
 
 /**
  * Devoluções de item (04/12/2026):
- *   GET ?de=&ate=  -> { devolucoes }       lista do período (pela data da devolução)
+ *   GET ?de=&ate=  -> { devolucoes }       lista do período (pela data da devolução); com &liberadas=1, só as liberadas
+ *   GET ?aguardando=1 -> { devolucoes }    todas as que aguardam liberação, sem filtro de data (10/12/2026)
  *   GET ?id=       -> { devolucao, nota }  uma devolução com a NF-e completa, para o PDF
  *   POST { data, chave, agendamentoId, itens: [{ nItem, quantidade, unidade, motivo }] } -> { id }
  *   PATCH ?id= { analisada: boolean } ou { liberada: boolean } -> { devolucao }  Avaliado / Liberado, só administrador ou Operador + Fiscal
  *   DELETE ?id=    -> { ok }
- * Só operador e administrador (leitor não lê nem grava). Leitura com a sessão do usuário (RLS, migração 0036);
- * gravação com a chave secreta.
+ * Lê: operador e administrador do Agendamento e qualquer papel do Fiscal (10/12/2026). Registra e apaga: operador e
+ * administrador do Agendamento. Avaliado e Liberado: o Fiscal (ehFiscal). Leitura com a sessão do usuário (RLS,
+ * migrações 0036 e 0049); gravação com a chave secreta.
  */
+const podeLer = (u: UsuarioPortal) => u.papeis.agendamento === 'admin' || u.papeis.agendamento === 'operador' || !!u.papeis.fiscal;
+
 export async function GET(req: Request) {
-  const usuario = await usuarioAgendamento();
-  if (!usuario) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
-  if (usuario.papel === 'leitor') return NextResponse.json({ erro: 'Só o operador ou o administrador do Agendamento acessa as devoluções.' }, { status: 403 });
+  const usuario = await usuarioAgendamentoOuFiscal();
+  if (!usuario) return NextResponse.json({ erro: 'Sem acesso ao Agendamento nem ao Fiscal.' }, { status: 401 });
+  if (!podeLer(usuario)) return NextResponse.json({ erro: 'Só o operador ou o administrador do Agendamento, ou o Fiscal, acessa as devoluções.' }, { status: 403 });
   const u = new URL(req.url).searchParams;
   const sb = await supabaseServidor();
   try {
@@ -45,10 +48,11 @@ export async function GET(req: Request) {
       }
       return NextResponse.json({ devolucao, nota, avisoSig }, { headers: { 'Cache-Control': 'no-store' } });
     }
+    if (u.get('aguardando')) return NextResponse.json({ devolucoes: await listarAguardando(sb) }, { headers: { 'Cache-Control': 'no-store' } });
     const de = u.get('de') ?? '';
     const ate = u.get('ate') ?? '';
     if (!DATA.test(de) || !DATA.test(ate) || ate < de) return NextResponse.json({ erro: 'Período inválido.' }, { status: 400 });
-    return NextResponse.json({ devolucoes: await listarDevolucoes(sb, de, ate) }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ devolucoes: await listarDevolucoes(sb, de, ate, !!u.get('liberadas')) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return NextResponse.json({ erro: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }
@@ -96,9 +100,9 @@ export async function DELETE(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const usuario = await usuarioAgendamento();
-  if (!usuario) return NextResponse.json({ erro: 'Sem acesso ao Agendamento.' }, { status: 401 });
-  if (!podeAnalisarDevolucao(usuario)) return NextResponse.json({ erro: 'Só o administrador do Agendamento ou o Operador + Fiscal marca Avaliado e Liberado.' }, { status: 403 });
+  const usuario = await usuarioAgendamentoOuFiscal();
+  if (!usuario) return NextResponse.json({ erro: 'Sem acesso ao Agendamento nem ao Fiscal.' }, { status: 401 });
+  if (!ehFiscal(usuario)) return NextResponse.json({ erro: 'Só o operador ou o administrador do Fiscal marca Avaliado e Liberado.' }, { status: 403 });
   const id = Number(new URL(req.url).searchParams.get('id'));
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ erro: 'Devolução inválida.' }, { status: 400 });
   try {

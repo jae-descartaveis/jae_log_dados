@@ -8,6 +8,7 @@ Portal web da **JAE Descartáveis** com um login único e três sistemas:
 | **Agendamento** | Em produção (Vercel), primeira versão | Agendamento e recebimento de cargas de fornecedores: agenda, recebimento (baixa), ao vivo, dashboard, agendamento diário. |
 | **Compras** | Em implantação (criado em 04/12/2026) | Gestão de compras junto aos fornecedores: painel diário com estoque, vendas e pendentes do SIG2000 e cadastro da planilha do setor. |
 | **Estoque** | Em implantação (criado em 07/12/2026) | Endereçamento de picking dos galpões GP 85, GP 101 e GP 661, com descrição, estoque e último recebimento do SIG2000, e o Mapa de pallets com a ocupação dos endereços no WMS Nexus. |
+| **Fiscal** | Em implantação (criado em 10/12/2026) | Tarefas do fiscal num só lugar: avaliar e liberar as devoluções e gerar e assinar o Relatório de movimentação. |
 
 Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas liberados para ele. Se só tiver um, entra direto nele. A tela **Usuários** fica fora dos sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
 
@@ -23,6 +24,7 @@ Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com os sistemas l
 | [docs/monitoramento/](docs/monitoramento/) | Regras de negócio, comparativo, corte das 22h, relatórios PDF/Fusion, sincronização Google |
 | [docs/compras/ESTRUTURA.md](docs/compras/ESTRUTURA.md) | O que já existe do Compras e o padrão dos próximos arquivos |
 | [docs/estoque/TELAS.md](docs/estoque/TELAS.md) | Telas e regras do Estoque (Picking, Aéreo, Mapa de pallets, Alerta de saldo, Consulta e Divergências) |
+| [docs/fiscal/TELAS.md](docs/fiscal/TELAS.md) | Telas e regras do Fiscal (Devoluções, Relatório de movimentação, sino) |
 
 ---
 
@@ -47,9 +49,9 @@ Migrações: `npx supabase db push --remote` (aplica as novas de [supabase/migra
 
 | Item | Onde | Regra |
 |---|---|---|
-| Papéis | `perfis` (migração 0018) | Por sistema: `leitor`, `operador`, `admin`, ou sem acesso. `perfis.papel` + `acesso_monitoramento` = Monitoramento; `papel_agendamento` = Agendamento; `papel_compras` = Compras (migração 0034); `papel_estoque` = Estoque (migração 0043); `administrador` = acessa a tela Usuários. |
-| RLS do banco | `papel_atual()` / `papel_agendamento_atual()` / `papel_compras_atual()` / `papel_estoque_atual()` | Toda tabela de dados libera leitura/escrita pelo papel no sistema dela. |
-| Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `usuarioCompras()`, `usuarioEstoque()`, `exigirAdmin()`. |
+| Papéis | `perfis` (migração 0018) | Por sistema: `leitor`, `operador`, `admin`, ou sem acesso. `perfis.papel` + `acesso_monitoramento` = Monitoramento; `papel_agendamento` = Agendamento; `papel_compras` = Compras (migração 0034); `papel_estoque` = Estoque (migração 0043); `papel_fiscal` = Fiscal (migração 0049); `administrador` = acessa a tela Usuários. |
+| RLS do banco | `papel_atual()` / `papel_agendamento_atual()` / `papel_compras_atual()` / `papel_estoque_atual()` / `papel_fiscal_atual()` | Toda tabela de dados libera leitura/escrita pelo papel no sistema dela. |
+| Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `usuarioCompras()`, `usuarioEstoque()`, `usuarioFiscal()`, `usuarioAgendamentoOuFiscal()` e `ehFiscal()` (APIs que o Agendamento e o Fiscal dividem), `exigirAdmin()`. |
 | Sessão | [src/components/comum/SessaoDaAba.tsx](src/components/comum/SessaoDaAba.tsx) + [src/lib/supabase/cookies.ts](src/lib/supabase/cookies.ts) | F5/Ctrl+F5 mantém o login; fechar a guia (ou o navegador) pede login de novo. Uma segunda guia aberta herda o login da primeira. |
 | ERP SIG2000 | [src/lib/comum/sig2000.ts](src/lib/comum/sig2000.ts) | `sessaoSig()` / `consultar()`: leitura do SIG2000 (empresa 1). Por ora pelo servidor MCP (`SIG2000_MCP_URL`); a API REST, quando chegar, troca só este arquivo. Usado no PDF das Devoluções, na coleta do Compras e no Picking do Estoque. |
 | Ações de servidor | [src/lib/comum/acaoServidor.ts](src/lib/comum/acaoServidor.ts) | `chamarAcao()`: guia aberta antes de um deploy recebe "o sistema foi atualizado, recarregue" em vez de "Server Action ... was not found on the server". Fixar `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` na Vercel evita o erro. |
@@ -81,7 +83,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 │   └── estoque/                   telas e regras do Estoque (TELAS.md)
 ├── public/
 │   ├── marca/                     logo (provisória + referências)
-│   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp, compras.webp, estoque.webp)
+│   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp, compras.webp, estoque.webp, fiscal.webp)
 ├── scripts/
 │   ├── monitoramento/             cargas e robôs pelo terminal (npm run ...)
 │   ├── agendamento/               robôs do WMS e da NF-e
@@ -95,9 +97,10 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (auth)/                login, ações de entrar/sair, sem-acesso
     │   ├── (portal)/              fora dos sistemas: inicio (Sistemas), conta, admin/usuarios
     │   ├── (monitoramento)/       dashboard, comparativo, ao-vivo, importar, relatorio (página do PDF)
-    │   ├── (agendamento)/         layout (dados), agendamento (agenda), /dashboard, /ao-vivo, /recebimento, /relatorio, /movimentacao (+ /gerar, /historico), /devolucoes, /parametros
+    │   ├── (agendamento)/         layout (dados), agendamento (agenda), /dashboard, /ao-vivo, /recebimento, /relatorio, /movimentacao (só o histórico), /devolucoes, /parametros
     │   ├── (compras)/             compras (painel e cadastro)
     │   ├── (estoque)/             estoque (picking, aéreo, pallets, alertas, consulta, divergências)
+    │   ├── (fiscal)/              fiscal (devoluções, movimentação + /gerar, /historico), com componentes e APIs do Agendamento
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
@@ -111,7 +114,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
         └── agendamento/           tipos, regras, banco (leitura das tabelas ag_*)
 ```
 
-As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)`, `(compras)` e `(estoque)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
+As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)`, `(compras)`, `(estoque)` e `(fiscal)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
 
 ---
 
@@ -231,6 +234,16 @@ Ao criar arquivos novos do Compras: telas em `src/app/(compras)/compras/`, APIs 
 | Capa da tela Sistemas | [public/sistemas/estoque.webp](public/sistemas/estoque.webp) |
 
 Ao criar arquivos novos do Estoque: telas em `src/app/(estoque)/estoque/`, APIs em `src/app/api/estoque/`, componentes em `src/components/estoque/`, regras em `src/lib/estoque/`, scripts em `scripts/estoque/`, documentação em `docs/estoque/`. Tabelas novas com prefixo `est_` e RLS por `papel_estoque_atual()`.
+
+### Fiscal
+
+**Situação:** criado em 10/12/2026. Capa na tela Sistemas, acesso por usuário na tela Usuários (Leitor, Operador, Administrador), as telas **Devoluções** (aguardando liberação em cima, liberadas embaixo) e **Movimentação** (relatório do dia, gerar e assinar, histórico com os dias aguardando relatório), e sino próprio (devolução nova). Usa as tabelas, componentes e APIs do Agendamento. Detalhes em [docs/fiscal/TELAS.md](docs/fiscal/TELAS.md).
+
+| O quê | Onde |
+|---|---|
+| Telas | [src/app/(fiscal)/fiscal/](src/app/(fiscal)/fiscal/) |
+| Acesso, leitura das tabelas do Agendamento e sino por sistema | [supabase/migrations/0049_fiscal.sql](supabase/migrations/0049_fiscal.sql) |
+| Capa da tela Sistemas | [public/sistemas/fiscal.webp](public/sistemas/fiscal.webp) |
 
 ---
 

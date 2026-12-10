@@ -1,4 +1,4 @@
-/** Notificações do Agendamento (07/12/2026): o que o sino da barra superior mostra. Tipos usados na tela e no servidor. */
+/** Notificações do sino (07/12/2026): o que o sino da barra superior mostra. Tipos usados na tela e no servidor. */
 export interface NotificacaoAgendamento {
   id: number;
   tipo: string;
@@ -8,3 +8,6 @@ export interface NotificacaoAgendamento {
   criadoEm: string;
   lidaEm: string | null;
 }
+
+/** Sistema do sino (10/12/2026): cada um tem os seus avisos. */
+export type SistemaSino = 'agendamento' | 'fiscal';
