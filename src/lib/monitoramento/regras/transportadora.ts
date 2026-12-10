@@ -42,7 +42,7 @@ export interface RomaneioTransportadora {
   ajudantesDaTransportadora: number;
 }
 
-const PLACA = /\b[A-Z]{3}[0-9][A-Z0-9][0-9]{2}\b/;
+const PLACA = /\b[A-Z]{3} ?[0-9][A-Z0-9][0-9]{2}\b/;
 /** Vínculos que não são transportadora (a pessoa é da JAE ou de outra empresa de mão de obra). */
 const NAO_TRANSPORTADORA = new Set(['JAE', 'PROPRIO', 'PROPRIA', 'CONECTA']);
 
@@ -67,7 +67,8 @@ export function lerVeiculo(descricao: string | null, conhecidas: Set<string>) {
   let t = entreMarcas(d);
   let semColchete = false;
   if (!t) {
-    const ultima = d.replace(PLACA, '').trim().split(' ').pop() ?? '';
+    // "PEY1F60 GALDENCIO", "LTF2D54 BONGO-GALDENCIO", "KZR3G22 SPRINTER - OMEGA"
+    const ultima = d.replace(PLACA, '').trim().split(/[\s-]+/).pop() ?? '';
     if (ultima && conhecidas.has(ultima)) {
       t = ultima;
       semColchete = true;
@@ -79,14 +80,15 @@ export function lerVeiculo(descricao: string | null, conhecidas: Set<string>) {
 
 export function lerPessoa(campo: string, texto: string, transportadoraVeiculo: string | null): PessoaRomaneio {
   let s = normalizar(texto);
-  const pm = s.match(/^(AGR|AG|MOT|AJU|AJ)\.?\s+/);
+  // "AG. JONES", "AG JONES" e "AG.COSME" (sem espaço).
+  const pm = s.match(/^(AGR|AG|MOT|AJU|AJ)(?:\.\s*|\s+)/);
   const prefixo = pm ? pm[1] : null;
   if (pm) s = s.slice(pm[0].length);
   let transportadora = entreMarcas(s);
   s = s.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ');
   if (!transportadora) {
-    // "AGR. RENAN - GALDENCIO"
-    const traco = s.match(/\s-\s*([A-Z ]+)$/);
+    // "AGR. RENAN - GALDENCIO", "ROBERTO- OMEGA", "GUILHERME-OMEGA"
+    const traco = s.match(/\s*-\s*([A-Z ]+)$/);
     if (traco) {
       transportadora = normalizar(traco[1]);
       s = s.slice(0, traco.index);
