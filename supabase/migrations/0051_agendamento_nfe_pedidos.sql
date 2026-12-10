@@ -1,24 +1,20 @@
--- Agendamento, 10/12/2026: botões que pedem a busca na contabilidade (API de NF-e) na hora.
---   tipo 'geral': botão "Buscar notas na contabilidade" (Agenda e Recebimento): a mesma sincronização dos
---                 horários fixos (últimos 5 dias, cabeçalhos de todas as notas + XML das agendadas).
---   tipo 'nf':    botão "Buscar agora" nos itens de uma NF: lista os dias antes da data agendada e baixa só ela.
--- A API só aceita conexões do Brasil e o servidor do site não a alcança; por isso os botões só registram o
--- pedido aqui, e o robô do computador da empresa (tarefa "JAE - NF-e pedidos da tela", a cada 2 minutos em
--- horário comercial) atende. Regras em src/lib/agendamento/nfe.ts (atenderPedidosNfe).
+-- Agendamento, 10/12/2026: botão "Buscar agora" nos itens da NF-e.
+-- A API de NF-e só aceita conexões do Brasil e o servidor do site não a alcança; por isso o botão só registra
+-- um pedido aqui, e o robô do computador da empresa (tarefa "JAE - NF-e pedidos da tela", a cada 2 minutos em
+-- horário comercial) atende: lista as notas dos dias antes da data agendada e baixa o XML daquela NF.
+-- Regras em src/lib/agendamento/nfe.ts (atenderPedidosNfe).
 
 create table ag_nfe_pedidos (
   id            bigserial primary key,
-  tipo          text not null default 'nf' check (tipo in ('nf', 'geral')),
   pedido_em     timestamptz not null default now(),
   pedido_por    text,                    -- nome de quem clicou
-  nf            text,                    -- tipo 'nf': como está no agendamento
-  fornecedor    text,
-  data_agenda   date,
+  nf            text not null,           -- como está no agendamento
+  fornecedor    text not null,
+  data_agenda   date not null,
   situacao      text not null default 'pendente' check (situacao in ('pendente', 'rodando', 'feito', 'erro')),
   iniciado_em   timestamptz,
   concluido_em  timestamptz,
-  resultado     text,                    -- resumo para a tela
-  check (tipo = 'geral' or (nf is not null and fornecedor is not null and data_agenda is not null))
+  resultado     text                     -- resumo para a tela (achou / não achou / erro)
 );
 create index ag_nfe_pedidos_abertos on ag_nfe_pedidos (pedido_em) where situacao in ('pendente', 'rodando');
 
