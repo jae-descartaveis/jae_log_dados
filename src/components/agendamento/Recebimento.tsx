@@ -23,6 +23,7 @@ import {
 } from '@/lib/agendamento/regras';
 import type { Agendamento, Recebimento as TRecebimento } from '@/lib/agendamento/tipos';
 import { useDadosAgendamento } from './DadosAgendamento';
+import { BuscarNotasNfe } from './BuscarNotasNfe';
 import { StatusWms, textoPausa, useAtualizacaoAtiva, useSincronizacaoWms } from './SincronizacaoWms';
 import { juntarParte, salvarHorario, separarNotas } from '@/app/(agendamento)/agendamento/acoes';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
@@ -307,6 +308,7 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
           <p className={s.sub}>Baixa, no dia seguinte, das cargas agendadas: horários, entregue ou não entregue. As não entregues são reagendadas ou canceladas.</p>
         </div>
         <div className={s.acoes}>
+          <BuscarNotasNfe podeEditar={podeEditar} />
           <Link href="/agendamento" className={p.botao}>
             <ArrowLeft size={16} /> Voltar à agenda
           </Link>

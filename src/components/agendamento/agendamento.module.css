@@ -1078,6 +1078,12 @@
 .statusWms[data-erro] {
   color: var(--vermelho);
 }
+/* Situação do botão "Buscar notas na contabilidade" ao lado dos botões do cabeçalho (10/12/2026). */
+.statusAcoes {
+  align-self: center;
+  max-width: 380px;
+  text-align: right;
+}
 
 /* Dashboard: síntese das etapas e tempo por volume (26/11/2026). */
 .linhaEtapas {

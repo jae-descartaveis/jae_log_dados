@@ -31,7 +31,7 @@ export async function GET(req: Request) {
   if ('erro' in p) return NextResponse.json({ erro: p.erro }, { status: 400 });
   try {
     const sb = supabaseAdmin();
-    const [nota, pedido] = await Promise.all([procurarNfe(sb, p.nf, p.fornecedor, p.data), ultimoPedidoNfe(sb, p.nf, p.fornecedor, p.data).catch(() => null)]);
+    const [nota, pedido] = await Promise.all([procurarNfe(sb, p.nf, p.fornecedor, p.data), ultimoPedidoNfe(sb, { nf: p.nf, fornecedor: p.fornecedor, dataAgenda: p.data }).catch(() => null)]);
     const parecidas = nota ? [] : await notasDoFornecedor(sb, p.fornecedor, p.data);
     // Nota com itens não muda mais (só se for cancelada): pode ficar alguns minutos no cache do navegador.
     const cache = nota && !nota.semItens ? 'private, max-age=300' : 'no-store';
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
   const p = parametros(req);
   if ('erro' in p) return NextResponse.json({ erro: p.erro }, { status: 400 });
   try {
-    const pedido = await pedirBuscaNfe(supabaseAdmin(), { nf: p.nf, fornecedor: p.fornecedor, dataAgenda: p.data, por: u.nome || u.email });
+    const pedido = await pedirBuscaNfe(supabaseAdmin(), { nf: p.nf, fornecedor: p.fornecedor, dataAgenda: p.data }, u.nome || u.email);
     return NextResponse.json({ pedido }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return NextResponse.json({ erro: e instanceof Error ? e.message : String(e) }, { status: 500 });

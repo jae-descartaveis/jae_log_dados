@@ -11,6 +11,7 @@ import { useDadosAgendamento } from './DadosAgendamento';
 import { DetalheAgendamento, SeloParte } from './DetalheAgendamento';
 import { FormAgendamento } from './FormAgendamento';
 import { BotaoNf, MenuNfe, nfAbrivel } from './ItensNfe';
+import { BuscarNotasNfe } from './BuscarNotasNfe';
 import { Situacao } from './Reagendar';
 import s from './agendamento.module.css';
 
@@ -160,6 +161,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
           <p className={s.sub}>Cargas de fornecedores agendadas. Marque uma linha e use as ações da barra.</p>
         </div>
         <div className={s.acoes}>
+          <BuscarNotasNfe podeEditar={podeEditar} />
           <Link href={`/agendamento/relatorio?data=${data}`} className={p.botao}>
             <Printer size={16} /> Agendamento diário
           </Link>

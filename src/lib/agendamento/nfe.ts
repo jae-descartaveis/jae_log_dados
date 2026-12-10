@@ -504,7 +504,7 @@ export interface PedidoNfe {
   resultado: string | null;
 }
 /** Pedido "rodando" há mais que isso: o robô caiu no meio; volta para a fila. */
-const PEDIDO_TRAVADO_MIN = 15;
+const PEDIDO_TRAVADO_MIN = 20; // a sincronização geral leva até ~10 min (40 XMLs a 5 por minuto)
 /** A tela mostra o último pedido da NF por este tempo. */
 const PEDIDO_VISIVEL_H = 3;
 
@@ -516,37 +516,70 @@ const pedidoDe = (r: { id: number; pedido_em: string; situacao: SituacaoPedido; 
   resultado: r.resultado,
 });
 
-/** Último pedido recente desta nota do agendamento (null = nenhum nas últimas horas). */
-export async function ultimoPedidoNfe(sb: SupabaseClient, nf: string, fornecedor: string, dataAgenda: string): Promise<PedidoNfe | null> {
-  const { data, error } = await sb
+/** Nota de um pedido 'nf'; undefined = pedido 'geral' (sincronização completa). */
+type AlvoPedido = { nf: string; fornecedor: string; dataAgenda: string } | undefined;
+
+/** Último pedido recente desta nota (ou o último geral, sem alvo). null = nenhum nas últimas horas. */
+export async function ultimoPedidoNfe(sb: SupabaseClient, alvo: AlvoPedido): Promise<PedidoNfe | null> {
+  let q = sb
     .from('ag_nfe_pedidos')
     .select('id,pedido_em,situacao,concluido_em,resultado')
-    .eq('nf', nf)
-    .eq('fornecedor', fornecedor)
-    .eq('data_agenda', dataAgenda)
-    .gte('pedido_em', new Date(Date.now() - PEDIDO_VISIVEL_H * 3_600_000).toISOString())
-    .order('id', { ascending: false })
-    .limit(1);
+    .gte('pedido_em', new Date(Date.now() - PEDIDO_VISIVEL_H * 3_600_000).toISOString());
+  q = alvo ? q.eq('tipo', 'nf').eq('nf', alvo.nf).eq('fornecedor', alvo.fornecedor).eq('data_agenda', alvo.dataAgenda) : q.eq('tipo', 'geral');
+  const { data, error } = await q.order('id', { ascending: false }).limit(1);
   if (error) throw new Error(error.message);
   return data?.[0] ? pedidoDe(data[0]) : null;
 }
 
-/** Registra o pedido (ou devolve o que já está na fila para a mesma nota). */
-export async function pedirBuscaNfe(sb: SupabaseClient, p: { nf: string; fornecedor: string; dataAgenda: string; por: string | null }): Promise<PedidoNfe> {
-  const atual = await ultimoPedidoNfe(sb, p.nf, p.fornecedor, p.dataAgenda);
+/** Registra o pedido (ou devolve o que já está na fila para o mesmo alvo). */
+export async function pedirBuscaNfe(sb: SupabaseClient, alvo: AlvoPedido, por: string | null): Promise<PedidoNfe> {
+  const atual = await ultimoPedidoNfe(sb, alvo);
   if (atual && (atual.situacao === 'pendente' || atual.situacao === 'rodando')) return atual;
-  const { data, error } = await sb
-    .from('ag_nfe_pedidos')
-    .insert({ nf: p.nf, fornecedor: p.fornecedor, data_agenda: p.dataAgenda, pedido_por: p.por })
-    .select('id,pedido_em,situacao,concluido_em,resultado')
-    .single();
+  const linha: Record<string, string | null> = alvo
+    ? { tipo: 'nf', nf: alvo.nf, fornecedor: alvo.fornecedor, data_agenda: alvo.dataAgenda, pedido_por: por }
+    : { tipo: 'geral', pedido_por: por };
+  const { data, error } = await sb.from('ag_nfe_pedidos').insert(linha).select('id,pedido_em,situacao,concluido_em,resultado').single();
   if (error) throw new Error(error.message);
   return pedidoDe(data);
 }
 
+/** Quando a última sincronização com a contabilidade terminou (qualquer origem). */
+export async function ultimaSincronizacaoNfe(sb: SupabaseClient): Promise<{ em: string; ok: boolean } | null> {
+  const { data } = await sb.from('ag_nfe_sincronizacao').select('executado_em,erro').order('id', { ascending: false }).limit(1);
+  return data?.[0] ? { em: data[0].executado_em, ok: !data[0].erro } : null;
+}
+
+/** Pedido geral: a mesma sincronização dos horários fixos (últimos JANELA_DIAS dias, até 40 XMLs). */
+async function atenderGeral(sb: SupabaseClient): Promise<{ situacao: SituacaoPedido; resultado: string }> {
+  const ate = hojeSP();
+  const r = await sincronizarNfe(sb, { de: somarDias(ate, -(JANELA_DIAS - 1)), ate, origem: 'pedido' });
+  if (!r.ok) return { situacao: 'erro', resultado: `Falha na consulta à contabilidade: ${r.erro}` };
+  return {
+    situacao: 'feito',
+    resultado: `${r.encontradas} nota(s) de fornecedor na contabilidade, ${r.novas} nova(s), itens de ${r.xmls} nota(s) baixados${r.erros ? `, ${r.erros} com erro` : ''}.`,
+  };
+}
+
+/** Pedido de uma NF: lista os dias antes da data agendada e baixa só ela. */
+async function atenderNf(sb: SupabaseClient, p: { nf: string; fornecedor: string; data_agenda: string }): Promise<{ situacao: SituacaoPedido; resultado: string }> {
+  const num = numeroNf(p.nf);
+  if (!num) return { situacao: 'erro', resultado: 'Número de NF inválido.' };
+  const r = await sincronizarNfe(sb, { ...periodoSobDemanda(p.data_agenda), origem: 'pedido', numero: num, limiteXml: 3 });
+  if (!r.ok) return { situacao: 'erro', resultado: `Falha na consulta à contabilidade: ${r.erro}` };
+  const nota = await procurarNfe(sb, p.nf, p.fornecedor, p.data_agenda).catch(() => null);
+  return {
+    situacao: 'feito',
+    resultado: !nota
+      ? `A contabilidade ainda não tem a NF ${num} deste fornecedor.`
+      : nota.semItens
+        ? 'Nota encontrada, mas os itens não vieram. Tente de novo em alguns minutos.'
+        : `Itens da NF ${num} baixados.`,
+  };
+}
+
 /**
- * Robô local (scripts/agendamento/nfe-pedidos.ts): atende os pedidos da fila, um por vez. Para cada um, lista
- * na API os dias antes da data agendada e baixa o XML daquela NF. Devolve quantos atendeu (0 = fila vazia).
+ * Robô local (scripts/agendamento/nfe-pedidos.ts): atende os pedidos da fila, um por vez (geral = sincronização
+ * completa; nf = só aquela nota). Devolve quantos atendeu (0 = fila vazia).
  */
 export async function atenderPedidosNfe(sb: SupabaseClient): Promise<number> {
   const agora = () => new Date().toISOString();
@@ -555,33 +588,14 @@ export async function atenderPedidosNfe(sb: SupabaseClient): Promise<number> {
     .update({ situacao: 'pendente', iniciado_em: null })
     .eq('situacao', 'rodando')
     .lt('iniciado_em', new Date(Date.now() - PEDIDO_TRAVADO_MIN * 60_000).toISOString());
-  const { data: fila, error } = await sb.from('ag_nfe_pedidos').select('id,nf,fornecedor,data_agenda').eq('situacao', 'pendente').order('id');
+  const { data: fila, error } = await sb.from('ag_nfe_pedidos').select('id,tipo,nf,fornecedor,data_agenda').eq('situacao', 'pendente').order('id');
   if (error) throw new Error(error.message);
   let atendidos = 0;
   for (const p of fila ?? []) {
     // Marca só se ainda estiver pendente (outra execução pode ter pegado).
     const { data: pego } = await sb.from('ag_nfe_pedidos').update({ situacao: 'rodando', iniciado_em: agora() }).eq('id', p.id).eq('situacao', 'pendente').select('id');
     if (!pego?.length) continue;
-    let situacao: SituacaoPedido = 'feito';
-    let resultado: string;
-    const num = numeroNf(p.nf);
-    if (!num) {
-      situacao = 'erro';
-      resultado = 'Número de NF inválido.';
-    } else {
-      const r = await sincronizarNfe(sb, { ...periodoSobDemanda(p.data_agenda), origem: 'pedido', numero: num, limiteXml: 3 });
-      if (!r.ok) {
-        situacao = 'erro';
-        resultado = `Falha na consulta à contabilidade: ${r.erro}`;
-      } else {
-        const nota = await procurarNfe(sb, p.nf, p.fornecedor, p.data_agenda).catch(() => null);
-        resultado = !nota
-          ? `A contabilidade ainda não tem a NF ${num} deste fornecedor.`
-          : nota.semItens
-            ? 'Nota encontrada, mas os itens não vieram. Tente de novo em alguns minutos.'
-            : `Itens da NF ${num} baixados.`;
-      }
-    }
+    const { situacao, resultado } = p.tipo === 'geral' ? await atenderGeral(sb) : await atenderNf(sb, p);
     await sb.from('ag_nfe_pedidos').update({ situacao, resultado, concluido_em: agora() }).eq('id', p.id);
     atendidos++;
   }
