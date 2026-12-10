@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Topo } from '@/components/comum/Topo';
 import { usuarioPortal, type Papel, type Sistema } from '@/lib/supabase/servidor';
+import { CartaoBloqueado } from './CartaoBloqueado';
 import s from './inicio.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -50,7 +51,7 @@ const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; ca
 
 /**
  * Tela logo depois do login. Desde 10/12/2026 mostra todos os sistemas para todo mundo: os liberados abrem; os outros
- * ficam apagados, sem link, com cadeado no botão (o acesso é dado pelo administrador na tela Usuários).
+ * têm cadeado no botão Acessar e, ao clicar, avisam que o perfil não tem acesso (o acesso é dado na tela Usuários).
  */
 export default async function PaginaInicio() {
   const usuario = await usuarioPortal();
@@ -82,7 +83,7 @@ export default async function PaginaInicio() {
                       Acessar <ArrowRight size={16} />
                     </span>
                   ) : (
-                    <span className={`${s.acessar} ${s.acessarBloqueado}`}>
+                    <span className={s.acessar}>
                       <Locked size={16} /> Acessar
                     </span>
                   )}
@@ -94,9 +95,9 @@ export default async function PaginaInicio() {
                 {conteudo}
               </Link>
             ) : (
-              <div key={x.id} className={`${s.cartao} ${s.bloqueado}`} aria-disabled="true" title="Sem acesso a este sistema. Peça ao administrador para liberar.">
+              <CartaoBloqueado key={x.id} nome={x.nome}>
                 {conteudo}
-              </div>
+              </CartaoBloqueado>
             );
           })}
         </div>

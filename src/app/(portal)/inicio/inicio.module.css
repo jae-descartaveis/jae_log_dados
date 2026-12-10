@@ -94,26 +94,44 @@
   background: var(--teal-800);
 }
 
-/* Sistema sem acesso (10/12/2026): aparece apagado, sem link, com cadeado no botão. */
+/* Sistema sem acesso (10/12/2026): mesma aparência, cadeado no Acessar; clicar abre o aviso. */
 .bloqueado {
-  cursor: not-allowed;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
 }
-.bloqueado:hover {
-  border-color: var(--borda);
+.avisoFundo {
+  position: fixed;
+  inset: 0;
+  background: rgb(30 36 34 / 0.35);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.bloqueado .capa {
-  filter: grayscale(1);
-  opacity: 0.55;
+.aviso {
+  width: 380px;
+  max-width: calc(100% - 32px);
+  background: var(--superficie);
+  border: 1px solid var(--borda-forte);
+  border-top: 3px solid var(--jae-teal);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
-.bloqueado .nome,
-.bloqueado .descricao {
-  color: var(--texto-desab);
+.aviso h2 {
+  font-size: 16px;
+  font-weight: 600;
 }
-.acessarBloqueado,
-.cartao:hover .acessarBloqueado {
-  background: var(--superficie-alt);
-  color: var(--texto-desab);
-  border: 1px solid var(--borda);
+.aviso p {
+  font-size: 13px;
+  color: var(--texto-sec);
+}
+.avisoAcoes {
+  display: flex;
+  justify-content: flex-end;
 }
 
 @media (max-width: 600px) {
