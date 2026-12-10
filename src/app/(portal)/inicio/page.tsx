@@ -10,7 +10,10 @@ export const dynamic = 'force-dynamic';
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
 // Ordem do grid (09/12/2026): Monitoramento, Estoque, Agendamento; embaixo Compras (Fiscal e Vendas entram depois).
-const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; capa: string }[] = [
+// Etiqueta temporária na capa (10/12/2026): Estoque em desenvolvimento, Compras em expansão. Tirar quando acabar.
+const ETIQUETA = { desenvolvimento: 'Em desenvolvimento', expansao: 'Em expansão' } as const;
+
+const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; capa: string; etiqueta?: keyof typeof ETIQUETA }[] = [
   {
     id: 'monitoramento',
     nome: 'Monitoramento',
@@ -24,6 +27,7 @@ const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; ca
     descricao: 'Endereçamento de picking dos galpões GP 85, GP 101 e GP 661, com descrição, estoque e último recebimento do SIG.',
     href: '/estoque/picking',
     capa: '/sistemas/estoque.webp',
+    etiqueta: 'desenvolvimento',
   },
   {
     id: 'agendamento',
@@ -38,6 +42,7 @@ const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; ca
     descricao: 'Gestão de compras junto aos fornecedores. Módulo em estruturação.',
     href: '/compras',
     capa: '/sistemas/compras.webp',
+    etiqueta: 'expansao',
   },
 ];
 
@@ -61,8 +66,11 @@ export default async function PaginaInicio() {
           <div className={s.grade}>
             {liberados.map((x) => (
               <Link key={x.id} href={x.href} className={s.cartao}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={x.capa} alt="" className={s.capa} />
+                <div className={s.capaCaixa}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={x.capa} alt="" className={s.capa} />
+                  {x.etiqueta && <span className={`${s.etiqueta} ${s[x.etiqueta]}`}>{ETIQUETA[x.etiqueta]}</span>}
+                </div>
                 <div className={s.corpo}>
                   <div className={s.nomeLinha}>
                     <h2 className={s.nome}>{x.nome}</h2>
