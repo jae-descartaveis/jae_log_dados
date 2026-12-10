@@ -5,6 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Aviso } from '@/lib/monitoramento/dados/tipos';
+import { lerRomaneio, transportadorasConhecidas, type CabecalhoRomaneio } from '@/lib/monitoramento/regras/transportadora';
 
 /** Um romaneio lido pelo robô (só as colunas guardadas). */
 export interface RomaneioLido {
@@ -13,6 +14,10 @@ export interface RomaneioLido {
   pedidosCabecalho: number | null; // "N Pedidos" do cabeçalho do relatório
   /** "CUSTO / FRETE" do relatório; null = não lido (não mexe no que está no banco). */
   custo?: number | null;
+  /** Quando a página foi lida (ISO). Define a ordem das leituras do custo. */
+  lidoEm?: string;
+  /** Cabeçalho (veículo e equipe); ausente = lido antes de 10/12/2026 (não mexe no banco). */
+  cabecalho?: CabecalhoRomaneio;
   pedidos: { ordem: number | null; pedido: string; nf: string; valor: number | null; cliente?: string | null; pagamento?: string | null }[];
 }
 
@@ -28,8 +33,11 @@ export interface ResultadoFusion {
   /** Pedidos que saíram do romaneio desde a última leitura (removidos da tabela). */
   removidas: number;
   iguais: number;
-  /** Custo de cada romaneio (tabela custos_romaneio). */
+  /** Custo de cada romaneio (custos_romaneio): novos = congelados agora; alterados = o Fusion mostra
+   *  valor diferente do congelado (vai só para o histórico; o congelado não muda). */
   custos: { novos: number; alterados: number };
+  /** Cabeçalhos (veículo, transportadora, equipe) novos ou alterados em romaneios_fusion. */
+  cabecalhos: number;
   /** Pedidos que ganharam o código do cliente pela 1ª vez (passada de complemento). */
   clientesPreenchidos: number;
   avisos: Aviso[];
@@ -129,25 +137,99 @@ export async function importarRomaneios(
   for (const x of remover) {
     alteracoes.push({ tabela: 'pedidos', chave: `${x.data} | ${x.id_carga} | pedido ${x.pedido}`, campos: [{ campo: 'removido', antes: `NF ${x.nf}`, depois: 'saiu do romaneio' }] });
   }
-  // Custo de cada romaneio ("CUSTO / FRETE"): também só o que mudou, com antes/depois.
-  const custosBanco = new Map<string, number>();
+  // Custo de cada romaneio ("CUSTO / FRETE"), decisão de 10/12/2026: o PRIMEIRO valor lido fica congelado
+  // em custos_romaneio.custo. Quando o romaneio é fechado, à noite, o Fusion soma sozinho o valor de um
+  // ajudante (140/160/170) e o valor fica errado: leitura diferente vai só para custo_ultimo e o histórico.
+  type CustoBanco = { custo: number; custo_ultimo: number | null; ultimo_lido_em: string | null };
+  const custosBanco = new Map<string, CustoBanco>();
   await emLotes(ids, 100, async (lote) => {
-    const { data, error } = await sb.from('custos_romaneio').select('data,id_carga,custo').in('id_carga', lote);
+    const { data, error } = await sb.from('custos_romaneio').select('data,id_carga,custo,custo_ultimo,ultimo_lido_em').in('id_carga', lote);
     if (error) throw new Error(error.message);
-    for (const c of data ?? []) custosBanco.set(`${c.data}|${c.id_carga}`, Number(c.custo));
+    for (const c of data ?? [])
+      custosBanco.set(`${c.data}|${c.id_carga}`, { custo: Number(c.custo), custo_ultimo: c.custo_ultimo === null ? null : Number(c.custo_ultimo), ultimo_lido_em: c.ultimo_lido_em });
   });
-  const custosGravar: { data: string; id_carga: string; custo: number }[] = [];
-  let custosNovos = 0;
+  const agoraIso = new Date().toISOString();
+  const custosNovos: { data: string; id_carga: string; custo: number; lido_em: string; custo_ultimo: number; ultimo_lido_em: string }[] = [];
+  const custosUltimo: { data: string; id_carga: string; custo_ultimo: number; ultimo_lido_em: string }[] = [];
+  const leituras: { data: string; id_carga: string; custo: number; lido_em: string }[] = [];
+  let custosAlterados = 0;
   for (const r of romaneios) {
     if (r.custo === null || r.custo === undefined) continue;
     const k = `${r.data}|${r.id}`;
+    const lidoEm = r.lidoEm ?? agoraIso;
     const atual = custosBanco.get(k);
-    if (atual === r.custo) continue;
-    if (atual === undefined) custosNovos++;
-    else alteracoes.push({ tabela: 'custos_romaneio', chave: `${r.data} | ${r.id}`, campos: [{ campo: 'custo', antes: atual, depois: r.custo }] });
-    custosGravar.push({ data: r.data, id_carga: r.id, custo: r.custo });
+    if (!atual) {
+      custosNovos.push({ data: r.data, id_carga: r.id, custo: r.custo, lido_em: lidoEm, custo_ultimo: r.custo, ultimo_lido_em: lidoEm });
+      leituras.push({ data: r.data, id_carga: r.id, custo: r.custo, lido_em: lidoEm });
+      continue;
+    }
+    // Leitura antiga (arquivo local regravado com --so-gravar) não passa na frente de uma mais nova.
+    if (atual.ultimo_lido_em && Date.parse(lidoEm) <= Date.parse(atual.ultimo_lido_em)) continue;
+    const ultimo = atual.custo_ultimo ?? atual.custo;
+    if (ultimo === r.custo) continue;
+    alteracoes.push({ tabela: 'custos_romaneio', chave: `${r.data} | ${r.id}`, campos: [{ campo: 'custo_ultimo', antes: ultimo, depois: r.custo }] });
+    custosUltimo.push({ data: r.data, id_carga: r.id, custo_ultimo: r.custo, ultimo_lido_em: lidoEm });
+    leituras.push({ data: r.data, id_carga: r.id, custo: r.custo, lido_em: lidoEm });
+    if (r.custo !== atual.custo) {
+      custosAlterados++;
+      avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'informativo', mensagem: `Romaneio ${r.id} (${r.data}): o Fusion agora mostra R$ ${r.custo.toFixed(2)}; vale o valor da primeira leitura, R$ ${atual.custo.toFixed(2)}.` });
+    }
   }
-  const custos = { novos: custosNovos, alterados: custosGravar.length - custosNovos };
+  const custos = { novos: custosNovos.length, alterados: custosAlterados };
+
+  // Cabeçalho do romaneio: veículo, transportadora e equipe (só o que mudou, com antes/depois).
+  const comCabecalho = romaneios.filter((r) => r.cabecalho);
+  const cabecalhosGravar: Record<string, unknown>[] = [];
+  if (comCabecalho.length) {
+    // Transportadoras já vistas entre colchetes: base para reconhecer "PEY1F60 GALDENCIO" (sem colchete).
+    const descricoes: (string | null)[] = comCabecalho.map((r) => r.cabecalho!.veiculoDescricao);
+    for (let p = 0; ; p++) {
+      const { data, error } = await sb
+        .from('romaneios_fusion')
+        .select('veiculo_descricao')
+        .eq('transportadora_sem_colchete', false)
+        .not('transportadora', 'is', null)
+        .range(p * 1000, p * 1000 + 999);
+      if (error) throw new Error(error.message);
+      descricoes.push(...(data ?? []).map((x) => x.veiculo_descricao as string | null));
+      if ((data ?? []).length < 1000) break;
+    }
+    const conhecidas = transportadorasConhecidas(descricoes);
+    const ordenado = (o: Record<string, string> | null) => JSON.stringify(Object.entries(o ?? {}).sort());
+    const cabBanco = new Map<string, { veiculo: string | null; tipo: string | null; campos: Record<string, string> | null; transportadora: string | null }>();
+    await emLotes([...new Set(comCabecalho.map((r) => r.id))], 100, async (lote) => {
+      const { data, error } = await sb.from('romaneios_fusion').select('data,id_carga,veiculo_descricao,tipo_veiculo,campos_equipe,transportadora').in('id_carga', lote);
+      if (error) throw new Error(error.message);
+      for (const c of data ?? []) cabBanco.set(`${c.data}|${c.id_carga}`, { veiculo: c.veiculo_descricao, tipo: c.tipo_veiculo, campos: c.campos_equipe, transportadora: c.transportadora });
+    });
+    for (const r of comCabecalho) {
+      const cab = r.cabecalho!;
+      const t = lerRomaneio(cab, conhecidas);
+      const antes = cabBanco.get(`${r.data}|${r.id}`);
+      if (antes && antes.veiculo === cab.veiculoDescricao && antes.tipo === t.tipoVeiculo && antes.transportadora === t.transportadora && ordenado(antes.campos) === ordenado(cab.campos)) continue;
+      if (antes)
+        alteracoes.push({
+          tabela: 'romaneios_fusion',
+          chave: `${r.data} | ${r.id}`,
+          campos: [{ campo: 'cabecalho', antes: { veiculo: antes.veiculo, transportadora: antes.transportadora, equipe: antes.campos }, depois: { veiculo: cab.veiculoDescricao, transportadora: t.transportadora, equipe: cab.campos } }],
+        });
+      if (t.transportadoraSemColchete)
+        avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'informativo', mensagem: `Romaneio ${r.id} (${r.data}): transportadora ${t.transportadora} reconhecida sem colchete em "${cab.veiculoDescricao}".` });
+      cabecalhosGravar.push({
+        data: r.data,
+        id_carga: r.id,
+        veiculo_descricao: cab.veiculoDescricao,
+        placa: t.placa,
+        tipo_veiculo: t.tipoVeiculo,
+        transportadora: t.transportadora,
+        transportadora_sem_colchete: t.transportadoraSemColchete,
+        campos_equipe: cab.campos,
+        equipe: t.equipe.map((p) => ({ campo: p.campo, nome: p.nome, prefixo: p.prefixo, funcao: p.funcao, transportadora: p.transportadora, da_transportadora: p.daTransportadora })),
+        ajudantes: t.ajudantes,
+        ajudantes_da_transportadora: t.ajudantesDaTransportadora,
+      });
+    }
+  }
 
   const resultado = {
     lidas: linhas.length,
@@ -156,11 +238,12 @@ export async function importarRomaneios(
     removidas: remover.length,
     iguais,
     custos,
+    cabecalhos: cabecalhosGravar.length,
     clientesPreenchidos: preenchidos,
     avisos,
     importacaoId: null as number | null,
   };
-  if (args.previa || (!gravar.length && !remover.length && !custosGravar.length)) return resultado;
+  if (args.previa || (!gravar.length && !remover.length && !custosNovos.length && !custosUltimo.length && !cabecalhosGravar.length)) return resultado;
 
   const { data: imp, error: errImp } = await sb
     .from('importacoes')
@@ -169,7 +252,7 @@ export async function importarRomaneios(
       arquivo_nome: args.arquivoNome,
       usuario_id: args.usuarioId,
       linhas_lidas: linhas.length,
-      linhas_novas: novas + custosNovos,
+      linhas_novas: novas + custosNovos.length,
       linhas_atualizadas: alteracoes.length,
       linhas_rejeitadas: avisos.filter((a) => a.tipo === 'rejeitada').length,
       avisos,
@@ -185,11 +268,30 @@ export async function importarRomaneios(
       .upsert(lote.map((l) => ({ ...l, importacao_id: imp.id, atualizado_em: agora })), { onConflict: 'data,id_carga,pedido' });
     if (error) throw new Error(`Erro ao gravar pedidos: ${error.message}`);
   });
-  await emLotes(custosGravar, 500, async (lote) => {
+  await emLotes(custosNovos, 500, async (lote) => {
+    // ignoreDuplicates: se outra execução congelou o valor antes, o primeiro continua valendo.
     const { error } = await sb
       .from('custos_romaneio')
-      .upsert(lote.map((c) => ({ ...c, importacao_id: imp.id, atualizado_em: agora })), { onConflict: 'data,id_carga' });
+      .upsert(lote.map((c) => ({ ...c, importacao_id: imp.id, atualizado_em: agora })), { onConflict: 'data,id_carga', ignoreDuplicates: true });
     if (error) throw new Error(`Erro ao gravar custos: ${error.message}`);
+  });
+  for (const c of custosUltimo) {
+    const { error } = await sb
+      .from('custos_romaneio')
+      .update({ custo_ultimo: c.custo_ultimo, ultimo_lido_em: c.ultimo_lido_em, atualizado_em: agora })
+      .eq('data', c.data)
+      .eq('id_carga', c.id_carga);
+    if (error) throw new Error(`Erro ao gravar a última leitura do custo: ${error.message}`);
+  }
+  await emLotes(leituras, 500, async (lote) => {
+    const { error } = await sb.from('custos_romaneio_leituras').insert(lote.map((l) => ({ ...l, importacao_id: imp.id })));
+    if (error) throw new Error(`Erro ao gravar o histórico do custo: ${error.message}`);
+  });
+  await emLotes(cabecalhosGravar, 500, async (lote) => {
+    const { error } = await sb
+      .from('romaneios_fusion')
+      .upsert(lote.map((c) => ({ ...c, importacao_id: imp.id, atualizado_em: agora })), { onConflict: 'data,id_carga' });
+    if (error) throw new Error(`Erro ao gravar veículo e equipe do romaneio: ${error.message}`);
   });
   // Antes de remover, guarda a linha (código do cliente e valor da NF que saiu; regras 53 e 56).
   if (remover.length) {

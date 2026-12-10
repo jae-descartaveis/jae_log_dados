@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: '23 9 * * *' # 06:23 em São Paulo (fora da hora cheia: o GitHub atrasa menos)
     - cron: '13 13 * * *' # 10:13 em São Paulo
+    # Transportadoras (10/12/2026): o custo vale na 1ª leitura e o Fusion o altera quando o romaneio
+    # fecha, à noite. Leituras à tarde congelam o custo das rotas criadas depois das 10h antes do fechamento.
+    - cron: '13 16 * * *' # 13:13 em São Paulo
+    - cron: '13 19 * * *' # 16:13 em São Paulo
+    - cron: '13 22 * * *' # 19:13 em São Paulo
     - cron: '43 1 * * *' # 22:43 em São Paulo
   workflow_dispatch:
     inputs:

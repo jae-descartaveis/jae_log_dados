@@ -206,7 +206,7 @@ Tabela nova **`pedidos`** (migração 0008):
 
 Volume: ~550 linhas por dia, ~12 mil por mês. Insignificante para o banco.
 
-Tabela **`custos_romaneio`** (migração 0009, 19/11/2026): `data`, `id_carga` (chave das duas), `custo` ("CUSTO / FRETE" do relatório), `importacao_id`. Um valor por romaneio, gravado na mesma importação dos pedidos, só o que mudou, com antes/depois. O custo é o valor final da rota: não muda depois de emitido, e custos adicionais aparecem na planilha de custos diária (confirmado em 19/11/2026). Romaneios lidos antes de 19/11 ganham o custo na segunda passada: `npm run fusion -- --de ... --ate ... --so-custo`, que relê só os que não têm o custo e não mexe nos pedidos.
+Tabela **`custos_romaneio`** (migração 0009, 19/11/2026): `data`, `id_carga` (chave das duas), `custo` ("CUSTO / FRETE" do relatório), `importacao_id`. Um valor por romaneio, gravado na mesma importação dos pedidos, só o que mudou, com antes/depois. O custo é o valor final da rota: não muda depois de emitido, e custos adicionais aparecem na planilha de custos diária (confirmado em 19/11/2026). Romaneios lidos antes de 19/11 ganham o custo na segunda passada: `npm run fusion -- --de ... --ate ... --so-custo`, que relê só os que não têm o custo e não mexe nos pedidos. **Revisto em 10/12/2026:** o Fusion altera o custo quando o romaneio fecha, à noite; vale a primeira leitura, congelada (ver [TRANSPORTADORAS.md](TRANSPORTADORAS.md), migração 0050).
 
 ## B6. Regras de uso
 

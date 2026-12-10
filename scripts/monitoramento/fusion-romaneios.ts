@@ -37,6 +37,7 @@ import { createClient } from '@supabase/supabase-js';
 import puppeteer from 'puppeteer-core';
 import { planilhaDosDias } from '../../src/lib/monitoramento/google/planilha-diaria';
 import { importarRomaneios, type RomaneioLido } from '../../src/lib/monitoramento/importacao/fusion';
+import type { CabecalhoRomaneio } from '../../src/lib/monitoramento/regras/transportadora';
 import { lerPlanilha } from '../../src/lib/monitoramento/importacao/parser';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
@@ -64,10 +65,12 @@ interface Leitura {
   pagamentoLido?: boolean;
   /** "CUSTO / FRETE" do relatório (texto, ex.: "620,00"); ausente = lido antes de o robô ler o custo. */
   custo?: string;
+  /** Veículo, tipo e equipe do cabeçalho (desde 10/12/2026: transportadora e ajudantes). */
+  cabecalho?: CabecalhoRomaneio;
 }
 
-/** Lido antes de o robô ler custo ou código do cliente: falta completar. */
-const incompleto = (x: Leitura) => x.custo === undefined || !x.clienteLido || !x.pagamentoLido;
+/** Lido antes de o robô ler custo, código do cliente ou o cabeçalho (veículo e equipe): falta completar. */
+const incompleto = (x: Leitura) => x.custo === undefined || !x.clienteLido || !x.pagamentoLido || !x.cabecalho;
 
 const valor = (args: string[], nome: string) => {
   const i = args.indexOf(nome);
@@ -131,12 +134,24 @@ const EXTRAIR = `(() => {
     temRelatorio: /Romaneio/i.test(txt) && /Rela[cç][aã]o dos pedidos/i.test(txt),
     pedidosCabecalho: (txt.match(/(\\d+)\\s*Pedidos/) || [])[1] || '',
     custo: (txt.match(/CUSTO\\s*\\/\\s*FRETE\\s*:?\\s*R\\$\\s*([\\d.,]+)/i) || [])[1] || '',
+    cabecalho: (() => {
+      const linha = (re) => ((txt.match(re) || [])[1] || '').trim();
+      const campos = {};
+      const mot = linha(/^[ \\t]*Motorista:[ \\t]*(.*)$/m);
+      if (mot) campos.motorista = mot;
+      for (const m of txt.matchAll(/^[ \\t]*Ajudante[ \\t]*(\\d)[ \\t]*:[ \\t]*(.*)$/gm)) if (m[2].trim()) campos['ajudante' + m[1]] = m[2].trim();
+      return {
+        veiculoDescricao: linha(/^[ \\t]*Descri[çc][ãa]o Ve[íi]culo:[ \\t]*(.*)$/m) || null,
+        tipoVeiculo: linha(/^[ \\t]*Tipo do Ve[íi]culo:[ \\t]*(.*)$/m) || null,
+        campos,
+      };
+    })(),
     pedidos,
   };
 })()`;
 
 /** Arquivo do primeiro teste tinha todas as colunas: converte para o formato enxuto (sem dados de clientes). */
-function enxugar(salvas: Record<string, Leitura & { colunas?: string[]; cabecalho?: Record<string, string> }>) {
+function enxugar(salvas: Record<string, Leitura & { colunas?: string[] }>) {
   let convertidas = 0;
   for (const [id, x] of Object.entries(salvas)) {
     if (!x.colunas) continue;
@@ -149,7 +164,7 @@ function enxugar(salvas: Record<string, Leitura & { colunas?: string[]; cabecalh
       lidoEm: x.lidoEm,
       ok: x.ok,
       erro: x.erro,
-      pedidosCabecalho: x.cabecalho?.pedidos ?? '',
+      pedidosCabecalho: (x.cabecalho as unknown as Record<string, string> | undefined)?.pedidos ?? '',
       pedidos: linhas.map((p) => ({ ordem: p[ix('Ordem')] ?? '', pedido: p[ix('Pedido')] ?? '', nf: p[ix('NF')] ?? '', valor: p[ix('Valor Pedido')] ?? '' })),
     };
     convertidas++;
@@ -241,6 +256,8 @@ async function main() {
       data: x.data,
       pedidosCabecalho: x.pedidosCabecalho ? Number(x.pedidosCabecalho) : null,
       custo: x.custo ? numero(x.custo) : null,
+      lidoEm: x.lidoEm,
+      cabecalho: x.cabecalho,
       pedidos: (x.pedidos ?? []).map((p) => ({ ordem: p.ordem ? Number(p.ordem) : null, pedido: p.pedido.trim(), nf: p.nf.trim(), valor: numero(p.valor), cliente: p.cliente || null, pagamento: p.pagamento || null })),
     }));
   if (!romaneios.length) return;
@@ -248,7 +265,7 @@ async function main() {
   if (!perfis?.[0]) throw new Error('Nenhum admin ativo para registrar a importação.');
   const r = await importarRomaneios(sb, romaneios, { usuarioId: perfis[0].id, arquivoNome: `Fusion DMS romaneios ${de} a ${ate}`, previa });
   console.log(
-    `${previa ? '[PRÉVIA] ' : ''}Banco: ${romaneios.length} romaneio(s), ${r.lidas} pedido(s): ${r.novas} novo(s), ${r.alteradas} alterado(s), ${r.removidas} removido(s) (saíram do romaneio), ${r.iguais} igual(is) · custos: ${r.custos.novos} novo(s), ${r.custos.alterados} alterado(s) · código do cliente preenchido em ${r.clientesPreenchidos} pedido(s) · avisos: ${r.avisos.length}`,
+    `${previa ? '[PRÉVIA] ' : ''}Banco: ${romaneios.length} romaneio(s), ${r.lidas} pedido(s): ${r.novas} novo(s), ${r.alteradas} alterado(s), ${r.removidas} removido(s) (saíram do romaneio), ${r.iguais} igual(is) · custos: ${r.custos.novos} congelado(s) agora, ${r.custos.alterados} alterado(s) pelo Fusion (vale o congelado) · veículo/equipe: ${r.cabecalhos} gravado(s) · código do cliente preenchido em ${r.clientesPreenchidos} pedido(s) · avisos: ${r.avisos.length}`,
   );
   for (const a of r.avisos.filter((x) => x.tipo !== 'informativo').slice(0, 30)) console.log(`  aviso: ${a.mensagem}`);
   const foraDoBanco = r.avisos.filter((x) => x.tipo === 'informativo' && /sem operação no banco/.test(x.mensagem)).length;
@@ -274,7 +291,7 @@ async function lerFusion(fila: { id: string; data: string }[], salvas: Record<st
   });
   try {
     const page = (await browser.pages())[0] ?? (await browser.newPage());
-    type Extraido = { temRelatorio: boolean; pedidosCabecalho: string; custo: string; pedidos: PedidoTexto[] };
+    type Extraido = { temRelatorio: boolean; pedidosCabecalho: string; custo: string; cabecalho: CabecalhoRomaneio; pedidos: PedidoTexto[] };
     const ler = async (id: string) => {
       await page.goto(URL_RELATORIO(id), { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.waitForNetworkIdle({ idleTime: 500, timeout: 15000 }).catch(() => undefined);
@@ -310,7 +327,7 @@ async function lerFusion(fila: { id: string; data: string }[], salvas: Record<st
         // Leitura nova inteira, também na passada de complemento (--completar): a página já foi aberta, e a
         // leitura antiga do arquivo local pode estar desatualizada (o robô do GitHub pode ter removido pedidos
         // que saíram do romaneio depois). Romaneio lido sem nenhum pedido não remove nada do banco.
-        salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: true, pedidosCabecalho: r.pedidosCabecalho, custo: r.custo, clienteLido: true, pagamentoLido: true, pedidos: r.pedidos };
+        salvas[x.id] = { id: x.id, data: x.data, lidoEm: new Date().toISOString(), ok: true, pedidosCabecalho: r.pedidosCabecalho, custo: r.custo, cabecalho: r.cabecalho, clienteLido: true, pagamentoLido: true, pedidos: r.pedidos };
         if (r.pedidos.length) ok++;
         else vazios++;
       } catch (e) {

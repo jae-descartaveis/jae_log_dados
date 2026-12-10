@@ -21,7 +21,7 @@ Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com todos os sist
 | [docs/SUPABASE.md](docs/SUPABASE.md) | Conta, chaves e como aplicar migrações |
 | [docs/GOOGLE_SHEETS.md](docs/GOOGLE_SHEETS.md) | Conta de serviço do Google e compartilhamento das planilhas |
 | [docs/VERCEL.md](docs/VERCEL.md) | Publicação na Vercel |
-| [docs/monitoramento/](docs/monitoramento/) | Regras de negócio, comparativo, corte das 22h, relatórios PDF/Fusion, sincronização Google |
+| [docs/monitoramento/](docs/monitoramento/) | Regras de negócio, comparativo, corte das 22h, relatórios PDF/Fusion, sincronização Google, transportadoras (TRANSPORTADORAS.md: custo congelado, veículo e equipe do romaneio) |
 | [docs/compras/ESTRUTURA.md](docs/compras/ESTRUTURA.md) | O que já existe do Compras e o padrão dos próximos arquivos |
 | [docs/estoque/TELAS.md](docs/estoque/TELAS.md) | Telas e regras do Estoque (Picking, Aéreo, Mapa de pallets, Alerta de saldo, Consulta e Divergências) |
 | [docs/fiscal/TELAS.md](docs/fiscal/TELAS.md) | Telas e regras do Fiscal (Devoluções, Relatório de movimentação, sino) |
@@ -69,7 +69,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 ├── .env.example                   nomes das variáveis de ambiente
 ├── .github/workflows/             robôs agendados no GitHub (Monitoramento)
 │   ├── corte-22h.yml              22h: grava o dia (planilha diária, custos, vales, devoluções)
-│   ├── fusion-diario.yml          robô do Fusion (romaneios/pedidos) + devoluções
+│   ├── fusion-diario.yml          robô do Fusion (romaneios/pedidos, custo congelado, veículo e equipe) + devoluções
 │   ├── wms-agendamento.yml        robô do WMS (contagem das NFs do Agendamento, a cada 10 min)
 │   ├── compras-sig.yml            robô do SIG2000 → Compras (06:30 e 19:00, seg–sáb)
 │   ├── estoque-wms-mapa.yml       robô do WMS → Mapa de pallets (de hora em hora, 07h–19h, seg–sáb)
@@ -152,7 +152,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)`, `(compras)`,
 
 | Pasta | Arquivos |
 |---|---|
-| `regras/` (regras de negócio puras) | `config.ts` (parâmetros), `indicadores.ts` (eficiência, semáforo), `normalizacao.ts` (limpeza de texto), `rotas.ts` (unificação de rotas), `calendario.ts`, `vinculo.ts` (próprios × externos) |
+| `regras/` (regras de negócio puras) | `config.ts` (parâmetros), `indicadores.ts` (eficiência, semáforo), `normalizacao.ts` (limpeza de texto), `rotas.ts` (unificação de rotas), `calendario.ts`, `vinculo.ts` (próprios × externos), `transportadora.ts` (transportadora e equipe do cabeçalho do romaneio) |
 | `dados/` (leitura e agregação) | `fonte-banco.ts` (carrega o período do banco), `agregacoes.ts`, `filtros.ts`, `tipos.ts`, `ligacao.ts` (devolução ↔ operação), `reentregas.ts`, `conferencia-devolucoes.ts`, `vales.ts`, `ocorrencias.ts` (eficiência), `comparativo.ts` |
 | `importacao/` (porta única de dados) | `gravar.ts` (grava qualquer carga), `parser.ts` + `layout-planilha.ts` (planilha Excel), `ids-repetidos.ts`, `fusion.ts`, `custos.ts`, `vales.ts`, `ocorrencias.ts` |
 | `google/` (planilhas online) | `planilha-diaria.ts`, `planilha-devolucoes.ts`, `planilha-vales.ts`, `planilha-custos.ts`, `planilha-ocorrencias.ts` (aba OCORRENCIAS do SAC) |
