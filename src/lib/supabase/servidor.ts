@@ -40,7 +40,7 @@ export async function exigirAdmin(): Promise<UsuarioPortal> {
 }
 
 export type Papel = 'admin' | 'operador' | 'leitor';
-export type Sistema = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal';
+export type Sistema = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes';
 
 /** Usuário logado com perfil ativo, independente do sistema. */
 export interface UsuarioPortal {
@@ -67,7 +67,9 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
   if (!auth.user) return null;
   const colunas = 'nome, papel, ativo, administrador, acesso_monitoramento, papel_agendamento';
   const ler = (cols: string) => sb.from('perfis').select(cols).eq('id', auth.user!.id).maybeSingle();
-  let { data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal`);
+  let { data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal, papel_clientes`);
+  // Banco ainda sem a migração 0054 (Cadastro de Clientes): segue sem a coluna.
+  if (error && /papel_clientes/.test(error.message)) ({ data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal`));
   // Banco ainda sem a migração 0049 (Fiscal): segue sem a coluna.
   if (error && /papel_fiscal/.test(error.message)) ({ data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque`));
   // Banco ainda sem a migração 0043 (Estoque), 0034 (Compras) ou 0033 (Fiscal): segue sem a coluna nova em vez de tirar o acesso de todo mundo.
@@ -85,6 +87,7 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
     papel_compras?: string | null;
     papel_estoque?: string | null;
     papel_fiscal?: string | null;
+    papel_clientes?: string | null;
   } | null;
   if (!perfil || !perfil.ativo) return null;
   return {
@@ -99,6 +102,7 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
       compras: (perfil.papel_compras as Papel | null | undefined) ?? null,
       estoque: (perfil.papel_estoque as Papel | null | undefined) ?? null,
       fiscal: (perfil.papel_fiscal as Papel | null | undefined) ?? null,
+      clientes: (perfil.papel_clientes as Papel | null | undefined) ?? null,
     },
   };
 }
@@ -136,6 +140,13 @@ export async function usuarioFiscal(): Promise<Usuario | null> {
   const u = await usuarioPortal();
   if (!u || !u.papeis.fiscal) return null;
   return { ...u, papel: u.papeis.fiscal };
+}
+
+/** Usuário com acesso ao Cadastro de Clientes (11/12/2026). Papel: admin = Cadastro, operador = Vendedor, leitor = Consulta. */
+export async function usuarioClientes(): Promise<Usuario | null> {
+  const u = await usuarioPortal();
+  if (!u || !u.papeis.clientes) return null;
+  return { ...u, papel: u.papeis.clientes };
 }
 
 /**

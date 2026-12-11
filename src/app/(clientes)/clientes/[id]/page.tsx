@@ -1,0 +1,50 @@
+import { notFound, redirect } from 'next/navigation';
+import { DetalheSolicitacao } from '@/components/clientes/DetalheSolicitacao';
+import { Topo } from '@/components/comum/Topo';
+import { carregarBase, carregarDetalhe } from '@/lib/clientes/banco';
+import { codigo, perfilDe } from '@/lib/clientes/tipos';
+import { usuarioClientes } from '@/lib/supabase/servidor';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * Detalhe da solicitação: situação, ações do perfil, documentos, dados e histórico. ?enviada=1 e ?falhou=N vêm
+ * da Nova solicitação (resultado do envio dos anexos).
+ */
+export default async function PaginaSolicitacao({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ enviada?: string; falhou?: string; erro?: string }>;
+}) {
+  const usuario = await usuarioClientes();
+  if (!usuario) redirect('/inicio');
+  const [{ id }, q] = await Promise.all([params, searchParams]);
+  const base = await carregarBase();
+  const d = await carregarDetalhe(id, base.pessoas);
+  if (!d) notFound();
+  const sol = d.solicitacao;
+  const falhou = Number(q.falhou) || 0;
+  const aviso = falhou
+    ? { tipo: 'erro' as const, texto: `Solicitação ${codigo(sol.numero)} criada, mas ${falhou} arquivo(s) não foram enviados. Anexe de novo em Documentos. ${(q.erro ?? '').slice(0, 300)}` }
+    : q.enviada
+      ? { tipo: 'ok' as const, texto: `Solicitação ${codigo(sol.numero)} enviada ao cadastro.` }
+      : null;
+  return (
+    <>
+      <Topo usuario={usuario} ativo="cliSolicitacoes" sistema="clientes" />
+      <DetalheSolicitacao
+        sol={sol}
+        perfil={perfilDe(usuario.papel)}
+        euId={usuario.id}
+        parecer={d.parecer}
+        estados={d.estados}
+        arquivos={d.arquivos}
+        historico={d.historico}
+        docsDaLista={base.documentos.filter((x) => x.tipo === sol.tipo && x.ativo).map((x) => x.nome)}
+        aviso={aviso}
+      />
+    </>
+  );
+}

@@ -1,0 +1,247 @@
+// Testes do banco do Cadastro de Clientes (migração 0054) num Postgres em memória (PGlite), sem tocar no Supabase.
+// Imita só o necessário: papéis anon/authenticated, auth.users, auth.uid(), a tabela perfis do portal e o esquema storage.
+//
+//   npm install --no-save @electric-sql/pglite
+//   node scripts/clientes/testar-banco.mjs
+//
+// Veio do pacote entregue pelo Kaique (105 testes, mesmas regras do protótipo), adaptado aos nomes cli_ e ao acesso
+// por perfis.papel_clientes (admin = Cadastro, operador = Vendedor, leitor = Consulta).
+
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const aqui = dirname(fileURLToPath(import.meta.url));
+const migracao = (n) => readFileSync(join(aqui, '..', '..', 'supabase', 'migrations', n), 'utf8');
+const db = new PGlite();
+
+await db.exec(`
+  create role anon nologin; create role authenticated nologin;
+  create schema auth;
+  create table auth.users (id uuid primary key, email text);
+  create function auth.uid() returns uuid language sql stable
+    as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  create schema storage;
+  create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner_id text);
+  alter table storage.objects enable row level security;
+  create function storage.foldername(name text) returns text[] language sql immutable
+    as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+  grant usage on schema auth, storage, public to anon, authenticated;
+  grant select, insert, delete on storage.objects to authenticated;
+  -- O mínimo da tabela de perfis do portal (migrações 0001 e 0018).
+  create type papel_usuario as enum ('admin', 'operador', 'leitor');
+  create table public.perfis (id uuid primary key references auth.users (id), nome text not null, papel papel_usuario not null default 'leitor',
+    ativo boolean not null default true, administrador boolean not null default false);
+`);
+await db.exec(migracao('0054_clientes.sql'));
+
+const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
+const CARLA = '00000000-0000-4000-8000-00000000000c', DIR = '00000000-0000-4000-8000-00000000000d';
+const EX = '00000000-0000-4000-8000-00000000000e', FORA = '00000000-0000-4000-8000-00000000000f';
+await db.exec(`
+  insert into auth.users values ('${ANA}','ana@vend.com'), ('${BIA}','bia@vend.com'), ('${CARLA}','carla@jae.com'), ('${DIR}','dir@jae.com'), ('${EX}','ex@vend.com'), ('${FORA}','fora@jae.com');
+  insert into public.perfis (id, nome, papel_clientes, ativo) values
+    ('${ANA}','Ana Vendedora','operador',true), ('${BIA}','Bia Vendedora','operador',true),
+    ('${CARLA}','Carla Cadastro','admin',true), ('${DIR}','Diretor','leitor',true),
+    ('${EX}','Ex Vendedor','operador',false), ('${FORA}','Outro Sistema',null,true);
+`);
+
+let total = 0;
+const falhas = [];
+const ok = (cond, nome) => { total++; if (!cond) falhas.push(nome); };
+const igual = (a, b, nome) => ok(a === b, `${nome} (esperado ${String(b)}, veio ${String(a)})`);
+
+// Roda um SQL como um usuário logado (papel authenticated + auth.uid()). uid nulo = visitante sem login (anon).
+async function como(uid, sql, params = []) {
+  await db.exec(`set role ${uid ? 'authenticated' : 'anon'}; select set_config('request.jwt.claim.sub', '${uid || ''}', false);`);
+  try { return { ok: true, linhas: (await db.query(sql, params)).rows }; }
+  catch (e) { return { ok: false, erro: e.message }; }
+  finally { await db.exec('reset role'); }
+}
+const admin = async (sql, params = []) => (await db.query(sql, params)).rows;
+const sol = async (uid, id) => (await como(uid, 'select * from cli_solicitacoes where id = $1', [id])).linhas?.[0];
+
+// --- validação de documento
+const valido = async (t, d) => (await admin('select public.cli_doc_valido($1, $2) v', [t, d]))[0].v;
+ok(await valido('PJ', '11222333000181'), 'CNPJ válido');
+ok(!(await valido('PJ', '11222333000182')), 'CNPJ com dígito errado');
+ok(!(await valido('PJ', '00000000000000')), 'CNPJ repetido');
+ok(await valido('PJ', '12ABC34501DE35'), 'CNPJ alfanumérico válido');
+ok(await valido('PF', '52998224725'), 'CPF válido');
+ok(!(await valido('PF', '52998224724')), 'CPF com dígito errado');
+igual((await admin('select public.cli_moeda(1234567.5) m'))[0].m, 'R$ 1.234.567,50', 'formato de moeda');
+
+// --- criação
+const base = { tipo: 'PJ', doc: '11.222.333/0001-81', razao: 'Mercado Boa Vista Ltda', cidade: 'Rio de Janeiro/RJ', limite_solicitado: 5000, condicao_solicitada: '28 dias' };
+const criar = (uid, p) => como(uid, 'select public.cli_criar_solicitacao($1::jsonb) id', [JSON.stringify(p)]);
+igual((await criar(null, base)).ok, false, 'visitante sem login não cria');
+igual((await criar(EX, base)).ok, false, 'usuário inativo não cria');
+igual((await criar(DIR, base)).ok, false, 'perfil consulta não cria');
+ok(/CNPJ inválido/.test((await criar(ANA, { ...base, doc: '123' })).erro), 'CNPJ inválido barra');
+ok(/limite/.test((await criar(ANA, { ...base, limite_solicitado: null })).erro), 'sem limite barra');
+ok(/Valor inválido/.test((await criar(ANA, { ...base, limite_solicitado: 'abc' })).erro), 'limite não numérico barra');
+const r1 = await criar(ANA, base);
+igual(r1.ok, true, 'vendedor cria');
+const S1 = r1.linhas[0].id;
+let s = await sol(ANA, S1);
+igual(s.numero, 1, 'numeração começa em 1');
+igual(s.etapa, 'recebida', 'etapa inicial');
+igual(s.doc, '11222333000181', 'CNPJ guardado só com números');
+igual((await admin('select public.cli_codigo(1) c'))[0].c, 'CAD-0001', 'código CAD-0001');
+let avisos = await admin('select * from cli_avisos order by id');
+igual(avisos.length, 1, 'aviso de solicitação nova enfileirado');
+igual(avisos[0].destinatarios.join(), 'carla@jae.com', 'aviso vai para o perfil cadastro');
+ok(/Já existe a solicitação CAD-0001/.test((await criar(BIA, base)).erro), 'CNPJ com solicitação em andamento barra duplicidade');
+const r2 = await criar(CARLA, { tipo: 'PF', doc: '529.982.247-25', razao: 'João da Silva', cidade: 'Niterói/RJ', limite_solicitado: 800, vendedor_id: BIA });
+igual(r2.ok, true, 'cadastro cria em nome do vendedor');
+const S2 = r2.linhas[0].id;
+igual((await sol(CARLA, S2)).vendedor_id, BIA, 'vendedor da solicitação é o indicado');
+
+// --- visibilidade (RLS)
+const conta = async (uid, tabela) => (await como(uid, `select count(*)::int n from ${tabela}`)).linhas?.[0].n;
+igual(await conta(ANA, 'cli_solicitacoes'), 1, 'vendedor vê só as suas');
+igual(await conta(BIA, 'cli_solicitacoes'), 1, 'outro vendedor vê só a criada em seu nome');
+igual(await conta(CARLA, 'cli_solicitacoes'), 2, 'cadastro vê todas');
+igual(await conta(DIR, 'cli_solicitacoes'), 2, 'consulta vê todas');
+igual(await conta(EX, 'cli_solicitacoes'), 0, 'inativo não vê nada');
+igual((await como(null, 'select count(*) from cli_solicitacoes')).ok, false, 'visitante sem login não lê a tabela');
+igual((await como(ANA, 'select count(*) from cli_avisos')).ok, false, 'ninguém lê a fila de avisos pelo navegador');
+igual((await como(ANA, `update cli_solicitacoes set etapa = 'aprovada', limite_aprovado = 99999 where id = $1`, [S1])).ok, false, 'vendedor não altera a tabela direto');
+igual((await como(CARLA, `update cli_solicitacoes set etapa = 'aprovada' where id = $1`, [S1])).ok, false, 'nem o cadastro altera a tabela direto');
+igual((await como(ANA, `insert into cli_historico (solicitacao_id, autor_id, autor_nome, perfil, evento) values ($1, $2, 'x', 'cadastro', 'x')`, [S1, ANA])).ok, false, 'ninguém forja histórico');
+igual((await como(ANA, 'select public._cli_emails_cadastro()')).ok, false, 'funções internas não são chamáveis');
+igual(await conta(ANA, 'cli_historico'), 1, 'vendedor vê o histórico só das suas');
+
+// --- arquivos
+const arq = (uid, id, doc, nome, caminho, tam = 1000) => como(uid, 'select public.cli_registrar_arquivo($1, $2, $3, $4, $5) id', [id, doc, nome, caminho, tam]);
+ok(/Tipo de arquivo/.test((await arq(ANA, S1, 'Cartão CNPJ', 'virus.exe', `${S1}/a.exe`)).erro), 'extensão não aceita');
+ok(/não encontrada/.test((await arq(BIA, S1, 'Cartão CNPJ', 'c.pdf', `${S1}/b.pdf`)).erro), 'não anexa em solicitação de outro');
+igual((await arq(DIR, S1, 'Cartão CNPJ', 'c.pdf', `${S1}/c.pdf`)).ok, false, 'consulta não anexa');
+ok(/10 MB/.test((await arq(ANA, S1, 'Cartão CNPJ', 'c.pdf', `${S1}/d.pdf`, 11 * 1024 * 1024)).erro), 'arquivo grande barra');
+ok(/Caminho/.test((await arq(ANA, S1, 'Cartão CNPJ', 'c.pdf', `${S2}/e.pdf`)).erro), 'caminho de outra solicitação barra');
+igual((await arq(ANA, S1, 'Cartão CNPJ', '../../cartao cnpj.pdf', `${S1}/f.pdf`)).ok, true, 'vendedor registra arquivo');
+let arqs = (await como(ANA, 'select * from cli_arquivos where solicitacao_id = $1 order by enviado_em', [S1])).linhas;
+ok(!/[\\/]/.test(arqs[0].nome), 'nome do arquivo sem barras');
+const estadoDoc = async (id, nome) => (await admin('select estado from cli_solicitacao_documentos where solicitacao_id = $1 and nome = $2', [id, nome]))[0]?.estado;
+igual(await estadoDoc(S1, 'Cartão CNPJ'), 'recebido', 'documento fica como enviado');
+await arq(ANA, S1, 'Documento inventado', 'foto.JPG', `${S1}/g.jpg`);
+igual((await admin(`select documento from cli_arquivos where caminho = $1`, [`${S1}/g.jpg`]))[0].documento, 'Outros documentos', 'documento fora da lista vai para Outros');
+
+// --- storage (políticas)
+const subir = (uid, nome) => como(uid, `insert into storage.objects (bucket_id, name) values ('clientes-documentos', $1)`, [nome]);
+igual((await subir(ANA, `${S1}/x.pdf`)).ok, true, 'vendedor envia ao bucket na própria solicitação');
+igual((await subir(BIA, `${S1}/y.pdf`)).ok, false, 'vendedor não envia ao bucket na solicitação de outro');
+igual((await subir(DIR, `${S1}/z.pdf`)).ok, false, 'consulta não envia ao bucket');
+igual((await subir(ANA, `solto.pdf`)).ok, false, 'arquivo fora de pasta de solicitação barra');
+igual((await como(ANA, 'select count(*)::int n from storage.objects')).linhas[0].n, 0, 'vendedor não baixa arquivos');
+igual((await como(CARLA, 'select count(*)::int n from storage.objects')).linhas[0].n, 1, 'cadastro baixa arquivos');
+
+// --- fluxo
+const rpc = (uid, fn, ...args) => como(uid, `select public.cli_${fn}(${args.map((_, i) => '$' + (i + 1)).join(', ')})`, args);
+igual((await rpc(ANA, 'aprovar', S1, 99999)).ok, false, 'vendedor não aprova');
+igual((await rpc(DIR, 'aprovar', S1, 99999)).ok, false, 'consulta não aprova');
+igual((await rpc(ANA, 'marcar_documento', S1, 'Cartão CNPJ', 'ok')).ok, false, 'vendedor não confere documento');
+igual((await rpc(ANA, 'responder_pendencia', S1, 'x')).ok, false, 'responder só quando há pendência');
+igual((await rpc(CARLA, 'iniciar_analise', S1)).ok, true, 'iniciar análise');
+s = await sol(CARLA, S1);
+igual(s.etapa, 'em_analise', 'etapa em análise');
+igual(s.responsavel_id, CARLA, 'responsável definido');
+igual((await rpc(CARLA, 'iniciar_analise', S1)).ok, false, 'não inicia duas vezes');
+await rpc(CARLA, 'marcar_documento', S1, 'Cartão CNPJ', 'ok');
+igual(await estadoDoc(S1, 'Cartão CNPJ'), 'ok', 'cadastro confere documento');
+await arq(ANA, S1, 'Cartão CNPJ', 'outro.pdf', `${S1}/h.pdf`);
+igual(await estadoDoc(S1, 'Cartão CNPJ'), 'ok', 'novo envio não desfaz a conferência');
+await rpc(CARLA, 'marcar_documento', S1, 'Referências comerciais', 'na');
+await rpc(CARLA, 'marcar_documento', S1, 'Referências comerciais', 'falta');
+igual(await estadoDoc(S1, 'Referências comerciais'), undefined, 'voltar para falta remove a marcação');
+await admin('delete from cli_avisos');
+ok(/Descreva/.test((await rpc(CARLA, 'pedir_documentos', S1, ' ')).erro), 'pedir exige texto');
+igual((await rpc(CARLA, 'pedir_documentos', S1, 'Falta o contrato social.')).ok, true, 'pedir documentos');
+igual((await sol(ANA, S1)).etapa, 'aguardando_documentos', 'etapa aguardando documentos');
+igual((await sol(ANA, S1)).pendencia, 'Falta o contrato social.', 'vendedor vê a pendência');
+igual((await admin('select destinatarios from cli_avisos'))[0].destinatarios.join(), 'ana@vend.com', 'vendedor avisado da pendência');
+await admin('delete from cli_avisos');
+igual((await rpc(ANA, 'responder_pendencia', S1, 'Anexei.')).ok, true, 'vendedor responde');
+s = await sol(ANA, S1);
+igual(s.etapa, 'em_analise', 'resposta devolve para análise');
+igual(s.pendencia, '', 'pendência limpa');
+igual((await admin('select destinatarios from cli_avisos'))[0].destinatarios.join(), 'carla@jae.com', 'responsável avisado da resposta');
+igual((await rpc(CARLA, 'marcar_cadastrado', S1, '123')).ok, false, 'não lança no SIG antes de aprovar');
+igual((await rpc(CARLA, 'aprovar', S1, null)).ok, false, 'aprovar exige limite');
+igual((await rpc(CARLA, 'aprovar', S1, -1)).ok, false, 'limite negativo barra');
+igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', 'Serasa ok.')).ok, true, 'aprovar');
+s = await sol(ANA, S1);
+igual(s.etapa, 'aprovada', 'etapa aprovada');
+igual(Number(s.limite_aprovado), 3000, 'vendedor vê o limite aprovado');
+igual(await conta(ANA, 'cli_pareceres'), 0, 'vendedor não vê o parecer interno');
+igual(await conta(CARLA, 'cli_pareceres'), 1, 'cadastro vê o parecer');
+igual(await conta(DIR, 'cli_pareceres'), 1, 'consulta vê o parecer');
+igual((await rpc(CARLA, 'recusar', S1, 'x')).ok, false, 'não recusa depois de aprovada');
+igual((await arq(ANA, S1, 'Cartão CNPJ', 'x.pdf', `${S1}/i.pdf`)).ok, false, 'vendedor não anexa depois de decidida');
+igual((await arq(CARLA, S1, 'Cartão CNPJ', 'x.pdf', `${S1}/j.pdf`)).ok, true, 'cadastro ainda anexa em aprovada');
+igual((await rpc(CARLA, 'marcar_cadastrado', S1, '45210')).ok, true, 'cadastrada no SIG');
+s = await sol(ANA, S1);
+igual(s.etapa, 'cadastrada_sig', 'etapa cadastrada no SIG');
+igual(s.codigo_sig, '45210', 'código do SIG');
+igual((await rpc(CARLA, 'reabrir', S1, 'x')).ok, false, 'não reabre depois de cadastrada');
+igual((await rpc(CARLA, 'marcar_documento', S1, 'Cartão CNPJ', 'na')).ok, false, 'não marca documento depois de cadastrada');
+const r3 = await criar(BIA, base);
+igual(r3.ok, true, 'CNPJ já concluído pode ter nova solicitação');
+
+igual((await rpc(CARLA, 'recusar', S2, 'Restrição no CPF.')).ok, true, 'recusar direto da etapa recebida');
+igual((await sol(BIA, S2)).motivo_recusa, 'Restrição no CPF.', 'vendedor vê o motivo');
+igual((await rpc(CARLA, 'reabrir', S2, 'Cliente regularizou.')).ok, true, 'reabrir');
+s = await sol(CARLA, S2);
+igual(s.etapa, 'em_analise', 'reaberta volta para análise');
+igual(s.decidida_em, null, 'reabrir limpa a decisão');
+igual((await rpc(DIR, 'comentar', S2, 'Acompanhar.')).ok, true, 'consulta pode comentar');
+igual((await rpc(ANA, 'comentar', S2, 'x')).ok, false, 'vendedor não comenta na solicitação de outro');
+ok((await conta(CARLA, 'cli_historico')) >= 12, 'histórico registra os eventos');
+
+// Reabrir quando o CNPJ já tem outra solicitação em andamento
+await rpc(CARLA, 'recusar', r3.linhas[0].id, 'teste');
+const r4 = await criar(ANA, base);
+ok(/Já existe outra solicitação/.test((await rpc(CARLA, 'reabrir', r3.linhas[0].id, 'x')).erro), 'reabrir barra se o CNPJ já tem outra em andamento');
+igual(r4.ok, true, 'recusada libera o CNPJ para nova solicitação');
+
+// --- bloqueio na hora
+await admin(`update perfis set ativo = false where id = $1`, [ANA]);
+igual(await conta(ANA, 'cli_solicitacoes'), 0, 'usuário desativado perde a leitura na hora');
+igual((await rpc(ANA, 'comentar', S1, 'x')).ok, false, 'usuário desativado perde as ações na hora');
+
+// --- configuração
+igual((await como(CARLA, `update cli_config set valor = '3' where chave = 'dias_alerta_parada'`)).ok, true, 'cadastro altera a configuração');
+igual((await admin(`select valor from cli_config where chave = 'dias_alerta_parada'`))[0].valor, '3', 'configuração gravada');
+await como(BIA, `update cli_config set valor = '9' where chave = 'dias_alerta_parada'`);
+igual((await admin(`select valor from cli_config where chave = 'dias_alerta_parada'`))[0].valor, '3', 'vendedor não altera a configuração');
+igual((await como(CARLA, `insert into cli_documentos_exigidos (tipo, nome, ordem) values ('PJ', 'Balanço', 8)`)).ok, true, 'cadastro mantém a lista de documentos');
+igual((await como(BIA, `insert into cli_documentos_exigidos (tipo, nome, ordem) values ('PJ', 'Outro', 9)`)).ok, false, 'vendedor não mexe na lista de documentos');
+
+// --- adaptação ao portal (perfis.papel_clientes)
+igual(await conta(FORA, 'cli_solicitacoes'), 0, 'usuário do portal sem acesso ao módulo não vê nada');
+igual((await criar(FORA, { ...base, doc: '45723174000110' })).ok, false, 'usuário sem acesso ao módulo não cria');
+igual((await como(FORA, 'select count(*)::int n from public.cli_pessoas()')).linhas[0].n, 0, 'sem acesso não lista as pessoas');
+const pessoas = (await como(CARLA, 'select * from public.cli_pessoas()')).linhas;
+igual(pessoas.length, 3, 'lista de pessoas traz só os ativos com acesso (a Ana foi desativada acima)');
+igual(pessoas.find((p) => p.id === BIA)?.perfil, 'vendedor', 'operador aparece como vendedor');
+igual(pessoas.find((p) => p.id === DIR)?.perfil, 'consulta', 'leitor aparece como consulta');
+igual((await admin('select enviado_por_nome from cli_arquivos order by enviado_em limit 1'))[0].enviado_por_nome, 'Ana Vendedora', 'arquivo guarda o nome de quem enviou');
+igual((await criar(CARLA, { ...base, doc: '45723174000110', vendedor_id: DIR })).ok, false, 'cadastro não abre em nome de quem não é vendedor');
+await admin(`update perfis set papel_clientes = 'leitor' where id = $1`, [BIA]);
+igual((await criar(BIA, { ...base, doc: '45723174000110' })).ok, false, 'trocar o papel vale na hora');
+await admin(`update perfis set papel_clientes = 'operador' where id = $1`, [BIA]);
+const r5 = await criar(BIA, { ...base, doc: '45723174000110' });
+const S5 = r5.linhas[0].id;
+await como(BIA, `insert into storage.objects (bucket_id, name, owner_id) values ('clientes-documentos', $1, $2)`, [`${S5}/orfao.pdf`, BIA]);
+await como(BIA, `insert into storage.objects (bucket_id, name, owner_id) values ('clientes-documentos', $1, $2)`, [`${S5}/registrado.pdf`, BIA]);
+await arq(BIA, S5, 'Cartão CNPJ', 'cartao.pdf', `${S5}/registrado.pdf`);
+await como(CARLA, `delete from storage.objects where name = $1`, [`${S5}/orfao.pdf`]);
+igual((await admin('select count(*)::int n from storage.objects where name = $1', [`${S5}/orfao.pdf`]))[0].n, 1, 'outro usuário não apaga o arquivo');
+await como(BIA, `delete from storage.objects where name like $1`, [`${S5}/%`]);
+igual((await admin('select count(*)::int n from storage.objects where name = $1', [`${S5}/orfao.pdf`]))[0].n, 0, 'quem enviou apaga o arquivo não registrado');
+igual((await admin('select count(*)::int n from storage.objects where name = $1', [`${S5}/registrado.pdf`]))[0].n, 1, 'arquivo registrado não pode ser apagado');
+
+console.log(`Testes: ${total - falhas.length} de ${total} passaram.` + (falhas.length ? '\nFALHAS:\n- ' + falhas.join('\n- ') : ''));
+process.exit(falhas.length ? 1 : 0);

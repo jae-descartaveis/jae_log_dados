@@ -1,4 +1,4 @@
-import { Apps, Box, Compare, DataTable, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Layers, Logout, Printer, Return, Search, Settings, Upload, UserAdmin, UserAvatar, WarningAlt } from '@carbon/icons-react';
+import { Add, Apps, Box, Compare, DataTable, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Layers, Logout, Printer, Return, Search, Settings, Upload, UserAdmin, UserAvatar, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
@@ -10,12 +10,13 @@ import s from './topo.module.css';
 const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
+const PERFIL_CLIENTES: Record<Papel, string> = { admin: 'Cadastro', operador: 'Vendedor', leitor: 'Consulta' };
 
-type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'fsDevolucoes' | 'fsMovimentacao';
+type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'fsDevolucoes' | 'fsMovimentacao' | 'cliSolicitacoes' | 'cliNova' | 'cliPainel' | 'cliParametros';
 type Area = Sistema | 'portal';
 
-const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', portal: 'Sistemas de Logística JAE' };
-const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', compras: '/compras', estoque: '/estoque/picking', fiscal: '/fiscal/devolucoes', portal: '/inicio' };
+const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes', portal: 'Sistemas de Logística JAE' };
+const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', compras: '/compras', estoque: '/estoque/picking', fiscal: '/fiscal/devolucoes', clientes: '/clientes', portal: '/inicio' };
 
 interface Item {
   id: Secao;
@@ -74,6 +75,14 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'fsDevolucoes', href: '/fiscal/devolucoes', rotulo: 'Devoluções', Icone: Return, visivel: true },
       { id: 'fsMovimentacao', href: '/fiscal/movimentacao', rotulo: 'Movimentação', titulo: 'Relatório de movimentação', Icone: DocumentSigned, visivel: true },
     ];
+  // Cadastro de Clientes (11/12/2026): admin = Cadastro, operador = Vendedor, leitor = Consulta.
+  if (area === 'clientes')
+    return [
+      { id: 'cliSolicitacoes', href: '/clientes', rotulo: 'Solicitações', Icone: DataTable, visivel: true },
+      { id: 'cliNova', href: '/clientes/nova', rotulo: 'Nova solicitação', Icone: Add, visivel: papel === 'admin' || papel === 'operador' },
+      { id: 'cliPainel', href: '/clientes/painel', rotulo: 'Painel', Icone: Dashboard, visivel: papel === 'admin' || papel === 'leitor' },
+      { id: 'cliParametros', href: '/clientes/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' },
+    ];
   return [
     { id: 'sistemas', href: '/inicio', rotulo: 'Sistemas', Icone: Apps, visivel: true },
     { id: 'usuarios', href: '/admin/usuarios', rotulo: 'Usuários', Icone: UserAdmin, visivel: usuario.administrador },
@@ -96,7 +105,8 @@ export function Topo({
   sistema?: Area;
 }) {
   const papel = sistema === 'portal' ? null : usuario.papeis[sistema];
-  const legenda = papel ? NOME_PAPEL[papel] : usuario.administrador ? 'Administrador' : 'Usuário';
+  // No Cadastro de Clientes o papel aparece com o nome do perfil do módulo.
+  const legenda = papel && sistema === 'clientes' ? PERFIL_CLIENTES[papel] : papel ? NOME_PAPEL[papel] : usuario.administrador ? 'Administrador' : 'Usuário';
   return (
     <header className={s.topo} data-nao-imprimir>
       <div className={s.marca}>

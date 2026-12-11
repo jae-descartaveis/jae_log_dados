@@ -10,8 +10,9 @@ export const dynamic = 'force-dynamic';
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
-// Ordem do grid (09/12/2026): Monitoramento, Estoque, Agendamento; embaixo Compras e Fiscal (10/12/2026; Vendas entra depois).
-const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; capa: string }[] = [
+// Ordem do grid (09/12/2026): Monitoramento, Estoque, Agendamento; embaixo Compras, Fiscal (10/12/2026) e Cadastro de Clientes (11/12/2026).
+// capa null = ainda sem ilustração: mostra uma capa provisória com o nome do sistema.
+const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; capa: string | null }[] = [
   {
     id: 'monitoramento',
     nome: 'Monitoramento',
@@ -47,6 +48,13 @@ const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; ca
     href: '/fiscal/devolucoes',
     capa: '/sistemas/fiscal.webp',
   },
+  {
+    id: 'clientes',
+    nome: 'Cadastro de Clientes',
+    descricao: 'Solicitação de cadastro de cliente pelo vendedor, com documentos, análise e limite de crédito pelo setor de cadastro, até o cliente entrar no SIG.',
+    href: '/clientes',
+    capa: null,
+  },
 ];
 
 /**
@@ -70,8 +78,14 @@ export default async function PaginaInicio() {
             const papel = usuario.papeis[x.id];
             const conteudo = (
               <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={x.capa} alt="" className={s.capa} />
+                {x.capa ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={x.capa} alt="" className={s.capa} />
+                ) : (
+                  <div className={`${s.capa} ${s.capaProvisoria}`} aria-hidden>
+                    {x.nome}
+                  </div>
+                )}
                 <div className={s.corpo}>
                   <div className={s.nomeLinha}>
                     <h2 className={s.nome}>{x.nome}</h2>

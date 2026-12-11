@@ -1,0 +1,509 @@
+'use client';
+
+import { ArrowLeft, Attachment } from '@carbon/icons-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
+import { abrirArquivo, executarAcao, type TipoAcao } from '@/app/(clientes)/clientes/acoes';
+import { CampoMoeda } from '@/components/comum/CampoMoeda';
+import { chamarAcao } from '@/lib/comum/acaoServidor';
+import { enviarArquivos } from '@/lib/clientes/enviarArquivos';
+import {
+  EXTENSOES,
+  NOME_ESTADO_DOC,
+  NOME_ETAPA,
+  NOME_PERFIL,
+  OUTROS,
+  codigo,
+  dataHora,
+  emAberto,
+  fmtDoc,
+  lerMoeda,
+  moeda,
+  type Arquivo,
+  type EstadoDocumento,
+  type EventoHistorico,
+  type Perfil,
+  type Solicitacao,
+} from '@/lib/clientes/tipos';
+import s from './clientes.module.css';
+
+const ACEITOS = EXTENSOES.map((e) => `.${e}`).join(',');
+const ESTADOS: EstadoDocumento[] = ['falta', 'recebido', 'ok', 'na'];
+
+type Form = 'aprovar' | 'pedir' | 'recusar' | 'cadastrado' | 'reabrir' | 'responder' | null;
+
+/** Executa uma ação do fluxo e recarrega a página; devolve o erro (vazio se deu certo). */
+function useAcao(id: string) {
+  const router = useRouter();
+  const [pendente, iniciar] = useTransition();
+  const [ocupado, setOcupado] = useState(false);
+  const rodar = async (a: TipoAcao): Promise<string> => {
+    setOcupado(true);
+    try {
+      const r = await chamarAcao(() => executarAcao(id, a));
+      if (!r.ok) return r.erro;
+      iniciar(() => router.refresh());
+      return '';
+    } catch (e) {
+      return e instanceof Error ? e.message : 'Erro inesperado.';
+    } finally {
+      setOcupado(false);
+    }
+  };
+  return { rodar, ocupado: ocupado || pendente };
+}
+
+export function DetalheSolicitacao({
+  sol,
+  perfil,
+  euId,
+  parecer,
+  estados,
+  arquivos,
+  historico,
+  docsDaLista,
+  aviso,
+}: {
+  sol: Solicitacao;
+  perfil: Perfil;
+  euId: string;
+  parecer: string;
+  estados: Record<string, EstadoDocumento>;
+  arquivos: Arquivo[];
+  historico: EventoHistorico[];
+  /** Documentos ativos da lista exigida para o tipo do cliente. */
+  docsDaLista: string[];
+  aviso: { tipo: 'ok' | 'erro'; texto: string } | null;
+}) {
+  const cad = perfil === 'cadastro';
+  const vend = perfil === 'vendedor';
+  const aberta = emAberto(sol.etapa);
+  // Lista do tipo + o que já tem marcação ou arquivo com outro nome (ex.: documento tirado da lista depois) + Outros.
+  const nomes = [...docsDaLista];
+  for (const n of [...Object.keys(estados), ...arquivos.map((a) => a.documento)]) if (n !== OUTROS && !nomes.includes(n)) nomes.push(n);
+  const naoConferidos = nomes.filter((n) => estados[n] !== 'ok' && estados[n] !== 'na').length;
+
+  return (
+    <div className={s.pagina}>
+      <Link href="/clientes" className={s.voltar}>
+        <ArrowLeft size={16} /> Voltar para as solicitações
+      </Link>
+      {aviso && <div className={aviso.tipo === 'ok' ? s.ok : s.erro}>{aviso.texto}</div>}
+
+      <section className={s.bloco}>
+        <div className={s.cabDetalhe}>
+          <div>
+            <div className={s.codigo}>
+              {codigo(sol.numero)} · {sol.tipo === 'PF' ? 'Pessoa física' : 'Empresa'}
+            </div>
+            <h1 className={s.nomeCliente}>{sol.razao}</h1>
+            <div className={s.sub}>
+              <span className="mono">{fmtDoc(sol.doc)}</span>
+              {sol.fantasia ? ` · ${sol.fantasia}` : ''} · {sol.cidade}
+            </div>
+          </div>
+          <span className={s.etapa} data-etapa={sol.etapa}>
+            {NOME_ETAPA[sol.etapa]}
+          </span>
+        </div>
+        {sol.etapa === 'aguardando_documentos' && (
+          <div className={s.faixa} data-tom="amarelo">
+            <b>O cadastro pediu:</b>
+            {sol.pendencia}
+          </div>
+        )}
+        {(sol.etapa === 'aprovada' || sol.etapa === 'cadastrada_sig') && (
+          <div className={s.faixa} data-tom="verde">
+            <b>
+              Limite de crédito aprovado: {moeda(sol.limiteAprovado)}
+              {sol.limiteAprovado === 0 ? ' (venda só à vista)' : ''}
+              {sol.condicaoAprovada ? ` · ${sol.condicaoAprovada}` : ''}
+            </b>
+            {sol.etapa === 'cadastrada_sig' ? `Cliente no SIG com o código ${sol.codigoSig}, liberado para pedido.` : 'Aguardando o lançamento do cliente no SIG.'}
+          </div>
+        )}
+        {sol.etapa === 'recusada' && (
+          <div className={s.faixa} data-tom="vermelho">
+            <b>Cadastro recusado</b>
+            {sol.motivoRecusa}
+          </div>
+        )}
+      </section>
+
+      <div className={s.colunas}>
+        <div className={s.pilha}>
+          <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} />
+          <Documentos sol={sol} cad={cad} vend={vend} aberta={aberta} podeAbrir={!vend} nomes={nomes} estados={estados} arquivos={arquivos} />
+          <section className={s.bloco}>
+            <h2 className={s.blocoTitulo}>Dados da solicitação</h2>
+            <dl className={s.dados}>
+              <Dado rot="Vendedor" val={sol.vendedor} />
+              <Dado rot="Aberta em" val={dataHora(sol.criadaEm)} />
+              <Dado rot="Responsável no cadastro" val={sol.responsavel || 'Ainda sem responsável'} />
+              <Dado rot="Limite solicitado" val={moeda(sol.limiteSolicitado)} />
+              <Dado rot="Condição de pagamento solicitada" val={sol.condicaoSolicitada} />
+              <Dado rot="Compra mensal prevista" val={sol.compraMensal === null ? '' : moeda(sol.compraMensal)} />
+              <Dado rot="Ramo de atividade" val={sol.ramo} />
+              <Dado rot="Contato" val={sol.contato} />
+              <Dado rot="Telefone" val={sol.telefone} />
+              <Dado rot="E-mail do cliente" val={sol.emailCliente} />
+              <Dado rot="Decidida em" val={sol.decididaEm ? `${dataHora(sol.decididaEm)} por ${sol.decididaPor}` : ''} />
+              <Dado rot="Cadastrada no SIG em" val={sol.cadastradaEm ? dataHora(sol.cadastradaEm) : ''} />
+              <Dado rot="Observações do vendedor" val={sol.observacoes} cheio />
+              {!vend && <Dado rot="Parecer interno do cadastro (o vendedor não vê)" val={parecer} cheio />}
+            </dl>
+          </section>
+        </div>
+        <Historico sol={sol} historico={historico} />
+      </div>
+    </div>
+  );
+}
+
+function Dado({ rot, val, cheio }: { rot: string; val: string; cheio?: boolean }) {
+  if (!val) return null;
+  return (
+    <div className={cheio ? s.cheio : undefined}>
+      <dt>{rot}</dt>
+      <dd>{val}</dd>
+    </div>
+  );
+}
+
+function Acoes({ sol, cad, vend, aberta, euId, naoConferidos }: { sol: Solicitacao; cad: boolean; vend: boolean; aberta: boolean; euId: string; naoConferidos: number }) {
+  const { rodar, ocupado } = useAcao(sol.id);
+  const [form, setForm] = useState<Form>(null);
+  const [erro, setErro] = useState('');
+  const abrir = (f: Form) => (setForm(f), setErro(''));
+  const executar = async (a: TipoAcao) => {
+    setErro('');
+    const e = await rodar(a);
+    if (e) setErro(e);
+    else setForm(null);
+  };
+
+  const botoes: React.ReactNode[] = [];
+  if (vend && sol.etapa === 'aguardando_documentos')
+    botoes.push(
+      <button key="resp" type="button" className={s.botaoPrim} onClick={() => abrir('responder')}>
+        Responder ao cadastro
+      </button>,
+    );
+  if (cad) {
+    if (sol.etapa === 'recebida')
+      botoes.push(
+        <button key="ini" type="button" className={s.botaoPrim} disabled={ocupado} onClick={() => executar({ tipo: 'iniciar' })}>
+          Iniciar análise
+        </button>,
+      );
+    if (aberta) {
+      botoes.push(
+        <button key="apr" type="button" className={sol.etapa === 'recebida' ? s.botao : s.botaoPrim} onClick={() => abrir('aprovar')}>
+          Aprovar e definir limite
+        </button>,
+        <button key="ped" type="button" className={s.botao} onClick={() => abrir('pedir')}>
+          Pedir documentos ou correção
+        </button>,
+      );
+      if (sol.responsavelId !== euId && sol.etapa !== 'recebida')
+        botoes.push(
+          <button key="ass" type="button" className={s.botao} disabled={ocupado} onClick={() => executar({ tipo: 'assumir' })}>
+            Assumir esta solicitação
+          </button>,
+        );
+      botoes.push(
+        <button key="rec" type="button" className={s.botaoPerigo} onClick={() => abrir('recusar')}>
+          Recusar
+        </button>,
+      );
+    }
+    if (sol.etapa === 'aprovada')
+      botoes.push(
+        <button key="sig" type="button" className={s.botaoPrim} onClick={() => abrir('cadastrado')}>
+          Marcar como cadastrado no SIG
+        </button>,
+      );
+    if (sol.etapa === 'aprovada' || sol.etapa === 'recusada')
+      botoes.push(
+        <button key="rea" type="button" className={s.botao} onClick={() => abrir('reabrir')}>
+          Reabrir análise
+        </button>,
+      );
+  }
+  if (!botoes.length) return null;
+
+  return (
+    <section className={s.bloco}>
+      <h2 className={s.blocoTitulo}>{vend ? 'Responder a pendência' : 'Ações do cadastro'}</h2>
+      {vend && <p className={s.sub} style={{ marginBottom: 10 }}>Anexe o que falta em Documentos, logo abaixo, e depois avise o cadastro por aqui.</p>}
+      <div className={s.acoes}>{botoes}</div>
+      {form && (
+        <FormAcao
+          key={form}
+          form={form}
+          sol={sol}
+          naoConferidos={naoConferidos}
+          ocupado={ocupado}
+          erro={erro}
+          setErro={setErro}
+          cancelar={() => abrir(null)}
+          executar={executar}
+        />
+      )}
+      {!form && erro && <div className={s.erro} style={{ marginTop: 10 }}>{erro}</div>}
+    </section>
+  );
+}
+
+const TEXTOS: Record<Exclude<Form, null | 'aprovar' | 'cadastrado'>, { titulo: string; dica: string; botao: string }> = {
+  pedir: { titulo: 'O que o vendedor precisa enviar ou corrigir?', dica: 'Ex.: Falta a última alteração do contrato social. O comprovante de endereço está ilegível.', botao: 'Enviar ao vendedor' },
+  responder: { titulo: 'O que foi enviado ou corrigido?', dica: 'Ex.: Anexei o contrato social atualizado e o comprovante de endereço.', botao: 'Enviar resposta' },
+  recusar: { titulo: 'Motivo da recusa', dica: 'O vendedor vai ver este motivo.', botao: 'Recusar cadastro' },
+  reabrir: { titulo: 'Reabrir análise', dica: 'Por que a solicitação está sendo reaberta? A decisão anterior é apagada.', botao: 'Reabrir' },
+};
+
+function FormAcao({
+  form,
+  sol,
+  naoConferidos,
+  ocupado,
+  erro,
+  setErro,
+  cancelar,
+  executar,
+}: {
+  form: Exclude<Form, null>;
+  sol: Solicitacao;
+  naoConferidos: number;
+  ocupado: boolean;
+  erro: string;
+  setErro: (e: string) => void;
+  cancelar: () => void;
+  executar: (a: TipoAcao) => void;
+}) {
+  function enviar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const v = (k: string) => String(f.get(k) ?? '');
+    if (form === 'aprovar') {
+      const limite = lerMoeda(v('limite'));
+      if (limite === null || Number.isNaN(limite)) return setErro('Informe o limite aprovado (use 0,00 para venda só à vista).');
+      return executar({ tipo: 'aprovar', limite, condicao: v('condicao'), parecer: v('parecer') });
+    }
+    if (form === 'cadastrado') return executar({ tipo: 'cadastrado', codigoSig: v('codigo') });
+    return executar({ tipo: form, texto: v('texto') });
+  }
+
+  return (
+    <form className={s.formAcao} onSubmit={enviar} noValidate>
+      {form === 'aprovar' ? (
+        <>
+          <strong>Aprovar cadastro</strong>
+          {naoConferidos > 0 && (
+            <div className={s.aviso}>
+              Atenção: {naoConferidos} documento{naoConferidos === 1 ? '' : 's'} ainda não conferido{naoConferidos === 1 ? '' : 's'}.
+            </div>
+          )}
+          <div className={s.grade2}>
+            <label className={s.campo}>
+              Limite de crédito aprovado (R$)
+              <CampoMoeda name="limite" valor={sol.limiteSolicitado} autoFocus />
+            </label>
+            <label className={s.campo}>
+              Condição de pagamento aprovada
+              <input name="condicao" defaultValue={sol.condicaoSolicitada} maxLength={80} placeholder="Ex.: 28 dias, boleto" />
+            </label>
+          </div>
+          <label className={s.campo}>
+            <span>
+              Parecer interno <span className={s.opc}>(opcional; o vendedor não vê)</span>
+            </span>
+            <textarea name="parecer" maxLength={1500} />
+          </label>
+        </>
+      ) : form === 'cadastrado' ? (
+        <label className={s.campo}>
+          Código do cliente no SIG
+          <input name="codigo" inputMode="numeric" maxLength={20} placeholder="Ex.: 12345" autoFocus className="mono" />
+        </label>
+      ) : (
+        <label className={s.campo}>
+          {TEXTOS[form].titulo}
+          <textarea name="texto" maxLength={1500} placeholder={TEXTOS[form].dica} autoFocus />
+        </label>
+      )}
+      {erro && <div className={s.erro}>{erro}</div>}
+      <div className={s.acoes}>
+        <button type="submit" className={form === 'recusar' ? s.botaoPerigo : s.botaoPrim} disabled={ocupado}>
+          {form === 'aprovar' ? 'Aprovar' : form === 'cadastrado' ? 'Confirmar' : TEXTOS[form].botao}
+        </button>
+        <button type="button" className={s.botao} onClick={cancelar}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Documentos({
+  sol,
+  cad,
+  vend,
+  aberta,
+  podeAbrir,
+  nomes,
+  estados,
+  arquivos,
+}: {
+  sol: Solicitacao;
+  cad: boolean;
+  vend: boolean;
+  aberta: boolean;
+  podeAbrir: boolean;
+  nomes: string[];
+  estados: Record<string, EstadoDocumento>;
+  arquivos: Arquivo[];
+}) {
+  const router = useRouter();
+  const { rodar, ocupado } = useAcao(sol.id);
+  const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro' | 'aviso'; texto: string } | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const podeEnviar = (vend && aberta) || (cad && (aberta || sol.etapa === 'aprovada'));
+  const podeMarcar = cad && sol.etapa !== 'recusada' && sol.etapa !== 'cadastrada_sig';
+  const conferidos = nomes.filter((n) => estados[n] === 'ok' || estados[n] === 'na').length;
+
+  async function anexar(doc: string, lista: FileList | null) {
+    if (!lista?.length) return;
+    setEnviando(true);
+    const itens = Array.from(lista).map((arquivo) => ({ documento: doc, arquivo }));
+    const r = await enviarArquivos(sol.id, itens, (t) => setMsg({ tipo: 'aviso', texto: t }));
+    setEnviando(false);
+    if (r.erro) setMsg({ tipo: 'erro', texto: r.erro + (r.feitos ? ` (${r.feitos} arquivo(s) já enviados.)` : '') });
+    else setMsg({ tipo: 'ok', texto: `${r.feitos} arquivo${r.feitos === 1 ? ' enviado' : 's enviados'}.` });
+    router.refresh();
+  }
+
+  async function marcar(nome: string, estado: EstadoDocumento) {
+    setMsg(null);
+    const e = await rodar({ tipo: 'documento', nome, estado });
+    if (e) setMsg({ tipo: 'erro', texto: e });
+  }
+
+  async function abrir(caminho: string) {
+    const r = await chamarAcao(() => abrirArquivo(caminho));
+    if (r.ok) window.open(r.url, '_blank', 'noopener');
+    else setMsg({ tipo: 'erro', texto: r.erro });
+  }
+
+  return (
+    <section className={s.bloco}>
+      <h2 className={s.blocoTitulo}>
+        <span>Documentos</span>
+        <span>
+          {conferidos} de {nomes.length} conferidos
+        </span>
+      </h2>
+      {vend && arquivos.length > 0 && <p className={s.sub} style={{ marginBottom: 8 }}>Você vê o nome dos arquivos enviados; quem abre é o setor de cadastro.</p>}
+      {[...nomes, OUTROS].map((nome) => {
+        const arqs = arquivos.filter((a) => a.documento === nome);
+        const outros = nome === OUTROS;
+        if (outros && !arqs.length && !podeEnviar) return null;
+        const estado = estados[nome] ?? 'falta';
+        return (
+          <div key={nome} className={s.doc}>
+            <span className={s.docNome}>{nome}</span>
+            <div className={s.docCtl}>
+              {!outros &&
+                (podeMarcar ? (
+                  <select className={s.selectMini} value={estado} disabled={ocupado} onChange={(e) => marcar(nome, e.target.value as EstadoDocumento)} aria-label={`Situação de ${nome}`}>
+                    {ESTADOS.map((e) => (
+                      <option key={e} value={e}>
+                        {NOME_ESTADO_DOC[e]}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className={s.estadoDoc} data-estado={estado}>
+                    {NOME_ESTADO_DOC[estado]}
+                  </span>
+                ))}
+              {podeEnviar && (
+                <label className={`${s.botao} ${s.mini}`} aria-disabled={enviando}>
+                  <Attachment size={14} /> Anexar
+                  <input type="file" multiple accept={ACEITOS} hidden disabled={enviando} onChange={(e) => (anexar(nome, e.target.files), (e.target.value = ''))} />
+                </label>
+              )}
+            </div>
+            {arqs.length > 0 && (
+              <ul className={s.docArquivos}>
+                {arqs.map((a) => (
+                  <li key={a.id}>
+                    {podeAbrir ? (
+                      <button type="button" className={s.linkArquivo} onClick={() => abrir(a.caminho)}>
+                        {a.nome}
+                      </button>
+                    ) : (
+                      a.nome
+                    )}{' '}
+                    · {a.enviadoPor} · {dataHora(a.enviadoEm)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+      {msg && (
+        <div className={msg.tipo === 'ok' ? s.ok : msg.tipo === 'aviso' ? s.aviso : s.erro} style={{ marginTop: 10 }}>
+          {msg.texto}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Historico({ sol, historico }: { sol: Solicitacao; historico: EventoHistorico[] }) {
+  const { rodar, ocupado } = useAcao(sol.id);
+  const [texto, setTexto] = useState('');
+  const [erro, setErro] = useState('');
+  async function comentar(e: React.FormEvent) {
+    e.preventDefault();
+    setErro('');
+    const r = await rodar({ tipo: 'comentar', texto });
+    if (r) setErro(r);
+    else setTexto('');
+  }
+  return (
+    <section className={s.bloco}>
+      <h2 className={s.blocoTitulo}>Histórico</h2>
+      <ul className={s.historico}>
+        {historico.map((h) => (
+          <li key={h.id}>
+            <strong>{h.evento}</strong>
+            {h.detalhe && <div className={s.detalhe}>{h.detalhe}</div>}
+            <div className={s.quem}>
+              {h.autor} ({NOME_PERFIL[h.perfil]}) · {dataHora(h.em)}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={comentar} className={s.form} style={{ gap: 8 }}>
+        <textarea
+          className={s.texto}
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          maxLength={1500}
+          placeholder="Escreva um comentário. Fica no histórico e a outra parte é avisada."
+          aria-label="Comentário"
+        />
+        {erro && <div className={s.erro}>{erro}</div>}
+        <div>
+          <button type="submit" className={s.botao} disabled={ocupado}>
+            Comentar
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}

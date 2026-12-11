@@ -1,0 +1,175 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { BUCKET, type EstadoDocumento } from '@/lib/clientes/tipos';
+import { supabaseServidor, usuarioClientes } from '@/lib/supabase/servidor';
+
+/**
+ * Ações do Cadastro de Clientes. Cada uma chama a função do banco (cli_*), que confere perfil, etapa e dados,
+ * grava o histórico e enfileira o aviso por e-mail. Erro de regra volta do banco já em português.
+ */
+
+export type Resposta = { ok: true; mensagem?: string; id?: string } | { ok: false; erro: string };
+
+const SEM_ACESSO: Resposta = { ok: false, erro: 'Seu usuário não tem acesso ao Cadastro de Clientes.' };
+const falha = (e: unknown): Resposta => ({ ok: false, erro: e instanceof Error ? e.message : 'Erro inesperado.' });
+
+async function chamar(fn: string, args: Record<string, unknown>): Promise<Resposta> {
+  if (!(await usuarioClientes())) return SEM_ACESSO;
+  const { data, error } = await (await supabaseServidor()).rpc(fn, args);
+  if (error) return { ok: false, erro: error.message };
+  revalidatePath('/clientes', 'layout');
+  return { ok: true, id: typeof data === 'string' ? data : undefined };
+}
+
+export interface DadosNova {
+  tipo: 'PJ' | 'PF';
+  doc: string;
+  razao: string;
+  fantasia: string;
+  cidade: string;
+  ramo: string;
+  contato: string;
+  telefone: string;
+  email_cliente: string;
+  limite_solicitado: number;
+  compra_mensal: number | null;
+  condicao_solicitada: string;
+  observacoes: string;
+  /** Só o cadastro, ao abrir em nome de um vendedor. */
+  vendedor_id: string;
+}
+
+export async function criarSolicitacao(dados: DadosNova): Promise<Resposta> {
+  try {
+    return await chamar('cli_criar_solicitacao', { p: dados });
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+export type TipoAcao =
+  | { tipo: 'iniciar' }
+  | { tipo: 'assumir' }
+  | { tipo: 'pedir'; texto: string }
+  | { tipo: 'responder'; texto: string }
+  | { tipo: 'aprovar'; limite: number; condicao: string; parecer: string }
+  | { tipo: 'recusar'; texto: string }
+  | { tipo: 'cadastrado'; codigoSig: string }
+  | { tipo: 'reabrir'; texto: string }
+  | { tipo: 'comentar'; texto: string }
+  | { tipo: 'documento'; nome: string; estado: EstadoDocumento };
+
+export async function executarAcao(id: string, a: TipoAcao): Promise<Resposta> {
+  try {
+    const p_id = id;
+    switch (a.tipo) {
+      case 'iniciar':
+        return await chamar('cli_iniciar_analise', { p_id });
+      case 'assumir':
+        return await chamar('cli_assumir', { p_id });
+      case 'pedir':
+        return await chamar('cli_pedir_documentos', { p_id, p_texto: a.texto });
+      case 'responder':
+        return await chamar('cli_responder_pendencia', { p_id, p_texto: a.texto });
+      case 'aprovar':
+        return await chamar('cli_aprovar', { p_id, p_limite: a.limite, p_condicao: a.condicao, p_parecer: a.parecer });
+      case 'recusar':
+        return await chamar('cli_recusar', { p_id, p_motivo: a.texto });
+      case 'cadastrado':
+        return await chamar('cli_marcar_cadastrado', { p_id, p_codigo_sig: a.codigoSig });
+      case 'reabrir':
+        return await chamar('cli_reabrir', { p_id, p_motivo: a.texto });
+      case 'comentar':
+        return await chamar('cli_comentar', { p_id, p_texto: a.texto });
+      case 'documento':
+        return await chamar('cli_marcar_documento', { p_id, p_nome: a.nome, p_estado: a.estado });
+    }
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+/** Endereço temporário (2 min) para abrir um arquivo. O bucket é privado; o Storage só libera para cadastro e consulta. */
+export async function abrirArquivo(caminho: string): Promise<{ ok: true; url: string } | { ok: false; erro: string }> {
+  try {
+    if (!(await usuarioClientes())) return SEM_ACESSO as { ok: false; erro: string };
+    const { data, error } = await (await supabaseServidor()).storage.from(BUCKET).createSignedUrl(caminho, 120);
+    if (error || !data) return { ok: false, erro: 'Não foi possível abrir o arquivo. Só o setor de cadastro e a consulta abrem os documentos.' };
+    return { ok: true, url: data.signedUrl };
+  } catch (e) {
+    return falha(e) as { ok: false; erro: string };
+  }
+}
+
+// ---------- Parâmetros (só o perfil Cadastro; o RLS do banco confere) ----------
+
+async function exigirCadastro(): Promise<Resposta | null> {
+  const u = await usuarioClientes();
+  if (!u) return SEM_ACESSO;
+  if (u.papel !== 'admin') return { ok: false, erro: 'Só o setor de cadastro altera os parâmetros.' };
+  return null;
+}
+
+/** Grava a linha e confere que o banco aceitou (o RLS recusa sem erro, só não grava). */
+async function gravou(r: { error: { message: string } | null; data: unknown[] | null }, mensagem: string): Promise<Resposta> {
+  if (r.error) return { ok: false, erro: /duplicate|unique/i.test(r.error.message) ? 'Esse documento já está na lista.' : r.error.message };
+  if (!r.data?.length) return { ok: false, erro: 'Nada foi gravado. Confira se o seu perfil é Cadastro.' };
+  revalidatePath('/clientes', 'layout');
+  return { ok: true, mensagem };
+}
+
+export async function adicionarDocumento(tipo: 'PJ' | 'PF', nome: string): Promise<Resposta> {
+  try {
+    const neg = await exigirCadastro();
+    if (neg) return neg;
+    const n = nome.trim().replace(/\s+/g, ' ');
+    if (n.length < 2 || n.length > 80) return { ok: false, erro: 'O nome do documento deve ter de 2 a 80 caracteres.' };
+    if (n.toLowerCase() === 'outros documentos') return { ok: false, erro: '"Outros documentos" já existe em toda solicitação.' };
+    const sb = await supabaseServidor();
+    const { data: ult } = await sb.from('cli_documentos_exigidos').select('ordem').eq('tipo', tipo).order('ordem', { ascending: false }).limit(1);
+    const ordem = (Number(ult?.[0]?.ordem) || 0) + 1;
+    return gravou(await sb.from('cli_documentos_exigidos').insert({ tipo, nome: n, ordem }).select('id'), `Documento "${n}" incluído.`);
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+export async function alterarDocumento(id: number, campos: { nome?: string; ativo?: boolean; ordem?: number }): Promise<Resposta> {
+  try {
+    const neg = await exigirCadastro();
+    if (neg) return neg;
+    const c: Record<string, unknown> = {};
+    if (campos.nome !== undefined) {
+      const n = campos.nome.trim().replace(/\s+/g, ' ');
+      if (n.length < 2 || n.length > 80) return { ok: false, erro: 'O nome do documento deve ter de 2 a 80 caracteres.' };
+      c.nome = n;
+    }
+    if (campos.ativo !== undefined) c.ativo = campos.ativo;
+    if (campos.ordem !== undefined) c.ordem = campos.ordem;
+    const sb = await supabaseServidor();
+    return gravou(await sb.from('cli_documentos_exigidos').update(c).eq('id', id).select('id'), 'Lista de documentos atualizada.');
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+export async function salvarConfig(diasAlerta: number, emailsCadastro: string): Promise<Resposta> {
+  try {
+    const neg = await exigirCadastro();
+    if (neg) return neg;
+    if (!Number.isInteger(diasAlerta) || diasAlerta < 1 || diasAlerta > 60) return { ok: false, erro: 'Dias para parada: de 1 a 60.' };
+    const emails = emailsCadastro
+      .split(/[,;\s]+/)
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    const invalido = emails.find((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    if (invalido) return { ok: false, erro: `E-mail inválido: ${invalido}` };
+    const sb = await supabaseServidor();
+    const r1 = await sb.from('cli_config').update({ valor: String(diasAlerta) }).eq('chave', 'dias_alerta_parada').select('chave');
+    if (r1.error || !r1.data?.length) return gravou(r1, '');
+    return gravou(await sb.from('cli_config').update({ valor: emails.join(', ') }).eq('chave', 'emails_cadastro').select('chave'), 'Parâmetros salvos.');
+  } catch (e) {
+    return falha(e);
+  }
+}

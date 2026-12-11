@@ -1,0 +1,155 @@
+/**
+ * Cadastro de Clientes (11/12/2026): tipos, rótulos e formatação usados nas telas (servidor e navegador).
+ * A regra de negócio mora no banco (migração 0054, funções cli_*); aqui fica só o que a tela precisa mostrar.
+ * Regras completas em docs/clientes/ESPECIFICACAO.md.
+ */
+import type { Papel } from '@/lib/supabase/servidor';
+
+/** Perfil dentro do módulo. No portal é o papel no sistema: admin = Cadastro, operador = Vendedor, leitor = Consulta. */
+export type Perfil = 'vendedor' | 'cadastro' | 'consulta';
+export const perfilDe = (p: Papel): Perfil => (p === 'admin' ? 'cadastro' : p === 'operador' ? 'vendedor' : 'consulta');
+export const NOME_PERFIL: Record<Perfil, string> = { vendedor: 'Vendedor', cadastro: 'Cadastro', consulta: 'Consulta' };
+
+export type Etapa = 'recebida' | 'em_analise' | 'aguardando_documentos' | 'aprovada' | 'cadastrada_sig' | 'recusada';
+export const ETAPAS: Etapa[] = ['recebida', 'em_analise', 'aguardando_documentos', 'aprovada', 'cadastrada_sig', 'recusada'];
+export const NOME_ETAPA: Record<Etapa, string> = {
+  recebida: 'Recebida',
+  em_analise: 'Em análise',
+  aguardando_documentos: 'Aguardando documentos',
+  aprovada: 'Aprovada',
+  cadastrada_sig: 'Cadastrada no SIG',
+  recusada: 'Recusada',
+};
+/** "Em aberto" = ninguém decidiu ainda. */
+export const ABERTAS: Etapa[] = ['recebida', 'em_analise', 'aguardando_documentos'];
+export const emAberto = (e: Etapa) => ABERTAS.includes(e);
+
+export type EstadoDocumento = 'falta' | 'recebido' | 'ok' | 'na';
+export const NOME_ESTADO_DOC: Record<EstadoDocumento, string> = { falta: 'Falta', recebido: 'Enviado, a conferir', ok: 'Conferido', na: 'Não se aplica' };
+
+export const OUTROS = 'Outros documentos';
+export const EXTENSOES = ['pdf', 'jpg', 'jpeg', 'png', 'heic', 'doc', 'docx', 'xls', 'xlsx'];
+export const MAX_MB = 10;
+export const BUCKET = 'clientes-documentos';
+/** Tipo do arquivo pelo nome (o navegador às vezes não informa, ex.: HEIC do iPhone no Windows). */
+export const MIME: Record<string, string> = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  heic: 'image/heic',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+export const extensao = (nome: string) => (nome.match(/\.([A-Za-z0-9]+)$/)?.[1] ?? '').toLowerCase();
+
+/** Problema do arquivo antes de enviar ("" = pode enviar). Mesma regra do banco (cli_registrar_arquivo). */
+export function problemaArquivo(a: File): string {
+  if (!EXTENSOES.includes(extensao(a.name))) return `"${a.name}": tipo não aceito. Envie PDF, imagem (JPG/PNG), Word ou Excel.`;
+  if (!a.size) return `"${a.name}" está vazio.`;
+  if (a.size > MAX_MB * 1024 * 1024) return `"${a.name}" tem mais de ${MAX_MB} MB.`;
+  return '';
+}
+
+export interface Pessoa {
+  id: string;
+  nome: string;
+  perfil: Perfil;
+}
+
+/** Uma solicitação como as telas usam (linha de cli_solicitacoes + nomes). */
+export interface Solicitacao {
+  id: string;
+  numero: number;
+  etapa: Etapa;
+  vendedorId: string;
+  vendedor: string;
+  tipo: 'PJ' | 'PF';
+  doc: string;
+  razao: string;
+  fantasia: string;
+  cidade: string;
+  contato: string;
+  telefone: string;
+  emailCliente: string;
+  ramo: string;
+  limiteSolicitado: number;
+  condicaoSolicitada: string;
+  compraMensal: number | null;
+  observacoes: string;
+  responsavelId: string | null;
+  responsavel: string;
+  pendencia: string;
+  limiteAprovado: number | null;
+  condicaoAprovada: string;
+  motivoRecusa: string;
+  decididaEm: string | null;
+  decididaPor: string;
+  codigoSig: string;
+  cadastradaEm: string | null;
+  criadaEm: string;
+  atualizadaEm: string;
+}
+
+export interface Arquivo {
+  id: string;
+  documento: string;
+  nome: string;
+  caminho: string;
+  tamanho: number;
+  enviadoPor: string;
+  enviadoEm: string;
+}
+
+export interface EventoHistorico {
+  id: number;
+  autor: string;
+  perfil: Perfil;
+  evento: string;
+  detalhe: string;
+  em: string;
+}
+
+export interface DocumentoExigido {
+  id: number;
+  tipo: 'PJ' | 'PF';
+  nome: string;
+  ordem: number;
+  ativo: boolean;
+}
+
+export const codigo = (numero: number) => `CAD-${String(numero).padStart(4, '0')}`;
+
+/** CNPJ/CPF guardado só com letras e números → formato de leitura. */
+export function fmtDoc(d: string) {
+  if (d.length === 14) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
+  if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+  return d;
+}
+
+const MOEDA = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+export const moeda = (v: number | null | undefined) => (v === null || v === undefined ? '-' : MOEDA.format(v));
+
+/** "1.234,56" (CampoMoeda) → 1234.56; vazio → null. */
+export function lerMoeda(texto: string): number | null {
+  const s = texto.replace(/R\$|\s/g, '');
+  if (!s) return null;
+  const n = Number(s.replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : NaN;
+}
+
+const FUSO = 'America/Sao_Paulo';
+export const dataHora = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+export const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: FUSO }) : '-');
+
+const DIA = 86_400_000;
+export const diasDesde = (iso: string, agora = Date.now()) => Math.floor((agora - new Date(iso).getTime()) / DIA);
+export function haQuanto(iso: string, agora = Date.now()) {
+  const d = diasDesde(iso, agora);
+  return d <= 0 ? 'hoje' : d === 1 ? 'há 1 dia' : `há ${d} dias`;
+}
+/** Em aberto e sem movimentação há `diasAlerta` dias ou mais. */
+export const parada = (s: Solicitacao, diasAlerta: number, agora = Date.now()) => emAberto(s.etapa) && diasDesde(s.atualizadaEm, agora) >= diasAlerta;

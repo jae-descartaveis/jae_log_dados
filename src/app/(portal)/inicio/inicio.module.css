@@ -46,6 +46,20 @@
   object-fit: cover;
   border-bottom: 1px solid var(--borda);
 }
+/* Capa provisória (sistema ainda sem ilustração): fundo da marca e o nome, sem gradiente. */
+.capaProvisoria {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--teal-900);
+  color: #fff;
+  font-size: 30px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.15;
+  border-top: 3px solid var(--jae-teal);
+}
 .corpo {
   padding: 12px 16px 16px;
   display: flex;

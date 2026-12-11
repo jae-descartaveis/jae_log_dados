@@ -1,0 +1,155 @@
+# Cadastro de Clientes: especificação
+
+Sexto sistema do portal JAE Dados, criado em 11/12/2026. Pedido do Kaique; **dono do processo: setor de cadastro** (financeiro, supervisora Luciene), que aprova, define o limite de crédito e valida o sistema antes do piloto.
+
+**Problema:** o pedido de cadastro de cliente chegava por e-mail, com a documentação, sem fila, prazo nem histórico. **Agora:** o vendedor abre a solicitação no sistema com os documentos e o cadastro conduz a análise até o cliente entrar no SIG.
+
+Origem: pacote entregue pelo Kaique em 11/12/2026 (especificação, banco com 105 testes, protótipo em Apps Script). O pacote previa um projeto separado; foi encaixado no JAE Dados (resposta do Kaique: "pode colocar tudo dentro do JAE Dados"). As regras de negócio são as do pacote; o que mudou foi só o encaixe, descrito no item 11. Onde houver diferença entre este texto e o banco, vale o banco ([0054_clientes.sql](../../supabase/migrations/0054_clientes.sql)).
+
+## 1. Perfis
+
+O acesso é dado na tela **Usuários**, como nos outros sistemas, pela coluna "Clientes". O papel do portal tem nome próprio neste sistema:
+
+| Papel no portal | Perfil no módulo | Quem é | Vê | Faz |
+|---|---|---|---|---|
+| Administrador | **Cadastro** | Setor de cadastro | Todas | Tudo do fluxo: analisa, confere documentos, pede o que falta, aprova, recusa, marca o lançamento no SIG, reabre. Pode abrir solicitação em nome de um vendedor. Mantém a lista de documentos (Parâmetros) |
+| Operador | **Vendedor** | Vendedores | Só as próprias | Abre solicitação, anexa documentos, responde pendência, comenta |
+| Leitor | **Consulta** | Gerência, diretoria | Todas + Painel | Só comenta |
+
+- Usuário inativo, ou com o papel tirado, perde o acesso na hora (leitura e ações), mesmo com a tela aberta.
+- O login é o do portal (e-mail e senha). Os vendedores precisam de usuário no portal, criado na tela Usuários.
+- A migração dá o perfil Cadastro a quem já é administrador de usuários, para poder configurar.
+
+## 2. Etapas
+
+```
+recebida ──► em_analise ──► aprovada ──► cadastrada_sig
+    │            │  ▲           │
+    │            ▼  │           └──► (reabrir) ──► em_analise
+    │   aguardando_documentos
+    │            │
+    └────────────┴──► recusada ──► (reabrir) ──► em_analise
+```
+
+| Etapa (banco) | Nome na tela | Significado |
+|---|---|---|
+| `recebida` | Recebida | Vendedor abriu; ninguém do cadastro pegou ainda |
+| `em_analise` | Em análise | Tem responsável no cadastro |
+| `aguardando_documentos` | Aguardando documentos | O cadastro pediu algo; a bola está com o vendedor |
+| `aprovada` | Aprovada | Limite definido; falta lançar o cliente no SIG |
+| `cadastrada_sig` | Cadastrada no SIG | Cliente no SIG, liberado para pedido. Etapa final |
+| `recusada` | Recusada | Com motivo visível ao vendedor |
+
+"Em aberto" = `recebida`, `em_analise` e `aguardando_documentos`.
+
+## 3. Ações
+
+Cada ação é uma função do banco. Todas gravam uma linha no histórico; as marcadas enfileiram e-mail.
+
+| Função | Quem | Quando pode | Efeito | E-mail para |
+|---|---|---|---|---|
+| `cli_criar_solicitacao(p jsonb)` | vendedor, cadastro | Sempre | Cria em `recebida` | Cadastro |
+| `cli_registrar_arquivo(id, documento, nome, caminho, tamanho)` | vendedor dono (em aberto); cadastro (em aberto ou aprovada) | Depois do upload ao Storage | Registra o arquivo; documento vira "enviado, a conferir" (sem desfazer um "conferido") | - |
+| `cli_iniciar_analise(id)` | cadastro | `recebida` | Vai para `em_analise`; quem clicou vira responsável | - |
+| `cli_assumir(id)` | cadastro | Em aberto | Troca o responsável | - |
+| `cli_marcar_documento(id, nome, estado)` | cadastro | Menos `recusada` e `cadastrada_sig` | Define a situação do documento | - |
+| `cli_pedir_documentos(id, texto)` | cadastro | Em aberto | Vai para `aguardando_documentos`; grava a pendência | Vendedor |
+| `cli_responder_pendencia(id, texto)` | vendedor dono | `aguardando_documentos` | Volta para `em_analise` (ou `recebida`, se não havia responsável) | Responsável (ou cadastro) |
+| `cli_aprovar(id, limite, condicao, parecer)` | cadastro | Em aberto | Vai para `aprovada`; grava limite, condição e parecer interno | Vendedor |
+| `cli_recusar(id, motivo)` | cadastro | Em aberto | Vai para `recusada`; motivo obrigatório | Vendedor |
+| `cli_marcar_cadastrado(id, codigo_sig)` | cadastro | `aprovada` | Vai para `cadastrada_sig`; código do cliente obrigatório | Vendedor |
+| `cli_reabrir(id, motivo)` | cadastro | `aprovada` ou `recusada` | Volta para `em_analise`; apaga a decisão anterior | - |
+| `cli_comentar(id, texto)` | todos que veem a solicitação | Sempre | Só histórico; não conta como movimentação | A outra parte |
+
+Regras transversais:
+- Quem praticou a ação não recebe e-mail da própria ação.
+- Aprovar aceita limite **0** (venda só à vista).
+- O **parecer interno** fica em tabela separada (`cli_pareceres`) e o vendedor nunca o recebe. O vendedor vê limite, condição e, na recusa, o motivo.
+- Erro de regra volta do banco com mensagem em português, mostrada na tela.
+
+## 4. Dados da solicitação
+
+| Campo | Obrigatório | Regra |
+|---|---|---|
+| Tipo | Sim | `PJ` (empresa) ou `PF` (pessoa física) |
+| CNPJ/CPF | Sim | Guardado só com letras e números. Dígitos verificadores conferidos. **Aceita o CNPJ alfanumérico** (em vigor desde 07/2026) |
+| Razão social / nome | Sim | 3 a 150 caracteres |
+| Cidade/UF | Sim | Até 80 |
+| Limite de crédito solicitado | Sim | Número ≥ 0 |
+| Nome fantasia, ramo, contato, telefone, e-mail do cliente, condição de pagamento desejada, compra mensal prevista, observações | Não | - |
+
+- **Duplicidade:** não pode haver duas solicitações em andamento para o mesmo CNPJ/CPF. Depois de `recusada` ou `cadastrada_sig`, o documento fica livre para nova solicitação. Garantido por índice único no banco.
+- Numeração sequencial, mostrada como `CAD-0001`.
+
+## 5. Documentos
+
+- A lista exigida fica em `cli_documentos_exigidos`, separada por PJ e PF, editável pelo cadastro na tela **Parâmetros** (incluir, renomear, reordenar, tirar da lista).
+- Cada documento tem uma situação por solicitação: **Falta**, **Enviado, a conferir**, **Conferido** ou **Não se aplica**.
+- Arquivo anexado a um nome fora da lista vai para "Outros documentos".
+- Arquivos aceitos: PDF, JPG, PNG, HEIC, Word e Excel; até 10 MB cada; até 40 por solicitação.
+- Os arquivos ficam no Supabase Storage, bucket privado `clientes-documentos`, caminho `<id da solicitação>/<uuid>.<extensão>`. Sobem direto do navegador (a Vercel não aceita corpo de 10 MB) e depois são registrados no banco; se o registro falhar, o arquivo enviado é apagado.
+- O vendedor vê o nome dos arquivos que enviou, mas não os abre. Cadastro e consulta abrem (link temporário de 2 minutos). Ver item 9.
+- Aprovar com documento não conferido é permitido; a tela avisa quantos faltam.
+
+## 6. Avisos por e-mail
+
+As funções gravam na fila `cli_avisos` (destinatários, assunto, linhas do corpo). **O envio ainda não existe** (item 9.2): a fila acumula e, quando o serviço for definido, uma rota agendada envia o que tem `enviado_em` vazio e marca `enviado_em` (ou `erro`). Se o envio falhar, o fluxo não para.
+
+- Solicitação nova: e-mails de Parâmetros ("E-mails que recebem solicitação nova"); em branco = todos os usuários ativos de perfil Cadastro.
+- Aviso "para o cadastro" depois que há responsável: só o responsável.
+
+## 7. Painel (cadastro e consulta)
+
+| Indicador | Definição |
+|---|---|
+| Em aberto | Etapas `recebida`, `em_analise`, `aguardando_documentos` |
+| Paradas | Em aberto com `atualizada_em` há N dias ou mais (N em Parâmetros, padrão 2) |
+| Aguardando o vendedor | Etapa `aguardando_documentos` |
+| Aprovadas, a lançar no SIG | Etapa `aprovada` |
+| Decididas em 30 dias | `decidida_em` nos últimos 30 dias |
+| Taxa de aprovação | Entre as decididas em 30 dias: (`aprovada` + `cadastrada_sig`) ÷ total |
+| Tempo médio até a decisão | Média de `decidida_em − criada_em` das decididas em 30 dias, em dias |
+| Limite aprovado em 30 dias | Soma de `limite_aprovado` das aprovadas em 30 dias |
+| Fila por responsável | Em aberto, por responsável: recebidas, em análise, aguardando vendedor, paradas |
+| Por vendedor (90 dias) | Abertas em 90 dias: total, em aberto, aprovadas, recusadas, limite aprovado |
+
+`atualizada_em` muda em toda movimentação (inclusive anexo e conferência de documento), mas **não** em comentário.
+
+## 8. Telas
+
+| Tela | Endereço | Quem |
+|---|---|---|
+| Solicitações: abas por etapa com contagem, busca por cliente/CNPJ/vendedor/número, selo PARADA | `/clientes` | Todos (vendedor só as dele) |
+| Detalhe: situação, ações do perfil, documentos (situação, anexar, abrir), dados, histórico com comentário | `/clientes/<id>` | Todos que veem a solicitação |
+| Nova solicitação: formulário + anexos por documento | `/clientes/nova` | Vendedor e Cadastro |
+| Painel | `/clientes/painel` | Cadastro e Consulta |
+| Parâmetros: documentos exigidos (PJ e PF), dias para parada, e-mails do aviso de solicitação nova | `/clientes/parametros` | Cadastro |
+
+A lista vira blocos no celular (é onde o vendedor usa).
+
+## 9. Decisões em aberto
+
+| # | Pergunta | Quem responde | O que foi assumido |
+|---|---|---|---|
+| 1 | Qual é a lista real de documentos exigidos (PJ e PF)? | Setor de cadastro | Lista genérica do pacote. Trocar na tela Parâmetros, sem programação. **Trava o piloto** |
+| 2 | De qual endereço saem os e-mails de aviso, e por qual serviço? | Kaique / TI | Fila `cli_avisos` pronta, envio não construído. **Trava o piloto** |
+| 3 | O vendedor pode abrir os arquivos que ele mesmo enviou? | Kaique | Não. Liberar é uma migração nova mudando a política `cli_documentos_ler` |
+| 4 | Quem cadastra e desativa usuários no dia a dia? | Kaique | Resolvido pelo portal: o administrador de usuários, na tela Usuários |
+| 5 | Por quanto tempo guardar documentos de solicitação recusada? | Kaique / jurídico | Sem prazo; nada é apagado |
+
+## 10. Fora do escopo desta versão
+
+Conferir no SIG se o cliente já existe ao abrir a solicitação; gravar o cliente no SIG; alçada por valor; revisão de limite de cliente já cadastrado; consulta automática a birô de crédito. O sistema **não grava no SIG**: o lançamento segue manual e "Cadastrada no SIG" é a confirmação, com o código do cliente.
+
+## 11. Encaixe no JAE Dados (diferenças em relação ao pacote)
+
+| No pacote | No JAE Dados |
+|---|---|
+| Projeto, repositório e Supabase próprios | Mesmo portal, mesmo banco, mesmo deploy |
+| Tabela `usuarios` com perfil vendedor/cadastro/consulta | Coluna `perfis.papel_clientes` (admin/operador/leitor), lida por `cli_eu()` com o e-mail de `auth.users` |
+| Tabelas e funções sem prefixo (`solicitacoes`, `aprovar`) | Prefixo `cli_` (`cli_solicitacoes`, `cli_aprovar`), como `ag_`, `cp_`, `est_` |
+| Bucket `documentos` | Bucket `clientes-documentos` |
+| `revoke` em todas as tabelas do esquema | Permissões só nas tabelas e funções `cli_` (o banco é dividido) |
+| Tela de administração de usuários e convite por e-mail | Tela Usuários do portal |
+| Sem política para apagar arquivo | Quem enviou apaga o próprio arquivo ainda não registrado (limpeza de upload que falhou) |
+| 105 testes | 117 testes: os 105 + 12 do encaixe (`node scripts/clientes/testar-banco.mjs`, depois de `npm install --no-save @electric-sql/pglite`) |

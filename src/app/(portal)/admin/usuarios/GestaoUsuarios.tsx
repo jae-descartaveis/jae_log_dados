@@ -18,6 +18,8 @@ export interface LinhaUsuario {
   compras: Papel | null;
   estoque: Papel | null;
   fiscal: Papel | null;
+  /** Cadastro de Clientes: admin = Cadastro, operador = Vendedor, leitor = Consulta. */
+  clientes: Papel | null;
   /** Gerencia usuários. */
   administrador: boolean;
   ativo: boolean | null; // null = conta sem perfil
@@ -26,15 +28,19 @@ export interface LinhaUsuario {
 }
 
 const NOME_PAPEL: Record<PapelAgendamento, string> = { admin: 'Administrador', operador: 'Operador', fiscal: 'Operador + Fiscal', leitor: 'Leitor' };
+/** No Cadastro de Clientes (11/12/2026) o papel tem o nome do perfil do módulo. */
+const PERFIL_CLIENTES: Partial<Record<PapelAgendamento, string>> = { admin: 'Cadastro', operador: 'Vendedor', leitor: 'Consulta' };
+const nomePapel = (sis: SistemaTela, p: PapelAgendamento) => (sis === 'clientes' ? (PERFIL_CLIENTES[p] ?? NOME_PAPEL[p]) : NOME_PAPEL[p]);
 /** Opções de cada sistema: o Agendamento tem também Operador + Fiscal (04/12/2026). */
-type SistemaTela = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal';
-const SISTEMAS_TELA: SistemaTela[] = ['monitoramento', 'agendamento', 'compras', 'estoque', 'fiscal'];
-const NOME_SISTEMA: Record<SistemaTela, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal' };
+type SistemaTela = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes';
+const SISTEMAS_TELA: SistemaTela[] = ['monitoramento', 'agendamento', 'compras', 'estoque', 'fiscal', 'clientes'];
+const NOME_SISTEMA: Record<SistemaTela, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes' };
 const OPCOES: Record<SistemaTela, PapelAgendamento[]> = {
   monitoramento: ['leitor', 'operador', 'admin'],
   compras: ['leitor', 'operador', 'admin'],
   estoque: ['leitor', 'operador', 'admin'],
   fiscal: ['leitor', 'operador', 'admin'],
+  clientes: ['leitor', 'operador', 'admin'],
   agendamento: ['leitor', 'operador', 'fiscal', 'admin'],
 };
 const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca');
@@ -44,7 +50,7 @@ function Situacao({ u }: { u: LinhaUsuario }) {
   return u.ativo ? <span className={s.situacao} data-tipo="ativo">ATIVO</span> : <span className={s.situacao} data-tipo="inativo">INATIVO</span>;
 }
 
-type ColunaId = 'nome' | 'email' | 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
+type ColunaId = 'nome' | 'email' | 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
 const COLUNAS: { id: ColunaId; rotulo: string }[] = [
   { id: 'nome', rotulo: 'Nome' },
   { id: 'email', rotulo: 'E-mail' },
@@ -53,6 +59,7 @@ const COLUNAS: { id: ColunaId; rotulo: string }[] = [
   { id: 'compras', rotulo: 'Compras' },
   { id: 'estoque', rotulo: 'Estoque' },
   { id: 'fiscal', rotulo: 'Fiscal' },
+  { id: 'clientes', rotulo: 'Clientes' },
   { id: 'administrador', rotulo: 'Usuários' },
   { id: 'situacao', rotulo: 'Situação' },
   { id: 'ultimoAcesso', rotulo: 'Último acesso' },
@@ -72,6 +79,7 @@ function valorColuna(u: LinhaUsuario, c: ColunaId): string | number {
     case 'compras':
     case 'estoque':
     case 'fiscal':
+    case 'clientes':
       return PESO_PAPEL(u.ativo === null ? null : u[c]);
     case 'administrador':
       return u.administrador ? 1 : 0;
@@ -112,7 +120,7 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaU
     const r = await alterarPapel(u.id, sis, papel);
     setSalvando(null);
     const sistema = NOME_SISTEMA[sis];
-    if (r.ok) setMsg({ ok: true, texto: `${u.nome ?? u.email}: ${sistema} agora é ${papel ? NOME_PAPEL[papel] : '- (sem acesso)'}.` });
+    if (r.ok) setMsg({ ok: true, texto: `${u.nome ?? u.email}: ${sistema} agora é ${papel ? nomePapel(sis, papel) : '- (sem acesso)'}.` });
     else {
       setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, [sis]: antes } : x)));
       setMsg({ ok: false, texto: `Não foi possível alterar: ${r.erro}` });
@@ -184,7 +192,7 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaU
                         <option value="">-</option>
                         {OPCOES[sis].map((p) => (
                           <option key={p} value={p}>
-                            {NOME_PAPEL[p]}
+                            {nomePapel(sis, p)}
                           </option>
                         ))}
                       </select>
@@ -291,6 +299,11 @@ const DESCRICAO: Record<SistemaTela, Partial<Record<PapelAgendamento, string>>> 
     leitor: 'Leitor: consulta devoluções e relatórios',
     operador: 'Operador: também libera devoluções e assina o Relatório de movimentação',
     admin: 'Administrador: o mesmo que o operador',
+  },
+  clientes: {
+    leitor: 'Consulta: gerência e diretoria, vê tudo e o painel, só comenta',
+    operador: 'Vendedor: abre solicitações e acompanha as próprias',
+    admin: 'Cadastro: setor de cadastro, analisa, aprova e define o limite',
   },
 };
 

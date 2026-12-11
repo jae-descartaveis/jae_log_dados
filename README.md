@@ -9,6 +9,7 @@ Portal web da **JAE Descartáveis** com um login único e três sistemas:
 | **Compras** | Em implantação (criado em 04/12/2026) | Gestão de compras junto aos fornecedores: painel diário com estoque, vendas e pendentes do SIG2000 e cadastro da planilha do setor. |
 | **Estoque** | Em implantação (criado em 07/12/2026) | Endereçamento de picking dos galpões GP 85, GP 101 e GP 661, com descrição, estoque e último recebimento do SIG2000, e o Mapa de pallets com a ocupação dos endereços no WMS Nexus. |
 | **Fiscal** | Em implantação (criado em 10/12/2026) | Tarefas do fiscal num só lugar: avaliar e liberar as devoluções e gerar e assinar o Relatório de movimentação. |
+| **Cadastro de Clientes** | Em implantação (criado em 11/12/2026) | O vendedor abre a solicitação de cadastro de cliente com os documentos; o setor de cadastro (financeiro) analisa, define o limite de crédito e confirma o lançamento no SIG. |
 
 Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com todos os sistemas (desde 10/12/2026): os liberados para ele abrem; os outros têm cadeado no botão Acessar e, ao clicar, avisam que o perfil não tem acesso. A tela **Usuários** fica fora dos sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
 
@@ -25,6 +26,7 @@ Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com todos os sist
 | [docs/compras/ESTRUTURA.md](docs/compras/ESTRUTURA.md) | O que já existe do Compras e o padrão dos próximos arquivos |
 | [docs/estoque/TELAS.md](docs/estoque/TELAS.md) | Telas e regras do Estoque (Picking, Aéreo, Mapa de pallets, Alerta de saldo, Consulta e Divergências) |
 | [docs/fiscal/TELAS.md](docs/fiscal/TELAS.md) | Telas e regras do Fiscal (Devoluções, Relatório de movimentação, sino) |
+| [docs/clientes/ESPECIFICACAO.md](docs/clientes/ESPECIFICACAO.md) | Regras do Cadastro de Clientes (perfis, etapas, ações, documentos, avisos, painel, decisões em aberto) |
 
 ---
 
@@ -49,9 +51,9 @@ Migrações: `npx supabase db push --remote` (aplica as novas de [supabase/migra
 
 | Item | Onde | Regra |
 |---|---|---|
-| Papéis | `perfis` (migração 0018) | Por sistema: `leitor`, `operador`, `admin`, ou sem acesso. `perfis.papel` + `acesso_monitoramento` = Monitoramento; `papel_agendamento` = Agendamento; `papel_compras` = Compras (migração 0034); `papel_estoque` = Estoque (migração 0043); `papel_fiscal` = Fiscal (migração 0049); `administrador` = acessa a tela Usuários. |
-| RLS do banco | `papel_atual()` / `papel_agendamento_atual()` / `papel_compras_atual()` / `papel_estoque_atual()` / `papel_fiscal_atual()` | Toda tabela de dados libera leitura/escrita pelo papel no sistema dela. |
-| Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `usuarioCompras()`, `usuarioEstoque()`, `usuarioFiscal()`, `usuarioAgendamentoOuFiscal()` e `ehFiscal()` (APIs que o Agendamento e o Fiscal dividem), `exigirAdmin()`. |
+| Papéis | `perfis` (migração 0018) | Por sistema: `leitor`, `operador`, `admin`, ou sem acesso. `perfis.papel` + `acesso_monitoramento` = Monitoramento; `papel_agendamento` = Agendamento; `papel_compras` = Compras (migração 0034); `papel_estoque` = Estoque (migração 0043); `papel_fiscal` = Fiscal (migração 0049); `papel_clientes` = Cadastro de Clientes (migração 0054: admin = Cadastro, operador = Vendedor, leitor = Consulta); `administrador` = acessa a tela Usuários. |
+| RLS do banco | `papel_atual()` / `papel_agendamento_atual()` / `papel_compras_atual()` / `papel_estoque_atual()` / `papel_fiscal_atual()` / `cli_meu_perfil()` | Toda tabela de dados libera leitura/escrita pelo papel no sistema dela. |
+| Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `usuarioCompras()`, `usuarioEstoque()`, `usuarioFiscal()`, `usuarioClientes()`, `usuarioAgendamentoOuFiscal()` e `ehFiscal()` (APIs que o Agendamento e o Fiscal dividem), `exigirAdmin()`. |
 | Sessão | [src/components/comum/SessaoDaAba.tsx](src/components/comum/SessaoDaAba.tsx) + [src/lib/supabase/cookies.ts](src/lib/supabase/cookies.ts) | F5/Ctrl+F5 mantém o login; fechar a guia (ou o navegador) pede login de novo. Uma segunda guia aberta herda o login da primeira. |
 | ERP SIG2000 | [src/lib/comum/sig2000.ts](src/lib/comum/sig2000.ts) | `sessaoSig()` / `consultar()`: leitura do SIG2000 (empresa 1). Por ora pelo servidor MCP (`SIG2000_MCP_URL`); a API REST, quando chegar, troca só este arquivo. Usado no PDF das Devoluções, na coleta do Compras e no Picking do Estoque. |
 | Ações de servidor | [src/lib/comum/acaoServidor.ts](src/lib/comum/acaoServidor.ts) | `chamarAcao()`: guia aberta antes de um deploy recebe "o sistema foi atualizado, recarregue" em vez de "Server Action ... was not found on the server". Fixar `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` na Vercel evita o erro. |
@@ -101,20 +103,23 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (compras)/             compras (painel e cadastro)
     │   ├── (estoque)/             estoque (picking, aéreo, pallets, alertas, consulta, divergências)
     │   ├── (fiscal)/              fiscal (devoluções, movimentação + /gerar, /historico), com componentes e APIs do Agendamento
+    │   ├── (clientes)/            clientes (solicitações, /nova, /<id>, /painel, /parametros) e acoes.ts
     │   └── api/
     │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     ├── components/
     │   ├── comum/                 Topo, SessaoDaAba, SelecaoPeriodo (período dos dois dashboards), CampoMoeda (valor em R$ formatado ao digitar), CampoData (data sempre em DD/MM/AAAA, com calendário), notificacoes.module.css (sino dos dois sistemas), pagina.module.css, painel.module.css, selecao.module.css
     │   ├── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/, transportadoras/
+    │   ├── clientes/              ListaSolicitacoes, NovaSolicitacao, DetalheSolicitacao, PainelClientes, ParametrosClientes
     │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, AoVivo, PainelAgendamento, RelatorioDiario, Parametros, DadosAgendamento, NotificacoesAgendamento (sino), movimentacao/ (Relatório de movimentação), devolucoes/ (Devoluções de item)
     └── lib/
         ├── supabase/              clientes do Supabase, usuário logado, cookies de sessão
         ├── ui/                    cores.ts (tokens do CSS para o Chart.js)
         ├── monitoramento/         dados/, regras/, importacao/, google/, relatorios/
-        └── agendamento/           tipos, regras, banco (leitura das tabelas ag_*)
+        ├── agendamento/           tipos, regras, banco (leitura das tabelas ag_*)
+        └── clientes/              tipos, banco (leitura das tabelas cli_*), painel (indicadores), enviarArquivos (upload ao Storage)
 ```
 
-As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)`, `(compras)`, `(estoque)` e `(fiscal)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
+As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)`, `(compras)`, `(estoque)`, `(fiscal)` e `(clientes)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
 
 ---
 
@@ -245,6 +250,25 @@ Ao criar arquivos novos do Estoque: telas em `src/app/(estoque)/estoque/`, APIs 
 | Telas | [src/app/(fiscal)/fiscal/](src/app/(fiscal)/fiscal/) |
 | Acesso, leitura das tabelas do Agendamento e sino por sistema | [supabase/migrations/0049_fiscal.sql](supabase/migrations/0049_fiscal.sql) |
 | Capa da tela Sistemas | [public/sistemas/fiscal.webp](public/sistemas/fiscal.webp) |
+
+### Cadastro de Clientes
+
+**Situação:** criado em 11/12/2026 a partir do pacote do Kaique (especificação, banco testado e protótipo). Dono do processo: setor de cadastro (financeiro, supervisora Luciene). Regras em [docs/clientes/ESPECIFICACAO.md](docs/clientes/ESPECIFICACAO.md). A regra de negócio mora no banco: o navegador só lê (RLS) e toda ação chama uma função `cli_*`, que confere perfil e etapa, grava o histórico e enfileira o e-mail. Pendentes para o piloto: lista real de documentos e serviço de e-mail (o envio da fila `cli_avisos` ainda não existe).
+
+| O quê | Onde |
+|---|---|
+| Lista de solicitações (`/clientes`) | [app/(clientes)/clientes/page.tsx](src/app/(clientes)/clientes/page.tsx) · [components/clientes/ListaSolicitacoes.tsx](src/components/clientes/ListaSolicitacoes.tsx) |
+| Nova solicitação (`/clientes/nova`) | [app/(clientes)/clientes/nova/page.tsx](src/app/(clientes)/clientes/nova/page.tsx) · [components/clientes/NovaSolicitacao.tsx](src/components/clientes/NovaSolicitacao.tsx) |
+| Detalhe: ações, documentos, histórico (`/clientes/<id>`) | [app/(clientes)/clientes/[id]/page.tsx](src/app/(clientes)/clientes/[id]/page.tsx) · [components/clientes/DetalheSolicitacao.tsx](src/components/clientes/DetalheSolicitacao.tsx) |
+| Painel (`/clientes/painel`) | [components/clientes/PainelClientes.tsx](src/components/clientes/PainelClientes.tsx) · [lib/clientes/painel.ts](src/lib/clientes/painel.ts) |
+| Parâmetros: documentos exigidos e avisos (`/clientes/parametros`) | [components/clientes/ParametrosClientes.tsx](src/components/clientes/ParametrosClientes.tsx) |
+| Ações (chamam as funções do banco) | [app/(clientes)/clientes/acoes.ts](src/app/(clientes)/clientes/acoes.ts) |
+| Leitura, tipos e upload | [lib/clientes/banco.ts](src/lib/clientes/banco.ts) · [lib/clientes/tipos.ts](src/lib/clientes/tipos.ts) · [lib/clientes/enviarArquivos.ts](src/lib/clientes/enviarArquivos.ts) |
+| Banco: tabelas `cli_`, funções do fluxo, RLS e bucket `clientes-documentos` | [supabase/migrations/0054_clientes.sql](supabase/migrations/0054_clientes.sql) |
+| Testes do banco (117, em memória, sem tocar no Supabase) | [scripts/clientes/testar-banco.mjs](scripts/clientes/testar-banco.mjs): `npm install --no-save @electric-sql/pglite` e `node scripts/clientes/testar-banco.mjs` |
+| Capa da tela Sistemas | Provisória (nome sobre o teal); falta a ilustração `public/sistemas/clientes.webp` |
+
+Ao criar arquivos novos do Cadastro de Clientes: telas em `src/app/(clientes)/clientes/`, componentes em `src/components/clientes/`, regras em `src/lib/clientes/`, scripts em `scripts/clientes/`, documentação em `docs/clientes/`. Tabelas novas com prefixo `cli_`; escrita só por função do banco.
 
 ---
 

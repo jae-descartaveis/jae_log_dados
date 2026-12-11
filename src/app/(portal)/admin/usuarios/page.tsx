@@ -34,6 +34,7 @@ export default async function PaginaUsuarios() {
         compras: (p?.papel_compras as Papel | null | undefined) ?? null,
         estoque: (p?.papel_estoque as Papel | null | undefined) ?? null,
         fiscal: (p?.papel_fiscal as Papel | null | undefined) ?? null,
+        clientes: (p?.papel_clientes as Papel | null | undefined) ?? null,
         administrador: p?.administrador === true,
         ativo: p ? (p.ativo as boolean) : null,
         ultimoAcesso: u.last_sign_in_at ?? null,
@@ -48,7 +49,7 @@ export default async function PaginaUsuarios() {
       <main className={s.pagina}>
         <h1 className={s.titulo}>Usuários</h1>
         <p className={s.sub}>
-          Quem acessa cada sistema e com qual papel. <strong>Leitor</strong> consulta; <strong>Operador</strong> também lança e importa dados; <strong>Operador + Fiscal</strong> (Agendamento) também assina o Relatório de movimentação;{' '}
+          Quem acessa cada sistema e com qual papel. <strong>Leitor</strong> consulta; <strong>Operador</strong> também lança e importa dados; <strong>Operador + Fiscal</strong> (Agendamento) também assina o Relatório de movimentação; no <strong>Cadastro de Clientes</strong> os papéis são Cadastro (administrador), Vendedor (operador) e Consulta (leitor);{' '}
           <strong>Administrador</strong> também gerencia os cadastros do sistema. <strong>Administrador de usuários</strong> acessa esta tela.
         </p>
         <GestaoUsuarios usuarios={linhas} meuId={usuario.id} />
