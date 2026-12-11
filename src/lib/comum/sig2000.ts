@@ -74,8 +74,13 @@ export async function sessaoSig(): Promise<SessaoSig> {
   const pagina: SessaoSig['pagina'] = async (ferramenta, args = {}) => {
     const { texto } = await postar(url, { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: ferramenta, arguments: args } }, sessao);
     const rpc = lerRpc(texto);
+    // Página depois da última: a API responde HTTP 400 "Página acima do limite" em vez de uma lista vazia (acontece
+    // quando o total é múltiplo exato do tamanho da página). É fim da lista, não erro.
+    const fimDaLista = (msg: string) => Number(args.pagina) > 1 && /acima do limite/i.test(msg);
+    if (rpc.error && fimDaLista(rpc.error.message ?? '')) return { linhas: [], brutas: 0 };
     if (rpc.error) throw new Error(`SIG2000 (${ferramenta}): ${rpc.error.message ?? 'erro'}`);
     const conteudo = rpc.result?.content?.find((c) => c.type === 'text')?.text ?? '[]';
+    if (rpc.result?.isError && fimDaLista(conteudo)) return { linhas: [], brutas: 0 };
     if (rpc.result?.isError) throw new Error(`SIG2000 (${ferramenta}): ${conteudo.slice(0, 200)}`);
     let linhas: unknown;
     try {
