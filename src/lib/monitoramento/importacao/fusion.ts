@@ -5,7 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Aviso } from '@/lib/monitoramento/dados/tipos';
-import { lerRomaneio, transportadorasConhecidas, type CabecalhoRomaneio } from '@/lib/monitoramento/regras/transportadora';
+import { lerKm, lerRomaneio, transportadorasConhecidas, type CabecalhoRomaneio } from '@/lib/monitoramento/regras/transportadora';
 
 /** Um romaneio lido pelo robô (só as colunas guardadas). */
 export interface RomaneioLido {
@@ -172,7 +172,7 @@ export async function importarRomaneios(
     leituras.push({ data: r.data, id_carga: r.id, custo: r.custo, lido_em: lidoEm });
     if (r.custo !== atual.custo) {
       custosAlterados++;
-      avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'informativo', mensagem: `Romaneio ${r.id} (${r.data}): o Fusion agora mostra R$ ${r.custo.toFixed(2)}; vale o valor da primeira leitura, R$ ${atual.custo.toFixed(2)}.` });
+      avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'informativo', mensagem: `Romaneio ${r.id} (${r.data}): o Fusion agora mostra R$ ${r.custo.toFixed(2)} (primeira leitura: R$ ${atual.custo.toFixed(2)}). O relatório de transportadoras calcula o valor pela tabela.` });
     }
   }
   const custos = { novos: custosNovos.length, alterados: custosAlterados };
@@ -196,22 +196,34 @@ export async function importarRomaneios(
     }
     const conhecidas = transportadorasConhecidas(descricoes);
     const ordenado = (o: Record<string, string> | null) => JSON.stringify(Object.entries(o ?? {}).sort());
-    const cabBanco = new Map<string, { veiculo: string | null; tipo: string | null; campos: Record<string, string> | null; transportadora: string | null }>();
+    const cabBanco = new Map<string, { veiculo: string | null; tipo: string | null; campos: Record<string, string> | null; transportadora: string | null; km: number | null; destino: string | null }>();
     await emLotes([...new Set(comCabecalho.map((r) => r.id))], 100, async (lote) => {
-      const { data, error } = await sb.from('romaneios_fusion').select('data,id_carga,veiculo_descricao,tipo_veiculo,campos_equipe,transportadora').in('id_carga', lote);
+      const { data, error } = await sb.from('romaneios_fusion').select('data,id_carga,veiculo_descricao,tipo_veiculo,campos_equipe,transportadora,km,destino').in('id_carga', lote);
       if (error) throw new Error(error.message);
-      for (const c of data ?? []) cabBanco.set(`${c.data}|${c.id_carga}`, { veiculo: c.veiculo_descricao, tipo: c.tipo_veiculo, campos: c.campos_equipe, transportadora: c.transportadora });
+      for (const c of data ?? []) cabBanco.set(`${c.data}|${c.id_carga}`, { veiculo: c.veiculo_descricao, tipo: c.tipo_veiculo, campos: c.campos_equipe, transportadora: c.transportadora, km: c.km == null ? null : Number(c.km), destino: c.destino });
     });
     for (const r of comCabecalho) {
       const cab = r.cabecalho!;
       const t = lerRomaneio(cab, conhecidas);
       const antes = cabBanco.get(`${r.data}|${r.id}`);
-      if (antes && antes.veiculo === cab.veiculoDescricao && antes.tipo === t.tipoVeiculo && antes.transportadora === t.transportadora && ordenado(antes.campos) === ordenado(cab.campos)) continue;
+      // Leitura antiga (sem km/destino) não apaga o que já está no banco.
+      const km = cab.destino === undefined ? (antes?.km ?? null) : lerKm(cab.kmTexto);
+      const destino = cab.destino === undefined ? (antes?.destino ?? null) : (cab.destino ?? null);
+      if (
+        antes &&
+        antes.veiculo === cab.veiculoDescricao &&
+        antes.tipo === t.tipoVeiculo &&
+        antes.transportadora === t.transportadora &&
+        ordenado(antes.campos) === ordenado(cab.campos) &&
+        antes.km === km &&
+        antes.destino === destino
+      )
+        continue;
       if (antes)
         alteracoes.push({
           tabela: 'romaneios_fusion',
           chave: `${r.data} | ${r.id}`,
-          campos: [{ campo: 'cabecalho', antes: { veiculo: antes.veiculo, transportadora: antes.transportadora, equipe: antes.campos }, depois: { veiculo: cab.veiculoDescricao, transportadora: t.transportadora, equipe: cab.campos } }],
+          campos: [{ campo: 'cabecalho', antes: { veiculo: antes.veiculo, transportadora: antes.transportadora, equipe: antes.campos, km: antes.km, destino: antes.destino }, depois: { veiculo: cab.veiculoDescricao, transportadora: t.transportadora, equipe: cab.campos, km, destino } }],
         });
       if (t.transportadoraSemColchete)
         avisos.push({ aba: `romaneio ${r.id}`, linha: 0, tipo: 'informativo', mensagem: `Romaneio ${r.id} (${r.data}): transportadora ${t.transportadora} reconhecida sem colchete em "${cab.veiculoDescricao}".` });
@@ -227,6 +239,8 @@ export async function importarRomaneios(
         equipe: t.equipe.map((p) => ({ campo: p.campo, nome: p.nome, prefixo: p.prefixo, funcao: p.funcao, transportadora: p.transportadora, da_transportadora: p.daTransportadora })),
         ajudantes: t.ajudantes,
         ajudantes_da_transportadora: t.ajudantesDaTransportadora,
+        km,
+        destino,
       });
     }
   }

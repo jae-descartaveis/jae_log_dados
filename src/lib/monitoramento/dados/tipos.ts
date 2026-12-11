@@ -3,6 +3,7 @@ import type { OcorrenciaDoPeriodo } from './ocorrencias';
 import type { SaidaNF } from './reentregas';
 import type { Colaborador } from '@/lib/monitoramento/regras/vinculo';
 import type { Semaforo } from '@/lib/monitoramento/regras/indicadores';
+import type { DadosTransportadoras } from './transportadoras';
 
 export interface Entrega {
   data: string; // AAAA-MM-DD
@@ -136,6 +137,8 @@ export interface BaseDados {
   ocorrencias: OcorrenciaDoPeriodo[];
   /** Aba Financeiro: valores por operação e custos da equipe do período. */
   financeiro: { operacoes: FinOperacao[]; custosEquipe: CustoEquipe[]; pagamentos: FinPagamento[] };
+  /** Aba Transportadoras e custo por transportadora no Financeiro (calculado pela tabela, migração 0053). */
+  transportadoras: DadosTransportadoras;
   /** Catálogo de motivos (aba MOTIVOS RETORNOS). */
   motivos: MotivoCatalogo[];
   /** Cadastro de vínculo (próprio × externo). Vazio até a informação chegar. */

@@ -8,6 +8,7 @@ import { eficiencia, eficienciaOp, retornos, semaforo } from '@/lib/monitorament
 import { chavesPeriodo, chaveDoPeriodo, intervaloDoPeriodo, normalizarPeriodo, type Visao } from './agregacoes';
 import { chavesPadrao, igualarIntervalos, indicadoresDe, type Intervalo, type Lado, type TipoComparacao } from './comparativo';
 import { DIAS_ENTREGA_PRESUMIDA, ultimaDataComDevolucoes, type SaidaNF } from './reentregas';
+import { carregarCustosTransportadoras } from './transportadoras';
 import type { Aviso, BaseDados, CustoEquipe, DataDisponivel, Devolucao, Entrega, FinOperacao, FinPagamento, MotivoCatalogo } from './tipos';
 
 /**
@@ -431,7 +432,21 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
 
   // Financeiro (regra 51): do período, ou do histórico inteiro.
   const todoIntervalo = intervalo ?? { de: '2000-01-01', ate: '2999-12-31' };
-  const [financeiro, vales, ocorrencias] = await Promise.all([carregarFinanceiro(sb, todoIntervalo), carregarVales(sb, todoIntervalo), carregarOcorrencias(sb, todoIntervalo)]);
+  const planilha = entregas.map((e) => ({
+    data: e.data,
+    idCarga: e.idCarga,
+    rota: e.rota,
+    ajudantes: [
+      { nome: e.ajudante, vinculo: e.transportadoras.ajudante },
+      { nome: e.ajudante2, vinculo: e.transportadoras.ajudante2 },
+    ],
+  }));
+  const [financeiro, vales, ocorrencias, transportadoras] = await Promise.all([
+    carregarFinanceiro(sb, todoIntervalo),
+    carregarVales(sb, todoIntervalo),
+    carregarOcorrencias(sb, todoIntervalo),
+    carregarCustosTransportadoras(sb, todoIntervalo, planilha),
+  ]);
   aplicarVales(entregas, vales);
 
   const u = imp.data;
@@ -445,6 +460,7 @@ export async function carregarBase(sb: SupabaseClient, pedido: { visao?: string;
     saidasNF,
     ultimaDataDevolucoes: ultimaDataComDevolucoes(datas),
     financeiro,
+    transportadoras,
     vales,
     ocorrencias,
     motivos: (mot.data ?? []) as MotivoCatalogo[],

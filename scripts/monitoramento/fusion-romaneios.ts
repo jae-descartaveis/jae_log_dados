@@ -70,7 +70,8 @@ interface Leitura {
 }
 
 /** Lido antes de o robô ler custo, código do cliente ou o cabeçalho (veículo e equipe): falta completar. */
-const incompleto = (x: Leitura) => x.custo === undefined || !x.clienteLido || !x.pagamentoLido || !x.cabecalho;
+// Cabeçalho sem destino = lido antes de 11/12/2026 (sem km): o --completar lê de novo.
+const incompleto = (x: Leitura) => x.custo === undefined || !x.clienteLido || !x.pagamentoLido || !x.cabecalho || x.cabecalho.destino === undefined;
 
 const valor = (args: string[], nome: string) => {
   const i = args.indexOf(nome);
@@ -144,6 +145,9 @@ const EXTRAIR = `(() => {
         veiculoDescricao: linha(/^[ \\t]*Descri[çc][ãa]o Ve[íi]culo:[ \\t]*(.*)$/m) || null,
         tipoVeiculo: linha(/^[ \\t]*Tipo do Ve[íi]culo:[ \\t]*(.*)$/m) || null,
         campos,
+        // "418 KM 6033 m" (linha sozinha no cabeçalho) e "Destino: LAGOS": base do km excedente (11/12/2026).
+        kmTexto: linha(/^[ \\t]*(\\d+ KM[^\\n]*)$/m) || null,
+        destino: linha(/^[ \\t]*Destino:[ \\t]*(.*)$/m) || null,
       };
     })(),
     pedidos,

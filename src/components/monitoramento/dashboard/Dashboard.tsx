@@ -1,6 +1,6 @@
 'use client';
 
-import { Calendar, CurrencyDollar, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Filter, Renew, Reset, Table, TaskComplete, Ticket, UserMultiple, WarningAlt } from '@carbon/icons-react';
+import { Calendar, CurrencyDollar, DeliveryTruck, Dashboard as IcoResumo, Delivery, DocumentPdf, Download, Filter, Renew, Reset, Table, TaskComplete, Ticket, UserMultiple, WarningAlt } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { Topo } from '@/components/comum/Topo';
@@ -22,6 +22,7 @@ const ICONE: Record<Aba, typeof IcoResumo> = {
   alertas: WarningAlt,
   dia: Calendar,
   rotas: Delivery,
+  transportadoras: DeliveryTruck,
   eficiencia: TaskComplete,
   equipe: UserMultiple,
   devolucoes: Renew,
@@ -86,6 +87,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       saidasNF: base.saidasNF,
       ultimaDataDevolucoes: base.ultimaDataDevolucoes,
       financeiro: base.financeiro,
+      transportadoras: base.transportadoras,
       vales: base.vales,
       ocorrencias: base.ocorrencias,
       avisos: base.avisos,
@@ -99,7 +101,7 @@ export function Dashboard({ base, usuario }: { base: BaseDados; usuario: Usuario
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fe, fd, visao, periodo, base.motivos, base.colaboradores, base.devolucoesCiclo, base.saidasNF, base.ultimaDataDevolucoes, base.financeiro, base.vales, base.ocorrencias, base.avisos, f],
+    [fe, fd, visao, periodo, base.motivos, base.colaboradores, base.devolucoesCiclo, base.saidasNF, base.ultimaDataDevolucoes, base.financeiro, base.transportadoras, base.vales, base.ocorrencias, base.avisos, f],
   );
 
   // Ao trocar a visão, abre o período (dia/semana/mês) do último dia com operação.

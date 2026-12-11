@@ -32,6 +32,7 @@ import { chaveRota } from '@/lib/monitoramento/regras/rotas';
 import { placaChave } from '@/lib/monitoramento/dados/vales';
 import { nfChave } from '@/lib/monitoramento/dados/ocorrencias';
 import type { Colaborador } from '@/lib/monitoramento/regras/vinculo';
+import { resumirPorTransportadora, type CustoRomaneio } from '@/lib/monitoramento/regras/custo-transportadora';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/monitoramento/regras/config';
 import { consolidar, eficiencia, semaforo, type Semaforo } from '@/lib/monitoramento/regras/indicadores';
 import { operacoesDe, type Detalhe } from './DetalheOperacoes';
@@ -59,6 +60,8 @@ export interface Contexto {
   financeiro?: BaseDados['financeiro'];
   /** Vales do período (itens 47 e 54). */
   vales?: BaseDados['vales'];
+  /** Custo por transportadora de cada romaneio do período (11/12/2026). */
+  transportadoras?: BaseDados['transportadoras'];
   /** Ocorrências do SAC do período (aba Qualidade, 01/12/2026). */
   ocorrencias?: BaseDados['ocorrencias'];
   /** Cadastro de vínculo próprio × externo (vazio até a informação chegar). */
@@ -306,6 +309,62 @@ const somar = (a: Valores, b: Omit<Valores, 'custo' | 'liquido'>) => {
  * total (dos dias filtrados), mas não nas rotas.
  */
 const cacheFin = new WeakMap<Entrega[], ReturnType<typeof montarFinanceiro>>();
+// ------------------------------------------------------------------ transportadoras (11/12/2026)
+const cacheTransp = new WeakMap<Entrega[], ReturnType<typeof montarTransportadoras>>();
+export function calcularTransportadoras(c: Contexto) {
+  let r = cacheTransp.get(c.fe);
+  if (!r) cacheTransp.set(c.fe, (r = montarTransportadoras(c)));
+  return r;
+}
+function montarTransportadoras(c: Contexto) {
+  // Só os romaneios das operações do filtro (rota, motorista...).
+  const chaves = new Set(c.fe.map((e) => `${e.data}|${e.idCarga}`));
+  const linhas = (c.transportadoras?.linhas ?? []).filter((l) => chaves.has(`${l.data}|${l.idCarga}`));
+  const resumo = resumirPorTransportadora(linhas);
+  const comT = linhas.filter((l) => l.transportadora);
+  return {
+    disponivel: c.transportadoras?.disponivel ?? false,
+    aConfirmar: c.transportadoras?.aConfirmar ?? [],
+    linhas,
+    resumo,
+    conecta: resumo.find((r) => r.transportadora === 'CONECTA'),
+    totalTransportadoras: comT.reduce((a, l) => a + l.total, 0),
+    romaneios: comT.length,
+    conferir: comT.filter((l) => l.pontos.length).length,
+  };
+}
+
+function DetalheCustoRomaneio({ l }: { l: CustoRomaneio }) {
+  const VINC = { transportadora: 'da transportadora', conecta: 'Conecta', jae: 'JAE' } as const;
+  const FONTE = { romaneio: 'romaneio', planilha: 'planilha', ambos: 'romaneio e planilha' } as const;
+  return (
+    <div style={{ display: 'grid', gap: 8, padding: '4px 0' }}>
+      <div>
+        <span className="rotulo">Veículo</span> {l.veiculo ?? '—'}
+        {l.destino ? <> · destino {l.destino}</> : null}
+      </div>
+      <div>
+        <span className="rotulo">Cálculo</span>{' '}
+        {l.transportadora
+          ? l.origemFrete === 'tabela'
+            ? `base ${fmtMoeda(l.base ?? 0)}${l.kmExcedente ? ` + km excedente ${fmtMoeda(l.kmExcedente)}` : ''} + ${l.ajudantes.filter((a) => a.vinculo === 'transportadora').length} ajudante(s) × ${fmtMoeda(l.taxaAjudante ?? 0)} = ${fmtMoeda(l.total)}`
+            : `frete do Fusion ${fmtMoeda(l.frete)} + ajudantes ${fmtMoeda(l.valorAjudantes)} = ${fmtMoeda(l.total)}`
+          : 'veículo da JAE'}
+        {l.valorConecta ? ` · Conecta ${fmtMoeda(l.valorConecta)}` : ''}
+      </div>
+      <div>
+        <span className="rotulo">Ajudantes</span>{' '}
+        {l.ajudantes.length ? l.ajudantes.map((a) => `${a.nome} (${VINC[a.vinculo]}, ${FONTE[a.fonte]})`).join(' · ') : 'nenhum'}
+      </div>
+      {l.pontos.map((p) => (
+        <Alerta key={p} tipo="aviso">
+          {p}
+        </Alerta>
+      ))}
+    </div>
+  );
+}
+
 export function calcularFinanceiro(c: Contexto) {
   let r = cacheFin.get(c.fe);
   if (!r) cacheFin.set(c.fe, (r = montarFinanceiro(c)));
@@ -653,7 +712,7 @@ function Etapas({ ciclo, motivos }: { ciclo: CicloNF; motivos: MotivoCatalogo[] 
 }
 
 // ------------------------------------------------------------------ catálogo
-export type Aba = 'resumo' | 'alertas' | 'dia' | 'rotas' | 'eficiencia' | 'equipe' | 'devolucoes' | 'vales' | 'financeiro' | 'registros';
+export type Aba = 'resumo' | 'alertas' | 'dia' | 'rotas' | 'transportadoras' | 'eficiencia' | 'equipe' | 'devolucoes' | 'vales' | 'financeiro' | 'registros';
 
 export interface Bloco {
   id: string;
@@ -697,6 +756,10 @@ const AJUDA = {
     'Pontualidade & Entrega oficial da rota = só pedidos (realizadas ÷ pedidos); os vales NÃO entram nela (decisão de 23/11/2026, noite). Ponderada = (pedidos realizados + vales realizados) ÷ (pedidos + vales), só para ter ideia do desempenho com os vales: rota que leva muitos vales e realiza bem sobe; a que leva muitos e não realiza cai.',
   finEntradas:
     'Valor das NFs entregues: soma do valor dos pedidos nos romaneios do Fusion, menos as NFs que voltaram no mesmo dia (cancelamento ou reentrega). Quando o pagamento efetivo dos clientes tiver uma fonte, ele entra aqui ao lado.',
+  transpCusto:
+    'Calculado pela tabela de valores (11/12/2026): valor base do veículo (495 bongo/van, 340 fiorino) + km excedente para quem cobra + ajudantes da transportadora × valor dela (140 Noronha, 160 Arlindo/Marconi/Marcelo/Deivid, 170 Galdencio). Ajudante da transportadora = marcado com ( ) da transportadora no romaneio ou PRÓPRIO na planilha. Rota com valor fechado e veículo sem valor base usam o frete da primeira leitura do Fusion.',
+  transpConecta: 'Ajudantes da Conecta (marcados CONECTA na planilha ou "EXTRA ... CHAPA" no romaneio) × R$ 130, em todos os veículos, inclusive os da JAE.',
+  transpFusion: 'Soma do "CUSTO / FRETE" que o Fusion mostra hoje. O Fusion muda esse valor sozinho depois do fechamento; fica só para conferência.',
   finFrete: '"CUSTO / FRETE" do Relatório Realizado da Carga no Fusion, um valor por romaneio. É o valor final: não muda depois de emitido.',
   finEquipe: 'Coluna UTILIZADO da planilha de custos diária (pedágio, estacionamento, abastecimento, descarga etc.). Lançamento sem rota definida entra no total, mas não nas rotas.',
   finLiquido: 'Valor líquido = entradas − custo total (frete do Fusion + custos da equipe). Regra 51.',
@@ -2743,6 +2806,138 @@ const B: Bloco[] = [
     },
   },
 
+// ============================== TRANSPORTADORAS (11/12/2026; docs/monitoramento/TRANSPORTADORAS.md)
+  {
+    id: 'transp.kpis', aba: 'transportadoras', rotulo: 'Indicadores de transportadoras',
+    render: (c) => {
+      const t = calcularTransportadoras(c);
+      if (!t.disponivel) return <Alerta tipo="aviso">A tabela de valores das transportadoras ainda não está no banco (migração 0053).</Alerta>;
+      const fusion = t.resumo.filter((r) => r.transportadora !== 'CONECTA').reduce((a, r) => a + r.fusion, 0);
+      return (
+        <Kpis>
+          <Kpi rotulo="Custo das transportadoras" ajuda={AJUDA.transpCusto} valor={fmtMoeda(t.totalTransportadoras)} cor="var(--vermelho)" menor contexto={`${fmtNum(t.romaneios)} romaneio(s) de ${fmtNum(t.resumo.filter((r) => r.transportadora !== 'CONECTA').length)} transportadora(s)`} />
+          <Kpi rotulo="Ajudantes da Conecta" ajuda={AJUDA.transpConecta} valor={fmtMoeda(t.conecta?.total ?? 0)} cor="var(--vermelho)" menor contexto={`${fmtNum(t.conecta?.ajudantes ?? 0)} ajudante(s) × R$ 130`} />
+          <Kpi rotulo="Total" valor={fmtMoeda(t.totalTransportadoras + (t.conecta?.total ?? 0))} cor="var(--vermelho)" menor contexto="transportadoras + Conecta" />
+          <Kpi rotulo="Fusion hoje (conferência)" ajuda={AJUDA.transpFusion} valor={fmtMoeda(fusion)} menor contexto={`diferença de ${fmtMoeda(t.totalTransportadoras - fusion)} para o calculado`} />
+          <Kpi rotulo="Romaneios a conferir" valor={fmtNum(t.conferir)} cor={t.conferir ? 'var(--amarelo)' : 'var(--verde)'} menor contexto={t.romaneios ? `${fmtPct(t.conferir / t.romaneios, 0)} dos romaneios` : ''} />
+        </Kpis>
+      );
+    },
+  },
+  {
+    id: 'transp.barras', aba: 'transportadoras', rotulo: 'Custo por transportadora',
+    visivel: (c) => calcularTransportadoras(c).disponivel,
+    render: (c) => {
+      const t = calcularTransportadoras(c);
+      const total = t.totalTransportadoras + (t.conecta?.total ?? 0);
+      const por = new Map(t.resumo.map((r) => [r.transportadora, r]));
+      return (
+        <Painel titulo="Custo por transportadora" sub="Calculado pela tabela de valores · Conecta = ajudantes × R$ 130">
+          <Barras
+            dados={t.resumo.map((r) => [r.transportadora, r.total])}
+            formatar={fmtMoeda}
+            cor={() => 'var(--vermelho)'}
+            rotuloLargo
+            extra={(k) => {
+              const r = por.get(k)!;
+              return `${total ? fmtPct(r.total / total, 0) : '—'} · ${fmtNum(r.romaneios)} romaneio(s)`;
+            }}
+          />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'transp.tabela', aba: 'transportadoras', rotulo: 'Tabela por transportadora',
+    visivel: (c) => calcularTransportadoras(c).disponivel,
+    render: (c) => {
+      const t = calcularTransportadoras(c);
+      const m = (n: number) => fmtMoeda(n);
+      return (
+        <Painel titulo="Por transportadora" sub="Frete = valor base do veículo + km excedente (ou o do Fusion quando a tabela não explica) · ajudantes = os da transportadora">
+          <T
+            c={c}
+            linhas={t.resumo}
+            ordemInicial={{ coluna: 5, desc: true }}
+            colunas={[
+              { rotulo: 'Transportadora', valor: (x) => x.transportadora },
+              { rotulo: 'Romaneios', valor: (x) => x.romaneios, num: true },
+              { rotulo: 'Frete', valor: (x) => x.frete, render: (x) => m(x.frete), num: true },
+              { rotulo: 'Ajudantes', valor: (x) => x.ajudantes, num: true },
+              { rotulo: 'Valor ajudantes', valor: (x) => x.valorAjudantes, render: (x) => m(x.valorAjudantes), num: true },
+              { rotulo: 'Total', valor: (x) => x.total, render: (x) => <strong>{m(x.total)}</strong>, num: true },
+              { rotulo: 'Fusion hoje', valor: (x) => x.fusion, render: (x) => (x.transportadora === 'CONECTA' ? '—' : m(x.fusion)), num: true },
+              { rotulo: 'A conferir', valor: (x) => x.conferir, num: true },
+            ]}
+          />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'transp.dia', aba: 'transportadoras', rotulo: 'Custo das transportadoras por dia',
+    visivel: (c) => calcularTransportadoras(c).disponivel && new Set(c.fe.map((e) => e.data)).size > 1,
+    render: (c) => {
+      const t = calcularTransportadoras(c);
+      const porDia = new Map<string, number>();
+      for (const l of t.linhas) porDia.set(l.data, (porDia.get(l.data) ?? 0) + l.total + l.valorConecta);
+      const dias = [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b));
+      return (
+        <Painel titulo="Custo das transportadoras por dia" sub="Transportadoras + Conecta, calculado pela tabela">
+          <GraficoFinanceiroLinha rotulos={dias.map(([d]) => fmtData(d))} valores={dias.map(([, x]) => x)} rotulo="Custo" cor={COR.vermelho} />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'transp.romaneios', aba: 'transportadoras', rotulo: 'Romaneios das transportadoras',
+    visivel: (c) => calcularTransportadoras(c).disponivel,
+    render: (c) => {
+      const t = calcularTransportadoras(c);
+      const linhas = t.linhas.filter((l) => l.transportadora || l.valorConecta);
+      const m = (n: number | null) => (n === null ? '—' : fmtMoeda(n));
+      return (
+        <Painel titulo="Romaneios" sub={`${fmtNum(linhas.length)} romaneio(s) · clique para ver a equipe e o que conferir`}>
+          <T
+            c={c}
+            linhas={linhas}
+            buscavel
+            placeholderBusca="Buscar romaneio, transportadora, veículo, rota ou ajudante..."
+            ordemInicial={{ coluna: 0, desc: true }}
+            expandir={(l) => <DetalheCustoRomaneio l={l} />}
+            colunas={[
+              { rotulo: 'Data', valor: (x) => x.data, render: (x) => fmtData(x.data) },
+              { rotulo: 'Romaneio', valor: (x) => x.idCarga, mono: true },
+              { rotulo: 'Transportadora', valor: (x) => x.transportadora ?? 'JAE' },
+              { rotulo: 'Veículo', valor: (x) => x.tipoVeiculo ?? '' },
+              { rotulo: 'Rota', valor: (x) => x.rota },
+              { rotulo: 'Km', valor: (x) => x.km, render: (x) => (x.km === null ? '—' : fmtNum(Math.round(x.km))), num: true },
+              { rotulo: 'Ajud. transp.', valor: (x) => x.ajudantes.filter((a) => a.vinculo === 'transportadora').length, num: true },
+              { rotulo: 'Total', valor: (x) => x.total, render: (x) => m(x.total), num: true },
+              { rotulo: 'Conecta', valor: (x) => x.valorConecta, render: (x) => (x.valorConecta ? m(x.valorConecta) : ''), num: true },
+              { rotulo: 'Fusion 1ª leitura', valor: (x) => x.fusionPrimeiro, render: (x) => m(x.fusionPrimeiro), num: true },
+              { rotulo: 'Fusion hoje', valor: (x) => x.fusionUltimo, render: (x) => m(x.fusionUltimo), num: true },
+              { rotulo: 'Conferir', valor: (x) => x.pontos.length, render: (x) => (x.pontos.length ? <span style={{ color: 'var(--amarelo)' }}>{x.pontos.length}</span> : ''), num: true },
+            ]}
+          />
+        </Painel>
+      );
+    },
+  },
+  {
+    id: 'transp.confirmar', aba: 'transportadoras', rotulo: 'Valores a confirmar',
+    visivel: (c) => calcularTransportadoras(c).aConfirmar.length > 0,
+    render: (c) => (
+      <Painel titulo="Valores da tabela ainda a confirmar" sub="Enquanto não forem confirmados, os totais que usam estes valores podem mudar">
+        {calcularTransportadoras(c).aConfirmar.map((x) => (
+          <Alerta key={x} tipo="aviso">
+            {x}
+          </Alerta>
+        ))}
+      </Painel>
+    ),
+  },
+
   // ============================== FINANCEIRO (item 73, regra 51) — esboço inicial
   {
     id: 'fin.kpis', aba: 'financeiro', rotulo: 'Indicadores financeiros',
@@ -2912,6 +3107,31 @@ const B: Bloco[] = [
     },
   },
   {
+    id: 'fin.transportadoras', aba: 'financeiro', rotulo: 'Custo por transportadora',
+    visivel: (c) => calcularTransportadoras(c).disponivel,
+    render: (c) => {
+      const t = calcularTransportadoras(c);
+      const frete = calcularFinanceiro(c).total.frete;
+      const total = t.totalTransportadoras + (t.conecta?.total ?? 0);
+      const por = new Map(t.resumo.map((r) => [r.transportadora, r]));
+      return (
+        <Painel
+          titulo="Custo por transportadora"
+          ajuda={AJUDA.transpCusto}
+          sub={`Transportadoras + Conecta: ${fmtMoeda(total)}${frete ? ` (${fmtPct(total / frete, 0)} do frete do Fusion, ${fmtMoeda(frete)})` : ''} · detalhe na aba Transportadoras`}
+        >
+          <Barras
+            dados={t.resumo.map((r) => [r.transportadora, r.total])}
+            formatar={fmtMoeda}
+            cor={() => 'var(--vermelho)'}
+            rotuloLargo
+            extra={(k) => `${total ? fmtPct(por.get(k)!.total / total, 0) : '—'} do custo das transportadoras`}
+          />
+        </Painel>
+      );
+    },
+  },
+  {
     id: 'fin.pagamentos', aba: 'financeiro', rotulo: 'Entradas por forma de pagamento',
     render: (c) => {
       const chaves = new Set(c.fe.map((e) => `${e.data}|${e.idCarga}`));
@@ -3010,6 +3230,7 @@ export const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'resumo', rotulo: 'Resumo' },
   { id: 'dia', rotulo: 'Por dia' },
   { id: 'rotas', rotulo: 'Rotas' },
+  { id: 'transportadoras', rotulo: 'Transportadoras' },
   { id: 'eficiencia', rotulo: 'Qualidade' },
   { id: 'equipe', rotulo: 'Equipe' },
   { id: 'devolucoes', rotulo: 'Devoluções' },
@@ -3044,6 +3265,8 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
   alertas: [['alertas.operacionais']],
   dia: [['dia.evolucao'], ['dia.tabela']],
   eficiencia: [['efi.kpis'], ['efi.tempo'], ['efi.rotas'], ['efi.motivos'], ['efi.clientes'], ['efi.setor'], ['efi.tabela'], ['efi.registros']],
+  // 11/12/2026: custo calculado pela tabela de valores; o do Fusion fica para conferência.
+  transportadoras: [['transp.kpis'], ['transp.barras'], ['transp.tabela'], ['transp.dia'], ['transp.romaneios'], ['transp.confirmar']],
   rotas: [['rotas.kpis'], ['rotas.comSemVale'], ['rotas.eficienciaTempo', 'rotas.comSemValeTempo'], ['rotas.volume', 'rotas.eficiencia'], ['rotas.tabela'], ['rotas.retornos', 'rotas.recorrencia'], ['rotas.veiculos']],
   equipe: [
     ['equipe.kpis'],
@@ -3061,7 +3284,7 @@ export const LAYOUT: Record<Aba, ItemLayout[]> = {
   // Revisão de 24/11/2026: indicadores, pontualidade & entrega das rotas com vale, comparativos com × sem vale, motivos/motoristas, registros e, por último, os alertas.
   vales: [['vales.kpis'], ['vales.eficienciaRotas'], ['vales.comSem'], ['vales.impacto'], ['vales.rotas'], ['vales.motivos', 'vales.motoristas'], ['vales.tabela'], ['vales.alertas']],
   // Revisão de 24/11/2026: indicadores, entradas × custos (barras e linha), rotas de maior custo e picos/pisos de ganho, pagamentos e tipos, tabelas.
-  financeiro: [['fin.kpis'], ['fin.dia'], ['fin.linhaEntradas', 'fin.linhaCustos'], ['fin.maiorCusto', 'fin.picos'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
+  financeiro: [['fin.kpis'], ['fin.dia'], ['fin.linhaEntradas', 'fin.linhaCustos'], ['fin.maiorCusto', 'fin.picos'], ['fin.transportadoras'], ['fin.pagamentos', 'fin.tipos'], ['fin.rotas'], ['fin.semRota']],
   registros: [['reg.tabela'], ['reg.avisos']],
 };
 

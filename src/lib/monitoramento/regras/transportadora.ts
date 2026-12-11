@@ -9,8 +9,11 @@
  *   costuma trazer o ajudante ("AJU. FELIPE DANTAS", "JOÃO VITOR LLP4E02") e "Ajudante N" traz o motorista
  *   agregado ("AG. JONES BRAGA (BARRETO)"). Por isso a função vem do prefixo: AG./AGR./MOT. = motorista;
  *   AJU. ou sem prefixo = ajudante. "EXTRA BONGO - CHAPA" e parecidos = texto genérico, não é pessoa.
- * - Ajudante da transportadora: o texto entre ( ) (ou depois de " - ") é a mesma transportadora do veículo.
- *   PRÓPRIO, JAE, CONECTA ou nada = não é da transportadora.
+ * - Ajudante da transportadora: o texto entre ( ) (ou depois de " - ") é a mesma transportadora do veículo
+ *   ou PRÓPRIO ("próprio é da transportadora mesmo", 11/12/2026). JAE ou nada = da JAE.
+ * - Ajudante da CONECTA (empresa de mão de obra, 130 por ajudante): marcado (CONECTA) ou o texto genérico
+ *   "EXTRA BONGO - CHAPA", que é como o Fusion mostra o ajudante da Conecta.
+ * - Apelidos: ARLINDO e JUNIOR são a mesma transportadora (11/12/2026); vale ARLINDO.
  */
 
 export type FuncaoEquipe = 'motorista' | 'ajudante' | 'generico';
@@ -30,6 +33,10 @@ export interface CabecalhoRomaneio {
   tipoVeiculo: string | null;
   /** Textos brutos: { motorista, ajudante1, ... } sem os "Indefinido". */
   campos: Record<string, string>;
+  /** Quilometragem como está no romaneio ("418 KM 6033 m" = 418,6033 km; ver lerKm). */
+  kmTexto?: string | null;
+  /** "Destino:" do romaneio (ex.: "LAGOS"). */
+  destino?: string | null;
 }
 
 export interface RomaneioTransportadora {
@@ -40,11 +47,23 @@ export interface RomaneioTransportadora {
   equipe: PessoaRomaneio[];
   ajudantes: number;
   ajudantesDaTransportadora: number;
+  /** Ajudantes da Conecta (marcados ou "EXTRA ... CHAPA"). */
+  ajudantesConecta: number;
 }
 
 const PLACA = /\b[A-Z]{3} ?[0-9][A-Z0-9][0-9]{2}\b/;
-/** Vínculos que não são transportadora (a pessoa é da JAE ou de outra empresa de mão de obra). */
+/** Vínculos que não são transportadora de veículo (JAE, a própria transportadora ou a empresa de mão de obra). */
 const NAO_TRANSPORTADORA = new Set(['JAE', 'PROPRIO', 'PROPRIA', 'CONECTA']);
+const PROPRIO = new Set(['PROPRIO', 'PROPRIA']);
+/** Outros nomes da mesma transportadora. */
+export const APELIDOS: Record<string, string> = { JUNIOR: 'ARLINDO' };
+const canonica = (t: string | null) => (t ? (APELIDOS[t] ?? t) : null);
+
+/** "418 KM 6033 m" -> 418.6033 (o Fusion escreve os metros com 4 dígitos depois do KM). */
+export function lerKm(texto: string | null | undefined): number | null {
+  const m = (texto ?? '').match(/(\d+)\s*KM(?:\s*(\d+)\s*m)?/i);
+  return m ? Number(m[1]) + Number(m[2] ?? 0) / 10000 : null;
+}
 
 /** Maiúsculas, sem acento e sem espaços duplicados. */
 export const normalizar = (s: string) =>
@@ -75,7 +94,7 @@ export function lerVeiculo(descricao: string | null, conhecidas: Set<string>) {
     }
   }
   if (t && NAO_TRANSPORTADORA.has(t)) t = null;
-  return { placa, transportadora: t, semColchete };
+  return { placa, transportadora: canonica(t), semColchete };
 }
 
 export function lerPessoa(campo: string, texto: string, transportadoraVeiculo: string | null): PessoaRomaneio {
@@ -97,7 +116,9 @@ export function lerPessoa(campo: string, texto: string, transportadoraVeiculo: s
   const nome = normalizar(s.replace(PLACA, ' ').replace(/\s-\s*$/, ''));
   const generico = /^EXTRA\b|\bCHAPA\b/.test(normalizar(texto));
   const funcao: FuncaoEquipe = generico ? 'generico' : prefixo && /^(AGR|AG|MOT)$/.test(prefixo) ? 'motorista' : 'ajudante';
-  const daTransportadora = !!transportadora && !!transportadoraVeiculo && !NAO_TRANSPORTADORA.has(transportadora) && transportadora === transportadoraVeiculo;
+  transportadora = canonica(transportadora);
+  const daTransportadora =
+    !!transportadora && !!transportadoraVeiculo && (PROPRIO.has(transportadora) || transportadora === transportadoraVeiculo);
   return { campo, nome, prefixo, funcao, transportadora, daTransportadora };
 }
 
@@ -115,6 +136,7 @@ export function lerRomaneio(cab: CabecalhoRomaneio, conhecidas: Set<string>): Ro
     equipe,
     ajudantes: aj.length,
     ajudantesDaTransportadora: aj.filter((p) => p.daTransportadora).length,
+    ajudantesConecta: equipe.filter((p) => p.funcao === 'generico' || (p.funcao === 'ajudante' && p.transportadora === 'CONECTA')).length,
   };
 }
 
@@ -123,7 +145,7 @@ export function transportadorasConhecidas(descricoes: (string | null)[]): Set<st
   const r = new Set<string>();
   for (const d of descricoes) {
     const t = d ? entreMarcas(normalizar(d)) : null;
-    if (t && !NAO_TRANSPORTADORA.has(t)) r.add(t);
+    if (t && !NAO_TRANSPORTADORA.has(t)) r.add(canonica(t)!);
   }
   return r;
 }

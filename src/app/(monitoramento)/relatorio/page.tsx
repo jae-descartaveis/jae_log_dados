@@ -36,6 +36,7 @@ export default async function PaginaRelatorio({ searchParams }: { searchParams: 
       saidasNF={base.saidasNF}
       ultimaDataDevolucoes={base.ultimaDataDevolucoes}
       financeiro={base.financeiro}
+      transportadoras={base.transportadoras}
       vales={base.vales}
       ocorrencias={base.ocorrencias}
       filtrosTexto={descreverFiltros(cfg.filtros)}

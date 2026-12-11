@@ -1,0 +1,184 @@
+/*
+ * Custo por transportadora: folha A4 em paisagem, em preto e branco, no padrão do Agendamento diário.
+ * As cores da folha ficam nos tokens abaixo, só desta folha.
+ */
+.pagina {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.barra {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.navData {
+  display: flex;
+  gap: 8px;
+}
+.folha {
+  --pb-tinta: #000;
+  --pb-papel: #fff;
+  --pb-faixa: #e8e8e8; /* cabeçalho e total da tabela */
+  --pb-linha: #9a9a9a; /* divisórias entre linhas */
+  background: var(--pb-papel);
+  color: var(--pb-tinta);
+  border: 1px solid var(--borda);
+  padding: 24px 28px;
+}
+.cab {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--pb-tinta);
+  margin-bottom: 12px;
+}
+/* Logo em preto sólido: o PNG tem fundo transparente, então só contorno e letras escurecem (tons de cinza ficavam apagados). */
+.logo {
+  height: 52px;
+  width: auto;
+  filter: brightness(0);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.tituloBloco {
+  flex: 1;
+}
+.titulo {
+  font-size: 22px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.data {
+  font-size: 15px;
+  font-weight: 600;
+}
+.data span {
+  margin-left: 8px;
+  text-transform: uppercase;
+}
+.carros {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  border-left: 1px solid var(--pb-tinta);
+  padding-left: 16px;
+}
+.carros :global(.rotulo) {
+  color: var(--pb-tinta);
+}
+.carros strong {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  border: 1px solid var(--pb-tinta);
+}
+.tabela th {
+  background: var(--pb-faixa);
+  border-bottom: 1px solid var(--pb-tinta);
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.tabela td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--pb-linha);
+}
+.tabela th + th,
+.tabela td + td {
+  border-left: 1px solid var(--pb-linha);
+}
+.tabela [data-num] {
+  text-align: right;
+  font-family: var(--font-source-code), monospace;
+}
+.tabela tfoot td {
+  font-weight: 700;
+  background: var(--pb-faixa);
+  border-top: 1px solid var(--pb-tinta);
+  text-transform: uppercase;
+}
+.vazio {
+  text-align: center;
+  padding: 24px !important;
+}
+.rodape {
+  margin-top: 12px;
+  font-size: 10px;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  .barra {
+    display: none !important;
+  }
+  .pagina {
+    padding: 0;
+    max-width: none;
+  }
+  .folha {
+    border: 0;
+    padding: 0;
+  }
+  /* Faixas cinza também no papel (o navegador costuma omitir fundos). */
+  .tabela th,
+  .tabela tfoot td {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .tabela tr {
+    break-inside: avoid;
+  }
+}
+
+/* Relatório de transportadoras (11/12/2026): mesma folha do Agendamento diário, com um bloco por transportadora. */
+.secao {
+  margin-top: 18px;
+  break-inside: avoid-page;
+}
+.secaoTitulo {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--pb-tinta);
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+}
+.marca {
+  font-weight: 700;
+}
+.notas {
+  margin-top: 14px;
+  font-size: 11px;
+  border: 1px solid var(--pb-tinta);
+  padding: 8px 10px;
+}
+.notas ul {
+  margin: 4px 0 0 16px;
+}
+.modo {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

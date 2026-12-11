@@ -27,6 +27,7 @@ interface Props {
   saidasNF: SaidaNF[];
   ultimaDataDevolucoes: string;
   financeiro: BaseDados['financeiro'];
+  transportadoras: BaseDados['transportadoras'];
   vales: BaseDados['vales'];
   ocorrencias: BaseDados['ocorrencias'];
   filtrosTexto: string[];
@@ -35,9 +36,9 @@ interface Props {
   limiteLinhas: number | null;
 }
 
-export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, devolucoesTodas, saidasNF, ultimaDataDevolucoes, financeiro, vales, ocorrencias, avisos, motivos, colaboradores, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
+export function Relatorio({ cfg, fe, fd, devolucoesPeriodo, devolucoesTodas, saidasNF, ultimaDataDevolucoes, financeiro, transportadoras, vales, ocorrencias, avisos, motivos, colaboradores, filtrosTexto, geradoEm, geradoPor, limiteLinhas }: Props) {
   const incluir = new Set(cfg.blocos);
-  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, colaboradores, devolucoesTodas, saidasNF, ultimaDataDevolucoes, financeiro, vales, ocorrencias, avisos, impressao: true, limiteLinhas };
+  const ctx = { fe, fd, visao: cfg.filtros.visao, periodo: cfg.filtros.periodo, motivos, colaboradores, devolucoesTodas, saidasNF, ultimaDataDevolucoes, financeiro, transportadoras, vales, ocorrencias, avisos, impressao: true, limiteLinhas };
   const retrato = cfg.orientacao === 'retrato';
 
   // Sinaliza ao gerador de PDF que gráficos e fontes terminaram de desenhar.
