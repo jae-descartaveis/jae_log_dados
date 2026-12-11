@@ -94,7 +94,7 @@ do SIG); o administrador marca e desmarca em Parâmetros, e o robô não mexe no
 
 ## Robô e histórico
 
-- `npm run vendas` (GitHub Actions `vendas-sig.yml`, 06:30, 12:30 e 19:00, segunda a sábado): faturado do mês (até o dia
+- `npm run vendas` (GitHub Actions `vendas-sig.yml`, 06:30, 09:30, 12:30, 15:30 e 19:00, segunda a sábado): faturado do mês (até o dia
   5 também o mês anterior), carteira, calendário; regrava o histórico mensal dos meses lidos e compacta.
 - Detalhe nota a nota (`vd_faturado`) guardado do mês atual e dos 2 anteriores; antes disso fica só o histórico por
   mês × vendedora × cliente × categoria (`vd_cliente_mes`), que serve para novo/recuperado.

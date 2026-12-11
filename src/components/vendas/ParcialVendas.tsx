@@ -364,8 +364,8 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         )}
         {desatualizado && (
           <div className={s.aviso}>
-            <b>Faturado do mês desatualizado.</b> O faturado e a meta do dia usam notas até {ate ? dataBR(ate) : 'o início do mês'}. O robô do SIG2000 grava o faturado às 06:30,
-            12:30 e 19:00; se o atraso continuar, avise o administrador.
+            <b>Faturado do mês desatualizado.</b> O faturado e a meta do dia usam notas até {ate ? dataBR(ate) : 'o início do mês'}. O robô do SIG2000 grava o faturado às 06:30, 09:30,
+            12:30, 15:30 e 19:00; se o atraso continuar, avise o administrador.
           </div>
         )}
         {!!ped?.semItens && (

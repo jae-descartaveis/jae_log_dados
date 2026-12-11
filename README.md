@@ -76,7 +76,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 │   ├── fusion-diario.yml          robô do Fusion (romaneios/pedidos, custo congelado, veículo e equipe) + devoluções
 │   ├── wms-agendamento.yml        robô do WMS (contagem das NFs do Agendamento, a cada 10 min)
 │   ├── compras-sig.yml            robô do SIG2000 → Compras (06:30 e 19:00, seg–sáb)
-│   ├── vendas-sig.yml             robô do SIG2000 → Vendas (06:30, 12:30 e 19:00, seg–sáb; carga do histórico manual)
+│   ├── vendas-sig.yml             robô do SIG2000 → Vendas (06:30, 09:30, 12:30, 15:30 e 19:00, seg–sáb; carga do histórico manual)
 │   ├── estoque-wms-mapa.yml       robô do WMS → Mapa de pallets (de hora em hora, 07h–19h, seg–sáb)
 │   └── nfe-agendamento.yml        API de NF-e: só manual (a API bloqueia fora do Brasil; o robô roda no Agendador de Tarefas, ver docs/agendamento/TELAS.md)
 ├── docs/

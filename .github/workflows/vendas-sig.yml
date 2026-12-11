@@ -1,13 +1,15 @@
 # SIG2000 → Vendas (11/12/2026): faturado do mês (gerencial de vendas, um dia por consulta), carteira de clientes,
-# dias úteis e compactação do detalhe antigo, nas tabelas vd_. Três vezes por dia, de segunda a sábado: 06:30
-# (fecha o dia anterior), 12:30 e 19:00. Os pedidos de hoje (Parcial) são lidos ao vivo pela tela, não por aqui.
+# dias úteis e compactação do detalhe antigo, nas tabelas vd_. Cinco vezes por dia, de segunda a sábado: 06:30
+# (fecha o dia anterior), 09:30, 12:30, 15:30 e 19:00. Os pedidos de hoje (Parcial) são lidos ao vivo pela tela, não por aqui.
 # Segredos: SUPABASE_URL, SUPABASE_SECRET_KEY, SIG2000_MCP_URL (os mesmos do Compras).
 name: SIG2000 do Vendas
 
 on:
   schedule:
     - cron: '30 9 * * 1-6' # 06:30 em São Paulo (UTC-3)
+    - cron: '30 12 * * 1-6' # 09:30
     - cron: '30 15 * * 1-6' # 12:30
+    - cron: '30 18 * * 1-6' # 15:30
     - cron: '0 22 * * 1-6' # 19:00
   workflow_dispatch:
     inputs:

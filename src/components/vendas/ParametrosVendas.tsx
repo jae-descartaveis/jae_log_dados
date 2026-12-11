@@ -354,7 +354,7 @@ function EditorChamex({ chamex }: { chamex: string[] }) {
 function Coletas({ coletas }: { coletas: Coleta[] }) {
   const h = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '—');
   return (
-    <Painel titulo="Últimas coletas do SIG2000" sub="O robô roda às 06:30, 12:30 e 19:00, de segunda a sábado (GitHub Actions).">
+    <Painel titulo="Últimas coletas do SIG2000" sub="O robô roda às 06:30, 09:30, 12:30, 15:30 e 19:00, de segunda a sábado (GitHub Actions).">
       <div className={d.tabelaCaixa}>
         <table className={d.tabela}>
           <thead>

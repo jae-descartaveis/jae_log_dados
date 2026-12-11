@@ -163,7 +163,7 @@ export function PainelVendas({ base, meses }: { base: BaseVendas; meses: string[
         </div>
       )}
       <main className={d.conteudo}>
-        {!base.f.length && <div className={s.aviso}>Ainda não há faturado de {nomeMes(base.mes)} no banco. O robô do SIG2000 grava às 06:30, 12:30 e 19:00 (seg a sáb).</div>}
+        {!base.f.length && <div className={s.aviso}>Ainda não há faturado de {nomeMes(base.mes)} no banco. O robô do SIG2000 grava às 06:30, 09:30, 12:30, 15:30 e 19:00 (seg a sáb).</div>}
         {aba === 'sup' && supAbas.length > 1 && (
           <div className={`${d.segmentado} ${s.botoesSup}`} role="group">
             {supAbas.map((x, i) => (
@@ -890,7 +890,7 @@ function Notas({ base }: { base: BaseVendas }) {
   return (
     <div className={s.nota}>
       <b>Fonte.</b> SIG2000, gerencial de vendas (notas faturadas da empresa 1), {nomeMes(base.mes)}
-      {base.ate ? ` até ${dataBR(base.ate)}` : ''}, gravado pelo robô às 06:30, 12:30 e 19:00. Devoluções entram com valor negativo. Gerência e supervisão vêm da tabela
+      {base.ate ? ` até ${dataBR(base.ate)}` : ''}, gravado pelo robô às 06:30, 09:30, 12:30, 15:30 e 19:00. Devoluções entram com valor negativo. Gerência e supervisão vêm da tabela
       de equipes (Vendas → Parâmetros); vendedoras fora dela aparecem como “{NAO_CADASTRADA}”
       {base.naoCadastradas.length ? `: ${base.naoCadastradas.join(', ')}` : ''}.
       <br />
