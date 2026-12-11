@@ -11,7 +11,7 @@
  *           (só para quem cobra km; Omega e Galdencio não cobram)
  * Pelo valor se sabe quantos ajudantes foram cobrados (ex.: Galdencio 835 = 495 + 2 x 170).
  * Quando a tabela não explica (caminhão, toco, rota com valor fechado, Wemerson...), o valor do Fusion vale
- * do mesmo jeito e o romaneio fica como "fora da tabela".
+ * do mesmo jeito e o romaneio fica como "preço não padrão".
  *
  * CONECTA, à parte: 130 por ajudante da Conecta (não está no valor do Fusion).
  */
@@ -173,8 +173,8 @@ export function calcularCusto(entrada: EntradaCusto, tabela: TabelaFrete, conhec
   }
 
   const tr = tabela.transportadoras.get(t.transportadora);
-  if (!tr) pontos.push(`Transportadora ${t.transportadora} fora da tabela de valores.`);
-  if (t.transportadoraSemColchete) pontos.push(`Veículo sem [ ] no Fusion: "${entrada.cabecalho.veiculoDescricao}".`);
+  if (!tr) pontos.push(`Transportadora ${t.transportadora} sem cadastro na tabela de valores.`);
+  if (t.transportadoraSemColchete) pontos.push(`Contado em ${t.transportadora}, mas o veículo está sem [ ] no Fusion: "${entrada.cabecalho.veiculoDescricao}".`);
   if (fusionPrimeiro === null) pontos.push('Romaneio ainda sem valor lido do Fusion.');
   if (lidoDepoisDoTermino) pontos.push('A primeira leitura foi depois do término do romaneio: o Fusion pode já ter alterado o valor.');
 
@@ -211,7 +211,7 @@ export function calcularCusto(entrada: EntradaCusto, tabela: TabelaFrete, conhec
 export function composicao(l: CustoRomaneio): string {
   if (!l.transportadora) return 'veículo da JAE';
   if (l.fusionPrimeiro === null) return 'sem valor lido';
-  if (!l.explicado) return `R$ ${brl(l.total)} do Fusion (fora da tabela)`;
+  if (!l.explicado) return `R$ ${brl(l.total)} do Fusion (preço não padrão)`;
   const partes = [`base R$ ${brl(l.base ?? 0)}`];
   if (l.kmExcedente) partes.push(`km excedente R$ ${brl(l.kmExcedente)}`);
   if (l.ajudantesCobrados) partes.push(`${l.ajudantesCobrados} ajudante(s) × R$ ${brl(l.taxaAjudante ?? 0)}`);
@@ -226,7 +226,7 @@ export interface ResumoTransportadora {
   /** Ajudantes cobrados (pelo valor) e quanto deram. */
   ajudantes: number;
   valorAjudantes: number;
-  /** Romaneios fora da tabela (situação específica) e o valor deles. */
+  /** Romaneios com preço não padrão (situação específica) e o valor deles. */
   foraDaTabela: number;
   valorForaDaTabela: number;
   /** Total = soma dos valores da primeira leitura. */

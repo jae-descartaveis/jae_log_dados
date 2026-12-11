@@ -19,7 +19,7 @@ A **tabela de valores** serve para explicar o valor (quanto é frete, km exceden
 | Ajudante da transportadora | 140 Noronha, 170 Galdencio, 160 Barreto, Junior, Marconi e Marcelo. Omega não cobra nada além da base. Dois ajudantes = cobra duas vezes: **pelo valor se sabe quantos foram cobrados** (ex.: 835 = 495 + 2 x 170). Tabela `transportadoras`. |
 | Apelidos | ARLINDO e SR. PAULO entram no JUNIOR; DEIVID = BARRETO (código: `APELIDOS` em regras/transportadora.ts). |
 | Wemerson | Valor à parte, o que vier no Fusion. |
-| Caminhão, toco, rota com valor fechado | O que vier no Fusion ("fora da tabela"). |
+| Caminhão, toco, rota com valor fechado | O que vier no Fusion ("preço não padrão"). |
 | Conecta | R$ 130 por ajudante da Conecta (CONECTA na planilha ou "EXTRA ... CHAPA" no romaneio), em qualquer veículo. Não está no valor do Fusion; linha própria no relatório. |
 | Veículo sem `[ ]` | Continua reconhecido (o usuário vai pedir a correção no Fusion) e fica marcado para conferência. |
 

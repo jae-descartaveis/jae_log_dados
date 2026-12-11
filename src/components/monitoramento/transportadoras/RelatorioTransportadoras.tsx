@@ -82,7 +82,7 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
                   <th data-num>Frete</th>
                   <th data-num>Ajudantes</th>
                   <th data-num>Valor ajudantes</th>
-                  <th data-num>Fora da tabela</th>
+                  <th data-num>Preço não padrão</th>
                   <th data-num>Total</th>
                 </tr>
               </thead>
@@ -153,7 +153,7 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
                             .map((a) => a.nome)
                             .join(', ')}
                         </td>
-                        <td data-num>{l.explicado ? fmtMoeda(l.frete ?? 0) : 'fora da tabela'}</td>
+                        <td data-num>{l.explicado ? fmtMoeda(l.frete ?? 0) : 'preço não padrão'}</td>
                         <td data-num>{l.explicado && l.ajudantesCobrados ? `${l.ajudantesCobrados} × ${fmtMoeda(l.taxaAjudante ?? 0)}` : ''}</td>
                         <td data-num>
                           {l.fusionPrimeiro === null ? '—' : fmtMoeda(l.total)}

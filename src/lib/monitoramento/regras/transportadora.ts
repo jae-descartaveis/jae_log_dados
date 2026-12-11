@@ -3,7 +3,7 @@
  * (decisões de 10/12/2026; docs/monitoramento/TRANSPORTADORAS.md).
  *
  * - Transportadora: entre [ ] ou ( ) na "Descrição Veículo" (ex.: "QOX7E93 DAVI IVECO [BARRETO]").
- *   Sem colchete, vale a última palavra só se ela já apareceu entre colchetes em outro romaneio
+ *   Sem colchete, vale uma palavra da descrição (a última primeiro) só se ela já apareceu entre colchetes em outro romaneio
  *   (ex.: "PEY1F60 GALDENCIO"); esses casos ficam marcados para conferência. JAE ou nada = veículo da JAE.
  * - Equipe: nomes SEMPRE como estão no romaneio. No Fusion os campos vêm trocados: o campo "Motorista"
  *   costuma trazer o ajudante ("AJU. FELIPE DANTAS", "JOÃO VITOR LLP4E02") e "Ajudante N" traz o motorista
@@ -100,10 +100,12 @@ export function lerVeiculo(descricao: string | null, conhecidas: Set<string>) {
   let t = entreMarcas(d);
   let semColchete = false;
   if (!t) {
-    // "PEY1F60 GALDENCIO", "LTF2D54 BONGO-GALDENCIO", "KZR3G22 SPRINTER - OMEGA"
-    const ultima = d.replace(PLACA, '').trim().split(/[\s-]+/).pop() ?? '';
-    if (ultima && conhecidas.has(ultima)) {
-      t = ultima;
+    // "PEY1F60 GALDENCIO", "LTF2D54 BONGO-GALDENCIO", "KZR3G22 SPRINTER - OMEGA": qualquer palavra que seja uma
+    // transportadora conhecida (a última primeiro), para o título escrito diferente não virar veículo da JAE.
+    const palavras = d.replace(PLACA, '').trim().split(/[\s\-/]+/).filter(Boolean).reverse();
+    const achada = palavras.find((p) => conhecidas.has(p));
+    if (achada) {
+      t = achada;
       semColchete = true;
     }
   }

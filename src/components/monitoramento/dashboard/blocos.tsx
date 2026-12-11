@@ -2816,7 +2816,7 @@ const B: Bloco[] = [
           <Kpi rotulo="Custo das transportadoras" ajuda={AJUDA.transpCusto} valor={fmtMoeda(t.totalTransportadoras)} cor="var(--vermelho)" menor contexto={`${fmtNum(t.romaneios)} romaneio(s) de ${fmtNum(t.resumo.filter((r) => r.transportadora !== 'CONECTA').length)} transportadora(s)`} />
           <Kpi rotulo="Ajudantes da Conecta" ajuda={AJUDA.transpConecta} valor={fmtMoeda(t.conecta?.total ?? 0)} cor="var(--vermelho)" menor contexto={`${fmtNum(t.conecta?.ajudantes ?? 0)} ajudante(s) × R$ 130`} />
           <Kpi rotulo="Total" valor={fmtMoeda(t.totalTransportadoras + (t.conecta?.total ?? 0))} cor="var(--vermelho)" menor contexto="transportadoras + Conecta" />
-          <Kpi rotulo="Fora da tabela" ajuda={AJUDA.transpFora} valor={fmtNum(fora)} menor contexto={`romaneio(s) com situação específica · vale o valor do Fusion`} />
+          <Kpi rotulo="Preço não padrão" ajuda={AJUDA.transpFora} valor={fmtNum(fora)} menor contexto={`romaneio(s) com situação específica · vale o valor do Fusion`} />
           <Kpi rotulo="Fusion mudou depois" ajuda={AJUDA.transpFusion} valor={fmtNum(mudaram)} menor contexto="romaneio(s) · a volta não entra" />
           <Kpi rotulo="Romaneios a conferir" valor={fmtNum(t.conferir)} cor={t.conferir ? 'var(--amarelo)' : 'var(--verde)'} menor contexto={t.romaneios ? `${fmtPct(t.conferir / t.romaneios, 0)} dos romaneios` : ''} />
         </Kpis>
@@ -2853,7 +2853,7 @@ const B: Bloco[] = [
       const t = calcularTransportadoras(c);
       const m = (n: number) => fmtMoeda(n);
       return (
-        <Painel titulo="Por transportadora" sub="Total = valor do Fusion assim que o romaneio sai · frete e ajudantes = como a tabela explica esse valor · fora da tabela = situação específica">
+        <Painel titulo="Por transportadora" sub="Total = valor do Fusion assim que o romaneio sai · frete e ajudantes = como a tabela explica esse valor · preço não padrão = situação específica">
           <T
             c={c}
             linhas={t.resumo}
@@ -2864,7 +2864,7 @@ const B: Bloco[] = [
               { rotulo: 'Frete', valor: (x) => x.frete, render: (x) => (x.transportadora === 'CONECTA' ? '' : m(x.frete)), num: true },
               { rotulo: 'Ajudantes', valor: (x) => x.ajudantes, num: true },
               { rotulo: 'Valor ajudantes', valor: (x) => x.valorAjudantes, render: (x) => m(x.valorAjudantes), num: true },
-              { rotulo: 'Fora da tabela', valor: (x) => x.valorForaDaTabela, render: (x) => (x.foraDaTabela ? `${m(x.valorForaDaTabela)} (${x.foraDaTabela})` : ''), num: true },
+              { rotulo: 'Preço não padrão', valor: (x) => x.valorForaDaTabela, render: (x) => (x.foraDaTabela ? `${m(x.valorForaDaTabela)} (${x.foraDaTabela})` : ''), num: true },
               { rotulo: 'Total', valor: (x) => x.total, render: (x) => <strong>{m(x.total)}</strong>, num: true },
               { rotulo: 'Fusion hoje', valor: (x) => x.fusionHoje, render: (x) => (x.transportadora === 'CONECTA' ? '' : m(x.fusionHoje)), num: true },
               { rotulo: 'A conferir', valor: (x) => x.conferir, num: true },
