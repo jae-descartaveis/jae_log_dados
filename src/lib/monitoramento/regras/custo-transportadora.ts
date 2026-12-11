@@ -184,7 +184,8 @@ export function calcularCusto(entrada: EntradaCusto, tabela: TabelaFrete, conhec
   let frete: number | null = null;
   let kmExcedente = 0;
   let ajudantesCobrados: number | null = null;
-  if (base !== null && fusionPrimeiro !== null && !(tr?.cobraKm && km === null)) {
+  // Sem a km (romaneio lido antes de 11/12/2026), quem cobra km só é explicado se o valor não tiver excedente.
+  if (base !== null && fusionPrimeiro !== null) {
     kmExcedente = tr?.cobraKm && km !== null ? r2(Math.max(0, km - tabela.kmFranquia) * tabela.valorKm) : 0;
     const f = r2(base + kmExcedente);
     ajudantesCobrados = ajudantesNoValor(fusionPrimeiro, f, taxa, kmExcedente > 0 ? tabela.valorKm : 1);
