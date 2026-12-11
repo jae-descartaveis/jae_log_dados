@@ -6,6 +6,19 @@ Sexto sistema do portal JAE Dados, criado em 11/12/2026. Pedido do Kaique; **don
 
 Origem: pacote entregue pelo Kaique em 11/12/2026 (especificação, banco com 105 testes, protótipo em Apps Script). O pacote previa um projeto separado; foi encaixado no JAE Dados (resposta do Kaique: "pode colocar tudo dentro do JAE Dados"). As regras de negócio são as do pacote; o que mudou foi só o encaixe, descrito no item 11. Onde houver diferença entre este texto e o banco, vale o banco ([0054_clientes.sql](../../supabase/migrations/0054_clientes.sql)).
 
+## Fluxo definido pela gerência (11/12/2026)
+
+O sistema **substitui** o e-mail entre o comercial e o setor de cadastro; não lê e-mail recebido. Nas palavras da gerência: o comercial envia ao cadastro as informações do cliente; o cadastro analisa e aprova o cadastro; com a aprovação, libera um limite de crédito; e devolve ao comercial o resultado, aprovado ou não. O ideal é a solicitação chegar com toda a documentação anexada. As duas partes anexam documentos e conversam pela própria solicitação (pendência, resposta e comentários).
+
+| Passo da gerência | No sistema |
+|---|---|
+| Comercial envia as informações | Vendedor abre a **Nova solicitação** com os dados e os anexos |
+| Cadastro analisa | **Iniciar análise**; documentos marcados um a um; **Pedir documentos ou correção** quando falta algo |
+| Aprova e libera o limite | **Aprovar e definir limite** (limite 0 = venda só à vista) |
+| Retorna ao comercial | Etapa **Aprovada** ou **Recusada** (com motivo) visível ao vendedor na lista e no detalhe; depois **Cadastrada no SIG** com o código do cliente |
+
+**Futuro (não é desta versão):** um agente que consulta e analisa o Serasa e aprova sozinho até um valor X de limite, sem análise humana. O desenho já comporta: o agente faria a mesma ação **Aprovar** que o cadastro faz, com o parecer da consulta, e acima de X a solicitação segue para o setor como hoje.
+
 ## 1. Perfis
 
 O acesso é dado na tela **Usuários**, como nos outros sistemas, pela coluna "Clientes". O papel do portal tem nome próprio neste sistema:
@@ -139,7 +152,7 @@ A lista vira blocos no celular (é onde o vendedor usa).
 
 ## 10. Fora do escopo desta versão
 
-Conferir no SIG se o cliente já existe ao abrir a solicitação; gravar o cliente no SIG; alçada por valor; revisão de limite de cliente já cadastrado; consulta automática a birô de crédito. O sistema **não grava no SIG**: o lançamento segue manual e "Cadastrada no SIG" é a confirmação, com o código do cliente.
+Conferir no SIG se o cliente já existe ao abrir a solicitação; gravar o cliente no SIG; revisão de limite de cliente já cadastrado; consulta automática ao Serasa com aprovação automática até um valor X (direção definida pela gerência para depois do piloto, ver o início deste documento). O sistema **não grava no SIG**: o lançamento segue manual e "Cadastrada no SIG" é a confirmação, com o código do cliente.
 
 ## 11. Encaixe no JAE Dados (diferenças em relação ao pacote)
 
