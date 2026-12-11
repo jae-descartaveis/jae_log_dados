@@ -33,15 +33,18 @@ async function main() {
   if (hist) {
     if (!/^\d{4}-\d{2}$/.test(hist)) throw new Error('Use --historico=AAAA-MM');
     const fimMesPassado = somarDiasIso(`${hoje.slice(0, 7)}-01`, -1);
+    let compactadas = 0;
     for (let de = `${hist}-01`; de <= fimMesPassado; de = `${somarDiasIso(de, 32).slice(0, 7)}-01`) {
       const ate = somarDiasIso(`${somarDiasIso(de, 32).slice(0, 7)}-01`, -1);
       log(`histórico: ${de} a ${ate}`);
       await coletarVendas(sb, { so: ['faturado'], de, ate, origem: `${origem} historico`, log });
+      // Compacta a cada mês (o histórico mensal do mês já foi gravado): o detalhe de meses antigos nunca se acumula
+      // no banco; ficam só o mês atual e os 2 anteriores.
+      const { data, error } = await sb.rpc('vd_compactar', { p_hoje: hoje });
+      if (error) throw new Error(error.message);
+      compactadas += Number(data) || 0;
     }
-    // Compacta no fim: o detalhe dos meses antigos sai, o histórico mensal fica.
-    const { data, error } = await sb.rpc('vd_compactar', { p_hoje: hoje });
-    if (error) throw new Error(error.message);
-    log(`histórico pronto; ${data} linhas de detalhe antigo compactadas`);
+    log(`histórico pronto; ${compactadas} linhas de detalhe antigo compactadas`);
     return;
   }
 
