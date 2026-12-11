@@ -85,7 +85,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 │   └── estoque/                   telas e regras do Estoque (TELAS.md)
 ├── public/
 │   ├── marca/                     logo (provisória + referências)
-│   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp, compras.webp, estoque.webp, fiscal.webp)
+│   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp, compras.webp, estoque.webp, fiscal.webp, clientes.webp)
 ├── scripts/
 │   ├── monitoramento/             cargas e robôs pelo terminal (npm run ...)
 │   ├── agendamento/               robôs do WMS e da NF-e
@@ -267,7 +267,7 @@ Ao criar arquivos novos do Estoque: telas em `src/app/(estoque)/estoque/`, APIs 
 | Leitura, tipos e upload | [lib/clientes/banco.ts](src/lib/clientes/banco.ts) · [lib/clientes/tipos.ts](src/lib/clientes/tipos.ts) · [lib/clientes/enviarArquivos.ts](src/lib/clientes/enviarArquivos.ts) |
 | Banco: tabelas `cli_`, funções do fluxo, RLS e bucket `clientes-documentos` | [supabase/migrations/0054_clientes.sql](supabase/migrations/0054_clientes.sql) |
 | Testes do banco (117, em memória, sem tocar no Supabase) | [scripts/clientes/testar-banco.mjs](scripts/clientes/testar-banco.mjs): `npm install --no-save @electric-sql/pglite` e `node scripts/clientes/testar-banco.mjs` |
-| Capa da tela Sistemas | Provisória (nome sobre o teal); falta a ilustração `public/sistemas/clientes.webp` |
+| Capa da tela Sistemas | [public/sistemas/clientes.webp](public/sistemas/clientes.webp) |
 
 Ao criar arquivos novos do Cadastro de Clientes: telas em `src/app/(clientes)/clientes/`, componentes em `src/components/clientes/`, regras em `src/lib/clientes/`, scripts em `scripts/clientes/`, documentação em `docs/clientes/`. Tabelas novas com prefixo `cli_`; escrita só por função do banco.
 
