@@ -40,6 +40,18 @@ export interface CabecalhoRomaneio {
   /** "Data Início" e "Data Término" como estão no romaneio ("11/12/2026 06:00", "11/12/2026 13:49:50"). */
   inicioTexto?: string | null;
   terminoTexto?: string | null;
+  /** Campos do relatório "Apuração de Frete" (migração 0055): "1694939", "565,73", "13.743,02", "18". */
+  cargaErp?: string | null;
+  pesoTexto?: string | null;
+  valorCargaTexto?: string | null;
+  entregasTexto?: string | null;
+}
+
+/** "13.743,02" -> 13743.02; null se não for número. */
+export function lerNumeroBR(texto: string | null | undefined): number | null {
+  const t = (texto ?? '').trim();
+  if (!/^[\d.]+(,\d+)?$/.test(t)) return null;
+  return Number(t.replace(/\./g, '').replace(',', '.'));
 }
 
 export interface RomaneioTransportadora {

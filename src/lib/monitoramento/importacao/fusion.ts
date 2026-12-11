@@ -5,7 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Aviso } from '@/lib/monitoramento/dados/tipos';
-import { lerDataHora, lerKm, lerRomaneio, transportadorasConhecidas, type CabecalhoRomaneio } from '@/lib/monitoramento/regras/transportadora';
+import { APELIDOS, lerDataHora, lerKm, lerNumeroBR, lerRomaneio, transportadorasConhecidas, type CabecalhoRomaneio } from '@/lib/monitoramento/regras/transportadora';
 
 /** Um romaneio lido pelo robô (só as colunas guardadas). */
 export interface RomaneioLido {
@@ -181,28 +181,49 @@ export async function importarRomaneios(
   const comCabecalho = romaneios.filter((r) => r.cabecalho);
   const cabecalhosGravar: Record<string, unknown>[] = [];
   if (comCabecalho.length) {
-    // Transportadoras já vistas entre colchetes: base para reconhecer "PEY1F60 GALDENCIO" (sem colchete).
-    const descricoes: (string | null)[] = comCabecalho.map((r) => r.cabecalho!.veiculoDescricao);
-    for (let p = 0; ; p++) {
+    // Base para reconhecer "PEY1F60 GALDENCIO" (sem colchete): as da tabela de valores (migração 0053) e as que
+    // aparecem entre colchetes nesta leitura. Não lê o histórico inteiro a cada captura (consumo de dados).
+    const conhecidas = transportadorasConhecidas(comCabecalho.map((r) => r.cabecalho!.veiculoDescricao));
+    for (const a of Object.keys(APELIDOS)) conhecidas.add(a);
+    const tabelaTr = await sb.from('transportadoras').select('nome');
+    for (const t of tabelaTr.data ?? []) conhecidas.add(t.nome as string);
+    // Colunas da migração 0055 (Carga ERP, peso, valor da carga, entregas): só grava se já existirem.
+    const com0055 = !(await sb.from('romaneios_fusion').select('carga_erp').limit(1)).error;
+    const ordenado = (o: Record<string, string> | null) => JSON.stringify(Object.entries(o ?? {}).sort());
+    type Detalhe = { cargaErp: string | null; peso: number | null; valorCarga: number | null; entregas: number | null };
+    const compilados = new Set<string>();
+    const cabBanco = new Map<string, { veiculo: string | null; tipo: string | null; campos: Record<string, string> | null; transportadora: string | null; km: number | null; destino: string | null; inicio: string | null; termino: string | null } & Detalhe>();
+    await emLotes([...new Set(comCabecalho.map((r) => r.id))], 100, async (lote) => {
       const { data, error } = await sb
         .from('romaneios_fusion')
-        .select('veiculo_descricao')
-        .eq('transportadora_sem_colchete', false)
-        .not('transportadora', 'is', null)
-        .range(p * 1000, p * 1000 + 999);
+        .select(`data,id_carga,veiculo_descricao,tipo_veiculo,campos_equipe,transportadora,km,destino,data_inicio,data_termino${com0055 ? ',carga_erp,peso,valor_carga,qtd_entregas,compilado_em' : ''}`)
+        .in('id_carga', lote);
       if (error) throw new Error(error.message);
-      descricoes.push(...(data ?? []).map((x) => x.veiculo_descricao as string | null));
-      if ((data ?? []).length < 1000) break;
-    }
-    const conhecidas = transportadorasConhecidas(descricoes);
-    const ordenado = (o: Record<string, string> | null) => JSON.stringify(Object.entries(o ?? {}).sort());
-    const cabBanco = new Map<string, { veiculo: string | null; tipo: string | null; campos: Record<string, string> | null; transportadora: string | null; km: number | null; destino: string | null; inicio: string | null; termino: string | null }>();
-    await emLotes([...new Set(comCabecalho.map((r) => r.id))], 100, async (lote) => {
-      const { data, error } = await sb.from('romaneios_fusion').select('data,id_carga,veiculo_descricao,tipo_veiculo,campos_equipe,transportadora,km,destino,data_inicio,data_termino').in('id_carga', lote);
-      if (error) throw new Error(error.message);
-      for (const c of data ?? []) cabBanco.set(`${c.data}|${c.id_carga}`, { veiculo: c.veiculo_descricao, tipo: c.tipo_veiculo, campos: c.campos_equipe, transportadora: c.transportadora, km: c.km == null ? null : Number(c.km), destino: c.destino, inicio: c.data_inicio ? new Date(c.data_inicio).toISOString() : null, termino: c.data_termino ? new Date(c.data_termino).toISOString() : null });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      for (const c of (data ?? []) as any[]) {
+        // Romaneio já compilado (mais antigo que parametros_frete.dias_detalhe): não volta a guardar o bruto.
+        if (c.compilado_em) {
+          compilados.add(`${c.data}|${c.id_carga}`);
+          continue;
+        }
+        cabBanco.set(`${c.data}|${c.id_carga}`, {
+          veiculo: c.veiculo_descricao,
+          tipo: c.tipo_veiculo,
+          campos: c.campos_equipe,
+          transportadora: c.transportadora,
+          km: c.km == null ? null : Number(c.km),
+          destino: c.destino,
+          inicio: c.data_inicio ? new Date(c.data_inicio).toISOString() : null,
+          termino: c.data_termino ? new Date(c.data_termino).toISOString() : null,
+          cargaErp: c.carga_erp ?? null,
+          peso: c.peso == null ? null : Number(c.peso),
+          valorCarga: c.valor_carga == null ? null : Number(c.valor_carga),
+          entregas: c.qtd_entregas ?? null,
+        });
+      }
     });
     for (const r of comCabecalho) {
+      if (compilados.has(`${r.data}|${r.id}`)) continue;
       const cab = r.cabecalho!;
       const t = lerRomaneio(cab, conhecidas);
       const antes = cabBanco.get(`${r.data}|${r.id}`);
@@ -211,6 +232,14 @@ export async function importarRomaneios(
       const destino = cab.destino === undefined ? (antes?.destino ?? null) : (cab.destino ?? null);
       const inicio = cab.inicioTexto === undefined ? (antes?.inicio ?? null) : lerDataHora(cab.inicioTexto);
       const termino = cab.terminoTexto === undefined ? (antes?.termino ?? null) : lerDataHora(cab.terminoTexto);
+      // Leitura de antes da migração 0055 (sem Carga ERP) não apaga o que já está no banco.
+      const novo = cab.cargaErp !== undefined;
+      const det: Detalhe = {
+        cargaErp: novo ? (cab.cargaErp ?? null) : (antes?.cargaErp ?? null),
+        peso: novo ? lerNumeroBR(cab.pesoTexto) : (antes?.peso ?? null),
+        valorCarga: novo ? lerNumeroBR(cab.valorCargaTexto) : (antes?.valorCarga ?? null),
+        entregas: novo ? lerNumeroBR(cab.entregasTexto) : (antes?.entregas ?? null),
+      };
       if (
         antes &&
         antes.veiculo === cab.veiculoDescricao &&
@@ -220,7 +249,8 @@ export async function importarRomaneios(
         antes.km === km &&
         antes.destino === destino &&
         antes.inicio === inicio &&
-        antes.termino === termino
+        antes.termino === termino &&
+        (!com0055 || (antes.cargaErp === det.cargaErp && antes.peso === det.peso && antes.valorCarga === det.valorCarga && antes.entregas === det.entregas))
       )
         continue;
       if (antes)
@@ -247,6 +277,7 @@ export async function importarRomaneios(
         destino,
         data_inicio: inicio,
         data_termino: termino,
+        ...(com0055 ? { carga_erp: det.cargaErp, peso: det.peso, valor_carga: det.valorCarga, qtd_entregas: det.entregas } : {}),
       });
     }
   }

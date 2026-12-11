@@ -159,8 +159,8 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)`, `(compras)`,
 | Pasta | Arquivos |
 |---|---|
 | `regras/` (regras de negócio puras) | `config.ts` (parâmetros), `indicadores.ts` (eficiência, semáforo), `normalizacao.ts` (limpeza de texto), `rotas.ts` (unificação de rotas), `calendario.ts`, `vinculo.ts` (próprios × externos), `transportadora.ts` (transportadora e equipe do cabeçalho do romaneio), `custo-transportadora.ts` (custo do romaneio pela tabela de valores) |
-| `dados/` (leitura e agregação) | `fonte-banco.ts` (carrega o período do banco), `agregacoes.ts`, `filtros.ts`, `tipos.ts`, `ligacao.ts` (devolução ↔ operação), `reentregas.ts`, `conferencia-devolucoes.ts`, `vales.ts`, `ocorrencias.ts` (eficiência), `comparativo.ts`, `transportadoras.ts` (custo por transportadora) |
-| `importacao/` (porta única de dados) | `gravar.ts` (grava qualquer carga), `parser.ts` + `layout-planilha.ts` (planilha Excel), `ids-repetidos.ts`, `fusion.ts`, `custos.ts`, `vales.ts`, `ocorrencias.ts` |
+| `dados/` (leitura e agregação) | `fonte-banco.ts` (carrega o período do banco), `agregacoes.ts`, `filtros.ts`, `tipos.ts`, `ligacao.ts` (devolução ↔ operação), `reentregas.ts`, `conferencia-devolucoes.ts`, `vales.ts`, `ocorrencias.ts` (eficiência), `comparativo.ts`, `transportadoras.ts` (custo por transportadora, para as páginas) + `transportadoras-carga.ts` (a leitura, também usada pelo robô) |
+| `importacao/` (porta única de dados) | `gravar.ts` (grava qualquer carga), `parser.ts` + `layout-planilha.ts` (planilha Excel), `ids-repetidos.ts`, `fusion.ts`, `compilar-transportadoras.ts` (romaneios com mais de 60 dias guardam só o resultado), `custos.ts`, `vales.ts`, `ocorrencias.ts` |
 | `google/` (planilhas online) | `planilha-diaria.ts`, `planilha-devolucoes.ts`, `planilha-vales.ts`, `planilha-custos.ts`, `planilha-ocorrencias.ts` (aba OCORRENCIAS do SAC) |
 | `relatorios/` | `config.ts` (configuração do PDF na URL), `baixar.ts` |
 

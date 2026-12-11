@@ -2,7 +2,9 @@
 
 Pedido de 10/12/2026: gravar o valor de cada romaneio por transportadora, e se o ajudante é da transportadora ou não. Com isso vêm três telas:
 
-1. **Transportadoras** na barra superior (`/transportadoras`): custo total por transportadora do dia ou da semana, para imprimir. Layout provisório no padrão do Agendamento diário; o definitivo segue o PDF padrão (**aguardando o PDF**).
+1. **Transportadoras** na barra superior (`/transportadoras`): custo por transportadora do dia ou da semana, para imprimir, em dois modos:
+   - **Detalhado** (padrão): no formato do PDF padrão "Relatório Apuração de Frete - Transportadora" (recebido em 11/12/2026; valores do dia 11/12 conferidos pelo usuário). Por transportadora: ID romaneio, data, valor da carga, Carga ERP, destino, placa, entregas, peso, km e custo do frete, com o total, o valor dos pedidos e custo/valor da carga (%); no fim, km previsto, custo total, valor dos pedidos e %. A mais que o PDF: base, km extra (R$) e ajudantes cobrados (R$).
+   - **Consolidado** (`?modo=consolidado`): resumo por transportadora e os romaneios com menos colunas, para olhar rápido.
 2. Aba **Transportadoras** no dashboard, ao lado de Rotas: indicadores, custo por transportadora, tabela, custo por dia e os romaneios (com a equipe, a composição do valor e o que conferir).
 3. Na aba **Financeiro**, o bloco "Custo por transportadora".
 
@@ -65,6 +67,19 @@ Código: [regras/transportadora.ts](../../src/lib/monitoramento/regras/transport
 - `custos_romaneio_leituras`: cada leitura com valor diferente da anterior.
 
 A migração recupera o passado pelo antes/depois das importações do Fusion: 76 romaneios voltam ao valor da primeira leitura, e o custo total cai R$ 8.975,32. Ressalva: para o passado, a primeira leitura é a do robô (06:23, 10:13 ou 22:43); rota criada depois das 10:13 pode ter sido lida já fechada.
+
+## Consumo de dados (migração 0055)
+
+- **Só o período consultado**: relatório, dashboard e Financeiro leem os romaneios do intervalo escolhido. A lista de transportadoras conhecidas (para reconhecer veículo sem `[ ]`) vem da tabela `transportadoras`, não do histórico; a captura de 15 min também não lê mais o histórico.
+- **Compilação depois de `parametros_frete.dias_detalhe` dias** (padrão 60, o mesmo combinado do Compras): o romaneio passa a guardar só o resultado (preço padrão ou não, base, km extra, ajudantes cobrados, valor dos ajudantes, Conecta e os nomes dos ajudantes num texto curto, `compilado_em`). Saem o texto bruto da equipe (`campos_equipe`, `equipe`) e o histórico de leituras do custo (`custos_romaneio_leituras`). Ficam o valor que vale (`custos_romaneio.custo` e `custo_ultimo`) e os campos do relatório. O relatório de um período antigo sai igual, sem os avisos de conferência.
+- Roda junto da captura de 15 min (uma consulta pequena quando não há nada) ou sozinha: `npm run fusion -- --compilar`. Para mudar o prazo: `update parametros_frete set dias_detalhe = 90` (mínimo 7).
+- Código: [importacao/compilar-transportadoras.ts](../../src/lib/monitoramento/importacao/compilar-transportadoras.ts); a leitura fica em [dados/transportadoras-carga.ts](../../src/lib/monitoramento/dados/transportadoras-carga.ts) (usada pelas páginas e pelo robô).
+
+## Tabelas (migração 0055)
+
+- `romaneios_fusion` ganha `carga_erp`, `peso`, `valor_carga` e `qtd_entregas` (cabeçalho do Fusion: "Carga ERP: 1694939", "Peso Entregas: 565,73 Kg", "Valores da Carga: R$ 13.743,02", "18 Entregas") e as colunas da compilação.
+- `parametros_frete.dias_detalhe` (60).
+- Dezembro em diante: depois de aplicar a 0055, `npm run fusion -- --de 2026-12-01 --ate <ontem> --completar` relê os cabeçalhos sem Carga ERP.
 
 ## Tabelas (migração 0053)
 

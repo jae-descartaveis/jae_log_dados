@@ -11,16 +11,34 @@ import s from './relatorio.module.css';
 /**
  * CUSTO POR TRANSPORTADORA do dia ou da semana (pedido de 10/12/2026): resumo por transportadora, os
  * romaneios de cada uma e, à parte, os ajudantes da Conecta. Vale o valor do Fusion assim que o romaneio sai
- * (primeira leitura); a tabela (migração 0053) só explica o valor. O layout final segue o PDF padrão (a receber).
+ * (primeira leitura); a tabela (migração 0053) só explica o valor.
+ * Dois modos: DETALHADO, no formato do "Relatório Apuração de Frete - Transportadora" (PDF padrão recebido em
+ * 11/12/2026), com as partes do valor a mais; CONSOLIDADO, mais curto, para olhar rápido.
  */
-export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: { visao: 'dia' | 'semana'; periodo: string; intervalo: { de: string; ate: string }; dados: DadosTransportadoras }) {
+type Modo = 'detalhado' | 'consolidado';
+const fmtDec = (x: number, casas: number) => x.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+
+export function RelatorioTransportadoras({
+  modo,
+  visao,
+  periodo,
+  intervalo,
+  dados,
+}: {
+  modo: Modo;
+  visao: 'dia' | 'semana';
+  periodo: string;
+  intervalo: { de: string; ate: string };
+  dados: DadosTransportadoras;
+}) {
   const somar = (iso: string, dias: number) => {
     const d = new Date(`${iso}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() + dias);
     return d.toISOString().slice(0, 10);
   };
   const passo = visao === 'dia' ? 1 : 7;
-  const link = (v: 'dia' | 'semana', data: string) => `/transportadoras?visao=${v}&periodo=${chaveDoPeriodo(v, data)}`;
+  const link = (v: 'dia' | 'semana', data: string, m: Modo = modo) =>
+    `/transportadoras?visao=${v}&periodo=${chaveDoPeriodo(v, data)}${m === 'consolidado' ? '&modo=consolidado' : ''}`;
   const linhas = dados.linhas;
   const resumo = resumirPorTransportadora(linhas);
   const transportadoras = resumo.filter((r) => r.transportadora !== 'CONECTA');
@@ -48,6 +66,14 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
               Semana
             </Link>
           </div>
+          <div className={s.modo}>
+            <Link href={link(visao, intervalo.de, 'detalhado')} className={modo === 'detalhado' ? p.botaoPrim : p.botao}>
+              Detalhado
+            </Link>
+            <Link href={link(visao, intervalo.de, 'consolidado')} className={modo === 'consolidado' ? p.botaoPrim : p.botao}>
+              Consolidado
+            </Link>
+          </div>
         </div>
         <button className={p.botaoPrim} onClick={() => window.print()}>
           <Printer size={16} /> Imprimir
@@ -59,7 +85,7 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/marca/logo-provisoria.png" alt="JAE Descartáveis" className={s.logo} />
           <div className={s.tituloBloco}>
-            <h1 className={s.titulo}>Custo por transportadora</h1>
+            <h1 className={s.titulo}>{modo === 'detalhado' ? 'Apuração de frete - transportadora' : 'Custo por transportadora'}</h1>
             <div className={s.data}>
               {visao === 'dia' ? 'Dia' : 'Semana'} {fmtPeriodo(visao, periodo)}
             </div>
@@ -74,6 +100,8 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
           <p className={s.vazio}>A tabela de valores das transportadoras ainda não está no banco (migração 0053).</p>
         ) : (
           <>
+            {modo === 'detalhado' && <Detalhado linhas={linhas} transportadoras={transportadoras.map((r) => r.transportadora)} />}
+            {modo === 'consolidado' && <>
             <table className={s.tabela}>
               <thead>
                 <tr>
@@ -173,6 +201,7 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
                 </table>
               </section>
             ))}
+            </>}
 
             {conecta && (
               <section className={s.secao}>
@@ -245,5 +274,106 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
         </footer>
       </article>
     </main>
+  );
+}
+
+type Linha = DadosTransportadoras['linhas'][number];
+const soma = (l: Linha[], f: (x: Linha) => number | null | undefined) => l.reduce((a, x) => a + (f(x) ?? 0), 0);
+const pct = (custo: number, valor: number) => (valor > 0 ? `${fmtDec((custo / valor) * 100, 2)}%` : '—');
+
+/** Modo detalhado: as colunas do PDF padrão (Apuração de Frete) e, a mais, base, km extra e ajudantes cobrados. */
+function Detalhado({ linhas, transportadoras }: { linhas: Linha[]; transportadoras: string[] }) {
+  const todas = linhas.filter((l) => l.transportadora);
+  const custoTotal = soma(todas, (x) => x.total);
+  const valorTotal = soma(todas, (x) => x.valorCarga);
+  return (
+    <>
+      {transportadoras.map((t) => {
+        const ls = todas.filter((l) => l.transportadora === t).sort((a, b) => a.data.localeCompare(b.data) || a.idCarga.localeCompare(b.idCarga));
+        const custo = soma(ls, (x) => x.total);
+        const valor = soma(ls, (x) => x.valorCarga);
+        return (
+          <section key={t} className={s.secao}>
+            <div className={s.secaoTitulo}>
+              <span>Transportadora: {t}</span>
+              <span>{fmtMoeda(custo)}</span>
+            </div>
+            <table className={s.tabela}>
+              <thead>
+                <tr>
+                  <th>ID romaneio</th>
+                  <th>Data saída</th>
+                  <th data-num>Valor carga</th>
+                  <th>Carga ERP</th>
+                  <th>Destino</th>
+                  <th>Veículo</th>
+                  <th data-num>Entregas</th>
+                  <th data-num>Peso</th>
+                  <th data-num>Km</th>
+                  <th data-num>Base</th>
+                  <th data-num>Km extra</th>
+                  <th data-num>Ajud. cobrados</th>
+                  <th data-num>Custo frete</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ls.map((l) => (
+                  <tr key={`${l.data}-${l.idCarga}`}>
+                    <td className="mono">{l.idCarga}</td>
+                    <td>{fmtData(l.data)}</td>
+                    <td data-num>{l.valorCarga == null ? '' : fmtDec(l.valorCarga, 2)}</td>
+                    <td className="mono">{l.cargaErp ?? ''}</td>
+                    <td>{l.destino || l.rota || ''}</td>
+                    <td className="mono">{l.placa ?? ''}</td>
+                    <td data-num>{l.entregas == null ? '' : fmtNum(l.entregas)}</td>
+                    <td data-num>{l.peso == null ? '' : fmtDec(l.peso, 2)}</td>
+                    <td data-num>{l.km === null ? '' : fmtDec(l.km, 3)}</td>
+                    <td data-num>{l.explicado ? fmtDec(l.base ?? 0, 2) : 'não padrão'}</td>
+                    <td data-num>{l.explicado ? fmtDec(l.kmExcedente, 2) : ''}</td>
+                    <td data-num>{l.explicado ? (l.ajudantesCobrados ? `${fmtDec(l.valorAjudantes ?? 0, 2)} (${l.ajudantesCobrados})` : fmtDec(0, 2)) : ''}</td>
+                    <td data-num>
+                      {l.fusionPrimeiro === null ? '—' : fmtDec(l.total, 2)}
+                      {l.pontos.length ? ' *' : ''}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={2}>Valor pedidos {fmtMoeda(valor)}</td>
+                  <td colSpan={4}>Custo / valor carga {pct(custo, valor)}</td>
+                  <td data-num>{fmtNum(soma(ls, (x) => x.entregas))}</td>
+                  <td data-num>{fmtDec(soma(ls, (x) => x.peso), 2)}</td>
+                  <td data-num>{fmtDec(soma(ls, (x) => x.km), 3)}</td>
+                  <td data-num>{fmtDec(soma(ls, (x) => (x.explicado ? x.base : 0)), 2)}</td>
+                  <td data-num>{fmtDec(soma(ls, (x) => (x.explicado ? x.kmExcedente : 0)), 2)}</td>
+                  <td data-num>{fmtDec(soma(ls, (x) => (x.explicado ? x.valorAjudantes : 0)), 2)}</td>
+                  <td data-num>{fmtMoeda(custo)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </section>
+        );
+      })}
+      {todas.length === 0 && <p className={s.vazio}>Nenhum romaneio de transportadora neste período.</p>}
+      {todas.length > 0 && (
+        <table className={`${s.tabela} ${s.totais}`}>
+          <tbody>
+            <tr>
+              <th>Total km previsto</th>
+              <td data-num>{fmtDec(soma(todas, (x) => x.km), 2)}</td>
+              <th>Custo total frete</th>
+              <td data-num>{fmtMoeda(custoTotal)}</td>
+            </tr>
+            <tr>
+              <th>Valor pedidos (R$)</th>
+              <td data-num>{fmtDec(valorTotal, 2)}</td>
+              <th>Custo / valor carga (%)</th>
+              <td data-num>{pct(custoTotal, valorTotal)}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+    </>
   );
 }

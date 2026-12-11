@@ -89,6 +89,25 @@ export interface CustoRomaneio {
   lidoDepoisDoTermino: boolean;
   /** O que conferir neste romaneio (vazio = nada). */
   pontos: string[];
+  /** Campos do relatório "Apuração de Frete" (migração 0055); vêm do cabeçalho do Fusion. */
+  placa?: string | null;
+  cargaErp?: string | null;
+  peso?: number | null;
+  valorCarga?: number | null;
+  entregas?: number | null;
+  /** Romaneio compilado (mais antigo que parametros_frete.dias_detalhe): só o resultado, sem o texto bruto. */
+  compilado?: boolean;
+}
+
+/** Resultado guardado quando o romaneio é compilado (colunas da migração 0055 em romaneios_fusion). */
+export interface CustoCompiladoBanco {
+  preco_padrao: boolean;
+  custo_base: number | null;
+  custo_km_extra: number | null;
+  ajudantes_cobrados: number | null;
+  valor_ajudantes: number | null;
+  valor_conecta: number;
+  ajudantes_nomes: string | null;
 }
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -273,4 +292,63 @@ export function resumirPorTransportadora(linhas: CustoRomaneio[]): ResumoTranspo
   return [...m.values()]
     .map((r) => ({ ...r, frete: r2(r.frete), valorAjudantes: r2(r.valorAjudantes), valorForaDaTabela: r2(r.valorForaDaTabela), total: r2(r.total), fusionHoje: r2(r.fusionHoje) }))
     .sort((a, b) => (a.transportadora === 'CONECTA' ? 1 : b.transportadora === 'CONECTA' ? -1 : b.total - a.total));
+}
+
+/** Partes do valor guardadas quando o romaneio é compilado (romaneios_fusion, migração 0055). */
+export function compilarCusto(l: CustoRomaneio): CustoCompiladoBanco {
+  return {
+    preco_padrao: l.explicado,
+    custo_base: l.base,
+    custo_km_extra: l.explicado ? l.kmExcedente : null,
+    ajudantes_cobrados: l.ajudantesCobrados,
+    valor_ajudantes: l.valorAjudantes,
+    valor_conecta: l.valorConecta,
+    ajudantes_nomes: l.ajudantes.length ? l.ajudantes.map((a) => `${a.nome} (${a.vinculo})`).join(', ') : null,
+  };
+}
+
+/** Romaneio compilado de volta ao formato da tela (mesmos campos; sem os avisos, que dependem do texto bruto). */
+export function custoCompilado(
+  r: CustoCompiladoBanco & { data: string; id_carga: string; transportadora: string | null; tipo_veiculo: string | null; veiculo_descricao: string | null; km: number | null; destino: string | null },
+  fusionPrimeiro: number | null,
+  fusionUltimo: number | null,
+  taxaAjudante: number | null,
+  rota?: string,
+): CustoRomaneio {
+  const ajudantes: AjudanteCusto[] = (r.ajudantes_nomes ?? '')
+    .split(', ')
+    .filter(Boolean)
+    .map((x) => {
+      const m = x.match(/^(.*) \((transportadora|conecta|jae)\)$/);
+      return { nome: m ? m[1] : x, vinculo: (m ? m[2] : 'jae') as VinculoAjudante, fonte: 'romaneio' as const };
+    });
+  const explicado = !r.transportadora || r.preco_padrao;
+  const base = r.custo_base === null ? null : Number(r.custo_base);
+  const kmExtra = r.custo_km_extra === null ? 0 : Number(r.custo_km_extra);
+  return {
+    data: r.data,
+    idCarga: r.id_carga,
+    rota: rota ?? '',
+    transportadora: r.transportadora,
+    veiculo: r.veiculo_descricao,
+    tipoVeiculo: r.tipo_veiculo,
+    km: r.km,
+    destino: r.destino,
+    ajudantes,
+    total: r.transportadora ? (fusionPrimeiro ?? 0) : 0,
+    explicado,
+    frete: explicado && base !== null ? r2(base + kmExtra) : null,
+    base,
+    kmExcedente: kmExtra,
+    taxaAjudante,
+    ajudantesCobrados: r.ajudantes_cobrados,
+    valorAjudantes: r.valor_ajudantes === null ? null : Number(r.valor_ajudantes),
+    valorConecta: Number(r.valor_conecta ?? 0),
+    fusionPrimeiro,
+    fusionUltimo,
+    mudouDepois: fusionPrimeiro !== null && fusionUltimo !== null && Math.abs(fusionUltimo - fusionPrimeiro) > 0.009,
+    lidoDepoisDoTermino: false,
+    pontos: [],
+    compilado: true,
+  };
 }

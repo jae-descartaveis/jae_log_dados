@@ -182,3 +182,12 @@
   gap: 8px;
   align-items: center;
 }
+/* Modo detalhado: totais gerais no fim, como no PDF padrão (Apuração de Frete). */
+.totais {
+  margin-top: 18px;
+  width: auto;
+  min-width: 50%;
+}
+.totais th {
+  text-align: left;
+}

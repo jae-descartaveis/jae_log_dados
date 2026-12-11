@@ -40,6 +40,7 @@ import { createInterface } from 'node:readline/promises';
 import { createClient } from '@supabase/supabase-js';
 import puppeteer from 'puppeteer-core';
 import { planilhaDosDias } from '../../src/lib/monitoramento/google/planilha-diaria';
+import { compilarTransportadoras } from '../../src/lib/monitoramento/importacao/compilar-transportadoras';
 import { importarRomaneios, type RomaneioLido } from '../../src/lib/monitoramento/importacao/fusion';
 import type { CabecalhoRomaneio } from '../../src/lib/monitoramento/regras/transportadora';
 import { lerPlanilha } from '../../src/lib/monitoramento/importacao/parser';
@@ -74,8 +75,9 @@ interface Leitura {
 }
 
 /** Lido antes de o robô ler custo, código do cliente ou o cabeçalho (veículo e equipe): falta completar. */
-// Cabeçalho sem destino = lido antes de 11/12/2026 (sem km): o --completar lê de novo.
-const incompleto = (x: Leitura) => x.custo === undefined || !x.clienteLido || !x.pagamentoLido || !x.cabecalho || x.cabecalho.destino === undefined;
+// Cabeçalho sem destino = lido antes de 11/12/2026 (sem km); sem Carga ERP = antes da migração 0055: o --completar lê de novo.
+const incompleto = (x: Leitura) =>
+  x.custo === undefined || !x.clienteLido || !x.pagamentoLido || !x.cabecalho || x.cabecalho.destino === undefined || x.cabecalho.cargaErp === undefined;
 
 const valor = (args: string[], nome: string) => {
   const i = args.indexOf(nome);
@@ -155,6 +157,11 @@ const EXTRAIR = `(() => {
         // Início e término (fechamento) do romaneio: a 1ª leitura depois do término pode já estar alterada.
         inicioTexto: linha(/^[ \\t]*Data In[íi]cio:[ \\t]*(.*)$/m) || null,
         terminoTexto: linha(/^[ \\t]*Data T[ée]rmino:[ \\t]*(.*)$/m) || null,
+        // Campos do relatório "Apuração de Frete" (11/12/2026, migração 0055).
+        cargaErp: (txt.match(/Carga ERP:\\s*(\\d+)/i) || [])[1] || null,
+        pesoTexto: (txt.match(/Peso Entregas:\\s*([\\d.,]+)/i) || [])[1] || null,
+        valorCargaTexto: (txt.match(/Valores da Carga:\\s*R\\$\\s*([\\d.,]+)/i) || [])[1] || null,
+        entregasTexto: (txt.match(/^[ \\t]*(\\d+)\\s*Entregas/im) || [])[1] || null,
       };
     })(),
     pedidos,
@@ -199,6 +206,18 @@ async function main() {
 
   // IDs de carga do período, direto do banco.
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
+  // Compilação dos romaneios antigos (parametros_frete.dias_detalhe, migração 0055): junto da captura de 15 min
+  // (uma consulta pequena quando não há nada) ou sozinha com --compilar. Erro aqui não impede a captura.
+  if (novos || args.includes('--compilar')) {
+    try {
+      const c = await compilarTransportadoras(sb);
+      if (c.compilados || c.leiturasApagadas || args.includes('--compilar'))
+        console.log(c.corte ? `Compilação (antes de ${c.corte}): ${c.compilados} romaneio(s) compilado(s), ${c.leiturasApagadas} leitura(s) antiga(s) apagada(s).` : 'Compilação: migração 0055 ainda não aplicada.');
+    } catch (e) {
+      console.log(`Compilação falhou (a captura segue): ${(e as Error).message}`);
+    }
+    if (args.includes('--compilar')) return;
+  }
   const ids: { id: string; data: string }[] = [];
   for (let p = 0; ; p++) {
     const { data, error } = await sb.from('entregas').select('data,id_carga').gte('data', de).lte('data', ate).order('data').order('id_carga').range(p * 1000, p * 1000 + 999);
