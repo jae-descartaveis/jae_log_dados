@@ -7,7 +7,7 @@ import type { Intervalo } from './comparativo';
 /**
  * Custo por transportadora de cada romaneio do intervalo (docs/monitoramento/TRANSPORTADORAS.md):
  * cabeçalho do Fusion (romaneios_fusion) + leituras do custo (custos_romaneio) + ajudantes da planilha
- * diária (entregas), calculado pela tabela de valores (migração 0053).
+ * diária (entregas). Vale a primeira leitura do Fusion; a tabela (migração 0053) explica o valor.
  */
 
 export interface DadosTransportadoras {
@@ -99,14 +99,14 @@ export async function carregarCustosTransportadoras(sb: SupabaseClient, interval
   const t = await carregarTabelaFrete(sb);
   if (!t) return { linhas: [], disponivel: false, aConfirmar: [] };
 
-  type R = { data: string; id_carga: string; veiculo_descricao: string | null; tipo_veiculo: string | null; campos_equipe: Record<string, string> | null; km: number | null; destino: string | null };
-  type C = { data: string; id_carga: string; custo: number | null; custo_ultimo: number | null };
+  type R = { data: string; id_carga: string; veiculo_descricao: string | null; tipo_veiculo: string | null; campos_equipe: Record<string, string> | null; km: number | null; destino: string | null; data_termino: string | null };
+  type C = { data: string; id_carga: string; custo: number | null; custo_ultimo: number | null; lido_em: string | null };
   const [rom, custos, conhecidasL, pl] = await Promise.all([
     paginado<R>(
       (de) =>
         sb
           .from('romaneios_fusion')
-          .select('data,id_carga,veiculo_descricao,tipo_veiculo,campos_equipe,km,destino')
+          .select('data,id_carga,veiculo_descricao,tipo_veiculo,campos_equipe,km,destino,data_termino')
           .gte('data', intervalo.de)
           .lte('data', intervalo.ate)
           .order('data')
@@ -118,7 +118,7 @@ export async function carregarCustosTransportadoras(sb: SupabaseClient, interval
       (de) =>
         sb
           .from('custos_romaneio')
-          .select('data,id_carga,custo,custo_ultimo')
+          .select('data,id_carga,custo,custo_ultimo,lido_em')
           .gte('data', intervalo.de)
           .lte('data', intervalo.ate)
           .order('data')
@@ -151,6 +151,8 @@ export async function carregarCustosTransportadoras(sb: SupabaseClient, interval
         rota: p?.rota,
         fusionPrimeiro: c?.custo == null ? null : Number(c.custo),
         fusionUltimo: c?.custo_ultimo == null ? (c?.custo == null ? null : Number(c.custo)) : Number(c.custo_ultimo),
+        lidoEm: c?.lido_em ?? null,
+        termino: r.data_termino,
       },
       t.tabela,
       conhecidas,

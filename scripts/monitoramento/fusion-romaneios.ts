@@ -21,6 +21,10 @@
  *   npm run fusion -- --de ... --ate ... --previa    (lê, mas só mostra o que gravaria)
  *   npm run fusion -- --automatico                   (sem janela: login com FUSION_USUARIO/FUSION_SENHA)
  *   npm run fusion -- --de 2026-11-05 --ids 1187093,1187095   (romaneios avulsos, gravados com a data de --de)
+ *   npm run fusion -- --automatico --novos           (captura rápida, 11/12/2026: só os romaneios que ainda
+ *       não têm o custo congelado no banco. Roda neste computador a cada 15 min pelo Agendador de Tarefas
+ *       (scripts/monitoramento/fusion-novos.bat): o valor que vale é o de assim que o romaneio sai, e o
+ *       agendamento do GitHub atrasa até 2 horas)
  *   npm run fusion -- --de 2026-09-22 --ate 2026-11-23 --completar   (passada de complemento: relê só os
  *       romaneios lidos antes de o robô ler o custo ou o código do cliente, com leitura nova inteira
  *       (pedidos atualizados também). --so-custo é o mesmo comando, nome antigo)
@@ -148,6 +152,9 @@ const EXTRAIR = `(() => {
         // "418 KM 6033 m" (linha sozinha no cabeçalho) e "Destino: LAGOS": base do km excedente (11/12/2026).
         kmTexto: linha(/^[ \\t]*(\\d+ KM[^\\n]*)$/m) || null,
         destino: linha(/^[ \\t]*Destino:[ \\t]*(.*)$/m) || null,
+        // Início e término (fechamento) do romaneio: a 1ª leitura depois do término pode já estar alterada.
+        inicioTexto: linha(/^[ \\t]*Data In[íi]cio:[ \\t]*(.*)$/m) || null,
+        terminoTexto: linha(/^[ \\t]*Data T[ée]rmino:[ \\t]*(.*)$/m) || null,
       };
     })(),
     pedidos,
@@ -186,6 +193,7 @@ async function main() {
   const soGravar = args.includes('--so-gravar');
   // --completar (nome antigo: --so-custo): relê só o que falta (custo ou código do cliente) dos romaneios já lidos.
   const soCusto = args.includes('--completar') || args.includes('--so-custo');
+  const novos = args.includes('--novos');
   const automatico = args.includes('--automatico') || args.includes('--testar-login') || !!process.env.CI;
   if (![de, ate].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) || de > ate) throw new Error('Datas inválidas (use AAAA-MM-DD).');
 
@@ -230,11 +238,23 @@ async function main() {
 
     // --testar-login: abre SEMPRE um romaneio (mesmo já lido), só para provar o login; não grava no banco.
   const testarLogin = args.includes('--testar-login');
+  // --novos: romaneios do período que ainda não têm o custo congelado (custos_romaneio).
+  const congelados = new Set<string>();
+  if (novos) {
+    for (let p = 0; ; p++) {
+      const { data, error } = await sb.from('custos_romaneio').select('data,id_carga').gte('data', de).lte('data', ate).order('data').order('id_carga').range(p * 1000, p * 1000 + 999);
+      if (error) throw new Error(error.message);
+      for (const c of data ?? []) congelados.add(`${c.data}|${c.id_carga}`);
+      if ((data ?? []).length < 1000) break;
+    }
+  }
   const fila = testarLogin
     ? ids.slice(-1)
     : soGravar
     ? []
-    : soCusto
+    : novos
+      ? ids.filter((x) => !congelados.has(`${x.data}|${x.id}`))
+      : soCusto
       ? ids.filter((x) => salvas[x.id]?.ok && incompleto(salvas[x.id]))
       : ids.filter((x) => refazer || !salvas[x.id]?.ok);
   console.log(`Período ${de} a ${ate}: ${ids.length} ID(s) de carga, ${fila.length} para ler no Fusion.`);
@@ -252,7 +272,10 @@ async function main() {
   if (faltando) console.log(`${faltando} romaneio(s) lidos ainda sem o custo, o código do cliente ou o tipo de pagamento: rode de novo com --completar (mesmas datas).`);
 
   // Gravação no banco: todos os romaneios do período já lidos (a importação grava só o que mudou).
+  // --novos grava só o que acabou de ler (os demais ficam para as leituras completas).
+  const daFila = new Set(fila.map((x) => x.id));
   const romaneios: RomaneioLido[] = ids
+    .filter((x) => !novos || daFila.has(x.id))
     .map((x) => salvas[x.id])
     .filter((x): x is Leitura => !!x?.ok)
     .map((x) => ({

@@ -5,7 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Aviso } from '@/lib/monitoramento/dados/tipos';
-import { lerKm, lerRomaneio, transportadorasConhecidas, type CabecalhoRomaneio } from '@/lib/monitoramento/regras/transportadora';
+import { lerDataHora, lerKm, lerRomaneio, transportadorasConhecidas, type CabecalhoRomaneio } from '@/lib/monitoramento/regras/transportadora';
 
 /** Um romaneio lido pelo robô (só as colunas guardadas). */
 export interface RomaneioLido {
@@ -196,11 +196,11 @@ export async function importarRomaneios(
     }
     const conhecidas = transportadorasConhecidas(descricoes);
     const ordenado = (o: Record<string, string> | null) => JSON.stringify(Object.entries(o ?? {}).sort());
-    const cabBanco = new Map<string, { veiculo: string | null; tipo: string | null; campos: Record<string, string> | null; transportadora: string | null; km: number | null; destino: string | null }>();
+    const cabBanco = new Map<string, { veiculo: string | null; tipo: string | null; campos: Record<string, string> | null; transportadora: string | null; km: number | null; destino: string | null; inicio: string | null; termino: string | null }>();
     await emLotes([...new Set(comCabecalho.map((r) => r.id))], 100, async (lote) => {
-      const { data, error } = await sb.from('romaneios_fusion').select('data,id_carga,veiculo_descricao,tipo_veiculo,campos_equipe,transportadora,km,destino').in('id_carga', lote);
+      const { data, error } = await sb.from('romaneios_fusion').select('data,id_carga,veiculo_descricao,tipo_veiculo,campos_equipe,transportadora,km,destino,data_inicio,data_termino').in('id_carga', lote);
       if (error) throw new Error(error.message);
-      for (const c of data ?? []) cabBanco.set(`${c.data}|${c.id_carga}`, { veiculo: c.veiculo_descricao, tipo: c.tipo_veiculo, campos: c.campos_equipe, transportadora: c.transportadora, km: c.km == null ? null : Number(c.km), destino: c.destino });
+      for (const c of data ?? []) cabBanco.set(`${c.data}|${c.id_carga}`, { veiculo: c.veiculo_descricao, tipo: c.tipo_veiculo, campos: c.campos_equipe, transportadora: c.transportadora, km: c.km == null ? null : Number(c.km), destino: c.destino, inicio: c.data_inicio ? new Date(c.data_inicio).toISOString() : null, termino: c.data_termino ? new Date(c.data_termino).toISOString() : null });
     });
     for (const r of comCabecalho) {
       const cab = r.cabecalho!;
@@ -209,6 +209,8 @@ export async function importarRomaneios(
       // Leitura antiga (sem km/destino) não apaga o que já está no banco.
       const km = cab.destino === undefined ? (antes?.km ?? null) : lerKm(cab.kmTexto);
       const destino = cab.destino === undefined ? (antes?.destino ?? null) : (cab.destino ?? null);
+      const inicio = cab.inicioTexto === undefined ? (antes?.inicio ?? null) : lerDataHora(cab.inicioTexto);
+      const termino = cab.terminoTexto === undefined ? (antes?.termino ?? null) : lerDataHora(cab.terminoTexto);
       if (
         antes &&
         antes.veiculo === cab.veiculoDescricao &&
@@ -216,7 +218,9 @@ export async function importarRomaneios(
         antes.transportadora === t.transportadora &&
         ordenado(antes.campos) === ordenado(cab.campos) &&
         antes.km === km &&
-        antes.destino === destino
+        antes.destino === destino &&
+        antes.inicio === inicio &&
+        antes.termino === termino
       )
         continue;
       if (antes)
@@ -241,6 +245,8 @@ export async function importarRomaneios(
         ajudantes_da_transportadora: t.ajudantesDaTransportadora,
         km,
         destino,
+        data_inicio: inicio,
+        data_termino: termino,
       });
     }
   }

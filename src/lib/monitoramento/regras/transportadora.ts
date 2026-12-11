@@ -13,7 +13,7 @@
  *   ou PRÓPRIO ("próprio é da transportadora mesmo", 11/12/2026). JAE ou nada = da JAE.
  * - Ajudante da CONECTA (empresa de mão de obra, 130 por ajudante): marcado (CONECTA) ou o texto genérico
  *   "EXTRA BONGO - CHAPA", que é como o Fusion mostra o ajudante da Conecta.
- * - Apelidos: ARLINDO e JUNIOR são a mesma transportadora (11/12/2026); vale ARLINDO.
+ * - Apelidos (11/12/2026): ARLINDO e JUNIOR são a mesma; o custo do SR. PAULO entra no JUNIOR; DEIVID = BARRETO.
  */
 
 export type FuncaoEquipe = 'motorista' | 'ajudante' | 'generico';
@@ -37,6 +37,9 @@ export interface CabecalhoRomaneio {
   kmTexto?: string | null;
   /** "Destino:" do romaneio (ex.: "LAGOS"). */
   destino?: string | null;
+  /** "Data Início" e "Data Término" como estão no romaneio ("11/12/2026 06:00", "11/12/2026 13:49:50"). */
+  inicioTexto?: string | null;
+  terminoTexto?: string | null;
 }
 
 export interface RomaneioTransportadora {
@@ -56,10 +59,21 @@ const PLACA = /\b[A-Z]{3} ?[0-9][A-Z0-9][0-9]{2}\b/;
 const NAO_TRANSPORTADORA = new Set(['JAE', 'PROPRIO', 'PROPRIA', 'CONECTA']);
 const PROPRIO = new Set(['PROPRIO', 'PROPRIA']);
 /** Outros nomes da mesma transportadora. */
-export const APELIDOS: Record<string, string> = { JUNIOR: 'ARLINDO' };
+export const APELIDOS: Record<string, string> = { ARLINDO: 'JUNIOR', 'SR.PAULO': 'JUNIOR', 'SR. PAULO': 'JUNIOR', 'SR PAULO': 'JUNIOR', DEIVID: 'BARRETO' };
 const canonica = (t: string | null) => (t ? (APELIDOS[t] ?? t) : null);
 
-/** "418 KM 6033 m" -> 418.6033 (o Fusion escreve os metros com 4 dígitos depois do KM). */
+/** "11/12/2026 13:49:50" (hora de São Paulo) -> ISO em UTC; null se não for data. */
+export function lerDataHora(texto: string | null | undefined): string | null {
+  const m = (texto ?? '').match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return null;
+  return new Date(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:${m[6] ?? '00'}-03:00`).toISOString();
+}
+
+/**
+ * "418 KM 6033 m" -> 418,6033 e "137 KM 731 m" -> 137,0731: o número depois de KM são 4 casas decimais
+ * (conferido em 11/12/2026 pelo km excedente: 137,0731 km -> 495 + 2 x 37,0731 = 569,15). Em poucos
+ * romaneios o Fusion calcula o custo com uma km até 1 km diferente da que mostra (ver custo-transportadora.ts).
+ */
 export function lerKm(texto: string | null | undefined): number | null {
   const m = (texto ?? '').match(/(\d+)\s*KM(?:\s*(\d+)\s*m)?/i);
   return m ? Number(m[1]) + Number(m[2] ?? 0) / 10000 : null;

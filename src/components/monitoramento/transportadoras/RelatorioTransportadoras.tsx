@@ -5,13 +5,13 @@ import Link from 'next/link';
 import p from '@/components/comum/painel.module.css';
 import { chaveDoPeriodo, fmtData, fmtMoeda, fmtNum, fmtPeriodo } from '@/lib/monitoramento/dados/agregacoes';
 import type { DadosTransportadoras } from '@/lib/monitoramento/dados/transportadoras';
-import { resumirPorTransportadora, type CustoRomaneio } from '@/lib/monitoramento/regras/custo-transportadora';
+import { resumirPorTransportadora } from '@/lib/monitoramento/regras/custo-transportadora';
 import s from './relatorio.module.css';
 
 /**
  * CUSTO POR TRANSPORTADORA do dia ou da semana (pedido de 10/12/2026): resumo por transportadora, os
- * romaneios de cada uma e, à parte, os ajudantes da Conecta. Valores calculados pela tabela (migração
- * 0053); o valor do Fusion aparece só para conferência. O layout final segue o PDF padrão (a receber).
+ * romaneios de cada uma e, à parte, os ajudantes da Conecta. Vale o valor do Fusion assim que o romaneio sai
+ * (primeira leitura); a tabela (migração 0053) só explica o valor. O layout final segue o PDF padrão (a receber).
  */
 export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: { visao: 'dia' | 'semana'; periodo: string; intervalo: { de: string; ate: string }; dados: DadosTransportadoras }) {
   const somar = (iso: string, dias: number) => {
@@ -28,7 +28,6 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
   const totalGeral = resumo.reduce((a, r) => a + r.total, 0);
   const porTransp = (t: string) => linhas.filter((l) => l.transportadora === t).sort((a, b) => a.data.localeCompare(b.data) || a.idCarga.localeCompare(b.idCarga));
   const comConecta = linhas.filter((l) => l.valorConecta > 0).sort((a, b) => a.data.localeCompare(b.data) || a.idCarga.localeCompare(b.idCarga));
-  const nAjT = (l: CustoRomaneio) => l.ajudantes.filter((a) => a.vinculo === 'transportadora').length;
   const conferir = linhas.filter((l) => l.transportadora && l.pontos.length);
 
   return (
@@ -83,6 +82,7 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
                   <th data-num>Frete</th>
                   <th data-num>Ajudantes</th>
                   <th data-num>Valor ajudantes</th>
+                  <th data-num>Fora da tabela</th>
                   <th data-num>Total</th>
                 </tr>
               </thead>
@@ -94,12 +94,13 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
                     <td data-num>{r.transportadora === 'CONECTA' ? '' : fmtMoeda(r.frete)}</td>
                     <td data-num>{fmtNum(r.ajudantes)}</td>
                     <td data-num>{fmtMoeda(r.valorAjudantes)}</td>
+                    <td data-num>{r.foraDaTabela ? fmtMoeda(r.valorForaDaTabela) : ''}</td>
                     <td data-num>{fmtMoeda(r.total)}</td>
                   </tr>
                 ))}
                 {resumo.length === 0 && (
                   <tr>
-                    <td colSpan={6} className={s.vazio}>
+                    <td colSpan={7} className={s.vazio}>
                       Nenhum romaneio de transportadora neste período.
                     </td>
                   </tr>
@@ -112,6 +113,7 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
                   <td data-num>{fmtMoeda(transportadoras.reduce((a, r) => a + r.frete, 0))}</td>
                   <td data-num>{fmtNum(resumo.reduce((a, r) => a + r.ajudantes, 0))}</td>
                   <td data-num>{fmtMoeda(resumo.reduce((a, r) => a + r.valorAjudantes, 0))}</td>
+                  <td data-num>{fmtMoeda(resumo.reduce((a, r) => a + r.valorForaDaTabela, 0))}</td>
                   <td data-num>{fmtMoeda(totalGeral)}</td>
                 </tr>
               </tfoot>
@@ -131,11 +133,10 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
                       <th>Veículo</th>
                       <th>Rota</th>
                       <th data-num>Km</th>
-                      <th>Ajudantes da transportadora</th>
+                      <th>Ajudantes</th>
                       <th data-num>Frete</th>
-                      <th data-num>Ajudantes</th>
-                      <th data-num>Total</th>
-                      <th data-num>Fusion</th>
+                      <th data-num>Ajud. cobrados</th>
+                      <th data-num>Valor</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -148,14 +149,16 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
                         <td data-num>{l.km === null ? '' : fmtNum(Math.round(l.km))}</td>
                         <td>
                           {l.ajudantes
-                            .filter((a) => a.vinculo === 'transportadora')
+                            .filter((a) => a.vinculo !== 'conecta')
                             .map((a) => a.nome)
                             .join(', ')}
                         </td>
-                        <td data-num>{fmtMoeda(l.frete)}</td>
-                        <td data-num>{nAjT(l) ? fmtMoeda(l.valorAjudantes) : ''}</td>
-                        <td data-num>{fmtMoeda(l.total)}</td>
-                        <td data-num>{l.fusionUltimo === null ? '' : `${fmtMoeda(l.fusionUltimo)}${l.pontos.length ? ' *' : ''}`}</td>
+                        <td data-num>{l.explicado ? fmtMoeda(l.frete ?? 0) : 'fora da tabela'}</td>
+                        <td data-num>{l.explicado && l.ajudantesCobrados ? `${l.ajudantesCobrados} × ${fmtMoeda(l.taxaAjudante ?? 0)}` : ''}</td>
+                        <td data-num>
+                          {l.fusionPrimeiro === null ? '—' : fmtMoeda(l.total)}
+                          {l.pontos.length ? ' *' : ''}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -205,7 +208,7 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
               <div className={s.notas}>
                 {conferir.length > 0 && (
                   <>
-                    <strong>* {fmtNum(conferir.length)} romaneio(s) com valor do Fusion diferente do calculado ou fora da tabela:</strong>
+                    <strong>* {fmtNum(conferir.length)} romaneio(s) a conferir:</strong>
                     <ul>
                       {conferir.map((l) => (
                         <li key={`${l.data}-${l.idCarga}`}>
@@ -230,7 +233,7 @@ export function RelatorioTransportadoras({ visao, periodo, intervalo, dados }: {
           </>
         )}
         <footer className={s.rodape}>
-          Gerado em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · Sistemas de Logística JAE · valores calculados pela tabela de transportadoras; o valor do Fusion é só para conferência
+          Gerado em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · Sistemas de Logística JAE · valor do Fusion assim que o romaneio sai (primeira leitura); alterações posteriores do Fusion não entram
         </footer>
       </article>
     </main>

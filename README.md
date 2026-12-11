@@ -173,6 +173,7 @@ As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)`, `(compras)`,
 | `devolucoes` · `vales` · `custos` | `devolucoes-google.ts` · `vales-google.ts` · `custos-google.ts` | Grava devoluções, vales e custos da equipe |
 | `ocorrencias` | `ocorrencias-google.ts` | Grava as ocorrências do SAC e liga cada NF ao romaneio do Fusion (aba Qualidade) |
 | `fusion` | `fusion-romaneios.ts` | Robô do Fusion DMS (romaneios e pedidos) |
+| (tarefa do Windows) | `fusion-novos.bat` · `criar-tarefa-fusion-novos.ps1` | Captura o custo dos romaneios assim que saem no Fusion (`fusion -- --automatico --novos`), a cada 15 min neste computador (transportadoras) |
 | `checar-google` | `checar-google.ts` | Testa o acesso da conta de serviço |
 | `revisar-reentregas` | `revisar-reentregas.ts` | Revisão de reentregas paradas (gera CSV local) |
 | `compras` | `scripts/compras/coletar-sig.ts` | Coleta do SIG2000 para o Compras (`--carga-inicial=AAAA-MM-DD` carrega as vendas antigas; `--vendas=de:ate` relê um período) |

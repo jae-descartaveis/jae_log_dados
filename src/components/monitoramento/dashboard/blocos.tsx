@@ -32,7 +32,7 @@ import { chaveRota } from '@/lib/monitoramento/regras/rotas';
 import { placaChave } from '@/lib/monitoramento/dados/vales';
 import { nfChave } from '@/lib/monitoramento/dados/ocorrencias';
 import type { Colaborador } from '@/lib/monitoramento/regras/vinculo';
-import { resumirPorTransportadora, type CustoRomaneio } from '@/lib/monitoramento/regras/custo-transportadora';
+import { composicao, resumirPorTransportadora, type CustoRomaneio } from '@/lib/monitoramento/regras/custo-transportadora';
 import { LIMITE_ATENCAO, META_EFICIENCIA } from '@/lib/monitoramento/regras/config';
 import { consolidar, eficiencia, semaforo, type Semaforo } from '@/lib/monitoramento/regras/indicadores';
 import { operacoesDe, type Detalhe } from './DetalheOperacoes';
@@ -344,13 +344,9 @@ function DetalheCustoRomaneio({ l }: { l: CustoRomaneio }) {
         {l.destino ? <> · destino {l.destino}</> : null}
       </div>
       <div>
-        <span className="rotulo">Cálculo</span>{' '}
-        {l.transportadora
-          ? l.origemFrete === 'tabela'
-            ? `base ${fmtMoeda(l.base ?? 0)}${l.kmExcedente ? ` + km excedente ${fmtMoeda(l.kmExcedente)}` : ''} + ${l.ajudantes.filter((a) => a.vinculo === 'transportadora').length} ajudante(s) × ${fmtMoeda(l.taxaAjudante ?? 0)} = ${fmtMoeda(l.total)}`
-            : `frete do Fusion ${fmtMoeda(l.frete)} + ajudantes ${fmtMoeda(l.valorAjudantes)} = ${fmtMoeda(l.total)}`
-          : 'veículo da JAE'}
+        <span className="rotulo">Valor</span> {composicao(l)}
         {l.valorConecta ? ` · Conecta ${fmtMoeda(l.valorConecta)}` : ''}
+        {l.mudouDepois && l.fusionUltimo !== null ? ` · o Fusion mudou depois para ${fmtMoeda(l.fusionUltimo)} (não entra)` : ''}
       </div>
       <div>
         <span className="rotulo">Ajudantes</span>{' '}
@@ -757,10 +753,11 @@ const AJUDA = {
   finEntradas:
     'Valor das NFs entregues: soma do valor dos pedidos nos romaneios do Fusion, menos as NFs que voltaram no mesmo dia (cancelamento ou reentrega). Quando o pagamento efetivo dos clientes tiver uma fonte, ele entra aqui ao lado.',
   transpCusto:
-    'Calculado pela tabela de valores (11/12/2026): valor base do veículo (495 bongo/van, 340 fiorino) + km excedente para quem cobra + ajudantes da transportadora × valor dela (140 Noronha, 160 Arlindo/Marconi/Marcelo/Deivid, 170 Galdencio). Ajudante da transportadora = marcado com ( ) da transportadora no romaneio ou PRÓPRIO na planilha. Rota com valor fechado e veículo sem valor base usam o frete da primeira leitura do Fusion.',
-  transpConecta: 'Ajudantes da Conecta (marcados CONECTA na planilha ou "EXTRA ... CHAPA" no romaneio) × R$ 130, em todos os veículos, inclusive os da JAE.',
-  transpFusion: 'Soma do "CUSTO / FRETE" que o Fusion mostra hoje. O Fusion muda esse valor sozinho depois do fechamento; fica só para conferência.',
-  finFrete: '"CUSTO / FRETE" do Relatório Realizado da Carga no Fusion, um valor por romaneio. É o valor final: não muda depois de emitido.',
+    'Valor do "CUSTO / FRETE" do Fusion assim que o romaneio sai (primeira leitura do robô). Depois o Fusion muda o valor sozinho; essa volta não entra. A tabela (495 bongo/van, 340 fiorino, R$ 2,00 por km acima de 100 km para quem cobra, 140 Noronha, 160 Barreto/Junior/Marconi/Marcelo, 170 Galdencio por ajudante) só explica o valor e mostra quantos ajudantes foram cobrados.',
+  transpConecta: 'Ajudantes da Conecta (marcados CONECTA na planilha ou "EXTRA ... CHAPA" no romaneio) × R$ 130, em todos os veículos, inclusive os da JAE. Não está no valor do Fusion.',
+  transpFusion: 'Romaneios em que o Fusion mudou o valor depois da primeira leitura. Vale a primeira leitura; o valor novo fica só para conferência.',
+  transpFora: 'Valor que a tabela não explica (caminhão, toco, rota com valor fechado, Wemerson, situações específicas). Vale o valor do Fusion do mesmo jeito.',
+  finFrete: '"CUSTO / FRETE" do Relatório Realizado da Carga no Fusion, um valor por romaneio, como estava assim que o romaneio saiu (primeira leitura). Depois o Fusion muda o valor sozinho; essa volta não entra.',
   finEquipe: 'Coluna UTILIZADO da planilha de custos diária (pedágio, estacionamento, abastecimento, descarga etc.). Lançamento sem rota definida entra no total, mas não nas rotas.',
   finLiquido: 'Valor líquido = entradas − custo total (frete do Fusion + custos da equipe). Regra 51.',
   refaturada:
@@ -2812,13 +2809,15 @@ const B: Bloco[] = [
     render: (c) => {
       const t = calcularTransportadoras(c);
       if (!t.disponivel) return <Alerta tipo="aviso">A tabela de valores das transportadoras ainda não está no banco (migração 0053).</Alerta>;
-      const fusion = t.resumo.filter((r) => r.transportadora !== 'CONECTA').reduce((a, r) => a + r.fusion, 0);
+      const fora = t.resumo.filter((r) => r.transportadora !== 'CONECTA').reduce((a, r) => a + r.foraDaTabela, 0);
+      const mudaram = t.linhas.filter((l) => l.transportadora && l.mudouDepois).length;
       return (
         <Kpis>
           <Kpi rotulo="Custo das transportadoras" ajuda={AJUDA.transpCusto} valor={fmtMoeda(t.totalTransportadoras)} cor="var(--vermelho)" menor contexto={`${fmtNum(t.romaneios)} romaneio(s) de ${fmtNum(t.resumo.filter((r) => r.transportadora !== 'CONECTA').length)} transportadora(s)`} />
           <Kpi rotulo="Ajudantes da Conecta" ajuda={AJUDA.transpConecta} valor={fmtMoeda(t.conecta?.total ?? 0)} cor="var(--vermelho)" menor contexto={`${fmtNum(t.conecta?.ajudantes ?? 0)} ajudante(s) × R$ 130`} />
           <Kpi rotulo="Total" valor={fmtMoeda(t.totalTransportadoras + (t.conecta?.total ?? 0))} cor="var(--vermelho)" menor contexto="transportadoras + Conecta" />
-          <Kpi rotulo="Fusion hoje (conferência)" ajuda={AJUDA.transpFusion} valor={fmtMoeda(fusion)} menor contexto={`diferença de ${fmtMoeda(t.totalTransportadoras - fusion)} para o calculado`} />
+          <Kpi rotulo="Fora da tabela" ajuda={AJUDA.transpFora} valor={fmtNum(fora)} menor contexto={`romaneio(s) com situação específica · vale o valor do Fusion`} />
+          <Kpi rotulo="Fusion mudou depois" ajuda={AJUDA.transpFusion} valor={fmtNum(mudaram)} menor contexto="romaneio(s) · a volta não entra" />
           <Kpi rotulo="Romaneios a conferir" valor={fmtNum(t.conferir)} cor={t.conferir ? 'var(--amarelo)' : 'var(--verde)'} menor contexto={t.romaneios ? `${fmtPct(t.conferir / t.romaneios, 0)} dos romaneios` : ''} />
         </Kpis>
       );
@@ -2832,7 +2831,7 @@ const B: Bloco[] = [
       const total = t.totalTransportadoras + (t.conecta?.total ?? 0);
       const por = new Map(t.resumo.map((r) => [r.transportadora, r]));
       return (
-        <Painel titulo="Custo por transportadora" sub="Calculado pela tabela de valores · Conecta = ajudantes × R$ 130">
+        <Painel titulo="Custo por transportadora" sub="Valor do Fusion assim que o romaneio sai · Conecta = ajudantes × R$ 130">
           <Barras
             dados={t.resumo.map((r) => [r.transportadora, r.total])}
             formatar={fmtMoeda}
@@ -2854,19 +2853,20 @@ const B: Bloco[] = [
       const t = calcularTransportadoras(c);
       const m = (n: number) => fmtMoeda(n);
       return (
-        <Painel titulo="Por transportadora" sub="Frete = valor base do veículo + km excedente (ou o do Fusion quando a tabela não explica) · ajudantes = os da transportadora">
+        <Painel titulo="Por transportadora" sub="Total = valor do Fusion assim que o romaneio sai · frete e ajudantes = como a tabela explica esse valor · fora da tabela = situação específica">
           <T
             c={c}
             linhas={t.resumo}
-            ordemInicial={{ coluna: 5, desc: true }}
+            ordemInicial={{ coluna: 6, desc: true }}
             colunas={[
               { rotulo: 'Transportadora', valor: (x) => x.transportadora },
               { rotulo: 'Romaneios', valor: (x) => x.romaneios, num: true },
-              { rotulo: 'Frete', valor: (x) => x.frete, render: (x) => m(x.frete), num: true },
+              { rotulo: 'Frete', valor: (x) => x.frete, render: (x) => (x.transportadora === 'CONECTA' ? '' : m(x.frete)), num: true },
               { rotulo: 'Ajudantes', valor: (x) => x.ajudantes, num: true },
               { rotulo: 'Valor ajudantes', valor: (x) => x.valorAjudantes, render: (x) => m(x.valorAjudantes), num: true },
+              { rotulo: 'Fora da tabela', valor: (x) => x.valorForaDaTabela, render: (x) => (x.foraDaTabela ? `${m(x.valorForaDaTabela)} (${x.foraDaTabela})` : ''), num: true },
               { rotulo: 'Total', valor: (x) => x.total, render: (x) => <strong>{m(x.total)}</strong>, num: true },
-              { rotulo: 'Fusion hoje', valor: (x) => x.fusion, render: (x) => (x.transportadora === 'CONECTA' ? '—' : m(x.fusion)), num: true },
+              { rotulo: 'Fusion hoje', valor: (x) => x.fusionHoje, render: (x) => (x.transportadora === 'CONECTA' ? '' : m(x.fusionHoje)), num: true },
               { rotulo: 'A conferir', valor: (x) => x.conferir, num: true },
             ]}
           />
@@ -2883,7 +2883,7 @@ const B: Bloco[] = [
       for (const l of t.linhas) porDia.set(l.data, (porDia.get(l.data) ?? 0) + l.total + l.valorConecta);
       const dias = [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b));
       return (
-        <Painel titulo="Custo das transportadoras por dia" sub="Transportadoras + Conecta, calculado pela tabela">
+        <Painel titulo="Custo das transportadoras por dia" sub="Transportadoras (valor do Fusion assim que sai) + Conecta">
           <GraficoFinanceiroLinha rotulos={dias.map(([d]) => fmtData(d))} valores={dias.map(([, x]) => x)} rotulo="Custo" cor={COR.vermelho} />
         </Painel>
       );
@@ -2912,11 +2912,11 @@ const B: Bloco[] = [
               { rotulo: 'Veículo', valor: (x) => x.tipoVeiculo ?? '' },
               { rotulo: 'Rota', valor: (x) => x.rota },
               { rotulo: 'Km', valor: (x) => x.km, render: (x) => (x.km === null ? '—' : fmtNum(Math.round(x.km))), num: true },
-              { rotulo: 'Ajud. transp.', valor: (x) => x.ajudantes.filter((a) => a.vinculo === 'transportadora').length, num: true },
-              { rotulo: 'Total', valor: (x) => x.total, render: (x) => m(x.total), num: true },
+              { rotulo: 'Ajud. cobrados', valor: (x) => x.ajudantesCobrados, render: (x) => (!x.transportadora ? '' : x.ajudantesCobrados === null ? '—' : fmtNum(x.ajudantesCobrados)), num: true },
+              { rotulo: 'Valor', valor: (x) => x.total, render: (x) => (x.transportadora ? m(x.total) : ''), num: true },
+              { rotulo: 'Tabela', valor: (x) => (x.explicado ? 'ok' : 'fora'), render: (x) => (!x.transportadora ? '' : x.explicado ? 'explica' : 'fora') },
               { rotulo: 'Conecta', valor: (x) => x.valorConecta, render: (x) => (x.valorConecta ? m(x.valorConecta) : ''), num: true },
-              { rotulo: 'Fusion 1ª leitura', valor: (x) => x.fusionPrimeiro, render: (x) => m(x.fusionPrimeiro), num: true },
-              { rotulo: 'Fusion hoje', valor: (x) => x.fusionUltimo, render: (x) => m(x.fusionUltimo), num: true },
+              { rotulo: 'Fusion depois', valor: (x) => (x.mudouDepois ? x.fusionUltimo : null), render: (x) => (x.mudouDepois ? m(x.fusionUltimo) : ''), num: true },
               { rotulo: 'Conferir', valor: (x) => x.pontos.length, render: (x) => (x.pontos.length ? <span style={{ color: 'var(--amarelo)' }}>{x.pontos.length}</span> : ''), num: true },
             ]}
           />
@@ -2928,7 +2928,7 @@ const B: Bloco[] = [
     id: 'transp.confirmar', aba: 'transportadoras', rotulo: 'Valores a confirmar',
     visivel: (c) => calcularTransportadoras(c).aConfirmar.length > 0,
     render: (c) => (
-      <Painel titulo="Valores da tabela ainda a confirmar" sub="Enquanto não forem confirmados, os totais que usam estes valores podem mudar">
+      <Painel titulo="Valores da tabela ainda a confirmar" sub="Usados só para explicar o valor do Fusion">
         {calcularTransportadoras(c).aConfirmar.map((x) => (
           <Alerta key={x} tipo="aviso">
             {x}

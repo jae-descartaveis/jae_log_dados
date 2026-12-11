@@ -1,19 +1,24 @@
 /**
- * Custo de cada romaneio por transportadora, CALCULADO pela tabela (regra passada pelo usuário em
- * 11/12/2026; docs/monitoramento/TRANSPORTADORAS.md). O Fusion muda o "CUSTO / FRETE" sozinho depois do
- * fechamento, nos dois sentidos, então o valor dele fica só para conferência.
+ * Custo de cada romaneio por transportadora (decisões de 11/12/2026; docs/monitoramento/TRANSPORTADORAS.md).
  *
- *   custo da transportadora = frete + ajudantes da transportadora x valor por ajudante
- *   frete = valor base do veículo + km excedente (R$ 2,00 por km acima de 100, para quem cobra km)
- *   CONECTA (à parte) = ajudantes da Conecta x 130
+ * VALE O VALOR DO FUSION ASSIM QUE O ROMANEIO SAI (primeira leitura, custos_romaneio.custo): acontecem
+ * situações específicas que nenhuma regra cobre. Depois o Fusion altera o valor sozinho; essa "volta" não
+ * entra (fica só para conferência).
  *
- * Quando a tabela não explica o valor do Fusion (veículo sem valor base, rota longa com valor fechado,
- * romaneio sem km), o frete é o da PRIMEIRA leitura do Fusion e o romaneio fica marcado para conferência.
+ * A tabela de valores serve para EXPLICAR o valor, não para trocá-lo:
+ *   valor = frete + ajudantes da transportadora x valor por ajudante
+ *   frete = valor base do veículo (495 bongo/van/sprinter, 340 fiorino) + R$ 2,00 por km acima de 100 km
+ *           (só para quem cobra km; Omega e Galdencio não cobram)
+ * Pelo valor se sabe quantos ajudantes foram cobrados (ex.: Galdencio 835 = 495 + 2 x 170).
+ * Quando a tabela não explica (caminhão, toco, rota com valor fechado, Wemerson...), o valor do Fusion vale
+ * do mesmo jeito e o romaneio fica como "fora da tabela".
+ *
+ * CONECTA, à parte: 130 por ajudante da Conecta (não está no valor do Fusion).
  */
 import { lerRomaneio, normalizar, type CabecalhoRomaneio } from './transportadora';
 
 export interface TabelaFrete {
-  /** Por transportadora (nome canônico). */
+  /** Por transportadora (nome canônico). taxaAjudante null = não cobra por ajudante / valor à parte. */
   transportadoras: Map<string, { taxaAjudante: number | null; cobraKm: boolean; confirmado: boolean }>;
   /** Valor base por tipo de veículo (normalizado). */
   veiculos: Map<string, { valorBase: number; confirmado: boolean }>;
@@ -41,9 +46,12 @@ export interface EntradaCusto {
   destino: string | null;
   /** Ajudantes da planilha diária com o vínculo dela (PRÓPRIO, CONECTA ou vazio). */
   planilha: { nome: string; vinculo: string | null }[];
-  /** Primeira leitura do Fusion (custos_romaneio.custo) e a última (custo_ultimo). */
+  /** Primeira leitura do Fusion (custos_romaneio.custo, o valor que vale) e a última (custo_ultimo). */
   fusionPrimeiro: number | null;
   fusionUltimo: number | null;
+  /** Quando a primeira leitura foi feita e quando o romaneio terminou (fechou) no Fusion. */
+  lidoEm?: string | null;
+  termino?: string | null;
   rota?: string;
 }
 
@@ -57,23 +65,29 @@ export interface CustoRomaneio {
   tipoVeiculo: string | null;
   km: number | null;
   destino: string | null;
+  /** Ajudantes pelos nomes (romaneio, completado pela planilha). */
   ajudantes: AjudanteCusto[];
-  /** Frete (base + km, ou o do Fusion quando a tabela não explica). */
-  frete: number;
-  origemFrete: 'tabela' | 'fusion' | 'nenhum';
+  /** VALOR do romaneio = primeira leitura do Fusion (null = ainda não lido). */
+  total: number;
+  /** A tabela explica o valor? false = situação específica (vale o do Fusion mesmo assim). */
+  explicado: boolean;
+  /** Partes do valor, quando a tabela explica: frete (base + km) e ajudantes cobrados. */
+  frete: number | null;
   base: number | null;
   kmExcedente: number;
   taxaAjudante: number | null;
-  valorAjudantes: number;
-  /** Custo da transportadora = frete + ajudantes dela. */
-  total: number;
+  /** Ajudantes da transportadora cobrados no valor (pelo valor; null = não dá para saber). */
+  ajudantesCobrados: number | null;
+  valorAjudantes: number | null;
   /** Ajudantes da Conecta x 130 (à parte). */
   valorConecta: number;
   fusionPrimeiro: number | null;
   fusionUltimo: number | null;
-  /** Calculado - Fusion hoje (null = sem leitura do Fusion). */
-  diferencaFusion: number | null;
-  /** O que conferir neste romaneio (vazio = tudo explicado pela tabela). */
+  /** O Fusion mudou o valor depois da primeira leitura ("a volta"; não entra). */
+  mudouDepois: boolean;
+  /** Primeira leitura feita depois do término do romaneio: o valor pode já ter sido alterado. */
+  lidoDepoisDoTermino: boolean;
+  /** O que conferir neste romaneio (vazio = nada). */
   pontos: string[];
 }
 
@@ -119,14 +133,25 @@ export function juntarAjudantes(entrada: EntradaCusto, conhecidas: Set<string>) 
   return { romaneio: t, ajudantes: lista.map(({ nome, vinculo, fonte }) => ({ nome, vinculo, fonte })) };
 }
 
+/**
+ * Quantos ajudantes (0 a 4) explicam o valor a partir do frete; null = não explica. Folga de R$ 1,00, ou de
+ * 1 km (R$ 2,00) quando há km excedente: o Fusion às vezes calcula com uma km um pouco diferente da que mostra.
+ */
+function ajudantesNoValor(valor: number, frete: number, taxa: number | null, folga: number): number | null {
+  if (Math.abs(valor - frete) <= folga) return 0;
+  if (!taxa) return null;
+  const n = Math.round((valor - frete) / taxa);
+  return n >= 1 && n <= 4 && Math.abs(valor - (frete + n * taxa)) <= folga ? n : null;
+}
+
 export function calcularCusto(entrada: EntradaCusto, tabela: TabelaFrete, conhecidas: Set<string>): CustoRomaneio {
   const { romaneio: t, ajudantes } = juntarAjudantes(entrada, conhecidas);
   const pontos: string[] = [];
-  const nTransp = ajudantes.filter((a) => a.vinculo === 'transportadora').length;
   const nConecta = ajudantes.filter((a) => a.vinculo === 'conecta').length;
-  const valorConecta = r2(nConecta * tabela.valorAjudanteConecta);
   const { fusionPrimeiro, fusionUltimo, km } = entrada;
-  const comum = {
+  const mudouDepois = fusionPrimeiro !== null && fusionUltimo !== null && Math.abs(fusionUltimo - fusionPrimeiro) > 0.009;
+  const lidoDepoisDoTermino = !!entrada.lidoEm && !!entrada.termino && Date.parse(entrada.lidoEm) > Date.parse(entrada.termino);
+  const base0 = {
     data: entrada.data,
     idCarga: entrada.idCarga,
     rota: entrada.rota ?? '',
@@ -136,78 +161,79 @@ export function calcularCusto(entrada: EntradaCusto, tabela: TabelaFrete, conhec
     km,
     destino: entrada.destino,
     ajudantes,
-    valorConecta,
+    valorConecta: r2(nConecta * tabela.valorAjudanteConecta),
     fusionPrimeiro,
     fusionUltimo,
+    mudouDepois,
+    lidoDepoisDoTermino,
   };
 
   if (!t.transportadora) {
-    return { ...comum, frete: 0, origemFrete: 'nenhum', base: null, kmExcedente: 0, taxaAjudante: null, valorAjudantes: 0, total: 0, diferencaFusion: null, pontos };
+    return { ...base0, total: 0, explicado: true, frete: null, base: null, kmExcedente: 0, taxaAjudante: null, ajudantesCobrados: null, valorAjudantes: null, pontos };
   }
 
   const tr = tabela.transportadoras.get(t.transportadora);
   if (!tr) pontos.push(`Transportadora ${t.transportadora} fora da tabela de valores.`);
   if (t.transportadoraSemColchete) pontos.push(`Veículo sem [ ] no Fusion: "${entrada.cabecalho.veiculoDescricao}".`);
+  if (fusionPrimeiro === null) pontos.push('Romaneio ainda sem valor lido do Fusion.');
+  if (lidoDepoisDoTermino) pontos.push('A primeira leitura foi depois do término do romaneio: o Fusion pode já ter alterado o valor.');
+
   const taxa = tr?.taxaAjudante ?? null;
-  if (nTransp > 0 && taxa === null) pontos.push(`Valor por ajudante da ${t.transportadora} a confirmar.`);
-  const valorAjudantes = r2(nTransp * (taxa ?? 0));
-
-  const veic = t.tipoVeiculo ? tabela.veiculos.get(t.tipoVeiculo) : undefined;
-  const cobraKm = tr?.cobraKm ?? false;
-  let frete: number;
-  let origemFrete: CustoRomaneio['origemFrete'] = 'tabela';
-  let base: number | null = veic?.valorBase ?? null;
+  const base = t.tipoVeiculo ? (tabela.veiculos.get(t.tipoVeiculo)?.valorBase ?? null) : null;
+  const total = fusionPrimeiro ?? 0;
+  let frete: number | null = null;
   let kmExcedente = 0;
-
-  // Valores que a tabela explica: frete + 0..3 ajudantes da transportadora.
-  const explica = (frete: number, v: number | null) => v !== null && [0, 1, 2, 3].some((j) => Math.abs(v - (frete + j * (taxa ?? 0))) <= 1);
-
-  if (base === null) {
-    origemFrete = 'fusion';
-    frete = fusionPrimeiro ?? 0;
-    pontos.push(`${t.tipoVeiculo ?? 'Veículo'} sem valor base na tabela: frete do Fusion (R$ ${brl(frete)}).`);
-  } else if (cobraKm && km === null) {
-    origemFrete = 'fusion';
-    frete = fusionPrimeiro ?? base;
-    pontos.push(`Sem a km do romaneio: frete do Fusion (R$ ${brl(frete)}).`);
-  } else {
-    kmExcedente = cobraKm && km !== null ? r2(Math.max(0, km - tabela.kmFranquia) * tabela.valorKm) : 0;
-    frete = r2(base + kmExcedente);
-    if (!explica(frete, fusionPrimeiro) && !explica(frete, fusionUltimo) && fusionPrimeiro !== null && fusionPrimeiro > frete + 1) {
-      // Rota longa com valor fechado (Lagos 1.430, Resende 1.540...): vale o frete do Fusion.
-      origemFrete = 'fusion';
-      pontos.push(`Fusion acima da tabela (R$ ${brl(fusionPrimeiro)} × R$ ${brl(frete)} pela tabela${km !== null ? `, ${km.toFixed(0)} km` : ''}): rota com valor fechado? Vale o do Fusion.`);
-      frete = fusionPrimeiro;
-      base = null;
-      kmExcedente = 0;
-    }
+  let ajudantesCobrados: number | null = null;
+  if (base !== null && fusionPrimeiro !== null && !(tr?.cobraKm && km === null)) {
+    kmExcedente = tr?.cobraKm && km !== null ? r2(Math.max(0, km - tabela.kmFranquia) * tabela.valorKm) : 0;
+    const f = r2(base + kmExcedente);
+    ajudantesCobrados = ajudantesNoValor(fusionPrimeiro, f, taxa, kmExcedente > 0 ? tabela.valorKm : 1);
+    if (ajudantesCobrados !== null) frete = f;
+    else kmExcedente = 0;
   }
-  if (kmExcedente > 0 && !tabela.kmConfirmado) pontos.push(`Km excedente (R$ ${brl(kmExcedente)}) a confirmar.`);
+  const explicado = ajudantesCobrados !== null;
+  return {
+    ...base0,
+    total,
+    explicado,
+    frete,
+    base: explicado ? base : null,
+    kmExcedente,
+    taxaAjudante: taxa,
+    ajudantesCobrados,
+    valorAjudantes: explicado ? r2((ajudantesCobrados ?? 0) * (taxa ?? 0)) : null,
+    pontos,
+  };
+}
 
-  const total = r2(frete + valorAjudantes);
-  const diferencaFusion = fusionUltimo === null ? null : r2(total - fusionUltimo);
-  if (diferencaFusion !== null && Math.abs(diferencaFusion) > 1) {
-    const nAjFusion = taxa ? Math.round((fusionUltimo! - frete) / taxa) : null;
-    const explicacao =
-      taxa && nAjFusion !== null && Math.abs(fusionUltimo! - (frete + nAjFusion * taxa)) <= 1
-        ? ` (o Fusion cobra ${nAjFusion} ajudante(s) da transportadora; romaneio e planilha mostram ${nTransp})`
-        : '';
-    pontos.push(`Fusion hoje R$ ${brl(fusionUltimo!)} × calculado R$ ${brl(total)}${explicacao}.`);
-  }
-  return { ...comum, frete, origemFrete, base, kmExcedente, taxaAjudante: taxa, valorAjudantes, total, diferencaFusion, pontos };
+/** Texto curto da composição do valor (relatório e detalhe do dashboard). */
+export function composicao(l: CustoRomaneio): string {
+  if (!l.transportadora) return 'veículo da JAE';
+  if (l.fusionPrimeiro === null) return 'sem valor lido';
+  if (!l.explicado) return `R$ ${brl(l.total)} do Fusion (fora da tabela)`;
+  const partes = [`base R$ ${brl(l.base ?? 0)}`];
+  if (l.kmExcedente) partes.push(`km excedente R$ ${brl(l.kmExcedente)}`);
+  if (l.ajudantesCobrados) partes.push(`${l.ajudantesCobrados} ajudante(s) × R$ ${brl(l.taxaAjudante ?? 0)}`);
+  return `${partes.join(' + ')} = R$ ${brl(l.total)}`;
 }
 
 export interface ResumoTransportadora {
   transportadora: string;
   romaneios: number;
+  /** Soma do frete dos romaneios explicados pela tabela. */
   frete: number;
+  /** Ajudantes cobrados (pelo valor) e quanto deram. */
   ajudantes: number;
   valorAjudantes: number;
+  /** Romaneios fora da tabela (situação específica) e o valor deles. */
+  foraDaTabela: number;
+  valorForaDaTabela: number;
+  /** Total = soma dos valores da primeira leitura. */
   total: number;
   /** Romaneios com algo a conferir. */
   conferir: number;
-  /** Soma do valor que o Fusion mostra hoje (conferência). */
-  fusion: number;
+  /** Soma do que o Fusion mostra hoje (com a "volta"; só conferência). */
+  fusionHoje: number;
 }
 
 /** Totais por transportadora, com a CONECTA numa linha própria (ajudantes x 130). */
@@ -215,18 +241,23 @@ export function resumirPorTransportadora(linhas: CustoRomaneio[]): ResumoTranspo
   const m = new Map<string, ResumoTransportadora>();
   const pega = (nome: string) => {
     let r = m.get(nome);
-    if (!r) m.set(nome, (r = { transportadora: nome, romaneios: 0, frete: 0, ajudantes: 0, valorAjudantes: 0, total: 0, conferir: 0, fusion: 0 }));
+    if (!r) m.set(nome, (r = { transportadora: nome, romaneios: 0, frete: 0, ajudantes: 0, valorAjudantes: 0, foraDaTabela: 0, valorForaDaTabela: 0, total: 0, conferir: 0, fusionHoje: 0 }));
     return r;
   };
   for (const l of linhas) {
     if (l.transportadora) {
       const r = pega(l.transportadora);
       r.romaneios++;
-      r.frete += l.frete;
-      r.ajudantes += l.ajudantes.filter((a) => a.vinculo === 'transportadora').length;
-      r.valorAjudantes += l.valorAjudantes;
       r.total += l.total;
-      r.fusion += l.fusionUltimo ?? 0;
+      r.fusionHoje += l.fusionUltimo ?? l.total;
+      if (l.explicado) {
+        r.frete += l.frete ?? 0;
+        r.ajudantes += l.ajudantesCobrados ?? 0;
+        r.valorAjudantes += l.valorAjudantes ?? 0;
+      } else {
+        r.foraDaTabela++;
+        r.valorForaDaTabela += l.total;
+      }
       if (l.pontos.length) r.conferir++;
     }
     const nC = l.ajudantes.filter((a) => a.vinculo === 'conecta').length;
@@ -239,6 +270,6 @@ export function resumirPorTransportadora(linhas: CustoRomaneio[]): ResumoTranspo
     }
   }
   return [...m.values()]
-    .map((r) => ({ ...r, frete: r2(r.frete), valorAjudantes: r2(r.valorAjudantes), total: r2(r.total), fusion: r2(r.fusion) }))
+    .map((r) => ({ ...r, frete: r2(r.frete), valorAjudantes: r2(r.valorAjudantes), valorForaDaTabela: r2(r.valorForaDaTabela), total: r2(r.total), fusionHoje: r2(r.fusionHoje) }))
     .sort((a, b) => (a.transportadora === 'CONECTA' ? 1 : b.transportadora === 'CONECTA' ? -1 : b.total - a.total));
 }
