@@ -157,7 +157,7 @@ export function RelatorioTransportadoras({
           </>
         )}
         <footer className={s.rodape}>
-          Gerado em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · Sistemas de Logística JAE · valor do Fusion assim que o romaneio sai (primeira leitura); alterações posteriores do Fusion não entram
+          Gerado em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · Sistemas de Dados JAE · valor do Fusion assim que o romaneio sai (primeira leitura); alterações posteriores do Fusion não entram
         </footer>
       </article>
     </main>

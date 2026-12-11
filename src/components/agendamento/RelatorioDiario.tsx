@@ -102,7 +102,7 @@ export function RelatorioDiario({ data }: { data: string }) {
           </tfoot>
         </table>
         <footer className={s.rodape}>
-          Gerado em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · Sistemas de Logística JAE · dados de exemplo (protótipo)
+          Gerado em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · Sistemas de Dados JAE · dados de exemplo (protótipo)
         </footer>
       </article>
     </main>
