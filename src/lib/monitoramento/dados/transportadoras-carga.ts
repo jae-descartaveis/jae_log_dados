@@ -18,6 +18,8 @@ export interface DadosTransportadoras {
   disponivel: boolean;
   /** Valores ainda não confirmados (aparecem no rodapé do relatório). */
   aConfirmar: string[];
+  /** Nome completo (razão social) por nome simplificado, para o cabeçalho do relatório (migração 0056). */
+  nomesCompletos: Record<string, string>;
 }
 
 export interface PlanilhaRomaneio {
@@ -106,7 +108,7 @@ async function tem0055(sb: SupabaseClient) {
 
 export async function carregarCustosTransportadoras(sb: SupabaseClient, intervalo: Intervalo, planilha?: PlanilhaRomaneio[]): Promise<DadosTransportadoras> {
   const t = await carregarTabelaFrete(sb);
-  if (!t) return { linhas: [], disponivel: false, aConfirmar: [] };
+  if (!t) return { linhas: [], disponivel: false, aConfirmar: [], nomesCompletos: {} };
 
   type R = {
     data: string;
@@ -192,5 +194,9 @@ export async function carregarCustosTransportadoras(sb: SupabaseClient, interval
     );
     return { ...calc, ...extras };
   });
-  return { linhas, disponivel: true, aConfirmar: t.aConfirmar };
+  // Antes da migração 0056 a coluna não existe: segue só com o nome simplificado.
+  const nc = await sb.from('transportadoras').select('nome,nome_completo');
+  const nomesCompletos: Record<string, string> = {};
+  for (const x of nc.error ? [] : (nc.data ?? [])) if (x.nome_completo) nomesCompletos[x.nome as string] = x.nome_completo as string;
+  return { linhas, disponivel: true, aConfirmar: t.aConfirmar, nomesCompletos };
 }

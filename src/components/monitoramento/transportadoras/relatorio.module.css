@@ -191,3 +191,10 @@
 .totais th {
   text-align: left;
 }
+/* Nome completo (razão social) ao lado do nome simplificado, só no cabeçalho do bloco. */
+.nomeCompleto {
+  margin-left: 10px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}

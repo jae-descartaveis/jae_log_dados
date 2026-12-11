@@ -2,9 +2,7 @@
 
 Pedido de 10/12/2026: gravar o valor de cada romaneio por transportadora, e se o ajudante é da transportadora ou não. Com isso vêm três telas:
 
-1. **Transportadoras** na barra superior (`/transportadoras`): custo por transportadora do dia ou da semana, para imprimir, em dois modos:
-   - **Detalhado** (padrão): no formato do PDF padrão "Relatório Apuração de Frete - Transportadora" (recebido em 11/12/2026; valores do dia 11/12 conferidos pelo usuário). Por transportadora: ID romaneio, data, valor da carga, Carga ERP, destino, placa, entregas, peso, km e custo do frete, com o total, o valor dos pedidos e custo/valor da carga (%); no fim, km previsto, custo total, valor dos pedidos e %. A mais que o PDF: base, km extra (R$) e ajudantes cobrados (R$).
-   - **Consolidado** (`?modo=consolidado`): resumo por transportadora e os romaneios com menos colunas, para olhar rápido.
+1. **Transportadoras** na barra superior (`/transportadoras`): custo por transportadora do dia ou da semana, para imprimir, no formato do PDF padrão "Relatório Apuração de Frete - Transportadora" (recebido em 11/12/2026; valores do dia 11/12 conferidos pelo usuário). Por transportadora: ID romaneio, data, valor da carga, Carga ERP, destino, placa, entregas, peso, km e custo do frete, com o total, o valor dos pedidos e custo/valor da carga (%); no fim, km previsto, custo total, valor dos pedidos e %. A mais que o PDF: base, km extra (R$) e ajudantes cobrados (R$). Um só modelo (o consolidado saiu em 11/12). O cabeçalho de cada bloco traz o nome simplificado e o nome completo (`transportadoras.nome_completo`, migração 0056, preenchido direto no banco); nas linhas, só o simplificado.
 2. Aba **Transportadoras** no dashboard, ao lado de Rotas: indicadores, custo por transportadora, tabela, custo por dia e os romaneios (com a equipe, a composição do valor e o que conferir).
 3. Na aba **Financeiro**, o bloco "Custo por transportadora".
 
