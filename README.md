@@ -10,6 +10,7 @@ Portal web da **JAE Descartáveis** com um login único e três sistemas:
 | **Estoque** | Em implantação (criado em 07/12/2026) | Endereçamento de picking dos galpões GP 85, GP 101 e GP 661, com descrição, estoque e último recebimento do SIG2000, e o Mapa de pallets com a ocupação dos endereços no WMS Nexus. |
 | **Fiscal** | Em implantação (criado em 10/12/2026) | Tarefas do fiscal num só lugar: avaliar e liberar as devoluções e gerar e assinar o Relatório de movimentação. |
 | **Cadastro de Clientes** | Em implantação (criado em 11/12/2026) | O vendedor abre a solicitação de cadastro de cliente com os documentos; o setor de cadastro (financeiro) analisa, define o limite de crédito e confirma o lançamento no SIG. |
+| **Vendas** | Em implantação (criado em 11/12/2026) | Painel de Vendas (faturado do mês contra a meta, markup, clientes, carteira, venda de ontem) e Parcial do dia (pedidos de hoje no SIG2000 contra a meta diária). Gerente vê só a gerência; supervisora, só a supervisão. |
 
 Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com todos os sistemas (desde 10/12/2026): os liberados para ele abrem; os outros têm cadeado no botão Acessar e, ao clicar, avisam que o perfil não tem acesso. A tela **Usuários** fica fora dos sistemas, e é nela que o administrador define o acesso e o papel de cada pessoa em cada sistema.
 
@@ -27,6 +28,7 @@ Depois do login o usuário vê a tela **Sistemas** (`/inicio`) com todos os sist
 | [docs/estoque/TELAS.md](docs/estoque/TELAS.md) | Telas e regras do Estoque (Picking, Aéreo, Mapa de pallets, Alerta de saldo, Consulta e Divergências) |
 | [docs/fiscal/TELAS.md](docs/fiscal/TELAS.md) | Telas e regras do Fiscal (Devoluções, Relatório de movimentação, sino) |
 | [docs/clientes/ESPECIFICACAO.md](docs/clientes/ESPECIFICACAO.md) | Regras do Cadastro de Clientes (perfis, etapas, ações, documentos, avisos, painel, decisões em aberto) |
+| [docs/vendas/REGRAS.md](docs/vendas/REGRAS.md) | Regras do Vendas (visões, metas, markup, clientes, parcial do dia, robô, primeira carga) |
 
 ---
 
@@ -51,9 +53,9 @@ Migrações: `npx supabase db push --remote` (aplica as novas de [supabase/migra
 
 | Item | Onde | Regra |
 |---|---|---|
-| Papéis | `perfis` (migração 0018) | Por sistema: `leitor`, `operador`, `admin`, ou sem acesso. `perfis.papel` + `acesso_monitoramento` = Monitoramento; `papel_agendamento` = Agendamento; `papel_compras` = Compras (migração 0034); `papel_estoque` = Estoque (migração 0043); `papel_fiscal` = Fiscal (migração 0049); `papel_clientes` = Cadastro de Clientes (migração 0054: admin = Cadastro, operador = Vendedor, leitor = Consulta); `administrador` = acessa a tela Usuários. |
+| Papéis | `perfis` (migração 0018) | Por sistema: `leitor`, `operador`, `admin`, ou sem acesso. `perfis.papel` + `acesso_monitoramento` = Monitoramento; `papel_agendamento` = Agendamento; `papel_compras` = Compras (migração 0034); `papel_estoque` = Estoque (migração 0043); `papel_fiscal` = Fiscal (migração 0049); `papel_clientes` = Cadastro de Clientes (migração 0054: admin = Cadastro, operador = Vendedor, leitor = Consulta); `papel_vendas` + `vendas_visao` = Vendas (migração 0057; visão `todas`, `gerencia:<nome>` ou `supervisao:<nome>`, escolhida na tela Usuários; admin do Vendas e administrador veem tudo); `administrador` = acessa a tela Usuários. |
 | RLS do banco | `papel_atual()` / `papel_agendamento_atual()` / `papel_compras_atual()` / `papel_estoque_atual()` / `papel_fiscal_atual()` / `cli_meu_perfil()` | Toda tabela de dados libera leitura/escrita pelo papel no sistema dela. |
-| Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `usuarioCompras()`, `usuarioEstoque()`, `usuarioFiscal()`, `usuarioClientes()`, `usuarioAgendamentoOuFiscal()` e `ehFiscal()` (APIs que o Agendamento e o Fiscal dividem), `exigirAdmin()`. |
+| Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `usuarioCompras()`, `usuarioEstoque()`, `usuarioFiscal()`, `usuarioClientes()`, `usuarioVendas()`, `usuarioAgendamentoOuFiscal()` e `ehFiscal()` (APIs que o Agendamento e o Fiscal dividem), `exigirAdmin()`. |
 | Sessão | [src/components/comum/SessaoDaAba.tsx](src/components/comum/SessaoDaAba.tsx) + [src/lib/supabase/cookies.ts](src/lib/supabase/cookies.ts) | F5/Ctrl+F5 mantém o login; fechar a guia (ou o navegador) pede login de novo. Uma segunda guia aberta herda o login da primeira. |
 | ERP SIG2000 | [src/lib/comum/sig2000.ts](src/lib/comum/sig2000.ts) | `sessaoSig()` / `consultar()`: leitura do SIG2000 (empresa 1). Por ora pelo servidor MCP (`SIG2000_MCP_URL`); a API REST, quando chegar, troca só este arquivo. Usado no PDF das Devoluções, na coleta do Compras e no Picking do Estoque. |
 | Ações de servidor | [src/lib/comum/acaoServidor.ts](src/lib/comum/acaoServidor.ts) | `chamarAcao()`: guia aberta antes de um deploy recebe "o sistema foi atualizado, recarregue" em vez de "Server Action ... was not found on the server". Fixar `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` na Vercel evita o erro. |
@@ -74,6 +76,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 │   ├── fusion-diario.yml          robô do Fusion (romaneios/pedidos, custo congelado, veículo e equipe) + devoluções
 │   ├── wms-agendamento.yml        robô do WMS (contagem das NFs do Agendamento, a cada 10 min)
 │   ├── compras-sig.yml            robô do SIG2000 → Compras (06:30 e 19:00, seg–sáb)
+│   ├── vendas-sig.yml             robô do SIG2000 → Vendas (06:30, 12:30 e 19:00, seg–sáb; carga do histórico manual)
 │   ├── estoque-wms-mapa.yml       robô do WMS → Mapa de pallets (de hora em hora, 07h–19h, seg–sáb)
 │   └── nfe-agendamento.yml        API de NF-e: só manual (a API bloqueia fora do Brasil; o robô roda no Agendador de Tarefas, ver docs/agendamento/TELAS.md)
 ├── docs/
@@ -82,15 +85,17 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 │   ├── monitoramento/             regras de negócio e decisões do Monitoramento
 │   ├── agendamento/               telas e campos do Agendamento (TELAS.md)
 │   ├── compras/                   estrutura do módulo Compras (ESTRUTURA.md)
-│   └── estoque/                   telas e regras do Estoque (TELAS.md)
+│   ├── estoque/                   telas e regras do Estoque (TELAS.md)
+│   └── vendas/                    regras do Vendas (REGRAS.md)
 ├── public/
 │   ├── marca/                     logo (provisória + referências)
-│   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp, compras.webp, estoque.webp, fiscal.webp, clientes.webp)
+│   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp, compras.webp, estoque.webp, fiscal.webp, clientes.webp, vendas.webp)
 ├── scripts/
 │   ├── monitoramento/             cargas e robôs pelo terminal (npm run ...)
 │   ├── agendamento/               robôs do WMS e da NF-e
 │   ├── compras/                   coleta do SIG2000 (npm run compras) e importação do cadastro (npm run compras-cadastro)
-│   └── estoque/                   importação da aba PICKING das planilhas dos galpões (npm run estoque-picking)
+│   ├── estoque/                   importação da aba PICKING das planilhas dos galpões (npm run estoque-picking)
+│   └── vendas/                    coleta do SIG2000 (npm run vendas) e carga dos parâmetros (npm run vendas-parametros)
 ├── supabase/migrations/           schema SQL numerado (0001...), RLS
 └── src/
     ├── middleware.ts              exige login em todas as rotas
@@ -104,22 +109,26 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (estoque)/             estoque (picking, aéreo, pallets, alertas, consulta, divergências)
     │   ├── (fiscal)/              fiscal (devoluções, movimentação + /gerar, /historico), com componentes e APIs do Agendamento
     │   ├── (clientes)/            clientes (solicitações, /nova, /<id>, /painel, /parametros) e acoes.ts
+    │   ├── (vendas)/              vendas (painel, /parcial, /parametros e acoes.ts)
     │   └── api/
-    │       └── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
+    │       ├── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
+    │       └── vendas/            pedidos (pedidos de hoje no SIG2000 para a Parcial)
     ├── components/
     │   ├── comum/                 Topo, SessaoDaAba, SelecaoPeriodo (período dos dois dashboards), CampoMoeda (valor em R$ formatado ao digitar), CampoData (data sempre em DD/MM/AAAA, com calendário), notificacoes.module.css (sino dos dois sistemas), pagina.module.css, painel.module.css, selecao.module.css
     │   ├── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/, transportadoras/
     │   ├── clientes/              ListaSolicitacoes, NovaSolicitacao, DetalheSolicitacao, PainelClientes, ParametrosClientes
+    │   ├── vendas/                PainelVendas, ParcialVendas, ParametrosVendas, SemVisao, ui (termômetro, quadros, barras), vendas.module.css
     │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, AoVivo, PainelAgendamento, RelatorioDiario, Parametros, DadosAgendamento, NotificacoesAgendamento (sino), movimentacao/ (Relatório de movimentação), devolucoes/ (Devoluções de item)
     └── lib/
         ├── supabase/              clientes do Supabase, usuário logado, cookies de sessão
         ├── ui/                    cores.ts (tokens do CSS para o Chart.js)
         ├── monitoramento/         dados/, regras/, importacao/, google/, relatorios/
         ├── agendamento/           tipos, regras, banco (leitura das tabelas ag_*)
-        └── clientes/              tipos, banco (leitura das tabelas cli_*), painel (indicadores), enviarArquivos (upload ao Storage)
+        ├── clientes/              tipos, banco (leitura das tabelas cli_*), painel (indicadores), enviarArquivos (upload ao Storage)
+        └── vendas/                regras, visao, dados (base recortada), agregacao, pedidos, coleta (robô), parametros
 ```
 
-As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)`, `(compras)`, `(estoque)`, `(fiscal)` e `(clientes)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
+As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)`, `(compras)`, `(estoque)`, `(fiscal)`, `(clientes)` e `(vendas)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
 
 ---
 
@@ -270,6 +279,23 @@ Ao criar arquivos novos do Estoque: telas em `src/app/(estoque)/estoque/`, APIs 
 | Capa da tela Sistemas | [public/sistemas/clientes.webp](public/sistemas/clientes.webp) |
 
 Ao criar arquivos novos do Cadastro de Clientes: telas em `src/app/(clientes)/clientes/`, componentes em `src/components/clientes/`, regras em `src/lib/clientes/`, scripts em `scripts/clientes/`, documentação em `docs/clientes/`. Tabelas novas com prefixo `cli_`; escrita só por função do banco.
+
+### Vendas
+
+**Situação:** criado em 11/12/2026 a partir de dois artefatos do claude.ai ("Vendas · Jae Descartáveis" e "Parcial de Vendas JAE"), que tinham cópias separadas das mesmas tabelas. Agora equipes, Chamex, metas e dias úteis existem uma vez só (tela Parâmetros) e o faturado vem do SIG2000 pelo robô. Regras em [docs/vendas/REGRAS.md](docs/vendas/REGRAS.md). Visão de cada pessoa (todas, uma gerência ou uma supervisão) escolhida na tela Usuários; o servidor recorta a base antes de mandar ao navegador.
+
+| O quê | Onde |
+|---|---|
+| Painel de Vendas (`/vendas`): abas Geral, Clientes, uma por gerência e Supervisoras | [app/(vendas)/vendas/page.tsx](src/app/(vendas)/vendas/page.tsx) · [components/vendas/PainelVendas.tsx](src/components/vendas/PainelVendas.tsx) · [lib/vendas/agregacao.ts](src/lib/vendas/agregacao.ts) |
+| Parcial do dia (`/vendas/parcial`): pedidos de hoje contra a meta do dia, Excel | [app/(vendas)/vendas/parcial/page.tsx](src/app/(vendas)/vendas/parcial/page.tsx) · [components/vendas/ParcialVendas.tsx](src/components/vendas/ParcialVendas.tsx) · [api/vendas/pedidos](src/app/api/vendas/pedidos/route.ts) · [lib/vendas/pedidos.ts](src/lib/vendas/pedidos.ts) |
+| Parâmetros (`/vendas/parametros`): metas, markup, dias úteis, equipes, Chamex, coletas | [components/vendas/ParametrosVendas.tsx](src/components/vendas/ParametrosVendas.tsx) · [app/(vendas)/vendas/parametros/acoes.ts](src/app/(vendas)/vendas/parametros/acoes.ts) · [lib/vendas/parametros.ts](src/lib/vendas/parametros.ts) |
+| Regras (meta do recorte, projeção, situação do cliente, formatos) e visão | [lib/vendas/regras.ts](src/lib/vendas/regras.ts) · [lib/vendas/visao.ts](src/lib/vendas/visao.ts) · [lib/vendas/dados.ts](src/lib/vendas/dados.ts) |
+| Robô do SIG2000 (faturado, carteira, calendário, compactação) | [lib/vendas/coleta.ts](src/lib/vendas/coleta.ts) · [scripts/vendas/coletar-sig.ts](scripts/vendas/coletar-sig.ts) · [.github/workflows/vendas-sig.yml](.github/workflows/vendas-sig.yml) |
+| Carga dos parâmetros por arquivo (JSON em `dados-locais/vendas/`, fora do Git) | [scripts/vendas/importar-parametros.ts](scripts/vendas/importar-parametros.ts) |
+| Banco: tabelas `vd_`, funções `vd_base_mes`, `vd_compactar`, `vd_recalcular_cliente_mes`, `vd_meses`, RLS | [supabase/migrations/0057_vendas.sql](supabase/migrations/0057_vendas.sql) |
+| Capa da tela Sistemas | [public/sistemas/vendas.webp](public/sistemas/vendas.webp) |
+
+Ao criar arquivos novos do Vendas: telas em `src/app/(vendas)/vendas/`, componentes em `src/components/vendas/`, regras em `src/lib/vendas/`, scripts em `scripts/vendas/`, documentação em `docs/vendas/`. Tabelas novas com prefixo `vd_`.
 
 ---
 

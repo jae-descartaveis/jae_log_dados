@@ -1,0 +1,46 @@
+# SIG2000 → Vendas (11/12/2026): faturado do mês (gerencial de vendas, um dia por consulta), carteira de clientes,
+# dias úteis e compactação do detalhe antigo, nas tabelas vd_. Três vezes por dia, de segunda a sábado: 06:30
+# (fecha o dia anterior), 12:30 e 19:00. Os pedidos de hoje (Parcial) são lidos ao vivo pela tela, não por aqui.
+# Segredos: SUPABASE_URL, SUPABASE_SECRET_KEY, SIG2000_MCP_URL (os mesmos do Compras).
+name: SIG2000 do Vendas
+
+on:
+  schedule:
+    - cron: '30 9 * * 1-6' # 06:30 em São Paulo (UTC-3)
+    - cron: '30 15 * * 1-6' # 12:30
+    - cron: '0 22 * * 1-6' # 19:00
+  workflow_dispatch:
+    inputs:
+      historico:
+        description: 'Carregar o histórico de clientes desde (AAAA-MM). Vazio = só a coleta do dia.'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vendas-sig
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Coletar do SIG2000
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SIG2000_MCP_URL: ${{ secrets.SIG2000_MCP_URL }}
+          HISTORICO: ${{ github.event.inputs.historico }}
+        run: npm run vendas -- ${HISTORICO:+--historico=$HISTORICO}

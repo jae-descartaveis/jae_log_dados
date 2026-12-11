@@ -1,4 +1,4 @@
-import { Add, Apps, Box, Compare, DataTable, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Layers, Logout, Printer, Return, Search, Settings, Upload, UserAdmin, UserAvatar, WarningAlt } from '@carbon/icons-react';
+import { Add, Apps, ChartLine, Box, Compare, DataTable, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Layers, Logout, Printer, Return, Search, Settings, Upload, UserAdmin, UserAvatar, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
@@ -12,11 +12,11 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 const PERFIL_CLIENTES: Record<Papel, string> = { admin: 'Cadastro', operador: 'Vendedor', leitor: 'Consulta' };
 
-type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'fsDevolucoes' | 'fsMovimentacao' | 'cliSolicitacoes' | 'cliNova' | 'cliPainel' | 'cliParametros';
+type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'fsDevolucoes' | 'fsMovimentacao' | 'cliSolicitacoes' | 'cliNova' | 'cliPainel' | 'cliParametros' | 'vdPainel' | 'vdParcial' | 'vdParametros';
 type Area = Sistema | 'portal';
 
-const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes', portal: 'Sistemas de Logística JAE' };
-const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', compras: '/compras', estoque: '/estoque/picking', fiscal: '/fiscal/devolucoes', clientes: '/clientes', portal: '/inicio' };
+const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes', vendas: 'Vendas', portal: 'Sistemas de Logística JAE' };
+const INICIO: Record<Area, string> = { monitoramento: '/dashboard', agendamento: '/agendamento', compras: '/compras', estoque: '/estoque/picking', fiscal: '/fiscal/devolucoes', clientes: '/clientes', vendas: '/vendas', portal: '/inicio' };
 
 interface Item {
   id: Secao;
@@ -82,6 +82,13 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'cliNova', href: '/clientes/nova', rotulo: 'Nova solicitação', Icone: Add, visivel: papel === 'admin' || papel === 'operador' },
       { id: 'cliPainel', href: '/clientes/painel', rotulo: 'Painel', Icone: Dashboard, visivel: papel === 'admin' || papel === 'leitor' },
       { id: 'cliParametros', href: '/clientes/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' },
+    ];
+  // Vendas (11/12/2026): Painel do mês faturado, Parcial do dia (pedidos do SIG) e Parâmetros (operador: metas; admin: tudo).
+  if (area === 'vendas')
+    return [
+      { id: 'vdPainel', href: '/vendas', rotulo: 'Painel de Vendas', Icone: Dashboard, visivel: true },
+      { id: 'vdParcial', href: '/vendas/parcial', rotulo: 'Parcial do dia', Icone: ChartLine, visivel: true },
+      { id: 'vdParametros', href: '/vendas/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' || papel === 'operador' || usuario.administrador },
     ];
   return [
     { id: 'sistemas', href: '/inicio', rotulo: 'Sistemas', Icone: Apps, visivel: true },

@@ -1,0 +1,288 @@
+/* Vendas (11/12/2026): termômetro, quadros e etiquetas do Painel e da Parcial (DESIGN.md: sem cantos arredondados). */
+
+.secao {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+  margin-top: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--borda-forte);
+}
+
+/* Termômetro: barra até o % atingido, cor de vermelho a verde, valor no centro. */
+.termo {
+  position: relative;
+  height: 20px;
+  min-width: 92px;
+  background: var(--superficie-alt);
+  border: 1px solid var(--borda);
+}
+.termo i {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.termo em {
+  position: relative;
+  display: block;
+  text-align: center;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 18px;
+  font-family: var(--fonte-mono);
+  color: var(--texto);
+  text-shadow: 0 0 3px var(--superficie), 0 0 3px var(--superficie);
+}
+.termo[data-off] em {
+  color: var(--texto-sec);
+  font-weight: 400;
+}
+.termoGrande {
+  height: 28px;
+  margin: 8px 0 4px;
+}
+.termoGrande em {
+  font-size: 15px;
+  line-height: 26px;
+}
+.escala {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--texto-sec);
+}
+.termoRotulo {
+  font-size: 11px;
+  color: var(--texto-sec);
+  margin-top: 6px;
+}
+
+/* Quadros (KPIs) com a cor do indicador na borda de cima. */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+}
+.kpi {
+  padding: 12px 14px 10px;
+  border-top: 3px solid var(--kc, var(--jae-teal));
+  min-width: 0;
+}
+.kpi + .kpi {
+  border-left: 1px solid var(--borda);
+}
+.kpiLargo {
+  grid-column: span 2;
+}
+.kpiRotulo {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+}
+.kpiValor {
+  font-size: 24px;
+  font-weight: 700;
+  margin: 6px 0 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kpiSub {
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.kpiSub b {
+  color: var(--texto);
+  font-family: var(--fonte-mono);
+}
+.kpiPar {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--texto-sec);
+  margin-top: 4px;
+}
+.kpiPar b {
+  color: var(--texto);
+}
+
+.etiqueta {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+}
+.etiqueta[data-tipo='novo'] {
+  background: var(--teal-700);
+}
+.etiqueta[data-tipo='recuperado'] {
+  background: var(--teal-900);
+}
+.etiqueta[data-tipo='frequente'] {
+  background: var(--jae-cinza);
+}
+.situacao {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.marca {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+}
+.marca[data-ok='true'] {
+  color: var(--verde);
+}
+.marca[data-ok='false'] {
+  color: var(--vermelho);
+}
+
+.nota {
+  font-size: 12px;
+  color: var(--texto-sec);
+  line-height: 1.6;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--jae-cinza);
+  padding: 10px 14px;
+}
+.nota b {
+  color: var(--texto);
+}
+.aviso {
+  font-size: 13px;
+  background: var(--amarelo-bg);
+  border: 1px solid var(--amarelo);
+  color: var(--texto);
+  padding: 8px 12px;
+}
+.erro {
+  font-size: 13px;
+  background: var(--vermelho-bg);
+  border: 1px solid var(--vermelho);
+  padding: 8px 12px;
+}
+.progresso {
+  font-size: 13px;
+  color: var(--texto-sec);
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  padding: 10px 14px;
+}
+.progresso i {
+  display: block;
+  height: 4px;
+  margin-top: 8px;
+  background: var(--jae-teal);
+  animation: anda 1.2s linear infinite alternate;
+  transform-origin: left;
+}
+@keyframes anda {
+  from {
+    transform: scaleX(0.1);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.botoesSup {
+  display: flex;
+  flex-wrap: wrap;
+}
+.grafico {
+  position: relative;
+  min-height: 220px;
+}
+.cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.cabecalho h1 {
+  font-size: 19px;
+  font-weight: 600;
+}
+.cabecalho p {
+  font-size: 13px;
+  color: var(--texto-sec);
+}
+.tabelaParcial td.grupo {
+  font-weight: 600;
+  background: var(--superficie-alt);
+}
+.tabelaParcial td.recuo {
+  padding-left: 24px;
+}
+.calendario {
+  display: grid;
+  grid-template-columns: repeat(7, 44px);
+  gap: 4px;
+}
+.calendario span {
+  font-size: 11px;
+  color: var(--texto-sec);
+  text-align: center;
+}
+.calendario button {
+  height: 36px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  font-family: var(--fonte-mono);
+  cursor: pointer;
+}
+.calendario button[data-util='true'] {
+  background: var(--teal-700);
+  border-color: var(--teal-700);
+  color: #fff;
+}
+.calendario button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.grade2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .grade2 {
+    grid-template-columns: 1fr;
+  }
+  .kpiLargo {
+    grid-column: span 1;
+  }
+}
+.campoNum {
+  width: 130px;
+  height: 30px;
+  border: 1px solid var(--borda-forte);
+  padding: 0 8px;
+  text-align: right;
+  font-family: var(--fonte-mono);
+}
+.campoTexto {
+  height: 30px;
+  border: 1px solid var(--borda-forte);
+  padding: 0 8px;
+  width: 100%;
+}
+.tabelaParcial tr.total td {
+  font-weight: 600;
+  border-top: 2px solid var(--texto);
+  background: var(--superficie-alt);
+}
+.tabelaParcial td:not(:first-child) {
+  min-width: 96px;
+}

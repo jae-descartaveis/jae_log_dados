@@ -40,7 +40,7 @@ export async function exigirAdmin(): Promise<UsuarioPortal> {
 }
 
 export type Papel = 'admin' | 'operador' | 'leitor';
-export type Sistema = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes';
+export type Sistema = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas';
 
 /** Usuário logado com perfil ativo, independente do sistema. */
 export interface UsuarioPortal {
@@ -53,6 +53,12 @@ export interface UsuarioPortal {
   fiscalAgendamento: boolean;
   /** Papel em cada sistema; null = sem acesso. */
   papeis: Record<Sistema, Papel | null>;
+  /**
+   * Vendas (11/12/2026): o que a pessoa enxerga. 'todas' = todas as telas; 'gerencia:<nome>' ou 'supervisao:<nome>' =
+   * só a própria tela; null = nenhuma. Administrador do Vendas e administrador de usuários veem sempre tudo
+   * (ver lib/vendas/visao.ts).
+   */
+  visaoVendas: string | null;
 }
 
 /** Usuário dentro do Monitoramento: `papel` é o papel dele nesse sistema. */
@@ -67,7 +73,9 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
   if (!auth.user) return null;
   const colunas = 'nome, papel, ativo, administrador, acesso_monitoramento, papel_agendamento';
   const ler = (cols: string) => sb.from('perfis').select(cols).eq('id', auth.user!.id).maybeSingle();
-  let { data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal, papel_clientes`);
+  let { data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal, papel_clientes, papel_vendas, vendas_visao`);
+  // Banco ainda sem a migração 0057 (Vendas): segue sem as colunas.
+  if (error && /papel_vendas|vendas_visao/.test(error.message)) ({ data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal, papel_clientes`));
   // Banco ainda sem a migração 0054 (Cadastro de Clientes): segue sem a coluna.
   if (error && /papel_clientes/.test(error.message)) ({ data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal`));
   // Banco ainda sem a migração 0049 (Fiscal): segue sem a coluna.
@@ -88,6 +96,8 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
     papel_estoque?: string | null;
     papel_fiscal?: string | null;
     papel_clientes?: string | null;
+    papel_vendas?: string | null;
+    vendas_visao?: string | null;
   } | null;
   if (!perfil || !perfil.ativo) return null;
   return {
@@ -103,7 +113,9 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
       estoque: (perfil.papel_estoque as Papel | null | undefined) ?? null,
       fiscal: (perfil.papel_fiscal as Papel | null | undefined) ?? null,
       clientes: (perfil.papel_clientes as Papel | null | undefined) ?? null,
+      vendas: (perfil.papel_vendas as Papel | null | undefined) ?? null,
     },
+    visaoVendas: perfil.vendas_visao ?? null,
   };
 }
 
@@ -147,6 +159,13 @@ export async function usuarioClientes(): Promise<Usuario | null> {
   const u = await usuarioPortal();
   if (!u || !u.papeis.clientes) return null;
   return { ...u, papel: u.papeis.clientes };
+}
+
+/** Usuário com acesso ao Vendas (11/12/2026). Leitor consulta; operador também ajusta metas; admin também os parâmetros. */
+export async function usuarioVendas(): Promise<Usuario | null> {
+  const u = await usuarioPortal();
+  if (!u || !u.papeis.vendas) return null;
+  return { ...u, papel: u.papeis.vendas };
 }
 
 /**

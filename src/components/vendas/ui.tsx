@@ -1,0 +1,180 @@
+'use client';
+
+import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, LineController, LineElement, PointElement, Tooltip, type ChartDataset, type ChartOptions, type Plugin } from 'chart.js';
+import type { ReactNode } from 'react';
+import { Bar } from 'react-chartjs-2';
+import d from '@/components/monitoramento/dashboard/dashboard.module.css';
+import { COR } from '@/lib/ui/cores';
+import { corAtingimento, fmtN, fmtP, NOME_RECORTE, type Recorte } from '@/lib/vendas/regras';
+import s from './vendas.module.css';
+
+ChartJS.register(CategoryScale, LinearScale, BarElement, LineController, LineElement, PointElement, Tooltip, Legend);
+
+/** Cores das séries do Vendas (DESIGN.md §2.5): Padrão e Papel; clientes atendidos, novos e recuperados. */
+export const COR_VENDAS = { S: COR.teal700, P: COR.lima, atendidos: COR.cinza, novos: COR.teal700, recuperados: COR.teal900 };
+
+/** Termômetro de atingimento (p = fração; null = sem meta). */
+export function Termometro({ p, rotulo, grande, escala }: { p: number | null; rotulo?: string; grande?: boolean; escala?: boolean }) {
+  const q = p == null ? 0 : Math.max(0, Math.min(1, p));
+  return (
+    <>
+      <div className={`${s.termo} ${grande ? s.termoGrande : ''}`} data-off={p == null || undefined}>
+        {p != null && <i style={{ width: `${q * 100}%`, background: corAtingimento(q) }} />}
+        <em>{rotulo ?? (p == null ? 'sem meta' : fmtP(p))}</em>
+      </div>
+      {escala && (
+        <div className={s.escala}>
+          <span>0%</span>
+          <span>50%</span>
+          <span>100%</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function Kpi({ rotulo, valor, sub, cor, largo, children }: { rotulo: string; valor?: ReactNode; sub?: ReactNode; cor?: string; largo?: boolean; children?: ReactNode }) {
+  return (
+    <div className={`${s.kpi} ${largo ? s.kpiLargo : ''}`} style={cor ? ({ '--kc': cor } as React.CSSProperties) : undefined}>
+      <div className={s.kpiRotulo}>{rotulo}</div>
+      {valor !== undefined && <div className={s.kpiValor}>{valor}</div>}
+      {children}
+      {sub && <div className={s.kpiSub}>{sub}</div>}
+    </div>
+  );
+}
+
+/** Seletor Total / Papel / Padrão. */
+export function SeletorRecorte({ valor, onChange, rotulos = NOME_RECORTE }: { valor: Recorte; onChange: (r: Recorte) => void; rotulos?: Record<Recorte, string> }) {
+  return (
+    <div className={d.segmentado} role="group">
+      {(['T', 'P', 'S'] as Recorte[]).map((k) => (
+        <button key={k} type="button" aria-pressed={valor === k} onClick={() => onChange(k)}>
+          {rotulos[k]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Painel({ titulo, sub, children, acoes }: { titulo: string; sub?: string; children: ReactNode; acoes?: ReactNode }) {
+  return (
+    <section className={d.painel}>
+      <div className={d.painelCab}>
+        <div>
+          <strong>{titulo}</strong>
+          {sub && <div className={d.painelSub}>{sub}</div>}
+        </div>
+        {acoes}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const dinheiroCurto = (v: number) => (Math.abs(v) >= 1e6 ? 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi' : Math.abs(v) >= 1e3 ? 'R$ ' + fmtN(v / 1e3) + ' mil' : 'R$ ' + fmtN(v));
+
+export interface Serie {
+  rotulo: string;
+  valores: (number | null)[];
+  cor: string;
+}
+
+/**
+ * Barras horizontais (empilhadas ou lado a lado). `marcas` desenha linhas tracejadas verticais (metas de markup).
+ * Clique numa barra chama onClique com o rótulo; a barra escolhida fica forte e as outras esmaecidas.
+ */
+export function Barras({
+  rotulos,
+  series,
+  empilhado,
+  formato = 'dinheiro',
+  atual,
+  onClique,
+  marcas = [],
+  pontos,
+}: {
+  rotulos: string[];
+  series: Serie[];
+  empilhado?: boolean;
+  formato?: 'dinheiro' | 'pct' | 'num';
+  atual?: string | null;
+  onClique?: (rotulo: string) => void;
+  marcas?: { valor: number; cor: string; texto: string }[];
+  /** Série desenhada como traço sobre as barras (ex.: markup total). */
+  pontos?: Serie;
+}) {
+  const fmt = (v: number) => (formato === 'dinheiro' ? dinheiroCurto(v) : formato === 'pct' ? fmtP(v / 100) : fmtN(v));
+  const apaga = (cor: string, i: number) => (!atual || rotulos[i] === atual ? cor : cor + '55');
+  const plugMarcas: Plugin<'bar'> = {
+    id: 'marcas',
+    afterDatasetsDraw(c) {
+      const a = c.chartArea;
+      const g = c.ctx;
+      for (const m of marcas) {
+        const x = c.scales.x.getPixelForValue(m.valor);
+        g.save();
+        g.strokeStyle = m.cor;
+        g.setLineDash([5, 4]);
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(x, a.top);
+        g.lineTo(x, a.bottom);
+        g.stroke();
+        g.fillStyle = m.cor;
+        g.font = '600 10px "Source Sans 3", sans-serif';
+        g.textAlign = 'center';
+        g.fillText(m.texto, x, a.top - 4);
+        g.restore();
+      }
+    },
+  };
+  const opcoes: ChartOptions<'bar'> = {
+    indexAxis: 'y',
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    layout: { padding: { top: marcas.length ? 14 : 0 } },
+    plugins: {
+      legend: { position: 'bottom', display: series.length + (pontos ? 1 : 0) > 1 },
+      tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${c.raw == null ? '—' : fmt(Number(c.raw))}` } },
+    },
+    scales: {
+      x: { stacked: empilhado, ticks: { callback: (v) => fmt(Number(v)) }, ...(formato === 'pct' ? { min: 0, suggestedMax: 80 } : {}) },
+      y: { stacked: empilhado, grid: { display: false } },
+    },
+    onClick: (_e, els) => {
+      if (onClique && els.length) onClique(rotulos[els[0].index]);
+    },
+  };
+  return (
+    <div className={s.grafico} style={{ height: Math.max(220, rotulos.length * 26 + 70) }}>
+      <Bar
+        options={opcoes}
+        plugins={[plugMarcas]}
+        data={{
+          labels: rotulos,
+          datasets: [
+            ...series.map((x) => ({ label: x.rotulo, data: x.valores, backgroundColor: rotulos.map((_, i) => apaga(x.cor, i)), borderRadius: 0, order: 3 })),
+            ...(pontos
+              ? [
+                  {
+                    label: pontos.rotulo,
+                    data: pontos.valores,
+                    type: 'line',
+                    showLine: false,
+                    pointStyle: 'line',
+                    pointRadius: 9,
+                    borderWidth: 3,
+                    borderColor: pontos.cor,
+                    backgroundColor: pontos.cor,
+                    order: 1,
+                  } as unknown as ChartDataset<'bar', (number | null)[]>,
+                ]
+              : []),
+          ],
+        }}
+      />
+    </div>
+  );
+}

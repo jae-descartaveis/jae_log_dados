@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 
-// Ordem do grid (09/12/2026): Monitoramento, Estoque, Agendamento; embaixo Compras, Fiscal (10/12/2026) e Cadastro de Clientes (11/12/2026).
+// Ordem do grid (09/12/2026): Monitoramento, Estoque, Agendamento; embaixo Compras, Fiscal (10/12/2026), Cadastro de Clientes e Vendas (11/12/2026).
 const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; capa: string }[] = [
   {
     id: 'monitoramento',
@@ -53,6 +53,13 @@ const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; ca
     descricao: 'Solicitação de cadastro de cliente pelo vendedor, com documentos, análise e limite de crédito pelo setor de cadastro, até o cliente entrar no SIG.',
     href: '/clientes',
     capa: '/sistemas/clientes.webp',
+  },
+  {
+    id: 'vendas',
+    nome: 'Vendas',
+    descricao: 'Faturado do mês contra a meta, com markup, clientes e carteira, e a parcial do dia com os pedidos do SIG contra a meta diária.',
+    href: '/vendas',
+    capa: '/sistemas/vendas.webp',
   },
 ];
 

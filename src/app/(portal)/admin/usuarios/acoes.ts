@@ -43,6 +43,7 @@ function lerAcessos(form: FormData) {
   const estoque = lerPapel(form.get('estoque'));
   const fiscal = lerPapel(form.get('fiscal'));
   const clientes = lerPapel(form.get('clientes'));
+  const vendas = lerPapel(form.get('vendas'));
   return {
     // perfis.papel é obrigatório: sem acesso ao Monitoramento ele fica como leitor e acesso_monitoramento = false.
     papel: monitoramento ?? 'leitor',
@@ -52,8 +53,16 @@ function lerAcessos(form: FormData) {
     papel_estoque: estoque,
     papel_fiscal: fiscal,
     papel_clientes: clientes,
+    papel_vendas: vendas,
+    vendas_visao: lerVisao(form.get('vendas_visao')),
     administrador: form.get('administrador') === 'on',
   };
+}
+
+/** Visão no Vendas (11/12/2026): 'todas', 'gerencia:<nome>' ou 'supervisao:<nome>'; outra coisa = nenhuma tela. */
+function lerVisao(v: FormDataEntryValue | null): string | null {
+  const s = String(v ?? '').trim();
+  return s === 'todas' || /^(gerencia|supervisao):.{1,80}$/.test(s) ? s : null;
 }
 
 const falha = (e: unknown): Resposta => ({ ok: false, erro: e instanceof Error ? e.message : 'Erro inesperado.' });
@@ -108,7 +117,7 @@ export async function atualizarUsuario(_: Resposta | null, form: FormData): Prom
 }
 
 /** Troca o papel de um usuário num sistema direto pela lista (null = sem acesso, exibido como "-"). */
-export async function alterarPapel(id: string, sistema: 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes', papel: PapelAgendamento | null): Promise<Resposta> {
+export async function alterarPapel(id: string, sistema: 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas', papel: PapelAgendamento | null): Promise<Resposta> {
   try {
     await exigirAdmin();
     if (!id) return { ok: false, erro: 'Usuário não informado.' };
@@ -125,11 +134,29 @@ export async function alterarPapel(id: string, sistema: 'monitoramento' | 'agend
               ? { papel_fiscal: papel as Papel | null }
             : sistema === 'clientes'
               ? { papel_clientes: papel as Papel | null }
+            : sistema === 'vendas'
+              ? { papel_vendas: papel as Papel | null }
           : colunasAgendamento(papel);
     const { error } = await supabaseAdmin().from('perfis').update(campos).eq('id', id);
     if (error) return { ok: false, erro: error.message };
     revalidatePath('/admin/usuarios');
     return { ok: true, mensagem: 'Permissão alterada.' };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+/** Troca a visão no Vendas direto pela lista (null = nenhuma tela). */
+export async function alterarVisaoVendas(id: string, visao: string | null): Promise<Resposta> {
+  try {
+    await exigirAdmin();
+    if (!id) return { ok: false, erro: 'Usuário não informado.' };
+    const v = visao === null ? null : lerVisao(visao);
+    if (visao !== null && v === null) return { ok: false, erro: 'Visão inválida.' };
+    const { error } = await supabaseAdmin().from('perfis').update({ vendas_visao: v }).eq('id', id);
+    if (error) return { ok: false, erro: error.message };
+    revalidatePath('/admin/usuarios');
+    return { ok: true, mensagem: 'Visão alterada.' };
   } catch (e) {
     return falha(e);
   }

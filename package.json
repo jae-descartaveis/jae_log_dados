@@ -2,7 +2,7 @@
   "name": "jae-dados",
   "version": "0.1.0",
   "private": true,
-  "description": "Sistemas JAE Descartáveis: Monitoramento (indicadores de entregas) e Agendamento",
+  "description": "Sistemas JAE Descartáveis: Monitoramento, Agendamento, Compras, Estoque, Fiscal, Cadastro de Clientes e Vendas",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -19,7 +19,9 @@
     "ocorrencias": "tsx scripts/monitoramento/ocorrencias-google.ts",
     "compras": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/compras/coletar-sig.ts",
     "compras-cadastro": "tsx --env-file-if-exists=.env.local scripts/compras/importar-cadastro.ts",
-    "estoque-picking": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/estoque/importar-picking.ts"
+    "estoque-picking": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/estoque/importar-picking.ts",
+    "vendas": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/vendas/coletar-sig.ts",
+    "vendas-parametros": "tsx --env-file-if-exists=.env.local scripts/vendas/importar-parametros.ts"
   },
   "dependencies": {
     "@carbon/icons-react": "^11.53.0",

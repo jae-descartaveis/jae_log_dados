@@ -4,7 +4,8 @@ import { Add, Close, Edit, Password, UserFollow, WarningAlt } from '@carbon/icon
 import { useActionState, useEffect, useMemo, useState } from 'react';
 import m from '@/components/comum/painel.module.css';
 import type { Papel } from '@/lib/supabase/servidor';
-import { alterarPapel, atualizarUsuario, criarUsuario, definirSenha, type PapelAgendamento, type Resposta } from './acoes';
+import type { OpcaoVisao } from '@/lib/vendas/visao';
+import { alterarPapel, alterarVisaoVendas, atualizarUsuario, criarUsuario, definirSenha, type PapelAgendamento, type Resposta } from './acoes';
 import s from './usuarios.module.css';
 
 export interface LinhaUsuario {
@@ -20,6 +21,9 @@ export interface LinhaUsuario {
   fiscal: Papel | null;
   /** Cadastro de Clientes: admin = Cadastro, operador = Vendedor, leitor = Consulta. */
   clientes: Papel | null;
+  vendas: Papel | null;
+  /** Vendas: 'todas', 'gerencia:<nome>' ou 'supervisao:<nome>'; null = nenhuma tela. */
+  visaoVendas: string | null;
   /** Gerencia usuários. */
   administrador: boolean;
   ativo: boolean | null; // null = conta sem perfil
@@ -32,15 +36,19 @@ const NOME_PAPEL: Record<PapelAgendamento, string> = { admin: 'Administrador', o
 const PERFIL_CLIENTES: Partial<Record<PapelAgendamento, string>> = { admin: 'Cadastro', operador: 'Vendedor', leitor: 'Consulta' };
 const nomePapel = (sis: SistemaTela, p: PapelAgendamento) => (sis === 'clientes' ? (PERFIL_CLIENTES[p] ?? NOME_PAPEL[p]) : NOME_PAPEL[p]);
 /** Opções de cada sistema: o Agendamento tem também Operador + Fiscal (04/12/2026). */
-type SistemaTela = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes';
-const SISTEMAS_TELA: SistemaTela[] = ['monitoramento', 'agendamento', 'compras', 'estoque', 'fiscal', 'clientes'];
-const NOME_SISTEMA: Record<SistemaTela, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes' };
+type SistemaTela = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas';
+const SISTEMAS_TELA: SistemaTela[] = ['monitoramento', 'agendamento', 'compras', 'estoque', 'fiscal', 'clientes', 'vendas'];
+const NOME_SISTEMA: Record<SistemaTela, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes', vendas: 'Vendas' };
+
+const rotuloVisao = (v: string | null, opcoes: OpcaoVisao[]) =>
+  !v ? '-' : (opcoes.find((o) => o.valor === v)?.rotulo ?? v.replace(/^gerencia:/, 'Gerência ').replace(/^supervisao:/, 'Supervisão '));
 const OPCOES: Record<SistemaTela, PapelAgendamento[]> = {
   monitoramento: ['leitor', 'operador', 'admin'],
   compras: ['leitor', 'operador', 'admin'],
   estoque: ['leitor', 'operador', 'admin'],
   fiscal: ['leitor', 'operador', 'admin'],
   clientes: ['leitor', 'operador', 'admin'],
+  vendas: ['leitor', 'operador', 'admin'],
   agendamento: ['leitor', 'operador', 'fiscal', 'admin'],
 };
 const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca');
@@ -50,7 +58,7 @@ function Situacao({ u }: { u: LinhaUsuario }) {
   return u.ativo ? <span className={s.situacao} data-tipo="ativo">ATIVO</span> : <span className={s.situacao} data-tipo="inativo">INATIVO</span>;
 }
 
-type ColunaId = 'nome' | 'email' | 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
+type ColunaId = 'nome' | 'email' | 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas' | 'visaoVendas' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
 const COLUNAS: { id: ColunaId; rotulo: string }[] = [
   { id: 'nome', rotulo: 'Nome' },
   { id: 'email', rotulo: 'E-mail' },
@@ -60,6 +68,8 @@ const COLUNAS: { id: ColunaId; rotulo: string }[] = [
   { id: 'estoque', rotulo: 'Estoque' },
   { id: 'fiscal', rotulo: 'Fiscal' },
   { id: 'clientes', rotulo: 'Clientes' },
+  { id: 'vendas', rotulo: 'Vendas' },
+  { id: 'visaoVendas', rotulo: 'Visão Vendas' },
   { id: 'administrador', rotulo: 'Usuários' },
   { id: 'situacao', rotulo: 'Situação' },
   { id: 'ultimoAcesso', rotulo: 'Último acesso' },
@@ -80,7 +90,10 @@ function valorColuna(u: LinhaUsuario, c: ColunaId): string | number {
     case 'estoque':
     case 'fiscal':
     case 'clientes':
+    case 'vendas':
       return PESO_PAPEL(u.ativo === null ? null : u[c]);
+    case 'visaoVendas':
+      return u.visaoVendas ?? '';
     case 'administrador':
       return u.administrador ? 1 : 0;
     case 'situacao':
@@ -92,7 +105,7 @@ function valorColuna(u: LinhaUsuario, c: ColunaId): string | number {
   }
 }
 
-export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaUsuario[]; meuId: string }) {
+export function GestaoUsuarios({ usuarios: iniciais, meuId, opcoesVisao }: { usuarios: LinhaUsuario[]; meuId: string; opcoesVisao: OpcaoVisao[] }) {
   const [painel, setPainel] = useState<{ modo: 'novo' } | { modo: 'editar'; u: LinhaUsuario } | null>(null);
   // Cópia local para a troca de permissão na própria linha aparecer na hora; volta a seguir o servidor a cada atualização.
   const [usuarios, setUsuarios] = useState(iniciais);
@@ -123,6 +136,19 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaU
     if (r.ok) setMsg({ ok: true, texto: `${u.nome ?? u.email}: ${sistema} agora é ${papel ? nomePapel(sis, papel) : '- (sem acesso)'}.` });
     else {
       setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, [sis]: antes } : x)));
+      setMsg({ ok: false, texto: `Não foi possível alterar: ${r.erro}` });
+    }
+  };
+
+  const trocarVisao = async (u: LinhaUsuario, visao: string | null) => {
+    const antes = u.visaoVendas;
+    setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, visaoVendas: visao } : x)));
+    setSalvando(`${u.id}|visaoVendas`);
+    const r = await alterarVisaoVendas(u.id, visao);
+    setSalvando(null);
+    if (r.ok) setMsg({ ok: true, texto: `${u.nome ?? u.email}: visão no Vendas agora é ${rotuloVisao(visao, opcoesVisao)}.` });
+    else {
+      setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, visaoVendas: antes } : x)));
       setMsg({ ok: false, texto: `Não foi possível alterar: ${r.erro}` });
     }
   };
@@ -199,6 +225,20 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaU
                     )}
                   </td>
                 ))}
+                <td>
+                  {u.ativo === null || !u.vendas ? (
+                    '-'
+                  ) : (
+                    <SeletorVisao
+                      className={s.papelLinha}
+                      valor={u.visaoVendas}
+                      opcoes={opcoesVisao}
+                      disabled={salvando === `${u.id}|visaoVendas`}
+                      onChange={(v) => trocarVisao(u, v)}
+                      aria-label={`Visão de ${u.nome ?? u.email} no Vendas`}
+                    />
+                  )}
+                </td>
                 <td>{u.administrador ? 'Administrador' : '-'}</td>
                 <td>
                   <Situacao u={u} />
@@ -225,7 +265,7 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId }: { usuarios: LinhaU
                 <Close size={20} />
               </button>
             </header>
-            {painel.modo === 'novo' ? <FormNovo /> : <FormEditar u={painel.u} eu={painel.u.id === meuId} />}
+            {painel.modo === 'novo' ? <FormNovo opcoesVisao={opcoesVisao} /> : <FormEditar u={painel.u} eu={painel.u.id === meuId} opcoesVisao={opcoesVisao} />}
           </aside>
         </div>
       )}
@@ -305,10 +345,40 @@ const DESCRICAO: Record<SistemaTela, Partial<Record<PapelAgendamento, string>>> 
     operador: 'Vendedor: abre solicitações e acompanha as próprias',
     admin: 'Cadastro: setor de cadastro, analisa, aprova e define o limite',
   },
+  vendas: {
+    leitor: 'Leitor: consulta os painéis da sua visão',
+    operador: 'Operador: também ajusta as metas',
+    admin: 'Administrador: vê tudo e gerencia equipes, metas, Chamex e dias úteis',
+  },
 };
 
+/** Lista de visões do Vendas; mantém o valor gravado mesmo se a equipe saiu da planilha. */
+function SeletorVisao({
+  valor,
+  opcoes,
+  onChange,
+  name,
+  ...resto
+}: { valor: string | null; opcoes: OpcaoVisao[]; onChange?: (v: string | null) => void; name?: string; className?: string; disabled?: boolean; 'aria-label'?: string }) {
+  const lista = valor && !opcoes.some((o) => o.valor === valor) ? [...opcoes, { valor, rotulo: rotuloVisao(valor, []) }] : opcoes;
+  return (
+    <select
+      {...resto}
+      name={name}
+      {...(onChange ? { value: valor ?? '', onChange: (e) => onChange(e.target.value || null) } : { defaultValue: valor ?? '' })}
+    >
+      <option value="">- (nenhuma tela)</option>
+      {lista.map((o) => (
+        <option key={o.valor} value={o.valor}>
+          {o.rotulo}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 /** Acesso aos sistemas e à tela de Usuários. */
-function CamposAcesso({ u, eu }: { u?: LinhaUsuario; eu?: boolean }) {
+function CamposAcesso({ u, eu, opcoesVisao }: { u?: LinhaUsuario; eu?: boolean; opcoesVisao: OpcaoVisao[] }) {
   return (
     <fieldset className={s.acessos}>
       <legend className="rotulo">Acesso aos sistemas</legend>
@@ -325,6 +395,14 @@ function CamposAcesso({ u, eu }: { u?: LinhaUsuario; eu?: boolean }) {
           </select>
         </label>
       ))}
+      <label>
+        <span className="rotulo">Visão no Vendas</span>
+        <SeletorVisao name="vendas_visao" valor={u?.visaoVendas ?? null} opcoes={opcoesVisao} />
+        <span className={m.dica}>
+          Supervisora e gerente veem só a própria tela; Todas as telas abre o painel completo. Administrador do Vendas e administrador de usuários veem
+          tudo.
+        </span>
+      </label>
       <label className={m.check}>
         <input type="checkbox" name="administrador" defaultChecked={u?.administrador ?? false} disabled={eu} />
         Administrador de usuários
@@ -335,7 +413,7 @@ function CamposAcesso({ u, eu }: { u?: LinhaUsuario; eu?: boolean }) {
   );
 }
 
-function FormNovo() {
+function FormNovo({ opcoesVisao }: { opcoesVisao: OpcaoVisao[] }) {
   const [r, acao, enviando] = useActionState(criarUsuario, null);
   const criado = r?.ok;
   return (
@@ -351,7 +429,7 @@ function FormNovo() {
               <span className="rotulo">E-mail</span>
               <input name="email" type="email" required />
             </label>
-            <CamposAcesso />
+            <CamposAcesso opcoesVisao={opcoesVisao} />
             <CamposSenha rotulo="Senha de acesso" />
             <p className={m.dica}>A pessoa já entra com esta senha; pode trocar depois em Minha conta.</p>
           </>
@@ -371,7 +449,7 @@ function FormNovo() {
   );
 }
 
-function FormEditar({ u, eu }: { u: LinhaUsuario; eu: boolean }) {
+function FormEditar({ u, eu, opcoesVisao }: { u: LinhaUsuario; eu: boolean; opcoesVisao: OpcaoVisao[] }) {
   const [r, acao, enviando] = useActionState(atualizarUsuario, null);
   const [rs, acaoSenha, definindo] = useActionState(definirSenha, null);
 
@@ -384,7 +462,7 @@ function FormEditar({ u, eu }: { u: LinhaUsuario; eu: boolean }) {
           <span className="rotulo">Nome</span>
           <input name="nome" defaultValue={u.nome ?? ''} required minLength={2} />
         </label>
-        <CamposAcesso u={u} eu={eu} />
+        <CamposAcesso u={u} eu={eu} opcoesVisao={opcoesVisao} />
         <label className={m.check}>
           <input type="checkbox" name="ativo" defaultChecked={u.ativo !== false} disabled={eu} />
           Acesso ativo

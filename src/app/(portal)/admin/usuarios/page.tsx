@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Topo } from '@/components/comum/Topo';
 import { supabaseAdmin, usuarioPortal, type Papel } from '@/lib/supabase/servidor';
+import { opcoesVisaoVendas } from '@/lib/vendas/visao';
 import { GestaoUsuarios, type LinhaUsuario } from './GestaoUsuarios';
 import s from '@/components/comum/pagina.module.css';
 
@@ -14,10 +15,12 @@ export default async function PaginaUsuarios() {
 
   // Só depois de confirmar que é admin usamos a chave secreta.
   const adm = supabaseAdmin();
-  const [{ data: lista, error }, { data: perfis }] = await Promise.all([
+  const [{ data: lista, error }, { data: perfis }, opcoesVisao] = await Promise.all([
     adm.auth.admin.listUsers({ page: 1, perPage: 1000 }),
     // * em vez da lista de colunas: funciona com ou sem as migrações 0033 (fiscal_agendamento) e 0034 (papel_compras).
     adm.from('perfis').select('*'),
+    // Gerências e supervisões da tabela de equipes do Vendas (vazia ou sem a migração 0057: só "Todas as telas").
+    opcoesVisaoVendas(adm),
   ]);
   if (error) throw new Error(error.message);
   const porId = new Map((perfis ?? []).map((p) => [p.id as string, p]));
@@ -35,6 +38,8 @@ export default async function PaginaUsuarios() {
         estoque: (p?.papel_estoque as Papel | null | undefined) ?? null,
         fiscal: (p?.papel_fiscal as Papel | null | undefined) ?? null,
         clientes: (p?.papel_clientes as Papel | null | undefined) ?? null,
+        vendas: (p?.papel_vendas as Papel | null | undefined) ?? null,
+        visaoVendas: (p?.vendas_visao as string | null | undefined) ?? null,
         administrador: p?.administrador === true,
         ativo: p ? (p.ativo as boolean) : null,
         ultimoAcesso: u.last_sign_in_at ?? null,
@@ -49,10 +54,10 @@ export default async function PaginaUsuarios() {
       <main className={s.pagina}>
         <h1 className={s.titulo}>Usuários</h1>
         <p className={s.sub}>
-          Quem acessa cada sistema e com qual papel. <strong>Leitor</strong> consulta; <strong>Operador</strong> também lança e importa dados; <strong>Operador + Fiscal</strong> (Agendamento) também assina o Relatório de movimentação; no <strong>Cadastro de Clientes</strong> os papéis são Cadastro (administrador), Vendedor (operador) e Consulta (leitor);{' '}
+          Quem acessa cada sistema e com qual papel. <strong>Leitor</strong> consulta; <strong>Operador</strong> também lança e importa dados; <strong>Operador + Fiscal</strong> (Agendamento) também assina o Relatório de movimentação; no <strong>Cadastro de Clientes</strong> os papéis são Cadastro (administrador), Vendedor (operador) e Consulta (leitor); no <strong>Vendas</strong> a coluna Visão Vendas define a tela de cada pessoa (gerência, supervisão ou todas);{' '}
           <strong>Administrador</strong> também gerencia os cadastros do sistema. <strong>Administrador de usuários</strong> acessa esta tela.
         </p>
-        <GestaoUsuarios usuarios={linhas} meuId={usuario.id} />
+        <GestaoUsuarios usuarios={linhas} meuId={usuario.id} opcoesVisao={opcoesVisao} />
       </main>
     </>
   );
