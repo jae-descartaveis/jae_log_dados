@@ -4,7 +4,6 @@ import { Add, Close, TrashCan, WarningAlt } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
 import { fmtNum, novaSenha, totaisNotas } from '@/lib/agendamento/regras';
-import { rotuloCampo, type CampoObrigatorio } from '@/lib/agendamento/obrigatorios';
 import type { Agendamento, Cadastros, Nota } from '@/lib/agendamento/tipos';
 import s from './agendamento.module.css';
 
@@ -80,7 +79,6 @@ export function FormAgendamento({
   dataPadrao,
   proximoId,
   senhasUsadas,
-  obrigatorios,
   onFechar,
   onSalvar,
 }: {
@@ -90,16 +88,10 @@ export function FormAgendamento({
   dataPadrao: string;
   proximoId: number;
   senhasUsadas: string[];
-  /** Campos marcados como obrigatórios nos Parâmetros (0066). A data agendada é sempre obrigatória. */
-  obrigatorios: CampoObrigatorio[];
   onFechar: () => void;
   onSalvar: (a: Agendamento) => Promise<void>;
 }) {
   const a = inicial;
-  const ob = new Set(obrigatorios);
-  /** Rótulo com o asterisco quando o campo é obrigatório. */
-  const obTh = (c: CampoObrigatorio) => (ob.has(c) ? s.obrigatorio : undefined);
-  const rot = (c: CampoObrigatorio) => `rotulo${ob.has(c) ? ` ${s.obrigatorio}` : ''}`;
   const [erro, setErro] = useState<string | null>(null);
   // Previsão do agendamento: digitada com uma nota; com várias, é a soma dos tempos das notas (26/11/2026).
   const [previsao, setPrevisao] = useState(a?.previsaoMin != null ? String(a.previsaoMin) : '');
@@ -147,41 +139,14 @@ export function FormAgendamento({
     const f = new FormData(e.currentTarget);
     const fornecedor = texto(f.get('fornecedor'));
     const dataAgenda = texto(f.get('dataAgenda'));
-    if (!dataAgenda) {
-      setErro('Preencha a data agendada.');
+    const incompleta = notas.findIndex((n) => !n.ordemCompra.trim() || paraNumero(n.quantidade) === null);
+    if (!fornecedor || !dataAgenda) {
+      setErro('Preencha o fornecedor e a data agendada.');
       return;
     }
-    // Campos obrigatórios dos Parâmetros (0066): o que não está marcado é opcional.
-    const cabecalho: [CampoObrigatorio, boolean][] = [
-      ['fornecedor', !!fornecedor],
-      ['comprador', !!texto(f.get('comprador'))],
-      ['dataContato', !!texto(f.get('dataContato'))],
-      ['local', !!texto(f.get('local'))],
-      ['previsaoMin', varias ? algumTempo : paraNumero(previsao) !== null],
-      ['tipoVeiculo', !!texto(f.get('tipoVeiculo'))],
-      ['tipoCarga', !!texto(f.get('tipoCarga'))],
-      ['solicitante', !!texto(f.get('solicitante'))],
-    ];
-    const faltam = cabecalho.filter(([c, ok]) => ob.has(c) && !ok).map(([c]) => rotuloCampo(c));
-    if (faltam.length) {
-      setErro(`Preencha: ${faltam.join(', ')}.`);
+    if (incompleta >= 0) {
+      setErro(`Nota ${incompleta + 1}: informe a ordem de compra e os volumes.`);
       return;
-    }
-    for (const [i, n] of notas.entries()) {
-      const campos: [CampoObrigatorio, boolean][] = [
-        ['ordemCompra', !!n.ordemCompra.trim()],
-        ['nfNumero', !!n.nfNumero.trim()],
-        ['tipoProduto', !!n.tipoProduto.trim()],
-        ['quantidade', paraNumero(n.quantidade) !== null],
-        ['pesoKg', paraNumero(n.pesoKg) !== null],
-        ['tempo', !varias || paraNumero(n.tempo) !== null],
-        ['xml', n.xml],
-      ];
-      const falta = campos.filter(([c, ok]) => ob.has(c) && !ok).map(([c]) => rotuloCampo(c));
-      if (falta.length) {
-        setErro(`Nota ${i + 1}: preencha ${falta.join(', ')}.`);
-        return;
-      }
     }
     setSalvando(true);
     try {
@@ -236,11 +201,11 @@ export function FormAgendamento({
         <fieldset className={s.secao}>
           <legend className="rotulo">Fornecedor</legend>
           <label className={s.inteira}>
-            <span className={rot('fornecedor')}>Fornecedor</span>
+            <span className={`rotulo ${s.obrigatorio}`}>Fornecedor</span>
             <input name="fornecedor" defaultValue={a?.fornecedor} list="lista-fornecedores" placeholder="Digite para buscar" autoFocus />
           </label>
           <label>
-            <span className={rot('comprador')}>Comprador</span>
+            <span className="rotulo">Comprador</span>
             <CampoLista nome="comprador" valor={a?.comprador} opcoes={cadastros.compradores} />
           </label>
         </fieldset>
@@ -252,15 +217,15 @@ export function FormAgendamento({
             <input name="dataAgenda" type="date" defaultValue={a?.dataAgenda ?? dataPadrao} />
           </label>
           <label>
-            <span className={rot('dataContato')}>Data do contato</span>
+            <span className="rotulo">Data do contato</span>
             <input name="dataContato" type="date" defaultValue={a?.dataContato ?? hoje} />
           </label>
           <label>
-            <span className={rot('local')}>Portão / local de recebimento</span>
+            <span className="rotulo">Portão / local de recebimento</span>
             <CampoLista nome="local" valor={a?.local} opcoes={cadastros.locais} />
           </label>
           <label>
-            <span className={rot('previsaoMin')}>{varias ? 'Previsão de descarga (soma das notas)' : 'Previsão de descarga (min)'}</span>
+            <span className="rotulo">{varias ? 'Previsão de descarga (soma das notas)' : 'Previsão de descarga (min)'}</span>
             {varias ? (
               <input value={algumTempo ? String(somaTempos) : ''} readOnly placeholder="Preencha o tempo de cada nota" title="Soma dos tempos das notas" />
             ) : (
@@ -268,11 +233,11 @@ export function FormAgendamento({
             )}
           </label>
           <label>
-            <span className={rot('tipoVeiculo')}>Tipo de veículo</span>
+            <span className="rotulo">Tipo de veículo</span>
             <CampoLista nome="tipoVeiculo" valor={a?.tipoVeiculo} opcoes={cadastros.tiposVeiculo} />
           </label>
           <label>
-            <span className={rot('tipoCarga')}>Tipo de carga</span>
+            <span className="rotulo">Tipo de carga</span>
             <CampoLista nome="tipoCarga" valor={a?.tipoCarga} opcoes={cadastros.tiposCarga} />
           </label>
         </fieldset>
@@ -296,23 +261,19 @@ export function FormAgendamento({
               <thead>
                 <tr>
                   <th>#</th>
-                  <th className={obTh('ordemCompra')}>OC</th>
-                  <th className={obTh('nfNumero')}>NF</th>
-                  <th className={obTh('tipoProduto')}>Produto</th>
-                  <th data-num className={obTh('quantidade')}>
+                  <th className={s.obrigatorio}>OC</th>
+                  <th>NF</th>
+                  <th>Produto</th>
+                  <th data-num className={s.obrigatorio}>
                     Vol.
                   </th>
-                  <th data-num className={obTh('pesoKg')}>
-                    Peso (kg)
-                  </th>
+                  <th data-num>Peso (kg)</th>
                   {varias && (
-                    <th data-num className={obTh('tempo')} title="Tempo para descarregar esta nota">
+                    <th data-num title="Tempo para descarregar esta nota">
                       Tempo (min)
                     </th>
                   )}
-                  <th className={obTh('xml')} title={ob.has('xml') ? 'XML recebido (obrigatório)' : 'XML recebido'}>
-                    XML
-                  </th>
+                  <th title="XML recebido">XML</th>
                   <th aria-label="Remover"></th>
                 </tr>
               </thead>
@@ -382,7 +343,7 @@ export function FormAgendamento({
             ))}
           </datalist>
           <label className={s.inteira}>
-            <span className={rot('solicitante')}>Solicitado por</span>
+            <span className="rotulo">Solicitado por</span>
             <input name="solicitante" defaultValue={a?.solicitante ?? ''} list="lista-solicitantes" placeholder="Escolha da lista ou digite um nome novo" />
             {a?.solicitaOriginal && <span className={p.dica}>No sistema antigo: "{a.solicitaOriginal}"</span>}
           </label>

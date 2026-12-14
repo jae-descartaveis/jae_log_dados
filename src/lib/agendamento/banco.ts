@@ -1,7 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Agendamento, Cadastros, CampoCadastro, Conferente, JanelaRecebimento, Nota, Recebimento } from './tipos';
-import { limparObrigatorios, OBRIGATORIOS_PADRAO } from './obrigatorios';
 
 /**
  * Leitura do Agendamento no banco (tabelas ag_*, migração 0019). Substituiu os dados fictícios do protótipo
@@ -23,7 +22,7 @@ export const TIPOS_CADASTRO: Record<CampoCadastro, string> = {
 /** Ordem fixa das opções de "quem solicitou" (decisão de 25/11/2026); nomes de comprador e novos vêm depois. */
 export const SOLICITANTES_BASE = ['Whatsapp', 'Whatsapp Fornecedor', 'Whatsapp JAE', 'Whatsapp Transportadora', 'Fora de Agendamento', 'Coleta', 'Vazio'];
 
-export const JANELA_PADRAO: JanelaRecebimento = { horarioInicial: '07:00', horarioFinal: '15:00', almocoMin: 60, margemSegurancaMin: 15, boxes: 3, tempoPorBoxMin: 40, obrigatorios: [...OBRIGATORIOS_PADRAO] };
+export const JANELA_PADRAO: JanelaRecebimento = { horarioInicial: '07:00', horarioFinal: '15:00', almocoMin: 60, margemSegurancaMin: 15, boxes: 3, tempoPorBoxMin: 40 };
 
 async function todas<T>(sb: SupabaseClient, tabela: string, colunas: string, ordem: string): Promise<T[]> {
   const r: T[] = [];
@@ -204,9 +203,9 @@ export async function carregarCadastros(sb: SupabaseClient): Promise<{ cadastros
   // Solicitantes: as opções fixas primeiro, na ordem combinada; depois compradores e os digitados.
   cadastros.solicitantes = [...SOLICITANTES_BASE, ...cadastros.solicitantes.filter((x) => !SOLICITANTES_BASE.includes(x))];
 
-  const p = par.data as { horario_inicial: string; horario_final: string; almoco_min: number; margem_min: number; boxes: number; tempo_box_min: number; campos_obrigatorios?: string[] | null } | null;
+  const p = par.data as { horario_inicial: string; horario_final: string; almoco_min: number; margem_min: number; boxes: number; tempo_box_min: number } | null;
   const janela: JanelaRecebimento = p
-    ? { horarioInicial: p.horario_inicial, horarioFinal: p.horario_final, almocoMin: p.almoco_min, margemSegurancaMin: p.margem_min, boxes: p.boxes, tempoPorBoxMin: p.tempo_box_min, obrigatorios: limparObrigatorios(p.campos_obrigatorios) }
+    ? { horarioInicial: p.horario_inicial, horarioFinal: p.horario_final, almocoMin: p.almoco_min, margemSegurancaMin: p.margem_min, boxes: p.boxes, tempoPorBoxMin: p.tempo_box_min }
     : JANELA_PADRAO;
   return { cadastros, janela, conferentes };
 }

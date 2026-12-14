@@ -1,4 +1,3 @@
-import type { CampoObrigatorio } from './obrigatorios';
 /**
  * Tipos do sistema de Agendamento (recebimento de cargas de fornecedores).
  * Campos levantados das telas do sistema atual (RM Business Solutions, 25/11/2026).
@@ -126,8 +125,6 @@ export interface JanelaRecebimento {
   margemSegurancaMin: number;
   boxes: number;
   tempoPorBoxMin: number;
-  /** Campos do Novo agendamento marcados como obrigatórios nos Parâmetros (0066). O resto é opcional. */
-  obrigatorios: CampoObrigatorio[];
 }
 
 /** Conferente da equipe (Parâmetros), com o usuário dele no WMS para a alocação automática (26/11/2026). */

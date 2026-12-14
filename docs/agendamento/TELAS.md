@@ -85,7 +85,7 @@ Colunas: Fabricante, Nº NF, Tipo do produto, Ordem de compra, Peso, Volumes e *
 
 - O que o sistema atual chama de "carros agendados" é, na verdade, **notas agendadas**: a contagem é de **linhas**, e um mesmo carro de um fornecedor pode trazer várias notas (ex.: 4 NFs da mesma empresa num carro só).
 - Modelo: o **agendamento** é a entrega (senha, fornecedor, comprador, datas, portão, veículo, tipo de carga, quem solicitou, situação, recebimento) e tem **uma ou mais notas** (`notas[]`: OC, NF, produto, volumes, peso, valor, XML).
-- **Cadastro:** a seção "Notas fiscais" do formulário tem uma linha por nota, com **Adicionar nota** (a nova já vem com a OC da anterior) e remover. É obrigatório ao menos uma nota. Quais campos são obrigatórios é marcado em Parâmetros → Campos obrigatórios (migração 0066, 14/12/2026); o padrão é fornecedor, OC e volumes de cada nota.
+- **Cadastro:** a seção "Notas fiscais" do formulário tem uma linha por nota, com **Adicionar nota** (a nova já vem com a OC da anterior) e remover. É obrigatório ao menos uma nota com OC e volumes.
 - **Agenda:** uma linha por nota. As notas seguintes do mesmo agendamento mostram os dados do carro em cinza, e a primeira mostra "N NFs". Marcar qualquer linha marca o agendamento inteiro. Indicadores: notas agendadas (em N agendamentos), notas recebidas, notas aguardando.
 - **Agendamento diário:** uma linha por nota; "Notas agendadas" no cabeçalho.
 - **Recebimento:** a baixa é por agendamento (o carro chega uma vez); o valor total da NF-e já vem com a soma das notas, e o bloco somente leitura lista as notas.
@@ -131,7 +131,6 @@ Itens das notas de entrada **desde o agendamento**, sem esperar a nota chegar no
 ## Equipe de conferência (26/11/2026)
 
 - **Onde:** Recebimento, abaixo da listagem. Sempre a equipe de **hoje**, mesmo vendo outro dia.
-- **Campos obrigatórios** (14/12/2026, migração 0066, coluna `ag_parametros.campos_obrigatorios`): Parâmetros → "Campos obrigatórios no Novo agendamento" tem um marcador por campo do formulário (fornecedor, comprador, data do contato, portão, previsão, veículo, carga, OC, NF, produto, volumes, peso, tempo da nota, XML recebido, quem solicitou). Marcado = obrigatório, com asterisco no formulário; desmarcado = opcional. A data agendada é sempre obrigatória. Vale ao criar e ao editar; nos campos da nota, para cada nota. Lista dos campos em [obrigatorios.ts](../../src/lib/agendamento/obrigatorios.ts).
 - **Conferentes:** Parâmetros → Conferentes (tabela `ag_conferentes`, migração 0024), cada um com o **usuário no WMS** (sai do nome: Jorge Henrique = jorge.henrique; dá para corrigir). Lista inicial: Cicero, Jorge Henrique, Hallace, Fellipe, Silas, Wanderson, Luis Claudio. Conferentes do sistema antigo ficaram guardados como inativos.
 - **Situações** (`ag_equipe_dia`; sem linha = livre): **Livre**; **Conferindo** (alocado num recebimento de hoje, à mão pelo botão Alocar ou pelo WMS); **Ocupado** (outra demanda: fica assim até alguém mudar, o WMS não mexe); **Faltou** (ausente no dia, o WMS não mexe).
 - **Pelo WMS** (a cada sincronização do dia de hoje): quem lançou produto numa conferência iniciada (com início e sem fim) passa a Conferindo naquele fornecedor/NF; quando a conferência termina, volta a Livre. Alocação feita à mão volta a Livre quando a contagem do recebimento alocado termina.
