@@ -28,7 +28,8 @@ import {
   type Recorte,
   type ResultadoMeta,
 } from '@/lib/vendas/regras';
-import { Barras, COR_VENDAS, Kpi, Painel, SeletorRecorte, Termometro } from './ui';
+import { COR } from '@/lib/ui/cores';
+import { Barras, COR_VENDAS, Kpi, Kpis, Painel, Secao, SeletorRecorte, Termometro } from './ui';
 import s from './vendas.module.css';
 
 /**
@@ -149,7 +150,7 @@ export function PainelVendas({ base, meses }: { base: BaseVendas; meses: string[
             Limpar filtros
           </button>
         )}
-        <span className={d.painelSub} style={{ marginLeft: 'auto', alignSelf: 'center' }}>
+        <span className={d.painelSub} style={{ marginLeft: 'auto', lineHeight: '34px', whiteSpace: 'nowrap' }}>
           {periodo} · {base.du.pas} de {base.du.tot} dias úteis · fonte: SIG2000
         </span>
       </div>
@@ -226,33 +227,33 @@ function KpisVenda({ base, t, meta }: { base: BaseVendas; t: Trio; meta: Resulta
     );
   };
   const piores = (['S', 'P'] as const).map((K) => (t[K].mk != null && base.metas.markup[K] ? t[K].mk! / base.metas.markup[K] : null)).filter((x): x is number => x != null);
+  // 4 colunas, 2 linhas: realizado em cima da venda projetada e o % de atingimento em cima da projeção do atingimento.
   return (
-    <div className={s.kpis}>
+    <Kpis colunas={4}>
       <Kpi rotulo="Meta" valor={meta ? fmtR(meta.m) : '—'} sub={meta?.m ? `Papel ${fmtP(meta.mP / meta.m)} · Padrão ${fmtP(meta.mS / meta.m)}` : 'sem meta'} />
-      <Kpi rotulo="Realizado" valor={fmtR(o.v)} sub={o.v ? `Papel ${fmtP(t.P.v / o.v)} · Padrão ${fmtP(t.S.v / o.v)}` : ''} />
-      <Kpi rotulo="% de atingimento da meta" largo cor={at == null ? 'var(--borda)' : undefined}>
+      <Kpi rotulo="Realizado" valor={fmtR(o.v)} sub={o.v ? `Papel ${fmtP(t.P.v / o.v)} · Padrão ${fmtP(t.S.v / o.v)}` : '—'} />
+      <Kpi rotulo="% de atingimento da meta" valor={fmtP(at)} cor={at == null ? 'var(--borda)' : undefined}>
         <Termometro p={at} grande escala />
       </Kpi>
+      <Kpi
+        rotulo="Clientes atendidos"
+        valor={fmtN(o.a.size)}
+        sub={
+          <>
+            Novos <b>{fmtN(o.nw.size)}</b> · Recuperados <b>{fmtN(o.rc.size)}</b>
+          </>
+        }
+      />
+      <Kpi rotulo="Margem %" valor={fmtP(o.mg)} sub="1 − custo ÷ venda" />
       <Kpi rotulo="Venda projetada" valor={proj == null ? '—' : fmtR(proj)} sub={`realizado ÷ ${base.du.pas} dias úteis × ${base.du.tot}`} />
-      <Kpi rotulo="Projeção do atingimento" largo>
+      <Kpi rotulo="Projeção do atingimento" valor={fmtP(pat)} cor={pat == null ? 'var(--borda)' : undefined}>
         <Termometro p={pat} grande escala />
       </Kpi>
-      <Kpi rotulo="Clientes atendidos" valor={fmtN(o.a.size)}>
-        <div className={s.kpiPar}>
-          <span>
-            Novos <b>{fmtN(o.nw.size)}</b>
-          </span>
-          <span>
-            Recuperados <b>{fmtN(o.rc.size)}</b>
-          </span>
-        </div>
-      </Kpi>
-      <Kpi rotulo="Markup" sub={`Total ${fmtP(o.mk)}`} cor={piores.length ? undefined : 'var(--borda)'}>
+      <Kpi rotulo="Markup total" valor={fmtP(o.mk)} cor={piores.length ? undefined : 'var(--borda)'}>
         {mkCat('S')}
         {mkCat('P')}
       </Kpi>
-      <Kpi rotulo="Margem %" valor={fmtP(o.mg)} />
-    </div>
+    </Kpis>
   );
 }
 
@@ -288,19 +289,22 @@ function colunasVenda(base: BaseVendas, primeiras: string[], K: Recorte, ticket:
     valor: (l) => (f(l) == null ? null : Math.round(f(l)! * 1000) / 10),
     mostrar: (l) => (f(l) == null ? '—' : <Termometro p={f(l)} />),
   });
+  const mkRot = (KK: 'S' | 'P') => `${NOME_RECORTE[KK]} ${fmtP(base.metas.markup[KK]).replace(',0', '')}`;
+  const mes = 'Mês · R$';
+  const prj = 'Projeção · R$';
   return [
     ...primeiras.map((r, i): Coluna<LinhaNivel> => ({ rotulo: r, valor: (l) => l.extra[i] ?? '' })),
-    { rotulo: 'Meta', valor: (l) => l.meta(K)?.m ?? null, mostrar: (l) => (l.meta(K) ? fmtR(l.meta(K)!.m) : '—') },
-    { rotulo: 'Realizado', valor: (l) => Math.round(o(l).v), mostrar: (l) => fmtR(o(l).v) },
-    pct('% ating.', at),
-    { rotulo: 'Venda projetada', valor: (l) => (projecao(o(l).v, base.du) == null ? null : Math.round(projecao(o(l).v, base.du)!)), mostrar: (l) => (projecao(o(l).v, base.du) == null ? '—' : fmtR(projecao(o(l).v, base.du)!)) },
-    pct('Projeção do ating.', pat),
+    { rotulo: 'Meta', grupo: mes, valor: (l) => l.meta(K)?.m ?? null, mostrar: (l) => (l.meta(K) ? fmtN(l.meta(K)!.m) : '—') },
+    { rotulo: 'Realizado', grupo: mes, valor: (l) => Math.round(o(l).v) },
+    { ...pct('% ating.', at), grupo: mes },
+    { rotulo: 'Venda', grupo: prj, valor: (l) => (projecao(o(l).v, base.du) == null ? null : Math.round(projecao(o(l).v, base.du)!)) },
+    { ...pct('% ating.', pat), grupo: prj },
     ...(K === 'T' ? [{ rotulo: '% Papel', valor: (l: LinhaNivel) => (l.t.T.v ? Math.round((l.t.P.v / l.t.T.v) * 1000) / 10 : null), mostrar: (l: LinhaNivel) => fmtP(l.t.T.v ? l.t.P.v / l.t.T.v : null) }] : []),
-    { rotulo: 'Clientes atendidos', valor: (l) => o(l).a.size },
-    { rotulo: 'Novos', valor: (l) => o(l).nw.size },
-    { rotulo: 'Recuperados', valor: (l) => o(l).rc.size },
-    ...(K === 'T' ? [mk('Markup total', 'T'), mk(`Markup Padrão (meta ${fmtP(base.metas.markup.S).replace(',0', '')})`, 'S'), mk(`Markup Papel (meta ${fmtP(base.metas.markup.P).replace(',0', '')})`, 'P')] : [mk(`Markup (meta ${fmtP(base.metas.markup[K]).replace(',0', '')})`, K)]),
-    ...(ticket && K === 'T' ? [{ rotulo: 'Ticket médio', valor: (l: LinhaNivel) => (l.t.T.notas ? Math.round(l.t.T.v / l.t.T.notas) : null), mostrar: (l: LinhaNivel) => (l.t.T.notas ? fmtR(l.t.T.v / l.t.T.notas) : '—') }] : []),
+    { rotulo: 'Atendidos', grupo: 'Clientes', valor: (l) => o(l).a.size },
+    { rotulo: 'Novos', grupo: 'Clientes', valor: (l) => o(l).nw.size },
+    { rotulo: 'Recup.', grupo: 'Clientes', valor: (l) => o(l).rc.size },
+    ...(K === 'T' ? [{ ...mk('Total', 'T'), grupo: 'Markup' }, { ...mk(mkRot('S'), 'S'), grupo: 'Markup' }, { ...mk(mkRot('P'), 'P'), grupo: 'Markup' }] : [mk(`Markup (meta ${fmtP(base.metas.markup[K]).replace(',0', '')})`, K)]),
+    ...(ticket && K === 'T' ? [{ rotulo: 'Ticket médio', valor: (l: LinhaNivel) => (l.t.T.notas ? Math.round(l.t.T.v / l.t.T.notas) : null) }] : []),
     { rotulo: 'Margem %', valor: (l) => (o(l).mg == null ? null : Math.round(o(l).mg! * 1000) / 10), mostrar: (l) => fmtP(o(l).mg) },
   ];
 }
@@ -343,7 +347,7 @@ function TabelaNivel(props: {
   const { base, titulo, primeiras, linhas, K, ticket, onClique, selecionado, contexto } = props;
   const colunas = useMemo(() => colunasVenda(base, primeiras, K, !!ticket), [base, primeiras, K, ticket]);
   return (
-    <TabelaCompras
+    <TabelaCompras classe={s.tabelaVendas}
       titulo={`${titulo} ${NOME_RECORTE[K]}`}
       colunas={colunas}
       linhas={linhas}
@@ -371,14 +375,14 @@ function ResumoVenda({ base, t, idx, ticket, contexto }: { base: BaseVendas; t: 
       },
     };
     const tk: Coluna<LinhaNivel & { K: Recorte }>[] = ticket
-      ? [{ rotulo: 'Ticket médio', valor: (l) => (l.K === 'T' && l.t.T.notas ? Math.round(l.t.T.v / l.t.T.notas) : null), mostrar: (l) => (l.K === 'T' && l.t.T.notas ? fmtR(l.t.T.v / l.t.T.notas) : '—') }]
+      ? [{ rotulo: 'Ticket médio', valor: (l) => (l.K === 'T' && l.t.T.notas ? Math.round(l.t.T.v / l.t.T.notas) : null) }]
       : [];
     const i = c.findIndex((x) => x.rotulo === 'Margem %');
     return [...c.slice(0, i), mk, ...tk, ...c.slice(i)] as Coluna<LinhaNivel & { K: Recorte }>[];
   }, [base, ticket]);
   return (
     <Painel titulo="Resumo Total · Papel (Chamex) · Padrão (sem Chamex)">
-      <TabelaCompras titulo="Resumo Total Papel Padrao" colunas={colunas} linhas={linhas} chave={(l) => l.K} contexto={contexto} limite={0} />
+      <TabelaCompras classe={s.tabelaVendas} titulo="Resumo Total Papel Padrao" colunas={colunas} linhas={linhas} chave={(l) => l.K} contexto={contexto} limite={0} />
     </Painel>
   );
 }
@@ -418,7 +422,7 @@ function GraficosVenda({ base, ok, niveis, atual, onClique }: { base: BaseVendas
                   { rotulo: 'Padrão', valores: km.map((k) => (R.get(k)!.S.mk == null ? null : R.get(k)!.S.mk! * 100)), cor: COR_VENDAS.S },
                   { rotulo: 'Papel', valores: km.map((k) => (R.get(k)!.P.mk == null ? null : R.get(k)!.P.mk! * 100)), cor: COR_VENDAS.P },
                 ]}
-                pontos={{ rotulo: 'Total', valores: km.map((k) => R.get(k)!.T.mk! * 100), cor: '#1E2422' }}
+                pontos={{ rotulo: 'Total', valores: km.map((k) => R.get(k)!.T.mk! * 100), cor: COR.texto }}
                 marcas={[
                   { valor: base.metas.markup.S * 100, cor: COR_VENDAS.S, texto: 'meta Padrão' },
                   { valor: base.metas.markup.P * 100, cor: '#6E8A1E', texto: 'meta Papel' },
@@ -482,13 +486,12 @@ function AbaGerencia({
   const porVen = linhasNivel(base, ok, (x) => x.n, (k) => [k, base.vend.find((z) => z.n === k)?.s ?? ''], 2, filtrado, sup ? null : G);
   return (
     <>
-      <div className={s.secao}>{titulo}</div>
+      <Secao>{titulo}</Secao>
       <KpisVenda base={base} t={t} meta={metaDe(base, idx, 'T')} />
       <ResumoVenda base={base} t={t} idx={idx} ticket={ticket} contexto={contexto} />
-      <div className={s.secao}>Gráficos · clique numa barra para filtrar</div>
+      <Secao>Gráficos · clique numa barra para filtrar</Secao>
       <GraficosVenda base={base} ok={ok} niveis={['s', 'n']} atual={F} onClique={(n) => (k) => alterna(n)(k)} />
-      <div className={s.secao}>Detalhe por nível</div>
-      <SeletorRecorte valor={K} onChange={setK} />
+      <Secao acoes={<SeletorRecorte valor={K} onChange={setK} />}>Detalhe por nível</Secao>
       <Painel titulo={`Por supervisão · ${NOME_RECORTE[K]}`} sub="clique para filtrar">
         <TabelaNivel base={base} titulo={`Por supervisao ${G}`} primeiras={['Supervisão']} linhas={porSup} K={K} ticket={ticket} onClique={alterna('S')} selecionado={F.S} contexto={contexto} />
       </Painel>
@@ -496,7 +499,7 @@ function AbaGerencia({
         <TabelaNivel base={base} titulo={`Por vendedora ${G}`} primeiras={['Vendedora', 'Supervisão']} linhas={porVen} K={K} ticket={ticket} onClique={alterna('V')} selecionado={F.V} contexto={contexto} />
       </Painel>
       {!sup && OBS_GERENCIA[G] && <div className={s.nota}>Observação: {OBS_GERENCIA[G]}</div>}
-      <div className={s.secao}>Clientes atendidos</div>
+      <Secao>Clientes atendidos</Secao>
       <KpisClientes t={t} />
       <GraficosClientes base={base} ok={ok} niveis={['s', 'n']} atual={F} alterna={alterna} lado />
       <TabelaClientes base={base} ok={ok} titulo={`Clientes por supervisao ${G}`} primeiras={['Supervisão']} chave={(x) => x.s} extra={(k) => [k]} onClique={alterna('S')} selecionado={F.S} filtrado={filtrado} contexto={contexto} />
@@ -512,8 +515,7 @@ function AbaGerencia({
         filtrado={filtrado}
         contexto={contexto}
       />
-      <div className={s.secao}>Lista de clientes</div>
-      <SeletorRecorte valor={KL} onChange={setKL} />
+      <Secao acoes={<SeletorRecorte valor={KL} onChange={setKL} />}>Lista de clientes</Secao>
       <ListaClientes base={base} ok={ok} K={KL} gerencia={false} contexto={contexto} />
       <VendaOntem base={base} ok={ok} idx={idx} filtrado={filtrado} G={G} contexto={contexto} />
     </>
@@ -525,12 +527,12 @@ function KpisClientes({ t, carteiraN, carteiraA }: { t: Trio; carteiraN?: number
   const o = t.T;
   const part = (k: 'a' | 'nw' | 'rc') => `Papel ${fmtN(t.P[k].size)} · Padrão ${fmtN(t.S[k].size)}`;
   return (
-    <div className={s.kpis}>
+    <Kpis colunas={carteiraN !== undefined ? 6 : 5}>
       {carteiraN !== undefined && (
         <Kpi
           rotulo="Carteira"
           valor={carteiraN == null ? '—' : fmtN(carteiraN)}
-          sub={carteiraN ? `${fmtN(carteiraA ?? 0)} atendidos no mês (${fmtP((carteiraA ?? 0) / carteiraN)})` : 'Normal, Suspenso, Bloqueado e Inativo no SIG'}
+          sub={carteiraN ? `${fmtN(carteiraA ?? 0)} atendidos no mês (${fmtP((carteiraA ?? 0) / carteiraN)})` : 'cadastro do SIG'}
         />
       )}
       <Kpi rotulo="Clientes atendidos" valor={fmtN(o.a.size)} sub={part('a')} cor={COR_VENDAS.atendidos} />
@@ -538,7 +540,7 @@ function KpisClientes({ t, carteiraN, carteiraA }: { t: Trio; carteiraN?: number
       <Kpi rotulo="Clientes recuperados" valor={fmtN(o.rc.size)} sub={part('rc')} cor={COR_VENDAS.recuperados} />
       <Kpi rotulo="Novos + recuperados" valor={fmtN(o.nw.size + o.rc.size)} sub={o.a.size ? `${fmtP((o.nw.size + o.rc.size) / o.a.size)} dos atendidos` : ''} />
       <Kpi rotulo="Venda média por cliente" valor={o.a.size ? fmtR(o.v / o.a.size) : '—'} sub="realizado ÷ clientes atendidos" />
-    </div>
+    </Kpis>
   );
 }
 
@@ -645,12 +647,12 @@ function TabelaClientes({
     ...primeiras.map((r, i): Coluna<LinhaCli> => ({ rotulo: r, valor: (l) => l.extra[i] ?? '' })),
     { rotulo: 'Carteira', valor: (l) => l.cart },
     ...(['a', 'nw', 'rc'] as const).flatMap((g) =>
-      (['T', 'P', 'S'] as Recorte[]).map((K): Coluna<LinhaCli> => ({ rotulo: `${{ a: 'Atendidos', nw: 'Novos', rc: 'Recuperados' }[g]} ${NOME_RECORTE[K]}`, valor: (l) => l.t[K][g].size })),
+      (['T', 'P', 'S'] as Recorte[]).map((K): Coluna<LinhaCli> => ({ rotulo: NOME_RECORTE[K], grupo: { a: 'Atendidos', nw: 'Novos', rc: 'Recuperados' }[g], valor: (l) => l.t[K][g].size })),
     ),
   ];
   return (
     <Painel titulo={titulo.replace(/ [A-Z ]+$/, '').replace('supervisao', 'supervisão')} sub="clique para filtrar">
-      <TabelaCompras
+      <TabelaCompras classe={s.tabelaVendas}
         titulo={titulo}
         colunas={colunas}
         linhas={linhas}
@@ -733,7 +735,7 @@ function ListaClientes({ base, ok, K, gerencia, contexto }: { base: BaseVendas; 
       titulo={`Lista de clientes · ${NOME_RECORTE[K]}`}
       sub={`${fmtN(linhas.length)}: ${fmtN(conta('Novo'))} novos, ${fmtN(conta('Recuperado'))} recuperados, ${fmtN(conta('Frequente · Atendido'))} frequentes atendidos, ${fmtN(conta('Frequente · Não atendido'))} frequentes não atendidos`}
     >
-      <TabelaCompras titulo={`Lista de clientes ${NOME_RECORTE[K]}`} colunas={colunas} linhas={linhas} chave={(l, i) => `${l.cod}-${l.vend.n}-${i}`} limite={500} altura={560} contexto={contexto} />
+      <TabelaCompras classe={s.tabelaVendas} titulo={`Lista de clientes ${NOME_RECORTE[K]}`} colunas={colunas} linhas={linhas} chave={(l, i) => `${l.cod}-${l.vend.n}-${i}`} limite={500} altura={560} contexto={contexto} />
     </Painel>
   );
 }
@@ -749,7 +751,7 @@ function AbaClientes({ base, ok, idx, F, alterna, contexto }: { base: BaseVendas
     <>
       <KpisClientes t={t} carteiraN={cN} carteiraA={carteiraAtendida(base, idx)} />
       <Painel titulo="Clientes · Total, Papel e Padrão">
-        <TabelaCompras
+        <TabelaCompras classe={s.tabelaVendas}
           titulo="Clientes Total Papel Padrao"
           linhas={linhasResumo}
           chave={(l) => l.k}
@@ -761,9 +763,9 @@ function AbaClientes({ base, ok, idx, F, alterna, contexto }: { base: BaseVendas
             { rotulo: 'Atendidos', valor: (l) => l.o.a.size },
             { rotulo: 'Novos', valor: (l) => l.o.nw.size },
             { rotulo: 'Recuperados', valor: (l) => l.o.rc.size },
-            { rotulo: 'Novos + recup. ÷ atendidos', valor: (l) => (l.o.a.size ? Math.round(((l.o.nw.size + l.o.rc.size) / l.o.a.size) * 1000) / 10 : null), mostrar: (l) => fmtP(l.o.a.size ? (l.o.nw.size + l.o.rc.size) / l.o.a.size : null) },
-            { rotulo: 'Realizado', valor: (l) => Math.round(l.o.v), mostrar: (l) => fmtR(l.o.v) },
-            { rotulo: 'Venda média por cliente', valor: (l) => (l.o.a.size ? Math.round(l.o.v / l.o.a.size) : null), mostrar: (l) => (l.o.a.size ? fmtR(l.o.v / l.o.a.size) : '—') },
+            { rotulo: '(Novos + recup.) ÷ atend.', valor: (l) => (l.o.a.size ? Math.round(((l.o.nw.size + l.o.rc.size) / l.o.a.size) * 1000) / 10 : null), mostrar: (l) => fmtP(l.o.a.size ? (l.o.nw.size + l.o.rc.size) / l.o.a.size : null) },
+            { rotulo: 'Realizado', grupo: 'R$', valor: (l) => Math.round(l.o.v) },
+            { rotulo: 'Venda média por cliente', grupo: 'R$', valor: (l) => (l.o.a.size ? Math.round(l.o.v / l.o.a.size) : null) },
           ]}
         />
       </Painel>
@@ -796,8 +798,7 @@ function AbaClientes({ base, ok, idx, F, alterna, contexto }: { base: BaseVendas
         filtrado={filtrado}
         contexto={contexto}
       />
-      <div className={s.secao}>Lista de clientes</div>
-      <SeletorRecorte valor={K} onChange={setK} />
+      <Secao acoes={<SeletorRecorte valor={K} onChange={setK} />}>Lista de clientes</Secao>
       <ListaClientes base={base} ok={ok} K={K} gerencia contexto={contexto} />
     </>
   );
@@ -843,39 +844,38 @@ function VendaOntem({ base, ok, idx, filtrado, G, contexto }: { base: BaseVendas
       ...primeiras.map((r, i): Coluna<LinhaOntem> => ({ rotulo: r, valor: (l) => l.extra[i] ?? '' })),
       { rotulo: 'Carteira', valor: (l) => l.cart },
       { rotulo: 'Positivação', valor: (l) => l.t[K].p.size },
-      { rotulo: 'Realizado', valor: (l) => Math.round(l.t[K].v), mostrar: (l) => fmtR(l.t[K].v) },
+      { rotulo: 'Realizado (R$)', valor: (l) => Math.round(l.t[K].v) },
       ...(K === 'T'
         ? [
             { rotulo: '% Papel', valor: (l: LinhaOntem) => (l.t.T.v ? Math.round((l.t.P.v / l.t.T.v) * 1000) / 10 : null), mostrar: (l: LinhaOntem) => fmtP(l.t.T.v ? l.t.P.v / l.t.T.v : null) },
-            mk('Markup total', 'T'),
-            mk('Markup Padrão', 'S'),
-            mk('Markup Papel', 'P'),
+            { ...mk('Total', 'T'), grupo: 'Markup' },
+            { ...mk(`Padrão ${fmtP(base.metas.markup.S).replace(',0', '')}`, 'S'), grupo: 'Markup' },
+            { ...mk(`Papel ${fmtP(base.metas.markup.P).replace(',0', '')}`, 'P'), grupo: 'Markup' },
           ]
         : [mk('Markup', K)]),
     ];
     return (
       <Painel titulo={`${titulo} · ${NOME_RECORTE[K]}`}>
-        <TabelaCompras titulo={`Venda de ontem ${titulo} ${G} ${NOME_RECORTE[K]}`} colunas={colunas} linhas={linhas} chave={(l, i) => `${l.tipo}${l.k}${i}`} fixa={(l) => l.tipo === 'total'} contexto={contexto} />
+        <TabelaCompras classe={s.tabelaVendas} titulo={`Venda de ontem ${titulo} ${G} ${NOME_RECORTE[K]}`} colunas={colunas} linhas={linhas} chave={(l, i) => `${l.tipo}${l.k}${i}`} fixa={(l) => l.tipo === 'total'} contexto={contexto} />
       </Painel>
     );
   };
   return (
     <>
-      <div className={s.secao}>Venda de ontem{base.ontem ? ` · ${dataBR(base.ontem)}` : ''}</div>
+      <Secao acoes={base.ontem ? <SeletorRecorte valor={K} onChange={setK} /> : undefined}>Venda de ontem{base.ontem ? ` · ${dataBR(base.ontem)}` : ''}</Secao>
       {!base.ontem ? (
         <div className={s.nota}>Ainda não há notas de dias anteriores neste mês.</div>
       ) : (
         <>
-          <div className={s.kpis}>
+          <Kpis colunas={4}>
             <Kpi rotulo="Carteira" valor={cN == null ? '—' : fmtN(cN)} sub="Normal, Suspenso, Bloqueado e Inativo no SIG" />
             <Kpi rotulo="Positivação" valor={fmtN(o.p.size)} sub={`Papel ${fmtN(tot.P.p.size)} · Padrão ${fmtN(tot.S.p.size)}${cN ? ` · ${fmtP(o.p.size / cN)} da carteira` : ''}`} cor={COR_VENDAS.novos} />
             <Kpi rotulo="Realizado" valor={fmtR(o.v)} sub={o.v ? `Papel ${fmtP(tot.P.v / o.v)} · Padrão ${fmtP(tot.S.v / o.v)}` : 'venda do dia em R$'} />
-            <Kpi rotulo="Markup" sub={`Total ${fmtP(o.mk)}`}>
+            <Kpi rotulo="Markup total" valor={fmtP(o.mk)}>
               {mkCat('S')}
               {mkCat('P')}
             </Kpi>
-          </div>
-          <SeletorRecorte valor={K} onChange={setK} />
+          </Kpis>
           {tabela('Ontem por supervisão', ['Supervisão'], (x) => x.s, (k) => [k])}
           {tabela('Ontem por vendedora', ['Vendedora', 'Supervisão'], (x) => x.n, (k) => [k, base.vend.find((z) => z.n === k)?.s ?? ''])}
         </>

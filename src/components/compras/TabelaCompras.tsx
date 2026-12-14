@@ -23,6 +23,8 @@ export interface Coluna<T> {
   casas?: number;
   /** Coluna só visual (ex.: barra de posição): não filtra, não ordena, não exporta. */
   visual?: boolean;
+  /** Título do grupo (linha de cima do cabeçalho, uma célula para as colunas seguidas do mesmo grupo). */
+  grupo?: string;
 }
 
 const norm = (v: unknown) =>
@@ -73,6 +75,7 @@ export function TabelaCompras<T>({
   fixa,
   contexto = [],
   vazio = 'Nenhum item.',
+  classe,
 }: {
   titulo: string;
   colunas: Coluna<T>[];
@@ -88,6 +91,8 @@ export function TabelaCompras<T>({
   /** Filtros da tela, para a aba "Filtros" do Excel. */
   contexto?: [string, string][];
   vazio?: string;
+  /** Classe extra da tabela (ex.: espaçamento próprio do Vendas). */
+  classe?: string;
 }) {
   const [ordem, setOrdem] = useState<{ c: number; dir: 1 | -1 } | null>(null);
   const [filtros, setFiltros] = useState<Record<number, string>>({});
@@ -142,6 +147,18 @@ export function TabelaCompras<T>({
     setOrdem({ c, dir: typeof v === 'number' || ehData(v ?? null) ? -1 : 1 });
   };
   const exportaveis = colunas.map((c, i) => ({ c, i })).filter((x) => !x.c.visual);
+  const nomeCol = (c: Coluna<T>) => (c.grupo ? `${c.grupo} ${c.rotulo}` : c.rotulo);
+  // Grupos do cabeçalho (vendas, 14/12/2026): colunas seguidas com o mesmo grupo viram uma célula só na linha de cima.
+  const grupos: { nome: string; n: number; ini: number }[] = [];
+  if (colunas.some((c) => c.grupo))
+    colunas.forEach((c, i) => {
+      const g = c.grupo ?? '';
+      const ult = grupos[grupos.length - 1];
+      if (ult && g && ult.nome === g) ult.n++;
+      else grupos.push({ nome: g, n: 1, ini: i });
+    });
+  const inicioGrupo = new Set(grupos.filter((g) => g.nome && g.ini > 0).map((g) => g.ini));
+  const fimGrupo = new Set(grupos.filter((g) => g.nome).map((g) => g.ini + g.n));
   const ativos = Object.values(filtros).filter(Boolean).length;
   const mostrar = (msg: string) => {
     setAviso(msg);
@@ -149,7 +166,7 @@ export function TabelaCompras<T>({
   };
 
   const copiar = async () => {
-    const tsv = [exportaveis.map((x) => x.c.rotulo), ...visiveis.map((l) => exportaveis.map((x) => texto(x.c.valor(l), x.c.casas)))].map((r) => r.join('\t')).join('\n');
+    const tsv = [exportaveis.map((x) => nomeCol(x.c)), ...visiveis.map((l) => exportaveis.map((x) => texto(x.c.valor(l), x.c.casas)))].map((r) => r.join('\t')).join('\n');
     try {
       await navigator.clipboard.writeText(tsv);
       mostrar(`Tabela copiada (${fmt(visiveis.length)} linhas). Cole no Excel com Ctrl+V.`);
@@ -164,12 +181,12 @@ export function TabelaCompras<T>({
       const v = x.c.valor(l);
       return ehData(v) ? dmy(v as string) : v ?? '';
     }));
-    const ws = XLSX.utils.aoa_to_sheet([[titulo], [], exportaveis.map((x) => x.c.rotulo), ...corpo]);
-    ws['!cols'] = exportaveis.map((x, j) => ({ wch: Math.min(48, Math.max(x.c.rotulo.length + 2, ...corpo.slice(0, 300).map((r) => String(r[j] ?? '').length + 1), 6)) }));
+    const ws = XLSX.utils.aoa_to_sheet([[titulo], [], exportaveis.map((x) => nomeCol(x.c)), ...corpo]);
+    ws['!cols'] = exportaveis.map((x, j) => ({ wch: Math.min(48, Math.max(nomeCol(x.c).length + 2, ...corpo.slice(0, 300).map((r) => String(r[j] ?? '').length + 1), 6)) }));
     ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 2, c: 0 }, e: { r: 2 + corpo.length, c: exportaveis.length - 1 } }) };
     const filtrosColuna = Object.entries(filtros)
       .filter(([, q]) => q)
-      .map(([c, q]) => [`Coluna ${colunas[+c].rotulo}`, q]);
+      .map(([c, q]) => [`Coluna ${nomeCol(colunas[+c])}`, q]);
     const wf = XLSX.utils.aoa_to_sheet([['Filtro', 'Valor'], ...contexto, ...filtrosColuna]);
     wf['!cols'] = [{ wch: 28 }, { wch: 52 }];
     const wb = XLSX.utils.book_new();
@@ -196,8 +213,17 @@ export function TabelaCompras<T>({
         </button>
       </div>
       <div className={d.tabelaCaixa} style={{ maxHeight: altura }}>
-        <table className={`${d.tabela} ${s.tabela}`}>
-          <thead>
+        <table className={`${d.tabela} ${s.tabela} ${classe ?? ''}`}>
+          <thead className={grupos.length ? s.cabGrupos : undefined}>
+            {grupos.length > 0 && (
+              <tr className={s.linhaGrupo}>
+                {grupos.map((g) => (
+                  <th key={g.ini} colSpan={g.n} data-grupo={g.nome ? true : undefined} data-ini={inicioGrupo.has(g.ini) || fimGrupo.has(g.ini) || undefined}>
+                    {g.nome}
+                  </th>
+                ))}
+              </tr>
+            )}
             <tr>
               {colunas.map((c, i) => {
                 const num = typeof linhas.map(c.valor).find((x) => x !== null && x !== '') === 'number';
@@ -205,6 +231,7 @@ export function TabelaCompras<T>({
                   <th
                     key={c.rotulo + i}
                     data-num={num || undefined}
+                    data-ini={inicioGrupo.has(i) || fimGrupo.has(i) || undefined}
                     className={c.visual ? undefined : s.ordenavel}
                     onClick={() => ordenar(i)}
                     aria-sort={ordem?.c === i ? (ordem.dir === 1 ? 'ascending' : 'descending') : 'none'}
@@ -218,9 +245,9 @@ export function TabelaCompras<T>({
             </tr>
             <tr className={s.linhaFiltro}>
               {colunas.map((c, i) => (
-                <th key={c.rotulo + i}>
+                <th key={c.rotulo + i} data-ini={inicioGrupo.has(i) || fimGrupo.has(i) || undefined}>
                   {c.visual ? null : listas[i] ? (
-                    <select value={filtros[i] ?? ''} data-on={!!filtros[i] || undefined} onChange={(e) => setFiltros({ ...filtros, [i]: e.target.value })} aria-label={`Filtrar ${c.rotulo}`}>
+                    <select value={filtros[i] ?? ''} data-on={!!filtros[i] || undefined} onChange={(e) => setFiltros({ ...filtros, [i]: e.target.value })} aria-label={`Filtrar ${nomeCol(c)}`}>
                       <option value="">Todos</option>
                       {listas[i]!.map((o) => (
                         <option key={o}>{o}</option>
@@ -232,7 +259,7 @@ export function TabelaCompras<T>({
                       data-on={!!filtros[i] || undefined}
                       onChange={(e) => setFiltros({ ...filtros, [i]: e.target.value })}
                       placeholder="Filtrar"
-                      aria-label={`Filtrar ${c.rotulo}`}
+                      aria-label={`Filtrar ${nomeCol(c)}`}
                       title="Contém o texto. Em números e datas use >, <, >=, <= ou = (ex.: >10, <=5, =0)"
                     />
                   )}
@@ -251,7 +278,7 @@ export function TabelaCompras<T>({
                 {colunas.map((c, j) => {
                   const v = c.valor(l);
                   return (
-                    <td key={j} data-num={typeof v === 'number' || undefined}>
+                    <td key={j} data-num={typeof v === 'number' || undefined} data-ini={inicioGrupo.has(j) || fimGrupo.has(j) || undefined}>
                       {c.mostrar ? c.mostrar(l) : texto(v, c.casas)}
                     </td>
                   );

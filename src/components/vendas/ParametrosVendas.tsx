@@ -120,15 +120,21 @@ function EditorMetas({ mes, metas, equipes }: { mes: string; metas: Metas; equip
           </datalist>
         )}
         <div className={d.tabelaCaixa}>
-          <table className={d.tabela}>
+          <table className={`${d.tabela} ${s.tabelaForm}`}>
             <thead>
               <tr>
                 <th>{colA}</th>
                 {colB && <th>{colB}</th>}
-                <th>Padrão (R$)</th>
-                <th>Papel (R$)</th>
-                <th>Total</th>
-                <th />
+                <th data-num="true" className={s.colValor}>
+                  Padrão (R$)
+                </th>
+                <th data-num="true" className={s.colValor}>
+                  Papel (R$)
+                </th>
+                <th data-num="true" className={s.colValor}>
+                  Total (R$)
+                </th>
+                <th className={s.colAcao} />
               </tr>
             </thead>
             <tbody>
@@ -148,9 +154,9 @@ function EditorMetas({ mes, metas, equipes }: { mes: string; metas: Metas; equip
                   <td>
                     <input className={s.campoNum} type="number" min={0} step={1000} value={l.P} onChange={(e) => muda(i, 'P', e.target.value)} />
                   </td>
-                  <td data-num="true">{brl(l.S + l.P)}</td>
+                  <td data-num="true">{fmtN(l.S + l.P)}</td>
                   <td>
-                    <button type="button" className={d.botao} onClick={() => set(ls.filter((_, j) => j !== i))}>
+                    <button type="button" className={`${d.botao} ${s.botaoLinha}`} onClick={() => set(ls.filter((_, j) => j !== i))}>
                       Tirar
                     </button>
                   </td>
@@ -159,7 +165,7 @@ function EditorMetas({ mes, metas, equipes }: { mes: string; metas: Metas; equip
             </tbody>
           </table>
         </div>
-        <button type="button" className={d.botao} style={{ marginTop: 6 }} onClick={() => set([...ls, { a: '', b: '', S: 0, P: 0 }])}>
+        <button type="button" className={d.botao} style={{ marginTop: 8 }} onClick={() => set([...ls, { a: '', b: '', S: 0, P: 0 }])}>
           Acrescentar linha
         </button>
       </div>
@@ -181,7 +187,7 @@ function EditorMetas({ mes, metas, equipes }: { mes: string; metas: Metas; equip
       <div className={s.kpiSub} style={{ margin: '4px 0 10px' }}>
         Total da companhia (soma das gerências): Padrão {brl(total.S)} · Papel {brl(total.P)} · Total {brl(total.S + total.P)}
       </div>
-      <div style={{ display: 'flex', gap: 16, alignItems: 'end', marginBottom: 12 }}>
+      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', marginBottom: 16 }}>
         <label className={d.campo}>
           <span className="rotulo">Meta de markup Padrão (%)</span>
           <input className={s.campoNum} inputMode="decimal" value={mk.S} onChange={(e) => setMk({ ...mk, S: e.target.value })} />
@@ -277,28 +283,28 @@ function EditorEquipes({ equipes }: { equipes: LinhaEquipe[] }) {
       }
     >
       <Mensagem r={r} />
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
-        <label className={d.campo}>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
+        <label className={d.campo} style={{ width: 220 }}>
           <span className="rotulo">Procurar</span>
           <input className={s.campoTexto} value={busca} onChange={(e) => setBusca(e.target.value)} />
         </label>
         <label className={d.campo} style={{ flex: 1, minWidth: 280 }}>
           <span className="rotulo">Ou cole a planilha VENDEDORAS POR EQUIPE (vendedora, supervisão, gerência) para trocar a lista</span>
-          <textarea rows={2} value={colar} onChange={(e) => setColar(e.target.value)} style={{ width: '100%', fontFamily: 'var(--fonte-mono)', fontSize: 12 }} />
+          <textarea rows={2} value={colar} onChange={(e) => setColar(e.target.value)} className={s.campoArea} />
         </label>
-        <button type="button" className={d.botao} style={{ alignSelf: 'end' }} onClick={lerColado} disabled={!colar.trim()}>
+        <button type="button" className={d.botao} onClick={lerColado} disabled={!colar.trim()}>
           Ler colado
         </button>
       </div>
       <div className={d.tabelaCaixa}>
-        <table className={d.tabela}>
+        <table className={`${d.tabela} ${s.tabelaForm}`}>
           <thead>
             <tr>
               <th>Vendedora</th>
               <th>Supervisão</th>
               <th>Gerência</th>
               <th>Acompanha</th>
-              <th />
+              <th className={s.colAcao} />
             </tr>
           </thead>
           <tbody>
@@ -311,7 +317,7 @@ function EditorEquipes({ equipes }: { equipes: LinhaEquipe[] }) {
                     </td>
                   ))}
                   <td>
-                    <button type="button" className={d.botao} onClick={() => setLs(ls.filter((_, j) => j !== i))}>
+                    <button type="button" className={`${d.botao} ${s.botaoLinha}`} onClick={() => setLs(ls.filter((_, j) => j !== i))}>
                       Tirar
                     </button>
                   </td>
@@ -321,7 +327,7 @@ function EditorEquipes({ equipes }: { equipes: LinhaEquipe[] }) {
           </tbody>
         </table>
       </div>
-      <button type="button" className={d.botao} style={{ marginTop: 6 }} onClick={() => setLs([...ls, { vendedora: '', supervisao: '', gerencia: '', acompanha: '' }])}>
+      <button type="button" className={d.botao} style={{ marginTop: 8 }} onClick={() => setLs([...ls, { vendedora: '', supervisao: '', gerencia: '', acompanha: '' }])}>
         Acrescentar vendedora
       </button>
     </Painel>
@@ -345,18 +351,27 @@ function EditorChamex({ chamex }: { chamex: string[] }) {
       }
     >
       <Mensagem r={r} />
-      <textarea rows={8} value={t} onChange={(e) => setT(e.target.value)} style={{ width: 260, fontFamily: 'var(--fonte-mono)', fontSize: 12 }} />
+      <textarea rows={8} value={t} onChange={(e) => setT(e.target.value)} className={s.campoArea} style={{ width: 260 }} />
     </Painel>
   );
 }
 
 // ---------------------------------------------------------------- coletas
+/** Resumo da coleta numa linha (o texto inteiro aparece ao passar o mouse). */
+const resumoColeta = (c: Coleta) =>
+  c.erro ??
+  (c.resumo
+    ? Object.entries(c.resumo)
+        .map(([k, v]) => `${k}: ${typeof v === 'object' && v ? Object.entries(v as Record<string, unknown>).map(([a, b]) => `${a} ${Array.isArray(b) ? b.join(', ') : b}`).join(', ') : v}`)
+        .join(' · ')
+    : '');
+
 function Coletas({ coletas }: { coletas: Coleta[] }) {
   const h = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '—');
   return (
     <Painel titulo="Últimas coletas do SIG2000" sub="O robô roda às 06:30, 09:30, 12:30, 15:30 e 19:00, de segunda a sábado (GitHub Actions).">
       <div className={d.tabelaCaixa}>
-        <table className={d.tabela}>
+        <table className={`${d.tabela} ${s.tabelaColetas}`}>
           <thead>
             <tr>
               <th>Início</th>
@@ -373,7 +388,9 @@ function Coletas({ coletas }: { coletas: Coleta[] }) {
                 <td>{h(c.fim)}</td>
                 <td style={{ color: c.ok === false ? 'var(--vermelho)' : undefined }}>{c.ok == null ? 'rodando ou interrompida' : c.ok ? 'ok' : 'erro'}</td>
                 <td>{c.origem}</td>
-                <td style={{ whiteSpace: 'normal' }}>{c.erro ?? (c.resumo ? Object.entries(c.resumo).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ') : '')}</td>
+                <td className={s.colResumo} title={resumoColeta(c)}>
+                  {resumoColeta(c)}
+                </td>
               </tr>
             ))}
             {!coletas.length && (

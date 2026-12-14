@@ -9,18 +9,28 @@ import { corAtingimento, fmtN, fmtP, NOME_RECORTE, type Recorte } from '@/lib/ve
 import s from './vendas.module.css';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineController, LineElement, PointElement, Tooltip, Legend);
+// Gráficos na fonte e no tamanho da interface (DESIGN.md §4 e §6: 11px), com o nome da fonte que o next/font gerou.
+if (typeof window !== 'undefined') {
+  ChartJS.defaults.font.family = getComputedStyle(document.body).fontFamily || ChartJS.defaults.font.family;
+  ChartJS.defaults.font.size = 11;
+  ChartJS.defaults.color = COR.textoSec;
+}
 
 /** Cores das séries do Vendas (DESIGN.md §2.5): Padrão e Papel; clientes atendidos, novos e recuperados. */
 export const COR_VENDAS = { S: COR.teal700, P: COR.lima, atendidos: COR.cinza, novos: COR.teal700, recuperados: COR.teal900 };
 
-/** Termômetro de atingimento (p = fração; null = sem meta). */
+/**
+ * Termômetro de atingimento (p = fração; null = sem meta). Barra até o % atingido, na cor de vermelho a verde, e o valor
+ * à direita em coluna fixa (14/12/2026: o número saiu de cima da barra, onde precisava de brilho para ser lido, e os
+ * valores de uma coluna ficam alinhados). `grande`: só a barra, para o quadro que já mostra o valor em destaque.
+ */
 export function Termometro({ p, rotulo, grande, escala }: { p: number | null; rotulo?: string; grande?: boolean; escala?: boolean }) {
   const q = p == null ? 0 : Math.max(0, Math.min(1, p));
   return (
     <>
       <div className={`${s.termo} ${grande ? s.termoGrande : ''}`} data-off={p == null || undefined}>
-        {p != null && <i style={{ width: `${q * 100}%`, background: corAtingimento(q) }} />}
-        <em>{rotulo ?? (p == null ? 'sem meta' : fmtP(p))}</em>
+        <span className={s.trilho}>{p != null && <i style={{ width: `${q * 100}%`, background: corAtingimento(q) }} />}</span>
+        {!grande && <em>{rotulo ?? (p == null ? 'sem meta' : fmtP(p))}</em>}
       </div>
       {escala && (
         <div className={s.escala}>
@@ -33,13 +43,32 @@ export function Termometro({ p, rotulo, grande, escala }: { p: number | null; ro
   );
 }
 
-export function Kpi({ rotulo, valor, sub, cor, largo, children }: { rotulo: string; valor?: ReactNode; sub?: ReactNode; cor?: string; largo?: boolean; children?: ReactNode }) {
+export function Kpi({ rotulo, valor, sub, cor, children }: { rotulo: string; valor?: ReactNode; sub?: ReactNode; cor?: string; children?: ReactNode }) {
   return (
-    <div className={`${s.kpi} ${largo ? s.kpiLargo : ''}`} style={cor ? ({ '--kc': cor } as React.CSSProperties) : undefined}>
+    <div className={s.kpi} style={cor ? ({ '--kc': cor } as React.CSSProperties) : undefined}>
       <div className={s.kpiRotulo}>{rotulo}</div>
       {valor !== undefined && <div className={s.kpiValor}>{valor}</div>}
-      {children}
       {sub && <div className={s.kpiSub}>{sub}</div>}
+      {children}
+    </div>
+  );
+}
+
+/** Faixa de quadros em grade fixa de `colunas` colunas (todas da mesma largura; a linha de baixo alinha com a de cima). */
+export function Kpis({ colunas, children }: { colunas: number; children: ReactNode }) {
+  return (
+    <div className={s.kpis} style={{ '--n': colunas } as React.CSSProperties}>
+      {children}
+    </div>
+  );
+}
+
+/** Título de seção com um controle opcional à direita (ex.: Total / Papel / Padrão), na mesma linha. */
+export function Secao({ children, acoes }: { children: ReactNode; acoes?: ReactNode }) {
+  return (
+    <div className={s.secao}>
+      <span>{children}</span>
+      {acoes}
     </div>
   );
 }
@@ -134,9 +163,9 @@ export function Barras({
     responsive: true,
     maintainAspectRatio: false,
     animation: false,
-    layout: { padding: { top: marcas.length ? 14 : 0 } },
+    layout: { padding: { top: marcas.length ? 14 : 0, right: 8 } },
     plugins: {
-      legend: { position: 'bottom', display: series.length + (pontos ? 1 : 0) > 1 },
+      legend: { position: 'top', align: 'start', display: series.length + (pontos ? 1 : 0) > 1, labels: { boxWidth: 12, boxHeight: 12 } },
       tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${c.raw == null ? '—' : fmt(Number(c.raw))}` } },
     },
     scales: {
@@ -148,14 +177,14 @@ export function Barras({
     },
   };
   return (
-    <div className={s.grafico} style={{ height: Math.max(220, rotulos.length * 26 + 70) }}>
+    <div className={s.grafico} style={{ height: Math.max(200, rotulos.length * 26 + 70) }}>
       <Bar
         options={opcoes}
         plugins={[plugMarcas]}
         data={{
           labels: rotulos,
           datasets: [
-            ...series.map((x) => ({ label: x.rotulo, data: x.valores, backgroundColor: rotulos.map((_, i) => apaga(x.cor, i)), borderRadius: 0, order: 3 })),
+            ...series.map((x) => ({ label: x.rotulo, data: x.valores, backgroundColor: rotulos.map((_, i) => apaga(x.cor, i)), borderRadius: 0, maxBarThickness: 22, order: 3 })),
             ...(pontos
               ? [
                   {

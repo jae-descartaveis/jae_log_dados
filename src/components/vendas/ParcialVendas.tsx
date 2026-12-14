@@ -19,7 +19,7 @@ import {
   type MembroEquipe,
   type Recorte,
 } from '@/lib/vendas/regras';
-import { COR_VENDAS, Kpi, SeletorRecorte, Termometro } from './ui';
+import { COR_VENDAS, Kpi, Kpis, Secao, SeletorRecorte, Termometro } from './ui';
 import s from './vendas.module.css';
 
 /**
@@ -214,12 +214,14 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         <th>
           {c1} · {NOME_RECORTE[K]} · R$
         </th>
-        <th>Meta mês</th>
-        <th title={ate ? `Notas de ${inicioMes} a ${dataBR(ate).slice(0, 5)}` : 'Sem notas antes de hoje'}>Faturado</th>
-        <th>% Realizado</th>
-        <th>Meta dia</th>
-        <th>Pedidos hoje</th>
-        <th>% Dia</th>
+        <th data-num="true">Meta mês</th>
+        <th data-num="true" title={ate ? `Notas de ${inicioMes} a ${dataBR(ate).slice(0, 5)}` : 'Sem notas antes de hoje'}>
+          Faturado
+        </th>
+        <th data-num="true">% Realizado</th>
+        <th data-num="true">Meta dia</th>
+        <th data-num="true">Pedidos hoje</th>
+        <th data-num="true">% Dia</th>
       </tr>
     </thead>
   );
@@ -324,7 +326,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
   return (
     <>
       <div className={d.filtros}>
-        <span className={d.painelSub} style={{ alignSelf: 'center' }}>
+        <span className={d.painelSub} style={{ lineHeight: '34px' }}>
           {ped
             ? `Hoje ${dataBR(ped.dia)}, posição às ${hhmm(ped.lidoEm)} · ${ped.pedidos} pedidos · faturado até ${ate ? dataBR(ate) : '—'} · ${rest} dias úteis restantes (contando hoje) de ${base.du.tot}`
             : `${nomeMes(base.mes)} · ${rest} dias úteis restantes (contando hoje) de ${base.du.tot}`}
@@ -374,10 +376,10 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
           </div>
         )}
 
-        <div className={s.secao}>
+        <Secao>
           Hoje · pedidos{ped ? ` às ${hhmm(ped.lidoEm)}` : ''} · {nomeQuadro}
-        </div>
-        <div className={s.kpis}>
+        </Secao>
+        <Kpis colunas={3}>
           {(['T', 'P', 'S'] as Recorte[]).map((k) => {
             const x = vals(quadro, k);
             return (
@@ -391,9 +393,9 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
               </Kpi>
             );
           })}
-        </div>
+        </Kpis>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center' }}>
           {aba === 'sup' && supLista.length > 1 ? (
             <div className={d.segmentado} role="group">
               {supLista.map((x) => (

@@ -178,3 +178,27 @@
   align-items: flex-end;
   gap: 12px;
 }
+
+/* Cabeçalho com grupos (Vendas, 14/12/2026): o cabeçalho inteiro fica fixo ao rolar (três linhas, sem sobrepor) e cada
+   grupo ganha divisória dos dois lados, na mesma linha das colunas do corpo. */
+.cabGrupos {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.cabGrupos th {
+  position: static;
+}
+.linhaGrupo th {
+  padding: 6px 10px 0;
+  border-bottom: 0;
+  text-align: center;
+}
+.linhaGrupo th[data-grupo] {
+  color: var(--texto);
+  border-bottom: 1px solid var(--borda-forte);
+  padding-bottom: 4px;
+}
+.tabela [data-ini] {
+  border-left: 1px solid var(--borda);
+}

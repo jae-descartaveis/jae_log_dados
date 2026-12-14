@@ -1,6 +1,11 @@
 /* Vendas (11/12/2026): termômetro, quadros e etiquetas do Painel e da Parcial (DESIGN.md: sem cantos arredondados). */
 
 .secao {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 24px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.05em;
@@ -10,42 +15,59 @@
   padding-bottom: 6px;
   border-bottom: 1px solid var(--borda-forte);
 }
+.secao > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Total / Papel / Padrão na linha do título: mais baixo, para não engordar a linha. */
+.secao [role='group'] button {
+  height: 26px;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+}
 
-/* Termômetro: barra até o % atingido, cor de vermelho a verde, valor no centro. */
+/* Termômetro (14/12/2026): barra até o % atingido, cor de vermelho a verde, e o valor à direita numa coluna fixa
+   (alinha os números da coluna e dispensa o brilho que o texto precisava em cima da barra). */
 .termo {
+  display: grid;
+  grid-template-columns: minmax(28px, 1fr) 44px;
+  align-items: center;
+  gap: 6px;
+  min-width: 80px;
+}
+.trilho {
   position: relative;
-  height: 20px;
-  min-width: 92px;
+  display: block;
+  height: 12px;
   background: var(--superficie-alt);
   border: 1px solid var(--borda);
 }
-.termo i {
+.trilho i {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: -1px auto -1px -1px;
 }
 .termo em {
-  position: relative;
-  display: block;
-  text-align: center;
   font-style: normal;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 12px;
-  line-height: 18px;
   font-family: var(--fonte-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
   color: var(--texto);
-  text-shadow: 0 0 3px var(--superficie), 0 0 3px var(--superficie);
 }
 .termo[data-off] em {
   color: var(--texto-sec);
   font-weight: 400;
 }
 .termoGrande {
-  height: 28px;
-  margin: 8px 0 4px;
+  grid-template-columns: 1fr;
+  margin: 8px 0 2px;
 }
-.termoGrande em {
-  font-size: 15px;
-  line-height: 26px;
+.termoGrande .trilho {
+  height: 14px;
 }
 .escala {
   display: flex;
@@ -57,27 +79,38 @@
   font-size: 11px;
   color: var(--texto-sec);
   margin-top: 6px;
+  white-space: nowrap;
 }
 
-/* Quadros (KPIs) com a cor do indicador na borda de cima. */
+/* Quadros (KPIs, 14/12/2026): grade fixa de --n colunas iguais; as divisórias de 1px saem do vão da grade, então a linha
+   de baixo alinha coluna a coluna com a de cima e nenhum quadro fica com borda dupla. */
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  background: var(--superficie);
+  grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
+  gap: 1px;
+  background: var(--borda);
   border: 1px solid var(--borda);
 }
 .kpi {
   padding: 12px 14px 10px;
+  background: var(--superficie);
   border-top: 3px solid var(--kc, var(--jae-teal));
   min-width: 0;
 }
-.kpi + .kpi {
-  border-left: 1px solid var(--borda);
+@media (max-width: 1100px) {
+  .kpis {
+    grid-template-columns: repeat(min(var(--n, 4), 3), minmax(0, 1fr));
+  }
 }
-.kpiLargo {
-  grid-column: span 2;
+@media (max-width: 768px) {
+  .kpis {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 .kpiRotulo {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.05em;
@@ -96,20 +129,13 @@
 .kpiSub {
   font-size: 12px;
   color: var(--texto-sec);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .kpiSub b {
   color: var(--texto);
   font-family: var(--fonte-mono);
-}
-.kpiPar {
-  display: flex;
-  gap: 16px;
-  font-size: 12px;
-  color: var(--texto-sec);
-  margin-top: 4px;
-}
-.kpiPar b {
-  color: var(--texto);
 }
 
 .etiqueta {
@@ -198,6 +224,7 @@
 .botoesSup {
   display: flex;
   flex-wrap: wrap;
+  align-self: flex-start;
 }
 .grafico {
   position: relative;
@@ -260,9 +287,6 @@
   .grade2 {
     grid-template-columns: 1fr;
   }
-  .kpiLargo {
-    grid-column: span 1;
-  }
 }
 .campoNum {
   width: 130px;
@@ -285,4 +309,66 @@
 }
 .tabelaParcial td:not(:first-child) {
   min-width: 96px;
+}
+
+/* Parcial (14/12/2026): colunas de valor com a mesma largura; o nome fica com o resto. */
+.tabelaParcial th:not(:first-child),
+.tabelaParcial td:not(:first-child) {
+  width: 12.5%;
+}
+.tabelaParcial th:first-child,
+.tabelaParcial td:first-child {
+  min-width: 220px;
+}
+
+/* Parâmetros (14/12/2026): tabelas de digitação na altura de linha do DESIGN (32px), campos enchendo a célula, valores à
+   direita alinhados com o cabeçalho e o botão da linha mais baixo. */
+.tabelaForm td {
+  padding: 0 8px;
+}
+.tabelaForm input {
+  height: 26px;
+}
+.tabelaForm .campoNum,
+.tabelaForm .campoTexto {
+  width: 100%;
+}
+.colValor {
+  width: 150px;
+}
+.colAcao {
+  width: 1%;
+}
+.botaoLinha {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.campoArea {
+  width: 100%;
+  border: 1px solid var(--borda-forte);
+  padding: 4px 8px;
+  font-family: var(--fonte-mono);
+  font-size: 12px;
+  resize: vertical;
+}
+.tabelaColetas td:not(.colResumo) {
+  width: 1%;
+}
+.tabelaColetas td.colResumo {
+  max-width: 0;
+  width: auto;
+}
+
+/* Tabelas do Painel (14/12/2026): espaçamento um pouco menor para a tabela da gerência caber sem rolar para o lado. */
+.tabelaVendas th,
+.tabelaVendas td {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+/* Filtros das colunas não alargam a coluna: ela fica do tamanho do título e dos valores, e o campo enche o que sobrar. */
+.tabelaVendas thead input,
+.tabelaVendas thead select {
+  width: 0;
+  min-width: 100%;
 }
