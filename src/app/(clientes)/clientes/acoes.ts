@@ -93,7 +93,7 @@ export type TipoAcao =
   | { tipo: 'assumir' }
   | { tipo: 'pedir'; texto: string; novos?: string[] }
   | { tipo: 'responder'; texto: string }
-  | { tipo: 'aprovar'; limite: number; condicao: string; parecer: string }
+  | { tipo: 'aprovar'; limite: number; condicao: string; parecer: string; modo: string; prazo: string; vendedor: number | null }
   | { tipo: 'recusar'; texto: string }
   | { tipo: 'cadastrado'; codigoSig: string }
   | { tipo: 'reabrir'; texto: string }
@@ -115,7 +115,15 @@ export async function executarAcao(id: string, a: TipoAcao): Promise<Resposta> {
       case 'responder':
         return await chamar('cli_responder_pendencia', { p_id, p_texto: a.texto });
       case 'aprovar':
-        return await chamar('cli_aprovar', { p_id, p_limite: a.limite, p_condicao: a.condicao, p_parecer: a.parecer });
+        return await chamar('cli_aprovar', {
+          p_id,
+          p_limite: a.limite,
+          p_condicao: a.condicao,
+          p_parecer: a.parecer,
+          p_modo: a.modo,
+          p_prazo: a.prazo,
+          p_vendedor: a.vendedor,
+        });
       case 'recusar':
         return await chamar('cli_recusar', { p_id, p_motivo: a.texto });
       case 'cadastrado':

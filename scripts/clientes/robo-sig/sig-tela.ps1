@@ -7,6 +7,9 @@
   Modos:
     listar      Todos os controles do formulário aberto, com posição relativa e valor (para atualizar o mapa).
     inspecionar Valor atual de cada campo do mapa (confere se o mapa bate com a tela).
+    foto-lista  Abre a lista suspensa de um campo (-Campo modo_cobranca), fotografa (-Saida arquivo.png; com
+                -Paginas N desce a lista com PageDown e tira N fotos), fecha com Esc e confere que o valor não mudou.
+                Serve para levantar as opções das listas (o SIG não as entrega pela API).
     preencher   Preenche o plano (-Plano arquivo.json: [{ campo, valor }]) e relê cada campo.
                 NUNCA salva: na fase 1 quem confere e salva é a pessoa do cadastro.
 
@@ -14,8 +17,11 @@
   Uso: powershell -NoProfile -ExecutionPolicy Bypass -File sig-tela.ps1 -Modo inspecionar
 #>
 param(
-  [ValidateSet('listar', 'inspecionar', 'preencher')] [string]$Modo = 'inspecionar',
+  [ValidateSet('listar', 'inspecionar', 'preencher', 'foto-lista', 'foto-aba', 'caixas')] [string]$Modo = 'inspecionar',
   [string]$Plano = '',
+  [string]$Campo = '',
+  [string]$Saida = '',
+  [int]$Paginas = 1,
   [string]$ArquivoMapa = (Join-Path $PSScriptRoot 'mapa-sig.json')
 )
 $ErrorActionPreference = 'Stop'
@@ -42,6 +48,9 @@ public class SigTela {
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(P p);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] i, int size);
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
@@ -101,15 +110,30 @@ public class SigTela {
   public static bool Visivel(long h) { return IsWindowVisible(new IntPtr(h)); }
   public static bool Habilitado(long h) { return IsWindowEnabled(new IntPtr(h)); }
 
+  /// Processo do SIG: tecla e clique só saem se a janela da frente for dele (trava contra digitar em outro programa).
+  static uint alvo = 0;
+  public static bool NaFrente() {
+    uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+    return alvo != 0 && pid == alvo;
+  }
+  static void Conferir() { if (!NaFrente()) throw new InvalidOperationException("O SIG saiu da frente; parei para não digitar em outro programa."); }
+
   /// Traz o SIG para a frente (restaura se minimizado). Devolve se conseguiu.
+  /// No Delphi, minimizar esconde a janela principal e minimiza a janela oculta TApplication: restaura por ela.
   public static bool Ativar(long janela) {
     var h = new IntPtr(janela);
-    if (IsIconic(h)) ShowWindow(h, 9);
+    uint pid; GetWindowThreadProcessId(h, out pid); alvo = pid;
+    if (!IsWindowVisible(h) || IsIconic(h)) {
+      long app = Janela((int)pid, "TApplication");
+      if (app != 0) PostMessage(new IntPtr(app), 0x0112, new IntPtr(0xF120), IntPtr.Zero); // SC_RESTORE
+      if (IsIconic(h)) ShowWindow(h, 9);
+      for (int n = 0; n < 20 && !IsWindowVisible(h); n++) Thread.Sleep(100);
+    }
     // Truque do Alt: o Windows só deixa trocar a janela da frente logo depois de uma tecla.
     Teclas(new ushort[] { 0x12 }, true); Teclas(new ushort[] { 0x12 }, false);
     SetForegroundWindow(h);
     Thread.Sleep(300);
-    return GetForegroundWindow() == h;
+    return GetForegroundWindow() == h && IsWindowVisible(h) && !IsIconic(h);
   }
 
   static void Enviar(INPUT[] i) { SendInput((uint)i.Length, i, Marshal.SizeOf(typeof(INPUT))); }
@@ -122,6 +146,7 @@ public class SigTela {
 
   /// Aperta uma tecla (com Ctrl/Shift/Alt opcionais).
   public static void Tecla(ushort vk, bool ctrl, bool shift) {
+    Conferir();
     if (ctrl) Teclas(new ushort[] { 0x11 }, true);
     if (shift) Teclas(new ushort[] { 0x10 }, true);
     Teclas(new ushort[] { vk }, true); Teclas(new ushort[] { vk }, false);
@@ -132,6 +157,7 @@ public class SigTela {
 
   /// Digita o texto como teclado (Unicode), um caractere por vez.
   public static void Digitar(string t) {
+    Conferir();
     foreach (char c in t) {
       var i = new INPUT[2];
       i[0].type = 1; i[0].u.k.scan = c; i[0].u.k.flags = 4;
@@ -144,12 +170,16 @@ public class SigTela {
 
   /// Clique com o botão esquerdo no ponto (x, y) da tela.
   public static void Clicar(int x, int y) {
+    Conferir();
     SetCursorPos(x, y); Thread.Sleep(60);
     var i = new INPUT[2];
     i[0].type = 0; i[0].u.m.flags = 2; i[1].type = 0; i[1].u.m.flags = 4;
     Enviar(i);
     Thread.Sleep(200);
   }
+
+  /// Janela que está de fato no ponto da tela (para não clicar em algo que cobre o alvo).
+  public static long NoPonto(int x, int y) { var p = new P(); p.X = x; p.Y = y; return WindowFromPoint(p).ToInt64(); }
 
   public static void ClicarNo(long h) { R r = Ret(h); Clicar((r.L + r.Rt) / 2, (r.T + r.B) / 2); }
 }
@@ -170,7 +200,8 @@ $tolerancia = 8
 
 # Campo do mapa → controle de digitação (classe com "Inner") na posição relativa, com tolerância.
 function Achar-Campo($c) {
-  $cands = $controles | Where-Object { $_.Classe -match 'Inner' -and [math]::Abs($_.X - $c.x) -le $tolerancia -and [math]::Abs($_.Y - $c.y) -le $tolerancia }
+  $classe = $(if ($c.modo -eq 'caixa') { '^TcxDBCheckBox$' } else { 'Inner' })
+  $cands = $controles | Where-Object { $_.Classe -match $classe -and [math]::Abs($_.X - $c.x) -le $tolerancia -and [math]::Abs($_.Y - $c.y) -le $tolerancia }
   $cands | Sort-Object { [math]::Abs($_.X - $c.x) + [math]::Abs($_.Y - $c.y) } | Select-Object -First 1
 }
 
@@ -184,7 +215,7 @@ if ($Modo -eq 'listar') {
 if ($Modo -eq 'inspecionar') {
   $saida = [ordered]@{}
   $faltando = @()
-  foreach ($c in $mapa.campos) {
+  foreach ($c in ($mapa.campos | Where-Object { $_.modo -ne 'caixa' })) {
     $ctl = Achar-Campo $c
     if ($ctl) { $saida[$c.campo] = [SigTela]::Texto($ctl.Handle) } else { $faltando += $c.campo }
   }
@@ -192,16 +223,134 @@ if ($Modo -eq 'inspecionar') {
   exit 0
 }
 
+# Abre a aba do rodapé pelo título (mapa: abas.titulos, na ordem da barra). A barra rola e pode estar coberta pelo
+# painel Navegador, então: clica num título descoberto, vê qual aba abriu (a janela da aba fica visível), calcula onde
+# está o título certo (todos têm a mesma largura) e clica nele; fora da barra, rola com as setinhas da própria barra.
+function Aba-Aberta() {
+  $t = @($mapa.abas.titulos)
+  for ($k = 0; $k -lt $t.Count; $k++) {
+    $f = $controles | Where-Object { $_.Classe -eq 'TcxTabSheet' -and ([SigTela]::Texto($_.Handle) -replace '&', '') -eq $t[$k] } | Select-Object -First 1
+    if ($f -and [SigTela]::Visivel($f.Handle)) { return $k }
+  }
+  return -1
+}
+function Abrir-Aba([int]$indice) {
+  $titulo = [string]$mapa.abas.titulos[$indice]
+  $folha = $controles | Where-Object { $_.Classe -eq 'TcxTabSheet' -and ([SigTela]::Texto($_.Handle) -replace '&', '') -eq $titulo } | Select-Object -First 1
+  if (-not $folha) { Sair-ComErro "Aba '$titulo' não existe nesta versão do SIG." }
+  if ([SigTela]::Visivel($folha.Handle)) { return }
+  $pg = $controles | Where-Object { $_.Classe -eq 'TcxPageControl' } | Sort-Object Y | Select-Object -First 1
+  $r = [SigTela]::Ret($pg.Handle)
+  $y = $r.T + 10; $larg = [int]$mapa.abas.largura; $esq = $r.L + 4; $dir = $r.Rt - 40
+  $livre = { param($x) $x -ge $esq -and $x -le $dir -and [SigTela]::NoPonto($x, $y) -eq $pg.Handle }
+  # Começa por um título do meio da barra (clicar num título cortado na ponta faz a barra rolar e erra a conta).
+  $meio = [int](($esq + $dir) / 2); $x = $null
+  for ($k = 0; $k -lt 12 -and $null -eq $x; $k++) { foreach ($c in @(($meio - $k * $larg), ($meio + $k * $larg))) { if ($null -eq $x -and (& $livre $c)) { $x = [int]$c } } }
+  if ($null -eq $x) { Sair-ComErro 'A barra de abas do SIG está coberta por outra janela.' }
+  for ($tentativa = 0; $tentativa -lt 12; $tentativa++) {
+    [SigTela]::Clicar($x, $y); Start-Sleep -Milliseconds 300
+    if ([SigTela]::Visivel($folha.Handle)) { return }
+    $v = Aba-Aberta
+    if ($v -lt 0) { $x = $x - $larg; if (-not (& $livre $x)) { $x = $meio }; continue }  # aba que o SIG só cria ao abrir: anda uma
+    $tx = $x + $larg * ($indice - $v)
+    if (& $livre $tx) { $x = [int]$tx; continue }
+    # Fora da barra (ou coberto): rola com as setinhas da barra na direção certa e mede de novo pelo mesmo ponto.
+    $seta = $(if ($indice -lt $v) { $r.Rt - 22 } else { $r.Rt - 9 })
+    for ($n = 0; $n -lt [math]::Abs($indice - $v); $n++) { [SigTela]::Clicar($seta, $r.T + 6) }
+  }
+  if (-not [SigTela]::Visivel($folha.Handle)) { Sair-ComErro "Não consegui abrir a aba '$titulo'." }
+}
+
+# Caixa de marcar do DevExpress não responde a BM_GETCHECK: lê pela imagem. Marcada = traço escuro dentro do quadrado.
+function Caixa-Marcada($ctl) {
+  Add-Type -AssemblyName System.Drawing
+  $r = [SigTela]::Ret($ctl.Handle)
+  $lado = [math]::Min($r.Rt - $r.L, $r.B - $r.T)
+  $bmp = New-Object System.Drawing.Bitmap $lado, $lado
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size); $g.Dispose()
+  $escuros = 0
+  for ($x = 4; $x -lt $lado - 4; $x++) { for ($y = 4; $y -lt $lado - 4; $y++) { $p = $bmp.GetPixel($x, $y); if ($p.R + $p.G + $p.B -lt 240) { $escuros++ } } }
+  $bmp.Dispose()
+  return $escuros
+}
+
+function Salvar-Foto([string]$arq) {
+  Add-Type -AssemblyName System.Drawing
+  $jr = [SigTela]::Ret($janela)
+  $bmp = New-Object System.Drawing.Bitmap ($jr.Rt - $jr.L), ($jr.B - $jr.T)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($jr.L, $jr.T, 0, 0, $bmp.Size)
+  $bmp.Save($arq, [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $bmp.Dispose()
+}
+
+# ---------- foto-aba: abre a aba (-Campo = título, sem &) e fotografa a janela; só lê ----------
+if ($Modo -eq 'foto-aba') {
+  $i = [array]::IndexOf(@($mapa.abas.titulos), $Campo)
+  if ($i -lt 0) { Sair-ComErro "Aba '$Campo' fora do mapa (abas.titulos)." }
+  if (-not [SigTela]::Ativar($janela)) { Sair-ComErro 'Não consegui trazer o SIG para a frente.' }
+  for ($n = 0; $n -lt 20 -and -not [SigTela]::Visivel($form); $n++) { Start-Sleep -Milliseconds 150 }
+  Abrir-Aba $i
+  Start-Sleep -Milliseconds 400
+  Salvar-Foto $Saida
+  [ordered]@{ aba = $Campo; foto = $Saida } | ConvertTo-Json -Compress
+  exit 0
+}
+
+# ---------- caixas: lê o estado de todas as caixas do mapa (só troca de aba; não clica nelas) ----------
+if ($Modo -eq 'caixas') {
+  if (-not [SigTela]::Ativar($janela)) { Sair-ComErro 'Não consegui trazer o SIG para a frente.' }
+  for ($n = 0; $n -lt 20 -and -not [SigTela]::Visivel($form); $n++) { Start-Sleep -Milliseconds 150 }
+  $estados = [ordered]@{}
+  foreach ($c in ($mapa.campos | Where-Object { $_.modo -eq 'caixa' })) {
+    Abrir-Aba ([int]$c.aba); Start-Sleep -Milliseconds 300
+    $ctl = Achar-Campo $c
+    $estados[$c.campo] = $(if ($ctl) { Caixa-Marcada $ctl } else { 'não achada' })
+  }
+  $estados | ConvertTo-Json -Compress
+  exit 0
+}
+
+# ---------- foto-lista ----------
+if ($Modo -eq 'foto-lista') {
+  Add-Type -AssemblyName System.Drawing
+  $c = $mapa.campos | Where-Object { $_.campo -eq $Campo } | Select-Object -First 1
+  if (-not $c) { Sair-ComErro "Campo '$Campo' fora do mapa." }
+  $ctl = Achar-Campo $c
+  if (-not $ctl) { Sair-ComErro 'Campo não achado na tela.' }
+  $antes = [SigTela]::Texto($ctl.Handle)
+  if (-not [SigTela]::Ativar($janela)) { Sair-ComErro 'Não consegui trazer o SIG para a frente.' }
+  for ($n = 0; $n -lt 20 -and -not [SigTela]::Visivel($form); $n++) { Start-Sleep -Milliseconds 150 }  # restaurando de minimizado
+  if ($null -ne $c.aba) { Abrir-Aba ([int]$c.aba) }
+  if (-not [SigTela]::Visivel($ctl.Handle)) { Sair-ComErro 'O campo não ficou visível.' }
+  # Seta da lista: lado direito do controle de fora (pai do campo de digitação).
+  $fora = [SigTela]::Ret($ctl.Pai)
+  [SigTela]::Clicar($fora.Rt - 8, [int](($fora.T + $fora.B) / 2))
+  Start-Sleep -Milliseconds 700
+  # Volta ao topo da lista (Esc no fim desfaz qualquer seleção).
+  if ($Paginas -gt 1) { for ($n = 0; $n -lt 8; $n++) { [SigTela]::Tecla(0x21, $false, $false) }; Start-Sleep -Milliseconds 400 }
+  $jr = [SigTela]::Ret($janela)
+  $fotos = @()
+  for ($n = 1; $n -le $Paginas; $n++) {
+    $bmp = New-Object System.Drawing.Bitmap ($jr.Rt - $jr.L), ($jr.B - $jr.T)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($jr.L, $jr.T, 0, 0, $bmp.Size)
+    $arq = $Saida
+    if ($Paginas -gt 1) { $arq = $Saida.Replace('.png', "-$n.png") }
+    $bmp.Save($arq, [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $bmp.Dispose()
+    $fotos += $arq
+    if ($n -lt $Paginas) { [SigTela]::Tecla(0x22, $false, $false); Start-Sleep -Milliseconds 400 }
+  }
+  [SigTela]::Tecla(0x1B, $false, $false)  # Esc: fecha a lista sem escolher
+  Start-Sleep -Milliseconds 300
+  $depois = [SigTela]::Texto($ctl.Handle)
+  [ordered]@{ campo = $Campo; antes = $antes; depois = $depois; igual = ($antes -eq $depois); fotos = $fotos } | ConvertTo-Json -Compress
+  exit 0
+}
+
 # ---------- preencher ----------
 if (-not $Plano -or -not (Test-Path $Plano)) { Sair-ComErro 'Informe o plano de preenchimento (-Plano arquivo.json).' }
 $itens = Get-Content $Plano -Raw -Encoding UTF8 | ConvertFrom-Json
-$pagina = $controles | Where-Object { $_.Classe -eq 'TcxPageControl' } | Sort-Object Y | Select-Object -First 1
-
-function Abrir-Aba([int]$indice) {
-  $r = [SigTela]::Ret($pagina.Handle)
-  [SigTela]::Clicar($r.L + 80 + 152 * $indice, $r.T + 8)
-  Start-Sleep -Milliseconds 250
-}
 
 # Trava: só preenche um cadastro NOVO e em branco (depois de "Inserir"). Com um cliente carregado na tela, para:
 # o robô nunca altera cliente existente.
@@ -219,6 +368,8 @@ if ($docNaTela -or $razaoNaTela) {
 if (-not [SigTela]::Ativar($janela)) { Sair-ComErro 'Não consegui trazer o SIG para a frente. Deixe a tela desbloqueada e o SIG visível.' }
 
 $resultado = @()
+$limiteCaixa = 18  # pontos escuros dentro do quadrado: ~9 desmarcada (borda), ~29 marcada (lido em 14/12/2026)
+try {
 foreach ($i in $itens) {
   $c = $mapa.campos | Where-Object { $_.campo -eq $i.campo } | Select-Object -First 1
   if (-not $c) { $resultado += [ordered]@{ campo = $i.campo; ok = $false; erro = 'campo fora do mapa' }; continue }
@@ -228,6 +379,14 @@ foreach ($i in $itens) {
   if (-not $ctl) { $resultado += [ordered]@{ campo = $i.campo; ok = $false; erro = 'campo não achado na tela' }; continue }
   if (-not [SigTela]::Visivel($ctl.Handle)) { $resultado += [ordered]@{ campo = $i.campo; ok = $false; erro = 'campo não ficou visível (aba?)' }; continue }
   if (-not [SigTela]::Habilitado($ctl.Handle)) { $resultado += [ordered]@{ campo = $i.campo; ok = $false; erro = 'campo bloqueado (o SIG está em modo de inclusão?)' }; continue }
+
+  # Caixa de marcar: só clica se estiver desmarcada, e confere pela imagem depois.
+  if ($c.modo -eq 'caixa') {
+    if ((Caixa-Marcada $ctl) -le $limiteCaixa) { [SigTela]::ClicarNo($ctl.Handle); Start-Sleep -Milliseconds 250 }
+    $marcada = (Caixa-Marcada $ctl) -gt $limiteCaixa
+    $resultado += [ordered]@{ campo = $i.campo; ok = $marcada; enviado = 'marcada'; lido = $(if ($marcada) { 'marcada' } else { 'desmarcada' }) }
+    continue
+  }
 
   [SigTela]::ClicarNo($ctl.Handle)
   [SigTela]::Tecla(0x41, $true, $false)   # Ctrl+A
@@ -241,5 +400,10 @@ foreach ($i in $itens) {
   # Se o SIG abriu uma mensagem (janela da frente mudou), para tudo: a pessoa resolve.
   $lido = [SigTela]::Texto($ctl.Handle)
   $resultado += [ordered]@{ campo = $i.campo; ok = $true; enviado = [string]$i.valor; lido = $lido }
+}
+} catch {
+  # O SIG saiu da frente (ou outra falha): para no meio e devolve o que já foi feito.
+  [ordered]@{ preenchidos = $resultado; erro = $_.Exception.Message } | ConvertTo-Json -Depth 4
+  exit 1
 }
 [ordered]@{ preenchidos = $resultado } | ConvertTo-Json -Depth 4

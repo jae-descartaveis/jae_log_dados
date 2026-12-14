@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
+import { TIPO_SAIDA_PADRAO } from '../../src/lib/clientes/opcoesSig';
 import { codigosDoEndereco, normal as semAcento, tabelaEnderecos, type CodigosEndereco } from './robo-sig/enderecos';
 
 type Linha = Record<string, unknown>;
@@ -67,15 +68,26 @@ function montarPlano(s: Linha, parecer: string, end: CodigosEndereco): { plano: 
     { campo: 'pessoa_contato', valor: txt(s.contato).toUpperCase() },
     { campo: 'fone1', valor: txt(s.telefone) },
     { campo: 'fone2', valor: txt(s.whatsapp) },
+    // Ficha Financeira: valores da aprovação (migração 0060); as caixas que o cadastro deixa marcadas, marcadas.
     { campo: 'limite_credito', valor: limite },
+    { campo: 'caixa_limite', valor: 'marcada' },
+    { campo: 'modo_cobranca', valor: txt(s.sig_modo_cobranca) },
+    { campo: 'caixa_modo_cobranca', valor: 'marcada' },
+    { campo: 'prazo_pagamento', valor: txt(s.sig_prazo_pagamento) },
+    { campo: 'vendedor', valor: s.sig_vendedor ? String(s.sig_vendedor) : '' },
+    // Aba Vendas: tipo de saída padrão sempre 512; caixa da tabela de preços marcada.
+    { campo: 'tipo_saida', valor: TIPO_SAIDA_PADRAO },
+    { campo: 'caixa_tabela_precos', valor: 'marcada' },
     { campo: 'observacoes', valor: observacao },
   ];
   // Regras que ainda dependem de definição do cadastro (docs/clientes/ROBO_SIG.md, "Campos em aberto").
   const pendentes = [
     ...(end.cidadeCodigo ? [] : ['Cidade: pela lupa (código não achado no SIG)']),
     ...(end.bairroCodigo ? [] : ['Bairro: pela lupa (código não achado no SIG)']),
-    'Vendedor (código do SIG)',
-    `Roteiro${end.roteiro ? ` (sugestão pelos vizinhos: ${end.roteiro})` : ''}, modo de cobrança, prazo de pagamento, vencimento do limite, grau de risco, Parâmetros`,
+    ...(txt(s.sig_modo_cobranca) ? [] : ['Modo de cobrança (aprovada antes da migração 0060)']),
+    ...(txt(s.sig_prazo_pagamento) ? [] : ['Prazo de pagamento (aprovada antes da migração 0060)']),
+    ...(s.sig_vendedor ? [] : ['Vendedor (código do SIG)']),
+    `Roteiro${end.roteiro ? ` (sugestão pelos vizinhos: ${end.roteiro})` : ''}, vencimento do limite, grau de risco, Parâmetros`,
   ];
   return { plano: todos.filter((i) => i.valor), pendentes };
 }

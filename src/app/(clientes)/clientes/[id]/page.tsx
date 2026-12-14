@@ -3,6 +3,7 @@ import { DetalheSolicitacao } from '@/components/clientes/DetalheSolicitacao';
 import { Topo } from '@/components/comum/Topo';
 import { conferirNoSig } from '@/lib/clientes/baixaSig';
 import { carregarBase, carregarDetalhe } from '@/lib/clientes/banco';
+import { vendedoresSig } from '@/lib/clientes/consultas';
 import { codigo, perfilDe } from '@/lib/clientes/tipos';
 import { usuarioClientes } from '@/lib/supabase/servidor';
 
@@ -29,6 +30,9 @@ export default async function PaginaSolicitacao({
   const sig = d.solicitacao.etapa === 'aprovada' ? ((await conferirNoSig([d.solicitacao])).get(d.solicitacao.id) ?? null) : null;
   if (sig?.marcada) d = (await carregarDetalhe(id, base.pessoas)) ?? d;
   const sol = d.solicitacao;
+  // Quem aprova escolhe o vendedor do SIG: a lista vem do SIG (se não responder, o código é digitado).
+  const aprovavel = ['recebida', 'em_analise', 'aguardando_documentos'].includes(sol.etapa);
+  const vendedores = aprovavel && perfilDe(usuario.papel) === 'cadastro' ? await vendedoresSig() : [];
   const falhou = Number(q.falhou) || 0;
   const aviso = falhou
     ? { tipo: 'erro' as const, texto: `Solicitação ${codigo(sol.numero)} criada, mas ${falhou} arquivo(s) não foram enviados. Anexe de novo em Documentos. ${(q.erro ?? '').slice(0, 300)}` }
@@ -50,6 +54,7 @@ export default async function PaginaSolicitacao({
         docsDaLista={base.documentos.filter((x) => x.tipo === sol.tipo && x.ativo).map((x) => x.nome)}
         aviso={aviso}
         sig={sig && !sig.marcada ? { existente: sig.existente, erro: sig.erro } : null}
+        vendedores={vendedores}
       />
     </>
   );

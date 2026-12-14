@@ -70,7 +70,7 @@ Cada ação é uma função do banco. Todas gravam uma linha no histórico; as m
 | `cli_marcar_documento(id, nome, estado)` | cadastro | Menos `recusada` e `cadastrada_sig` | Define a situação do documento | - |
 | `cli_pedir_documentos(id, texto, novos[])` | cadastro | Em aberto | Vai para `aguardando_documentos`; grava a pendência. `novos` (opcional, 0058): documentos incluídos na hora como Falta; com eles o texto pode ficar em branco e a pendência vira "Enviar: ..." | Vendedor |
 | `cli_responder_pendencia(id, texto)` | vendedor dono | `aguardando_documentos` | Volta para `em_analise` (ou `recebida`, se não havia responsável) | Responsável (ou cadastro) |
-| `cli_aprovar(id, limite, condicao, parecer)` | cadastro | Em aberto | Vai para `aprovada`; grava limite, condição e parecer interno | Vendedor |
+| `cli_aprovar(id, limite, condicao, parecer, modo, prazo, vendedor)` | cadastro | Em aberto | Vai para `aprovada`; grava limite, condição, parecer interno e, para o SIG (0060), modo de cobrança, prazo de pagamento e código do vendedor (obrigatórios) | Vendedor |
 | `cli_recusar(id, motivo)` | cadastro | Em aberto | Vai para `recusada`; motivo obrigatório | Vendedor |
 | `cli_marcar_cadastrado(id, codigo_sig)` | cadastro | `aprovada` | Vai para `cadastrada_sig`; código do cliente obrigatório | Vendedor |
 | `cli_reabrir(id, motivo)` | cadastro | `aprovada` ou `recusada` | Volta para `em_analise`; apaga a decisão anterior | - |
@@ -79,6 +79,7 @@ Cada ação é uma função do banco. Todas gravam uma linha no histórico; as m
 Regras transversais:
 - Quem praticou a ação não recebe e-mail da própria ação.
 - Aprovar aceita limite **0** (venda só à vista).
+- Aprovar pede também o que o SIG exige na Ficha Financeira (14/12, migração 0060): **modo de cobrança** e **prazo de pagamento** (listas lidas da tela do SIG, em `src/lib/clientes/opcoesSig.ts`) e **código do vendedor no SIG** (lista de vendedores do SIG; se o SIG não responder, digita o código). Só o perfil Cadastro preenche. Vão para a Ficha para o SIG e para o robô.
 - O **parecer interno** fica em tabela separada (`cli_pareceres`) e o vendedor nunca o recebe. O vendedor vê limite, condição e, na recusa, o motivo.
 - Erro de regra volta do banco com mensagem em português, mostrada na tela.
 

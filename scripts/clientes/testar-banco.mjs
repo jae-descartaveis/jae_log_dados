@@ -1,4 +1,4 @@
-// Testes do banco do Cadastro de Clientes (migrações 0054, 0058 e 0059) num Postgres em memória (PGlite), sem tocar no Supabase.
+// Testes do banco do Cadastro de Clientes (migrações 0054, 0058, 0059 e 0060) num Postgres em memória (PGlite), sem tocar no Supabase.
 // Imita só o necessário: papéis anon/authenticated, auth.users, auth.uid(), a tabela perfis do portal e o esquema storage.
 //
 //   npm install --no-save @electric-sql/pglite
@@ -38,6 +38,7 @@ await db.exec(`
 await db.exec(migracao('0054_clientes.sql'));
 await db.exec(migracao('0058_clientes_documentos_adicionais.sql'));
 await db.exec(migracao('0059_clientes_dados_sig.sql'));
+await db.exec(migracao('0060_clientes_aprovacao_sig.sql'));
 
 const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
 const CARLA = '00000000-0000-4000-8000-00000000000c', DIR = '00000000-0000-4000-8000-00000000000d';
@@ -176,10 +177,16 @@ igual((await admin('select destinatarios from cli_avisos'))[0].destinatarios.joi
 igual((await rpc(CARLA, 'marcar_cadastrado', S1, '123')).ok, false, 'não lança no SIG antes de aprovar');
 igual((await rpc(CARLA, 'aprovar', S1, null)).ok, false, 'aprovar exige limite');
 igual((await rpc(CARLA, 'aprovar', S1, -1)).ok, false, 'limite negativo barra');
-igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', 'Serasa ok.')).ok, true, 'aprovar');
+igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', 'Serasa ok.')).ok, false, 'aprovar exige os campos do SIG');
+igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', '', 'BLT', '', 242)).ok, false, 'aprovar exige o prazo do SIG');
+igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', '', 'BLT', '021', null)).ok, false, 'aprovar exige o vendedor do SIG');
+igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', '', 'BOLETO', '021', 242)).ok, false, 'modo de cobrança é o código (até 4)');
+igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', 'Serasa ok.', 'blt', '021', 242)).ok, true, 'aprovar');
 s = await sol(ANA, S1);
 igual(s.etapa, 'aprovada', 'etapa aprovada');
 igual(Number(s.limite_aprovado), 3000, 'vendedor vê o limite aprovado');
+igual(s.sig_modo_cobranca + '|' + s.sig_prazo_pagamento + '|' + s.sig_vendedor, 'BLT|021|242', 'campos do SIG gravados (modo em maiúsculas)');
+igual((await admin(`select detalhe from cli_historico where solicitacao_id = $1 and evento = 'Aprovada'`, [S1]))[0]?.detalhe.includes('cobrança BLT, prazo 021, vendedor 242'), true, 'histórico mostra os campos do SIG');
 igual(await conta(ANA, 'cli_pareceres'), 0, 'vendedor não vê o parecer interno');
 igual(await conta(CARLA, 'cli_pareceres'), 1, 'cadastro vê o parecer');
 igual(await conta(DIR, 'cli_pareceres'), 1, 'consulta vê o parecer');
@@ -263,7 +270,7 @@ igual(String(s.fundacao).slice(0, 4) === '2016' || (s.fundacao instanceof Date &
 igual(s.situacao_receita, 'ATIVA', 'situação na Receita');
 igual((await como(ANA, `select public._cli_marcar_cadastrado_auto($1, '31077')`, [S8])).ok, false, 'navegador não chama a baixa automática');
 igual((await admin(`select public._cli_marcar_cadastrado_auto($1, '31077') r`, [S8]))[0].r, false, 'baixa automática só depois de aprovada');
-await rpc(CARLA, 'aprovar', S8, 2000, '28 dias', '');
+await rpc(CARLA, 'aprovar', S8, 2000, '28 dias', '', 'DEP', '028', 242);
 await admin('delete from cli_avisos');
 igual((await admin(`select public._cli_marcar_cadastrado_auto($1, '31077') r`, [S8]))[0].r, true, 'servidor marca cadastrada no SIG');
 s = await sol(ANA, S8);

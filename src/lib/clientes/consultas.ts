@@ -124,3 +124,29 @@ export async function clienteNoSig(doc: string, sessao?: SessaoSig): Promise<Cli
 export function comLimite<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('O SIG2000 demorou para responder.')), ms))]);
 }
+
+export interface VendedorSig {
+  codigo: number;
+  nome: string;
+}
+
+// A lista de vendedores do SIG muda pouco: guarda por 6 h na memória do servidor.
+let vendedoresCache: { em: number; lista: VendedorSig[] } | null = null;
+
+/** Vendedores do SIG (VEN_COD e nome), para o código do vendedor na aprovação. Lista vazia se o SIG não responder. */
+export async function vendedoresSig(ms = 6000): Promise<VendedorSig[]> {
+  if (vendedoresCache && Date.now() - vendedoresCache.em < 6 * 3600_000) return vendedoresCache.lista;
+  if (!sigConfigurado()) return [];
+  try {
+    const sig = await comLimite(sessaoSig(), ms);
+    const linhas = await comLimite(sig.consultar('clientes_vendedores'), ms);
+    const lista = linhas
+      .map((l) => ({ codigo: Number(l.VEN_COD), nome: String(l.VEN_NOME ?? '').trim() }))
+      .filter((v) => Number.isInteger(v.codigo) && v.codigo > 0)
+      .sort((a, b) => a.codigo - b.codigo);
+    if (lista.length) vendedoresCache = { em: Date.now(), lista };
+    return lista;
+  } catch {
+    return [];
+  }
+}

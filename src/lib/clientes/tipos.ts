@@ -84,6 +84,10 @@ export interface Solicitacao {
   pendencia: string;
   limiteAprovado: number | null;
   condicaoAprovada: string;
+  /** Ficha Financeira do SIG, definidos na aprovação (migração 0060). */
+  sigModoCobranca: string;
+  sigPrazoPagamento: string;
+  sigVendedor: number | null;
   motivoRecusa: string;
   decididaEm: string | null;
   decididaPor: string;

@@ -7,7 +7,8 @@ import { useState, useTransition } from 'react';
 import { abrirArquivo, executarAcao, type TipoAcao } from '@/app/(clientes)/clientes/acoes';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
-import type { ClienteSig } from '@/lib/clientes/consultas';
+import type { ClienteSig, VendedorSig } from '@/lib/clientes/consultas';
+import { MODOS_COBRANCA, PRAZOS_PAGAMENTO, TIPO_SAIDA_PADRAO, descricaoModo, descricaoPrazo, rotuloOpcao } from '@/lib/clientes/opcoesSig';
 import { enviarArquivos } from '@/lib/clientes/enviarArquivos';
 import {
   EXTENSOES,
@@ -34,6 +35,8 @@ import {
   type Solicitacao,
 } from '@/lib/clientes/tipos';
 import s from './clientes.module.css';
+
+const comDescricao = (rot: string, desc: string) => (desc ? `${rot} (${desc})` : rot);
 
 const ACEITOS = EXTENSOES.map((e) => `.${e}`).join(',');
 const ESTADOS: EstadoDocumento[] = ['falta', 'recebido', 'ok', 'na'];
@@ -73,6 +76,7 @@ export function DetalheSolicitacao({
   docsDaLista,
   aviso,
   sig,
+  vendedores = [],
 }: {
   sol: Solicitacao;
   perfil: Perfil;
@@ -87,6 +91,8 @@ export function DetalheSolicitacao({
   aviso: { tipo: 'ok' | 'erro'; texto: string } | null;
   /** Busca do CNPJ/CPF no SIG feita ao abrir a página (só para aprovada). */
   sig: { existente: ClienteSig | null; erro: string } | null;
+  /** Vendedores do SIG para a aprovação (vazio: o código é digitado). */
+  vendedores?: VendedorSig[];
 }) {
   const cad = perfil === 'cadastro';
   const vend = perfil === 'vendedor';
@@ -133,6 +139,7 @@ export function DetalheSolicitacao({
               Limite de crédito aprovado: {moeda(sol.limiteAprovado)}
               {sol.limiteAprovado === 0 ? ' (venda só à vista)' : ''}
               {sol.condicaoAprovada ? ` · ${sol.condicaoAprovada}` : ''}
+              {sol.sigModoCobranca ? ` · SIG: cobrança ${sol.sigModoCobranca}, prazo ${sol.sigPrazoPagamento}, vendedor ${sol.sigVendedor ?? ''}` : ''}
             </b>
             {sol.etapa === 'cadastrada_sig'
               ? `Cliente no SIG com o código ${sol.codigoSig}, liberado para pedido.${sol.cadastroAutomatico ? ' Encontrado automaticamente pelo CNPJ/CPF.' : ''}`
@@ -150,7 +157,7 @@ export function DetalheSolicitacao({
       <div className={s.colunas}>
         <div className={s.pilha}>
           {sol.etapa === 'aprovada' && sig && !vend && <SituacaoSig sig={sig} />}
-          <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} codigoSugerido={sig?.existente?.codigo ?? ''} />
+          <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} codigoSugerido={sig?.existente?.codigo ?? ''} vendedores={vendedores} />
           {cad && sol.etapa !== 'recusada' && <FichaSig sol={sol} />}
           <Documentos sol={sol} cad={cad} vend={vend} aberta={aberta} podeAbrir={!vend} nomes={nomes} adicionais={adicionais} estados={estados} arquivos={arquivos} />
           <section className={s.bloco}>
@@ -205,6 +212,7 @@ function Acoes({
   euId,
   naoConferidos,
   codigoSugerido,
+  vendedores,
 }: {
   sol: Solicitacao;
   cad: boolean;
@@ -213,6 +221,7 @@ function Acoes({
   euId: string;
   naoConferidos: number;
   codigoSugerido: string;
+  vendedores: VendedorSig[];
 }) {
   const { rodar, ocupado } = useAcao(sol.id);
   const [form, setForm] = useState<Form>(null);
@@ -287,6 +296,7 @@ function Acoes({
           sol={sol}
           naoConferidos={naoConferidos}
           codigoSugerido={codigoSugerido}
+          vendedores={vendedores}
           ocupado={ocupado}
           erro={erro}
           setErro={setErro}
@@ -311,6 +321,7 @@ function FormAcao({
   sol,
   naoConferidos,
   codigoSugerido,
+  vendedores,
   ocupado,
   erro,
   setErro,
@@ -321,6 +332,7 @@ function FormAcao({
   sol: Solicitacao;
   naoConferidos: number;
   codigoSugerido: string;
+  vendedores: VendedorSig[];
   ocupado: boolean;
   erro: string;
   setErro: (e: string) => void;
@@ -334,7 +346,11 @@ function FormAcao({
     if (form === 'aprovar') {
       const limite = lerMoeda(v('limite'));
       if (limite === null || Number.isNaN(limite)) return setErro('Informe o limite aprovado (use 0,00 para venda só à vista).');
-      return executar({ tipo: 'aprovar', limite, condicao: v('condicao'), parecer: v('parecer') });
+      if (!v('modo')) return setErro('Escolha o modo de cobrança do SIG.');
+      if (!v('prazo')) return setErro('Escolha o prazo de pagamento do SIG.');
+      const vendedor = Number(v('vendedor').trim().match(/^\d{1,5}/)?.[0] ?? '');
+      if (!vendedor) return setErro('Informe o código do vendedor no SIG.');
+      return executar({ tipo: 'aprovar', limite, condicao: v('condicao'), parecer: v('parecer'), modo: v('modo'), prazo: v('prazo'), vendedor });
     }
     if (form === 'cadastrado') return executar({ tipo: 'cadastrado', codigoSig: v('codigo') });
     if (form === 'pedir') {
@@ -365,6 +381,53 @@ function FormAcao({
             <label className={s.campo}>
               Condição de pagamento aprovada
               <input name="condicao" defaultValue={sol.condicaoSolicitada} maxLength={80} placeholder="Ex.: 28 dias, boleto" />
+            </label>
+          </div>
+          <strong className={s.sub}>Ficha Financeira do SIG</strong>
+          <div className={s.grade2}>
+            <label className={s.campo}>
+              Modo de cobrança
+              <select name="modo" defaultValue={sol.sigModoCobranca}>
+                <option value="">Escolha</option>
+                {MODOS_COBRANCA.map((o) => (
+                  <option key={o.codigo} value={o.codigo}>
+                    {rotuloOpcao(o.codigo, o.descricao)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={s.campo}>
+              Prazo de pagamento
+              <select name="prazo" defaultValue={sol.sigPrazoPagamento}>
+                <option value="">Escolha</option>
+                {PRAZOS_PAGAMENTO.map((o, i) => (
+                  <option key={o.codigo + i} value={o.codigo}>
+                    {rotuloOpcao(o.codigo, o.descricao)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={s.campo}>
+              <span>
+                Código do vendedor no SIG{' '}
+                <span className={s.opc}>{vendedores.length ? '(digite o código ou o nome)' : '(o SIG não respondeu; digite o código)'}</span>
+              </span>
+              <input
+                name="vendedor"
+                list="vendedores-sig"
+                inputMode="numeric"
+                maxLength={60}
+                className="mono"
+                defaultValue={sol.sigVendedor ?? ''}
+                placeholder="Ex.: 242"
+              />
+              <datalist id="vendedores-sig">
+                {vendedores.map((x) => (
+                  <option key={x.codigo} value={String(x.codigo)}>
+                    {x.nome}
+                  </option>
+                ))}
+              </datalist>
             </label>
           </div>
           <label className={s.campo}>
@@ -456,9 +519,16 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
       titulo: 'Aba Ficha Financeira',
       campos: [
         ['Limite crédito', sol.limiteAprovado === null ? '' : sol.limiteAprovado.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })],
-        ['Prazo / condição', sol.condicaoAprovada],
-        ['Vendedor', sol.vendedor],
+        // Copia só o código, que é o que se digita no SIG; a descrição vai no rótulo.
+        [comDescricao('Modo de cobrança', descricaoModo(sol.sigModoCobranca)), sol.sigModoCobranca],
+        [comDescricao('Prazo de pagamento', descricaoPrazo(sol.sigPrazoPagamento)), sol.sigPrazoPagamento],
+        ['Vendedor (código)', sol.sigVendedor === null ? '' : String(sol.sigVendedor)],
+        ['Condição aprovada', sol.condicaoAprovada],
       ],
+    },
+    {
+      titulo: 'Aba Vendas',
+      campos: [['Tipo de saída padrão', TIPO_SAIDA_PADRAO]],
     },
   ];
   async function copiar(rot: string, val: string) {
