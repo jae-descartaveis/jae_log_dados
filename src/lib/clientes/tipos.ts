@@ -91,7 +91,29 @@ export interface Solicitacao {
   cadastradaEm: string | null;
   criadaEm: string;
   atualizadaEm: string;
+  // Campos da tela Clientes 1/11 do SIG (migração 0059). Vazios nas solicitações abertas antes.
+  fundacao: string; // AAAA-MM-DD
+  inscricaoEstadual: string;
+  inscricaoMunicipal: string;
+  emailNfe: string;
+  cep: string;
+  logradouro: string;
+  enderecoNumero: string;
+  complemento: string;
+  bairro: string;
+  uf: string;
+  whatsapp: string;
+  cnae: string;
+  situacaoReceita: string;
+  cadastroAutomatico: boolean;
 }
+
+/** "Rio de Janeiro/RJ". As solicitações antigas guardavam cidade e estado juntos em `cidade`. */
+export const cidadeUf = (x: Pick<Solicitacao, 'cidade' | 'uf'>) => (x.uf && !x.cidade.includes('/') ? `${x.cidade}/${x.uf}` : x.cidade);
+/** "20961100" → "20961-100". */
+export const fmtCep = (c: string) => (c.length === 8 ? `${c.slice(0, 5)}-${c.slice(5)}` : c);
+/** "2016-09-22" → "22/09/2016". */
+export const dataCurta = (d: string) => (/^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : d);
 
 export interface Arquivo {
   id: string;

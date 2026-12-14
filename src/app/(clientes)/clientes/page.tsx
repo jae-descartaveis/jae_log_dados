@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { ListaSolicitacoes } from '@/components/clientes/ListaSolicitacoes';
 import { Topo } from '@/components/comum/Topo';
+import { conferirNoSig } from '@/lib/clientes/baixaSig';
 import { carregarBase, listarSolicitacoes } from '@/lib/clientes/banco';
 import { perfilDe } from '@/lib/clientes/tipos';
 import { usuarioClientes } from '@/lib/supabase/servidor';
@@ -13,7 +14,12 @@ export default async function PaginaClientes({ searchParams }: { searchParams: P
   if (!usuario) redirect('/inicio');
   const { filtro, msg } = await searchParams;
   const base = await carregarBase();
-  const lista = await listarSolicitacoes(base.pessoas);
+  let lista = await listarSolicitacoes(base.pessoas);
+  // Cadastro e consulta: as aprovadas que já entraram no SIG passam sozinhas para "Cadastrada no SIG" (0059).
+  if (perfilDe(usuario.papel) !== 'vendedor') {
+    const r = await conferirNoSig(lista);
+    if ([...r.values()].some((x) => x.marcada)) lista = await listarSolicitacoes(base.pessoas);
+  }
   return (
     <>
       <Topo usuario={usuario} ativo="cliSolicitacoes" sistema="clientes" />

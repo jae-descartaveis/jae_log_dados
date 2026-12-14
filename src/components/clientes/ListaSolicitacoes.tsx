@@ -4,7 +4,7 @@ import { Add, Search } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { ABERTAS, NOME_ETAPA, codigo, fmtDoc, haQuanto, moeda, parada, type Etapa, type Perfil, type Solicitacao } from '@/lib/clientes/tipos';
+import { ABERTAS, NOME_ETAPA, cidadeUf, codigo, fmtDoc, haQuanto, moeda, parada, type Etapa, type Perfil, type Solicitacao } from '@/lib/clientes/tipos';
 import s from './clientes.module.css';
 
 type Filtro = 'abertas' | Etapa | 'todas';
@@ -130,7 +130,7 @@ export function ListaSolicitacoes({
                       <Link href={`/clientes/${x.id}`} className={s.razao} onClick={(e) => e.stopPropagation()}>
                         {x.razao}
                       </Link>
-                      <div className={s.fraco}>{[x.fantasia, x.cidade].filter(Boolean).join(' · ')}</div>
+                      <div className={s.fraco}>{[x.fantasia, cidadeUf(x)].filter(Boolean).join(' · ')}</div>
                     </td>
                     <td className={s.mono} data-rotulo={x.tipo === 'PF' ? 'CPF' : 'CNPJ'}>
                       {fmtDoc(x.doc)}

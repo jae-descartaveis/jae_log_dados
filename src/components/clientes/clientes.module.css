@@ -710,3 +710,63 @@ textarea.texto {
   gap: 8px;
   margin-top: 10px;
 }
+
+/* Campo com botão ao lado (CNPJ + Buscar na Receita, CEP + Buscar CEP). */
+.comBotao {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.comBotao input {
+  flex: 1;
+  min-width: 0;
+}
+.comBotao button {
+  white-space: nowrap;
+}
+
+/* Ficha para o SIG: campos na ordem da tela Clientes 1/11, cada um com botão de copiar. */
+.ficha {
+  display: grid;
+  grid-template-columns: minmax(130px, auto) 1fr auto;
+  gap: 2px 12px;
+  align-items: center;
+  font-size: 13px;
+}
+.ficha dt {
+  color: var(--texto-sec);
+  font-size: 12px;
+}
+.ficha dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.fichaGrupo {
+  grid-column: 1 / -1;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--borda);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-sec);
+}
+.fichaGrupo:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.copiar {
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--texto);
+}
+.copiar[data-feito='1'] {
+  border-color: var(--jae-teal);
+  color: var(--teal-700);
+}

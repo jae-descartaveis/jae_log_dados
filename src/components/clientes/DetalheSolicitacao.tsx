@@ -7,6 +7,7 @@ import { useState, useTransition } from 'react';
 import { abrirArquivo, executarAcao, type TipoAcao } from '@/app/(clientes)/clientes/acoes';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
+import type { ClienteSig } from '@/lib/clientes/consultas';
 import { enviarArquivos } from '@/lib/clientes/enviarArquivos';
 import {
   EXTENSOES,
@@ -14,8 +15,11 @@ import {
   NOME_ETAPA,
   NOME_PERFIL,
   OUTROS,
+  cidadeUf,
   codigo,
+  dataCurta,
   dataHora,
+  fmtCep,
   emAberto,
   fmtDoc,
   lerMoeda,
@@ -68,6 +72,7 @@ export function DetalheSolicitacao({
   adicionais,
   docsDaLista,
   aviso,
+  sig,
 }: {
   sol: Solicitacao;
   perfil: Perfil;
@@ -80,6 +85,8 @@ export function DetalheSolicitacao({
   /** Documentos ativos da lista exigida para o tipo do cliente. */
   docsDaLista: string[];
   aviso: { tipo: 'ok' | 'erro'; texto: string } | null;
+  /** Busca do CNPJ/CPF no SIG feita ao abrir a página (só para aprovada). */
+  sig: { existente: ClienteSig | null; erro: string } | null;
 }) {
   const cad = perfil === 'cadastro';
   const vend = perfil === 'vendedor';
@@ -107,7 +114,7 @@ export function DetalheSolicitacao({
             <h1 className={s.nomeCliente}>{sol.razao}</h1>
             <div className={s.sub}>
               <span className="mono">{fmtDoc(sol.doc)}</span>
-              {sol.fantasia ? ` · ${sol.fantasia}` : ''} · {sol.cidade}
+              {sol.fantasia ? ` · ${sol.fantasia}` : ''} · {cidadeUf(sol)}
             </div>
           </div>
           <span className={s.etapa} data-etapa={sol.etapa}>
@@ -127,7 +134,9 @@ export function DetalheSolicitacao({
               {sol.limiteAprovado === 0 ? ' (venda só à vista)' : ''}
               {sol.condicaoAprovada ? ` · ${sol.condicaoAprovada}` : ''}
             </b>
-            {sol.etapa === 'cadastrada_sig' ? `Cliente no SIG com o código ${sol.codigoSig}, liberado para pedido.` : 'Aguardando o lançamento do cliente no SIG.'}
+            {sol.etapa === 'cadastrada_sig'
+              ? `Cliente no SIG com o código ${sol.codigoSig}, liberado para pedido.${sol.cadastroAutomatico ? ' Encontrado automaticamente pelo CNPJ/CPF.' : ''}`
+              : 'Aguardando o lançamento do cliente no SIG. Assim que ele for salvo no SIG, esta solicitação passa sozinha para Cadastrada no SIG.'}
           </div>
         )}
         {sol.etapa === 'recusada' && (
@@ -140,7 +149,9 @@ export function DetalheSolicitacao({
 
       <div className={s.colunas}>
         <div className={s.pilha}>
-          <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} />
+          {sol.etapa === 'aprovada' && sig && !vend && <SituacaoSig sig={sig} />}
+          <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} codigoSugerido={sig?.existente?.codigo ?? ''} />
+          {cad && sol.etapa !== 'recusada' && <FichaSig sol={sol} />}
           <Documentos sol={sol} cad={cad} vend={vend} aberta={aberta} podeAbrir={!vend} nomes={nomes} adicionais={adicionais} estados={estados} arquivos={arquivos} />
           <section className={s.bloco}>
             <h2 className={s.blocoTitulo}>Dados da solicitação</h2>
@@ -155,6 +166,14 @@ export function DetalheSolicitacao({
               <Dado rot="Contato" val={sol.contato} />
               <Dado rot="Telefone" val={sol.telefone} />
               <Dado rot="E-mail do cliente" val={sol.emailCliente} />
+              <Dado rot="E-mail para a NF-e" val={sol.emailNfe} />
+              <Dado rot="WhatsApp" val={sol.whatsapp} />
+              <Dado rot={sol.tipo === 'PF' ? 'Nascimento' : 'Fundação'} val={dataCurta(sol.fundacao)} />
+              <Dado rot="Inscrição estadual" val={sol.inscricaoEstadual} />
+              <Dado rot="Inscrição municipal" val={sol.inscricaoMunicipal} />
+              <Dado rot="Endereço" val={[[sol.logradouro, sol.enderecoNumero].filter(Boolean).join(', '), sol.complemento, sol.bairro, cidadeUf(sol), fmtCep(sol.cep)].filter(Boolean).join(' · ')} cheio />
+              <Dado rot="Atividade (Receita)" val={sol.cnae} cheio />
+              <Dado rot="Situação na Receita" val={sol.situacaoReceita} />
               <Dado rot="Decidida em" val={sol.decididaEm ? `${dataHora(sol.decididaEm)} por ${sol.decididaPor}` : ''} />
               <Dado rot="Cadastrada no SIG em" val={sol.cadastradaEm ? dataHora(sol.cadastradaEm) : ''} />
               <Dado rot="Observações do vendedor" val={sol.observacoes} cheio />
@@ -178,7 +197,23 @@ function Dado({ rot, val, cheio }: { rot: string; val: string; cheio?: boolean }
   );
 }
 
-function Acoes({ sol, cad, vend, aberta, euId, naoConferidos }: { sol: Solicitacao; cad: boolean; vend: boolean; aberta: boolean; euId: string; naoConferidos: number }) {
+function Acoes({
+  sol,
+  cad,
+  vend,
+  aberta,
+  euId,
+  naoConferidos,
+  codigoSugerido,
+}: {
+  sol: Solicitacao;
+  cad: boolean;
+  vend: boolean;
+  aberta: boolean;
+  euId: string;
+  naoConferidos: number;
+  codigoSugerido: string;
+}) {
   const { rodar, ocupado } = useAcao(sol.id);
   const [form, setForm] = useState<Form>(null);
   const [erro, setErro] = useState('');
@@ -251,6 +286,7 @@ function Acoes({ sol, cad, vend, aberta, euId, naoConferidos }: { sol: Solicitac
           form={form}
           sol={sol}
           naoConferidos={naoConferidos}
+          codigoSugerido={codigoSugerido}
           ocupado={ocupado}
           erro={erro}
           setErro={setErro}
@@ -274,6 +310,7 @@ function FormAcao({
   form,
   sol,
   naoConferidos,
+  codigoSugerido,
   ocupado,
   erro,
   setErro,
@@ -283,6 +320,7 @@ function FormAcao({
   form: Exclude<Form, null>;
   sol: Solicitacao;
   naoConferidos: number;
+  codigoSugerido: string;
   ocupado: boolean;
   erro: string;
   setErro: (e: string) => void;
@@ -339,7 +377,7 @@ function FormAcao({
       ) : form === 'cadastrado' ? (
         <label className={s.campo}>
           Código do cliente no SIG
-          <input name="codigo" inputMode="numeric" maxLength={20} placeholder="Ex.: 12345" autoFocus className="mono" />
+          <input name="codigo" inputMode="numeric" maxLength={20} placeholder="Ex.: 12345" autoFocus className="mono" defaultValue={codigoSugerido} />
         </label>
       ) : (
         <label className={s.campo}>
@@ -365,6 +403,100 @@ function FormAcao({
         </button>
       </div>
     </form>
+  );
+}
+
+function SituacaoSig({ sig }: { sig: { existente: ClienteSig | null; erro: string } }) {
+  if (sig.erro) return <div className={s.aviso}>Não deu para procurar o cliente no SIG agora ({sig.erro}). A busca se repete ao abrir a página de novo.</div>;
+  if (sig.existente)
+    return (
+      <div className={s.aviso}>
+        Este CNPJ/CPF já existe no SIG com o código <b>{sig.existente.codigo}</b> ({sig.existente.razao}), cadastrado em {dataCurta(sig.existente.cadastro)}, antes desta
+        solicitação. Se for o mesmo cliente, use &quot;Marcar como cadastrado no SIG&quot; com esse código (já vem preenchido).
+      </div>
+    );
+  return <div className={s.aviso}>Procurado no SIG agora: o cliente ainda não foi salvo lá. Use a Ficha para o SIG abaixo para copiar os dados.</div>;
+}
+
+/** Campos na ordem da tela Clientes 1/11 do SIG2000 (cabeçalho, aba Endereços, aba Ficha Financeira). */
+function FichaSig({ sol }: { sol: Solicitacao }) {
+  const [copiado, setCopiado] = useState('');
+  const pj = sol.tipo === 'PJ';
+  const grupos: { titulo: string; campos: [string, string][] }[] = [
+    {
+      titulo: 'Cadastro',
+      campos: [
+        [pj ? 'Fundação' : 'Nascimento', dataCurta(sol.fundacao)],
+        ['Razão social', sol.razao],
+        ['Nome fantasia', sol.fantasia],
+        ['Pessoa', pj ? 'Jurídica' : 'Física'],
+        [pj ? 'CNPJ' : 'CPF', fmtDoc(sol.doc)],
+        ['Inscrição estadual', sol.inscricaoEstadual],
+        ['Inscrição municipal', sol.inscricaoMunicipal],
+        ['E-mail', sol.emailCliente],
+        ['E-mail envio NF-e', sol.emailNfe || sol.emailCliente],
+      ],
+    },
+    {
+      titulo: 'Aba Endereços',
+      campos: [
+        ['CEP', fmtCep(sol.cep)],
+        ['Logradouro', sol.logradouro],
+        ['Número', sol.enderecoNumero],
+        ['Complemento', sol.complemento],
+        ['Bairro', sol.bairro],
+        ['Cidade', sol.uf ? sol.cidade : ''],
+        ['Estado', sol.uf],
+        ['Pessoa contato', sol.contato],
+        ['Telefone comercial', sol.telefone],
+        ['WhatsApp', sol.whatsapp],
+      ],
+    },
+    {
+      titulo: 'Aba Ficha Financeira',
+      campos: [
+        ['Limite crédito', sol.limiteAprovado === null ? '' : sol.limiteAprovado.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })],
+        ['Prazo / condição', sol.condicaoAprovada],
+        ['Vendedor', sol.vendedor],
+      ],
+    },
+  ];
+  async function copiar(rot: string, val: string) {
+    try {
+      await navigator.clipboard.writeText(val);
+      setCopiado(rot);
+      setTimeout(() => setCopiado((c) => (c === rot ? '' : c)), 1500);
+    } catch {
+      setCopiado('');
+    }
+  }
+  return (
+    <section className={s.bloco}>
+      <h2 className={s.blocoTitulo}>Ficha para o SIG (tela Clientes 1/11)</h2>
+      <p className={s.sub} style={{ marginBottom: 8 }}>
+        Na ordem da tela do SIG. Copie cada campo e cole lá. Campo vazio: a solicitação não trouxe; preencha no SIG.
+      </p>
+      <dl className={s.ficha}>
+        {grupos.map((g) => (
+          <div key={g.titulo} style={{ display: 'contents' }}>
+            <div className={s.fichaGrupo}>{g.titulo}</div>
+            {g.campos.map(([rot, val]) => (
+              <div key={rot} style={{ display: 'contents' }}>
+                <dt>{rot}</dt>
+                <dd>{val || '-'}</dd>
+                {val ? (
+                  <button type="button" className={s.copiar} data-feito={copiado === rot ? '1' : '0'} onClick={() => copiar(rot, val)}>
+                    {copiado === rot ? 'Copiado' : 'Copiar'}
+                  </button>
+                ) : (
+                  <span />
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

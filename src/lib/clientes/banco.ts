@@ -76,6 +76,20 @@ function montar(l: Linha, nomes: Map<string, string>): Solicitacao {
     cadastradaEm: l.cadastrada_em ? txt(l.cadastrada_em) : null,
     criadaEm: txt(l.criada_em),
     atualizadaEm: txt(l.atualizada_em),
+    fundacao: txt(l.fundacao).slice(0, 10),
+    inscricaoEstadual: txt(l.inscricao_estadual),
+    inscricaoMunicipal: txt(l.inscricao_municipal),
+    emailNfe: txt(l.email_nfe),
+    cep: txt(l.cep),
+    logradouro: txt(l.logradouro),
+    enderecoNumero: txt(l.endereco_numero),
+    complemento: txt(l.complemento),
+    bairro: txt(l.bairro),
+    uf: txt(l.uf),
+    whatsapp: txt(l.whatsapp),
+    cnae: txt(l.cnae),
+    situacaoReceita: txt(l.situacao_receita),
+    cadastroAutomatico: l.cadastro_automatico === true,
   };
 }
 

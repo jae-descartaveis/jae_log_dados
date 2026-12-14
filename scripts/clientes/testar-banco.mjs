@@ -1,4 +1,4 @@
-// Testes do banco do Cadastro de Clientes (migrações 0054 e 0058) num Postgres em memória (PGlite), sem tocar no Supabase.
+// Testes do banco do Cadastro de Clientes (migrações 0054, 0058 e 0059) num Postgres em memória (PGlite), sem tocar no Supabase.
 // Imita só o necessário: papéis anon/authenticated, auth.users, auth.uid(), a tabela perfis do portal e o esquema storage.
 //
 //   npm install --no-save @electric-sql/pglite
@@ -37,6 +37,7 @@ await db.exec(`
 `);
 await db.exec(migracao('0054_clientes.sql'));
 await db.exec(migracao('0058_clientes_documentos_adicionais.sql'));
+await db.exec(migracao('0059_clientes_dados_sig.sql'));
 
 const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
 const CARLA = '00000000-0000-4000-8000-00000000000c', DIR = '00000000-0000-4000-8000-00000000000d';
@@ -244,6 +245,34 @@ igual((await rpc(ANA, 'comentar', S7, 'Certidão sai amanhã.')).ok, true, 'vend
 igual((await rpc(ANA, 'responder_pendencia', S7, 'Anexei o balanço.')).ok, true, 'vendedor responde');
 igual((await pedir3(CARLA, S7, 'Balanço sem assinatura.', [])).ok, true, 'pedir só com texto continua valendo');
 igual((await sol(CARLA, S7)).pendencia, 'Balanço sem assinatura.', 'pendência só com o texto');
+
+// --- dados para o SIG e baixa automática (0059)
+const pSig = { ...base, doc: '26222465000180', fundacao: '2016-09-22', inscricao_estadual: '87.225.57-7', email_nfe: 'NFE@cliente.com', cep: '20961-100', logradouro: 'Rua do Engenho Novo', endereco_numero: '479', complemento: 'Loja B', bairro: 'Sampaio', uf: 'rj', whatsapp: '21 99325-8419', cnae: 'Lojas de variedades', situacao_receita: 'ativa' };
+ok(/CEP/.test((await criar(ANA, { ...pSig, cep: '123' })).erro), 'CEP inválido barra');
+ok(/fundação/.test((await criar(ANA, { ...pSig, fundacao: '2999-01-01' })).erro), 'fundação no futuro barra');
+ok(/NF-e/.test((await criar(ANA, { ...pSig, email_nfe: 'x' })).erro), 'e-mail da NF-e inválido barra');
+const r8 = await criar(ANA, pSig);
+igual(r8.ok, true, 'cria com os dados do SIG');
+const S8 = r8.linhas[0].id;
+s = await sol(ANA, S8);
+igual(s.cep, '20961100', 'CEP só com números');
+igual(s.uf, 'RJ', 'UF em maiúscula');
+igual(s.logradouro, 'RUA DO ENGENHO NOVO', 'endereço em maiúscula, como no SIG');
+igual(s.email_nfe, 'nfe@cliente.com', 'e-mail da NF-e em minúscula');
+igual(String(s.fundacao).slice(0, 4) === '2016' || (s.fundacao instanceof Date && s.fundacao.getFullYear() === 2016), true, 'data de fundação gravada');
+igual(s.situacao_receita, 'ATIVA', 'situação na Receita');
+igual((await como(ANA, `select public._cli_marcar_cadastrado_auto($1, '31077')`, [S8])).ok, false, 'navegador não chama a baixa automática');
+igual((await admin(`select public._cli_marcar_cadastrado_auto($1, '31077') r`, [S8]))[0].r, false, 'baixa automática só depois de aprovada');
+await rpc(CARLA, 'aprovar', S8, 2000, '28 dias', '');
+await admin('delete from cli_avisos');
+igual((await admin(`select public._cli_marcar_cadastrado_auto($1, '31077') r`, [S8]))[0].r, true, 'servidor marca cadastrada no SIG');
+s = await sol(ANA, S8);
+igual(s.etapa, 'cadastrada_sig', 'baixa automática muda a etapa');
+igual(s.codigo_sig, '31077', 'baixa automática grava o código');
+igual(s.cadastro_automatico, true, 'baixa marcada como automática');
+igual((await admin(`select autor_nome from cli_historico where solicitacao_id = $1 order by id desc limit 1`, [S8]))[0].autor_nome, 'Sistema (SIG2000)', 'histórico em nome do sistema');
+igual((await admin('select destinatarios from cli_avisos'))[0]?.destinatarios.join(), 'ana@vend.com', 'vendedor avisado da baixa automática');
+igual((await admin(`select public._cli_marcar_cadastrado_auto($1, '1') r`, [S8]))[0].r, false, 'não marca duas vezes');
 
 // --- bloqueio na hora
 await admin(`update perfis set ativo = false where id = $1`, [ANA]);

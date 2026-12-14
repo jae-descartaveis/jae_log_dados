@@ -89,9 +89,15 @@ Regras transversais:
 | Tipo | Sim | `PJ` (empresa) ou `PF` (pessoa física) |
 | CNPJ/CPF | Sim | Guardado só com letras e números. Dígitos verificadores conferidos. **Aceita o CNPJ alfanumérico** (em vigor desde 07/2026) |
 | Razão social / nome | Sim | 3 a 150 caracteres |
-| Cidade/UF | Sim | Até 80 |
+| Cidade e UF | Sim | Cidade até 60; UF com 2 letras (desde a 0059, em campos separados; antes vinham juntos em `cidade`) |
+| Endereço: logradouro, número, bairro | Sim na tela | Guardados em maiúscula, como no SIG. CEP com 8 números; complemento opcional |
 | Limite de crédito solicitado | Sim | Número ≥ 0 |
-| Nome fantasia, ramo, contato, telefone, e-mail do cliente, condição de pagamento desejada, compra mensal prevista, observações | Não | - |
+| Nome fantasia, ramo, contato, telefone, WhatsApp, e-mail do cliente, e-mail para a NF-e, data de fundação/nascimento, inscrição estadual e municipal, condição de pagamento desejada, compra mensal prevista, observações | Não | E-mails conferidos; fundação não pode ser futura |
+
+Os campos seguem a tela **Clientes 1/11** do SIG2000 (migração 0059). Na Nova solicitação:
+- **Buscar na Receita** (CNPJ): preenche razão social, fantasia, fundação, endereço, telefone, e-mail e atividade com a base pública da Receita (BrasilAPI, sem chave) e mostra a situação cadastral (aviso se não for ATIVA). Telefone e e-mail só entram se estiverem em branco. A inscrição estadual não vem da Receita.
+- **Conferir no SIG** (CPF) e a própria busca do CNPJ avisam se o documento **já é cliente no SIG** (código e data do cadastro). Não bloqueia.
+- **Buscar CEP**: preenche logradouro, bairro, cidade e UF.
 
 - **Duplicidade:** não pode haver duas solicitações em andamento para o mesmo CNPJ/CPF. Depois de `recusada` ou `cadastrada_sig`, o documento fica livre para nova solicitação. Garantido por índice único no banco.
 - Numeração sequencial, mostrada como `CAD-0001`.
@@ -153,9 +159,17 @@ A lista vira blocos no celular (é onde o vendedor usa).
 | 4 | Quem cadastra e desativa usuários no dia a dia? | Kaique | Resolvido pelo portal: o administrador de usuários, na tela Usuários |
 | 5 | Por quanto tempo guardar documentos de solicitação recusada? | Kaique / jurídico | Sem prazo; nada é apagado |
 
-## 10. Fora do escopo desta versão
+## 10. SIG2000: ficha e baixa automática (14/12/2026, migração 0059)
 
-Conferir no SIG se o cliente já existe ao abrir a solicitação; gravar o cliente no SIG; revisão de limite de cliente já cadastrado; consulta automática ao Serasa com aprovação automática até um valor X (direção definida pela gerência para depois do piloto, ver o início deste documento). O sistema **não grava no SIG**: o lançamento segue manual e "Cadastrada no SIG" é a confirmação, com o código do cliente.
+O acesso ao SIG2000 (MCP do IntegradorERP, ver `src/lib/comum/sig2000.ts`) **só lê** clientes: não há rota para incluir cliente. O cadastro continua lançando na tela 1/11, com duas ajudas:
+
+- **Ficha para o SIG** (detalhe, perfil Cadastro, menos em `recusada`): os dados na ordem da tela 1/11 (cabeçalho, aba Endereços, aba Ficha Financeira com limite e condição aprovados), cada um com botão **Copiar**.
+- **Baixa automática:** ao abrir a lista (cadastro e consulta) ou o detalhe de uma solicitação `aprovada`, o servidor procura o CNPJ/CPF no SIG (empresa 1). Cliente com data de cadastro no SIG **a partir do dia em que a solicitação foi aberta** = é o cadastro dela: grava o código, passa para `cadastrada_sig` (`_cli_marcar_cadastrado_auto`, só com a chave secreta), registra no histórico como "Sistema (SIG2000)" e avisa o vendedor. Cadastro mais antigo = o cliente já existia: não marca sozinho; o detalhe mostra o código e já o preenche em "Marcar como cadastrado no SIG". Se o SIG não responder em 8 s, a tela abre normalmente e a busca se repete na próxima abertura.
+- Quando o SIG2000 liberar uma rota de inclusão de cliente (pedir junto com a API REST), "Aprovar" pode criar o cliente direto.
+
+## 10a. Fora do escopo desta versão
+
+Gravar o cliente no SIG; revisão de limite de cliente já cadastrado; consulta automática ao Serasa com aprovação automática até um valor X (direção definida pela gerência para depois do piloto, ver o início deste documento). O sistema **não grava no SIG**: o lançamento segue manual; "Cadastrada no SIG" é a confirmação, com o código do cliente, dada sozinha pela baixa automática ou à mão.
 
 ## 11. Encaixe no JAE Dados (diferenças em relação ao pacote)
 

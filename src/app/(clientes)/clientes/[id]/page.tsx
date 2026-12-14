@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { DetalheSolicitacao } from '@/components/clientes/DetalheSolicitacao';
 import { Topo } from '@/components/comum/Topo';
+import { conferirNoSig } from '@/lib/clientes/baixaSig';
 import { carregarBase, carregarDetalhe } from '@/lib/clientes/banco';
 import { codigo, perfilDe } from '@/lib/clientes/tipos';
 import { usuarioClientes } from '@/lib/supabase/servidor';
@@ -22,8 +23,11 @@ export default async function PaginaSolicitacao({
   if (!usuario) redirect('/inicio');
   const [{ id }, q] = await Promise.all([params, searchParams]);
   const base = await carregarBase();
-  const d = await carregarDetalhe(id, base.pessoas);
+  let d = await carregarDetalhe(id, base.pessoas);
   if (!d) notFound();
+  // Aprovada: procura o cliente no SIG; achando o cadastro dela, dá baixa sozinha e relê (migração 0059).
+  const sig = d.solicitacao.etapa === 'aprovada' ? ((await conferirNoSig([d.solicitacao])).get(d.solicitacao.id) ?? null) : null;
+  if (sig?.marcada) d = (await carregarDetalhe(id, base.pessoas)) ?? d;
   const sol = d.solicitacao;
   const falhou = Number(q.falhou) || 0;
   const aviso = falhou
@@ -45,6 +49,7 @@ export default async function PaginaSolicitacao({
         adicionais={d.adicionais}
         docsDaLista={base.documentos.filter((x) => x.tipo === sol.tipo && x.ativo).map((x) => x.nome)}
         aviso={aviso}
+        sig={sig && !sig.marcada ? { existente: sig.existente, erro: sig.erro } : null}
       />
     </>
   );

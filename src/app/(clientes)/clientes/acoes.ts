@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { BUCKET, type EstadoDocumento } from '@/lib/clientes/tipos';
 import { supabaseServidor, usuarioClientes } from '@/lib/supabase/servidor';
+import { clienteNoSig, comLimite, consultarCep, consultarCnpj, type ClienteSig, type DadosReceita } from '@/lib/clientes/consultas';
 
 /**
  * Ações do Cadastro de Clientes. Cada uma chama a função do banco (cli_*), que confere perfil, etapa e dados,
@@ -40,6 +41,43 @@ export interface DadosNova {
   vendedor_id: string;
   /** Títulos de documentos incluídos nesta solicitação, fora da lista exigida (0058). */
   documentos: string[];
+  // Campos da tela Clientes 1/11 do SIG (0059).
+  fundacao: string;
+  inscricao_estadual: string;
+  inscricao_municipal: string;
+  email_nfe: string;
+  cep: string;
+  logradouro: string;
+  endereco_numero: string;
+  complemento: string;
+  bairro: string;
+  uf: string;
+  whatsapp: string;
+  cnae: string;
+  situacao_receita: string;
+}
+
+/**
+ * Nova solicitação, botão "Buscar na Receita": dados públicos do CNPJ e se ele já é cliente no SIG2000.
+ * O SIG é opcional: se não responder, a busca na Receita vale do mesmo jeito.
+ */
+export async function buscarCnpj(
+  cnpj: string,
+): Promise<{ ok: true; dados: DadosReceita; sig: ClienteSig | null } | { ok: false; erro: string; sig: ClienteSig | null }> {
+  if (!(await usuarioClientes())) return { ok: false, erro: 'Seu usuário não tem acesso ao Cadastro de Clientes.', sig: null };
+  const [receita, sig] = await Promise.all([consultarCnpj(cnpj), comLimite(clienteNoSig(cnpj), 8_000).catch(() => null)]);
+  return receita.ok ? { ok: true, dados: receita.dados, sig } : { ok: false, erro: receita.erro, sig };
+}
+
+/** Pessoa física: só confere se o CPF já é cliente no SIG. */
+export async function buscarCpfNoSig(cpf: string): Promise<ClienteSig | null> {
+  if (!(await usuarioClientes())) return null;
+  return comLimite(clienteNoSig(cpf), 8_000).catch(() => null);
+}
+
+export async function buscarCep(cep: string) {
+  if (!(await usuarioClientes())) return { ok: false as const, erro: 'Seu usuário não tem acesso ao Cadastro de Clientes.' };
+  return consultarCep(cep);
 }
 
 export async function criarSolicitacao(dados: DadosNova): Promise<Resposta> {
