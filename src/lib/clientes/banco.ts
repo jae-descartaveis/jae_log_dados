@@ -1,6 +1,7 @@
 import 'server-only';
 import { supabaseServidor } from '@/lib/supabase/servidor';
 import type { Arquivo, DocumentoAdicional, DocumentoExigido, EstadoDocumento, Etapa, EventoHistorico, Perfil, Pessoa, Solicitacao } from './tipos';
+import { lerObrigatorios, type CampoObrigatorio } from './obrigatorios';
 
 /**
  * Leitura das tabelas cli_ com a sessão de quem está logado: o RLS do banco decide o que cada perfil vê
@@ -20,6 +21,8 @@ export interface Base {
   documentos: DocumentoExigido[];
   diasAlerta: number;
   emailsCadastro: string;
+  /** Campos da Nova solicitação marcados como obrigatórios nos Parâmetros (0068). */
+  camposObrigatorios: CampoObrigatorio[];
 }
 
 /** Pessoas do módulo, lista de documentos e configuração. */
@@ -37,9 +40,10 @@ export async function carregarBase(): Promise<Base> {
   const dias = Number(cfg.get('dias_alerta_parada'));
   return {
     pessoas: ((p.data ?? []) as Linha[]).map((l) => ({ id: txt(l.id), nome: txt(l.nome), perfil: l.perfil as Perfil })),
-    documentos: ((d.data ?? []) as Linha[]).map((l) => ({ id: Number(l.id), tipo: l.tipo as 'PJ' | 'PF', nome: txt(l.nome), ordem: Number(l.ordem), ativo: l.ativo === true })),
+    documentos: ((d.data ?? []) as Linha[]).map((l) => ({ id: Number(l.id), tipo: l.tipo as 'PJ' | 'PF', nome: txt(l.nome), ordem: Number(l.ordem), ativo: l.ativo === true, obrigatorio: l.obrigatorio === true })),
     diasAlerta: Number.isFinite(dias) && dias > 0 ? dias : 2,
     emailsCadastro: cfg.get('emails_cadastro') ?? '',
+    camposObrigatorios: lerObrigatorios(cfg.get('campos_obrigatorios')),
   };
 }
 

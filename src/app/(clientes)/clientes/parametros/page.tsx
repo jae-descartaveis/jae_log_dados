@@ -15,7 +15,7 @@ export default async function PaginaParametrosClientes() {
   return (
     <>
       <Topo usuario={usuario} ativo="cliParametros" sistema="clientes" />
-      <ParametrosClientes documentos={base.documentos} diasAlerta={base.diasAlerta} emailsCadastro={base.emailsCadastro} />
+      <ParametrosClientes documentos={base.documentos} diasAlerta={base.diasAlerta} emailsCadastro={base.emailsCadastro} camposObrigatorios={base.camposObrigatorios} />
     </>
   );
 }

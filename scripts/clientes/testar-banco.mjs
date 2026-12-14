@@ -1,4 +1,4 @@
-// Testes do banco do Cadastro de Clientes (migrações 0054 e 0058 a 0065) num Postgres em memória (PGlite), sem tocar no Supabase.
+// Testes do banco do Cadastro de Clientes (migrações 0054, 0058 a 0065 e 0068) num Postgres em memória (PGlite), sem tocar no Supabase.
 // Imita só o necessário: papéis anon/authenticated, auth.users, auth.uid(), a tabela perfis do portal e o esquema storage.
 //
 //   npm install --no-save @electric-sql/pglite
@@ -50,6 +50,7 @@ await db.exec(migracao('0062_clientes_arquivo.sql'));
 await db.exec(migracao('0063_clientes_notificacoes.sql'));
 await db.exec(migracao('0064_clientes_excluir.sql'));
 await db.exec(migracao('0065_clientes_guarda_180.sql'));
+await db.exec(migracao('0068_clientes_campos_obrigatorios.sql'));
 
 const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
 const CARLA = '00000000-0000-4000-8000-00000000000c', DIR = '00000000-0000-4000-8000-00000000000d';
@@ -454,6 +455,13 @@ ok(!(await sino(CARLA)).some((n) => n.link === `/clientes/${SX}`), 'aviso do sin
 const dx = (await admin(`select * from cli_descartes where o_que = 'excluida'`))[0];
 ok(dx && dx.por_nome === 'Carla Cadastro' && dx.qtd_arquivos === 1, 'exclusão anotada com quem excluiu');
 igual(await criar(BIA, { ...base, doc: cnpj('776543230001') }).then((r) => r.ok), true, 'CNPJ fica livre para nova solicitação');
+
+// --- Campos e documentos obrigatórios (0068)
+igual((await admin("select valor from cli_config where chave = 'campos_obrigatorios'"))[0]?.valor, 'logradouro,endereco_numero,bairro,uf', 'padrão: o que o formulário já exigia');
+igual((await admin('select count(*)::int n from cli_documentos_exigidos where obrigatorio'))[0].n, 0, 'nenhum documento começa obrigatório');
+igual((await como(CARLA, "update cli_config set valor = 'cep' where chave = 'campos_obrigatorios' returning chave")).linhas.length, 1, 'cadastro altera os campos obrigatórios');
+igual((await como(BIA, "update cli_config set valor = '' where chave = 'campos_obrigatorios' returning chave")).linhas?.length ?? 0, 0, 'vendedor não altera os campos obrigatórios');
+igual((await como(CARLA, 'update cli_documentos_exigidos set obrigatorio = true where id = (select min(id) from cli_documentos_exigidos) returning id')).linhas.length, 1, 'cadastro marca documento obrigatório');
 
 console.log(`Testes: ${total - falhas.length} de ${total} passaram.` + (falhas.length ? '\nFALHAS:\n- ' + falhas.join('\n- ') : ''));
 process.exit(falhas.length ? 1 : 0);

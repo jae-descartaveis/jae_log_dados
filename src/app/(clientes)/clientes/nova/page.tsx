@@ -17,7 +17,7 @@ export default async function PaginaNovaSolicitacao() {
   return (
     <>
       <Topo usuario={usuario} ativo="cliNova" sistema="clientes" />
-      <NovaSolicitacao perfil={perfil} eu={usuario.nome} vendedores={base.pessoas.filter((p) => p.perfil === 'vendedor')} documentos={base.documentos} />
+      <NovaSolicitacao perfil={perfil} eu={usuario.nome} vendedores={base.pessoas.filter((p) => p.perfil === 'vendedor')} documentos={base.documentos} obrigatorios={base.camposObrigatorios} />
     </>
   );
 }

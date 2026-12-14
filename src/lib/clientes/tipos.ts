@@ -166,6 +166,8 @@ export interface DocumentoExigido {
   nome: string;
   ordem: number;
   ativo: boolean;
+  /** Marcado nos Parâmetros (0068): a solicitação só é enviada com pelo menos um arquivo nele. */
+  obrigatorio: boolean;
 }
 
 /** Documento incluído na própria solicitação (vendedor ao abrir; cadastro depois). Migração 0058. */

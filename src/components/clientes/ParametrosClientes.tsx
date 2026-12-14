@@ -3,17 +3,29 @@
 import { ArrowDown, ArrowUp, Edit, View, ViewOff } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { adicionarDocumento, alterarDocumento, salvarConfig, type Resposta } from '@/app/(clientes)/clientes/acoes';
+import { adicionarDocumento, alterarDocumento, salvarConfig, salvarObrigatorios, type Resposta } from '@/app/(clientes)/clientes/acoes';
+import { CAMPOS_NOVA, SEMPRE_OBRIGATORIOS, type CampoObrigatorio } from '@/lib/clientes/obrigatorios';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
 import type { DocumentoExigido } from '@/lib/clientes/tipos';
 import s from './clientes.module.css';
 
 /**
- * Parâmetros (só o perfil Cadastro): lista de documentos exigidos por tipo de cliente, dias para uma solicitação
- * ser considerada parada e quem recebe o aviso de solicitação nova. Documento desativado sai das solicitações novas;
+ * Parâmetros (só o perfil Cadastro): lista de documentos exigidos por tipo de cliente (cada um pode ser obrigatório),
+ * campos obrigatórios da Nova solicitação (0068), dias para uma solicitação ser considerada parada e quem recebe o
+ * aviso de solicitação nova. Documento desativado sai das solicitações novas;
  * as antigas continuam mostrando o que já foi enviado.
  */
-export function ParametrosClientes({ documentos, diasAlerta, emailsCadastro }: { documentos: DocumentoExigido[]; diasAlerta: number; emailsCadastro: string }) {
+export function ParametrosClientes({
+  documentos,
+  diasAlerta,
+  emailsCadastro,
+  camposObrigatorios,
+}: {
+  documentos: DocumentoExigido[];
+  diasAlerta: number;
+  emailsCadastro: string;
+  camposObrigatorios: CampoObrigatorio[];
+}) {
   const router = useRouter();
   const [, iniciar] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
@@ -39,7 +51,7 @@ export function ParametrosClientes({ documentos, diasAlerta, emailsCadastro }: {
     <div className={`${s.pagina} ${s.estreita}`}>
       <div>
         <h1 className={s.titulo}>Parâmetros do cadastro de clientes</h1>
-        <p className={s.sub}>Lista de documentos pedidos ao vendedor e avisos. Só o setor de cadastro altera.</p>
+        <p className={s.sub}>Documentos e campos pedidos ao vendedor na Nova solicitação, e avisos. Só o setor de cadastro altera.</p>
       </div>
       {msg && <div className={msg.ok ? s.ok : s.erro}>{msg.texto}</div>}
       <div className={s.grade2} style={{ alignItems: 'start' }}>
@@ -47,6 +59,7 @@ export function ParametrosClientes({ documentos, diasAlerta, emailsCadastro }: {
           <ListaTipo key={tipo} tipo={tipo} docs={documentos.filter((d) => d.tipo === tipo)} ocupado={ocupado} executar={executar} />
         ))}
       </div>
+      <Obrigatorios inicial={camposObrigatorios} ocupado={ocupado} executar={executar} />
       <Config diasAlerta={diasAlerta} emailsCadastro={emailsCadastro} ocupado={ocupado} executar={executar} />
     </div>
   );
@@ -79,6 +92,12 @@ function ListaTipo({ tipo, docs, ocupado, executar }: { tipo: 'PJ' | 'PF'; docs:
             <span className={s.nomeDoc} data-inativo={d.ativo ? undefined : ''}>
               {d.nome}
             </span>
+            {d.ativo && (
+              <label className={s.marcaObrig} title="Marcado: a solicitação só é enviada com pelo menos um arquivo neste documento">
+                <input type="checkbox" checked={d.obrigatorio} disabled={ocupado} onChange={(e) => executar(() => alterarDocumento(d.id, { obrigatorio: e.target.checked }))} />
+                Obrigatório
+              </label>
+            )}
             {d.ativo && (
               <>
                 <button type="button" className={s.icone} disabled={ocupado || ativos[0]?.id === d.id} onClick={() => mover(d, -1)} aria-label={`Subir ${d.nome}`} title="Subir">
@@ -150,5 +169,45 @@ function Config({ diasAlerta, emailsCadastro, ocupado, executar }: { diasAlerta:
         </button>
       </div>
     </form>
+  );
+}
+
+/** Campos da Nova solicitação: marcado = obrigatório; desmarcado = opcional (0068). */
+function Obrigatorios({ inicial, ocupado, executar }: { inicial: CampoObrigatorio[]; ocupado: boolean; executar: (f: () => Promise<Resposta>) => Promise<boolean> }) {
+  const [marcados, setMarcados] = useState<CampoObrigatorio[]>(inicial);
+  const trocar = (id: CampoObrigatorio, sim: boolean) => setMarcados((m) => (sim ? [...m, id] : m.filter((x) => x !== id)));
+  return (
+    <section className={`${s.bloco} ${s.form}`}>
+      <h2 className={s.blocoTitulo}>Campos obrigatórios da Nova solicitação</h2>
+      <p className={s.sub}>
+        Marque o que o vendedor precisa preencher para enviar a solicitação. O que ficar desmarcado aparece como opcional. Os documentos obrigatórios são marcados nas listas
+        acima.
+      </p>
+      <div className={s.gradeObrig}>
+        <fieldset className={s.grupoObrig}>
+          <legend>Sempre obrigatórios</legend>
+          {SEMPRE_OBRIGATORIOS.map((r) => (
+            <label key={r} className={s.marcaCampo}>
+              <input type="checkbox" checked disabled /> {r}
+            </label>
+          ))}
+        </fieldset>
+        {CAMPOS_NOVA.map((g) => (
+          <fieldset key={g.grupo} className={s.grupoObrig}>
+            <legend>{g.grupo}</legend>
+            {g.campos.map((c) => (
+              <label key={c.id} className={s.marcaCampo}>
+                <input type="checkbox" checked={marcados.includes(c.id)} onChange={(e) => trocar(c.id, e.target.checked)} /> {c.rotulo}
+              </label>
+            ))}
+          </fieldset>
+        ))}
+      </div>
+      <div>
+        <button type="button" className={s.botaoPrim} disabled={ocupado} onClick={() => executar(() => salvarObrigatorios(marcados))}>
+          Salvar campos obrigatórios
+        </button>
+      </div>
+    </section>
   );
 }

@@ -206,6 +206,14 @@ O acesso ao SIG2000 (MCP do IntegradorERP, ver `src/lib/comum/sig2000.ts`) **só
 
 Só o perfil **Cadastro**, em qualquer etapa, pelo link discreto "Excluir solicitação" no fim do detalhe; confirma digitando o código CAD-xxxx. Apaga tudo (dados, parecer, histórico, documentos, avisos e avisos do sino que levavam a ela) e libera o CNPJ/CPF para nova solicitação. Os arquivos saem do Storage na hora (se falhar, a limpeza de órfãos tira em 2 dias). Não mexe no SIG. Fica anotado em `cli_descartes` (`excluida`, com o nome de quem excluiu, sem dados do cliente). Uso previsto: testes.
 
+## 10d. Campos e documentos obrigatórios (14/12/2026, migração 0068)
+
+O perfil Cadastro decide em Parâmetros o que a Nova solicitação exige; o que não está marcado é opcional (aparece com "(opcional)" no formulário).
+
+- **Campos:** seção "Campos obrigatórios da Nova solicitação", um marcador por campo (cliente, endereço, contato e crédito), gravado em `cli_config.campos_obrigatorios`. Padrão: logradouro, número, bairro e UF (o que já era exigido). Tipo, CNPJ/CPF, razão social, cidade e limite são sempre obrigatórios (o banco exige) e aparecem marcados e travados. A regra é conferida na tela e de novo no servidor ao criar. Vale para PJ e PF.
+- **Documentos:** nas listas de documentos exigidos (PJ e PF), cada documento tem o marcador "Obrigatório" (`cli_documentos_exigidos.obrigatorio`). Marcado, a solicitação só é enviada com pelo menos um arquivo nele; no formulário o documento aparece com "obrigatório". Começam todos desmarcados.
+- Vale só para a Nova solicitação: pendências e respostas seguem como antes.
+
 ## 10a. Fora do escopo desta versão
 
 Gravar o cliente no SIG; revisão de limite de cliente já cadastrado; consulta automática ao Serasa com aprovação automática até um valor X (direção definida pela gerência para depois do piloto, ver o início deste documento). O sistema **não grava no SIG**: o lançamento segue manual; "Cadastrada no SIG" é a confirmação, com o código do cliente, dada sozinha pela baixa automática ou à mão.

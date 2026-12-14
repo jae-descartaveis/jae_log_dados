@@ -8,6 +8,7 @@ import { buscarCep, buscarCnpj, buscarCpfNoSig, criarSolicitacao } from '@/app/(
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
 import { enviarArquivos, type ItemEnvio } from '@/lib/clientes/enviarArquivos';
+import { camposEmBranco, type CampoObrigatorio } from '@/lib/clientes/obrigatorios';
 import { EXTENSOES, MAX_MB, OUTROS, dataCurta, lerMoeda, problemaArquivo, tituloDocumento, type DocumentoExigido, type Perfil, type Pessoa } from '@/lib/clientes/tipos';
 import s from './clientes.module.css';
 
@@ -19,8 +20,24 @@ const ACEITOS = EXTENSOES.map((e) => `.${e}`).join(',');
  * nome de um vendedor. "Buscar na Receita" (CNPJ) e "Buscar CEP" preenchem os campos com a base pública e avisam se o
  * cliente já existe no SIG2000; os campos seguem a tela Clientes 1/11 do SIG (migração 0059). Primeiro cria a solicitação (o banco valida CNPJ/CPF e duplicidade); depois envia os arquivos.
  */
-export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil: Perfil; eu: string; vendedores: Pessoa[]; documentos: DocumentoExigido[] }) {
+export function NovaSolicitacao({
+  perfil,
+  eu,
+  vendedores,
+  documentos,
+  obrigatorios,
+}: {
+  perfil: Perfil;
+  eu: string;
+  vendedores: Pessoa[];
+  documentos: DocumentoExigido[];
+  /** Campos marcados como obrigatórios nos Parâmetros (0068). Os demais aparecem como opcionais. */
+  obrigatorios: CampoObrigatorio[];
+}) {
   const router = useRouter();
+  const ob = new Set(obrigatorios);
+  /** "(opcional)" ao lado do rótulo quando o campo não foi marcado como obrigatório nos Parâmetros. */
+  const opc = (c: CampoObrigatorio) => (ob.has(c) ? null : <span className={s.opc}>(opcional)</span>);
   const [tipo, setTipo] = useState<'PJ' | 'PF'>('PJ');
   const [anexos, setAnexos] = useState<Record<string, File[]>>({});
   const [erro, setErro] = useState('');
@@ -93,6 +110,7 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
   }
 
   const daLista = documentos.filter((d) => d.tipo === tipo && d.ativo).map((d) => d.nome);
+  const docsObrigatorios = documentos.filter((d) => d.tipo === tipo && d.ativo && d.obrigatorio).map((d) => d.nome);
   const nomesDocs = [...daLista, ...incluidos, OUTROS];
 
   const incluir = () => {
@@ -130,45 +148,48 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
     const mensal = lerMoeda(v('mensal'));
     if (limite === null || Number.isNaN(limite)) return setErro('Informe o limite de crédito solicitado. Use 0,00 para venda só à vista.');
     if (mensal !== null && Number.isNaN(mensal)) return setErro('A compra mensal prevista deve ter só números.');
-    if (!v('logradouro').trim() || !v('endereco_numero').trim() || !v('bairro').trim()) return setErro('Preencha o endereço: logradouro, número e bairro.');
-    if (!/^[A-Za-z]{2}$/.test(v('uf').trim())) return setErro('Informe o estado com 2 letras (ex.: RJ).');
+    const dados = {
+      tipo,
+      doc: v('doc'),
+      razao: v('razao'),
+      fantasia: v('fantasia'),
+      cidade: v('cidade'),
+      ramo: v('ramo'),
+      contato: v('contato'),
+      telefone: v('telefone'),
+      email_cliente: v('email'),
+      limite_solicitado: limite,
+      compra_mensal: mensal,
+      condicao_solicitada: v('condicao'),
+      observacoes: v('obs'),
+      vendedor_id: v('vendedor'),
+      fundacao: v('fundacao'),
+      inscricao_estadual: v('inscricao_estadual'),
+      inscricao_municipal: v('inscricao_municipal'),
+      email_nfe: v('email_nfe'),
+      cep: v('cep'),
+      logradouro: v('logradouro'),
+      endereco_numero: v('endereco_numero'),
+      complemento: v('complemento'),
+      bairro: v('bairro'),
+      uf: v('uf').trim().toUpperCase(),
+      whatsapp: v('whatsapp'),
+      cnae: v('cnae'),
+      situacao_receita: v('situacao_receita'),
+      // Um incluído com o mesmo nome de um da lista do tipo escolhido (trocou PJ/PF depois) já está coberto.
+      documentos: incluidos.filter((n) => !daLista.some((d) => d.toLowerCase() === n.toLowerCase())),
+    };
+    // Campos e documentos marcados como obrigatórios nos Parâmetros (0068).
+    const faltam = camposEmBranco(obrigatorios, dados);
+    if (faltam.length) return setErro(`Preencha: ${faltam.join(', ')}.`);
+    if (dados.uf && !/^[A-Z]{2}$/.test(dados.uf)) return setErro('Informe o estado com 2 letras (ex.: RJ).');
+    const semArquivo = docsObrigatorios.filter((d) => !(anexos[d] ?? []).length);
+    if (semArquivo.length) return setErro(`Anexe ${semArquivo.length > 1 ? 'os documentos obrigatórios' : 'o documento obrigatório'}: ${semArquivo.join(', ')}.`);
     // Só os documentos da lista do tipo escolhido (se trocou de PJ para PF, os anexos do outro tipo ficam de fora).
     const itens: ItemEnvio[] = nomesDocs.flatMap((doc) => (anexos[doc] ?? []).map((arquivo) => ({ documento: doc, arquivo })));
     setEnviando(true);
     try {
-      const r = await chamarAcao(() =>
-        criarSolicitacao({
-          tipo,
-          doc: v('doc'),
-          razao: v('razao'),
-          fantasia: v('fantasia'),
-          cidade: v('cidade'),
-          ramo: v('ramo'),
-          contato: v('contato'),
-          telefone: v('telefone'),
-          email_cliente: v('email'),
-          limite_solicitado: limite,
-          compra_mensal: mensal,
-          condicao_solicitada: v('condicao'),
-          observacoes: v('obs'),
-          vendedor_id: v('vendedor'),
-          fundacao: v('fundacao'),
-          inscricao_estadual: v('inscricao_estadual'),
-          inscricao_municipal: v('inscricao_municipal'),
-          email_nfe: v('email_nfe'),
-          cep: v('cep'),
-          logradouro: v('logradouro'),
-          endereco_numero: v('endereco_numero'),
-          complemento: v('complemento'),
-          bairro: v('bairro'),
-          uf: v('uf').trim().toUpperCase(),
-          whatsapp: v('whatsapp'),
-          cnae: v('cnae'),
-          situacao_receita: v('situacao_receita'),
-          // Um incluído com o mesmo nome de um da lista do tipo escolhido (trocou PJ/PF depois) já está coberto.
-          documentos: incluidos.filter((n) => !daLista.some((d) => d.toLowerCase() === n.toLowerCase())),
-        }),
-      );
+      const r = await chamarAcao(() => criarSolicitacao(dados));
       if (!r.ok || !r.id) {
         setErro(r.ok ? 'A solicitação não foi criada.' : r.erro);
         setEnviando(false);
@@ -229,31 +250,31 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
           </label>
           <label className={s.campo}>
             <span>
-              Nome fantasia <span className={s.opc}>(opcional)</span>
+              Nome fantasia {opc('fantasia')}
             </span>
             <input name="fantasia" autoComplete="off" maxLength={100} />
           </label>
           <label className={s.campo}>
             <span>
-              {tipo === 'PF' ? 'Data de nascimento' : 'Data de fundação'} <span className={s.opc}>(opcional)</span>
+              {tipo === 'PF' ? 'Data de nascimento' : 'Data de fundação'} {opc('fundacao')}
             </span>
             <input name="fundacao" type="date" />
           </label>
           <label className={s.campo}>
             <span>
-              Inscrição estadual <span className={s.opc}>(opcional)</span>
+              Inscrição estadual {opc('inscricao_estadual')}
             </span>
             <input name="inscricao_estadual" maxLength={20} placeholder="Ou ISENTO" />
           </label>
           <label className={s.campo}>
             <span>
-              Inscrição municipal <span className={s.opc}>(opcional)</span>
+              Inscrição municipal {opc('inscricao_municipal')}
             </span>
             <input name="inscricao_municipal" maxLength={20} />
           </label>
           <label className={s.campo}>
             <span>
-              Ramo de atividade <span className={s.opc}>(opcional)</span>
+              Ramo de atividade {opc('ramo')}
             </span>
             <input name="ramo" maxLength={80} placeholder="Ex.: Restaurante" />
           </label>
@@ -264,7 +285,7 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
         <h2 className={s.secaoForm}>Endereço</h2>
         <div className={s.grade2}>
           <label className={s.campo}>
-            CEP
+            <span>CEP {opc('cep')}</span>
             <span className={s.comBotao}>
               <input name="cep" inputMode="numeric" maxLength={9} placeholder="00000-000" className="mono" />
               <button type="button" className={`${s.botao} ${s.mini}`} disabled={buscando} onClick={buscarCepForm}>
@@ -273,21 +294,21 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
             </span>
           </label>
           <label className={s.campo}>
-            Logradouro
+            <span>Logradouro {opc('logradouro')}</span>
             <input name="logradouro" maxLength={120} placeholder="Ex.: Rua do Engenho Novo" />
           </label>
           <label className={s.campo}>
-            Número
+            <span>Número {opc('endereco_numero')}</span>
             <input name="endereco_numero" maxLength={10} />
           </label>
           <label className={s.campo}>
             <span>
-              Complemento <span className={s.opc}>(opcional)</span>
+              Complemento {opc('complemento')}
             </span>
             <input name="complemento" maxLength={60} placeholder="Ex.: Loja B" />
           </label>
           <label className={s.campo}>
-            Bairro
+            <span>Bairro {opc('bairro')}</span>
             <input name="bairro" maxLength={60} />
           </label>
           <label className={s.campo}>
@@ -295,8 +316,8 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
             <input name="cidade" required maxLength={60} />
           </label>
           <label className={s.campo}>
-            Estado (UF)
-            <input name="uf" required maxLength={2} placeholder="RJ" style={{ textTransform: 'uppercase' }} />
+            <span>Estado (UF) {opc('uf')}</span>
+            <input name="uf" maxLength={2} placeholder="RJ" style={{ textTransform: 'uppercase' }} />
           </label>
         </div>
 
@@ -304,37 +325,37 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
         <div className={s.grade2}>
           <label className={s.campo}>
             <span>
-              Nome do contato <span className={s.opc}>(opcional)</span>
+              Nome do contato {opc('contato')}
             </span>
             <input name="contato" maxLength={80} />
           </label>
           <label className={s.campo}>
             <span>
-              Telefone <span className={s.opc}>(opcional)</span>
+              Telefone {opc('telefone')}
             </span>
             <input name="telefone" type="tel" maxLength={40} />
           </label>
           <label className={s.campo}>
             <span>
-              WhatsApp <span className={s.opc}>(opcional)</span>
+              WhatsApp {opc('whatsapp')}
             </span>
             <input name="whatsapp" type="tel" maxLength={40} />
           </label>
           <label className={s.campo}>
             <span>
-              E-mail do cliente <span className={s.opc}>(opcional)</span>
+              E-mail do cliente {opc('email_cliente')}
             </span>
             <input name="email" type="email" maxLength={120} />
           </label>
           <label className={s.campo}>
             <span>
-              E-mail para envio da NF-e <span className={s.opc}>(opcional)</span>
+              E-mail para envio da NF-e {opc('email_nfe')}
             </span>
             <input name="email_nfe" type="email" maxLength={120} placeholder="Se for outro" />
           </label>
           <label className={s.campo}>
             <span>
-              Condição de pagamento desejada <span className={s.opc}>(opcional)</span>
+              Condição de pagamento desejada {opc('condicao_solicitada')}
             </span>
             <input name="condicao" maxLength={80} placeholder="Ex.: 28 dias, boleto" />
           </label>
@@ -344,14 +365,14 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
           </label>
           <label className={s.campo}>
             <span>
-              Compra mensal prevista (R$) <span className={s.opc}>(opcional)</span>
+              Compra mensal prevista (R$) {opc('compra_mensal')}
             </span>
             <CampoMoeda name="mensal" valor={null} placeholder="0,00" />
           </label>
         </div>
         <label className={s.campo}>
           <span>
-            Observações para o cadastro <span className={s.opc}>(opcional)</span>
+            Observações para o cadastro {opc('observacoes')}
           </span>
           <textarea name="obs" maxLength={1500} />
         </label>
@@ -363,6 +384,7 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
             <div key={doc} className={s.docNovo}>
               <span className={s.docNome}>
                 {doc}
+                {docsObrigatorios.includes(doc) && <span className={s.docObrig}>obrigatório</span>}
                 {incluidos.includes(doc) && <span className={s.docIncluido}>incluído por você</span>}
               </span>
               <div className={s.docCtl}>

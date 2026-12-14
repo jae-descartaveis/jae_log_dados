@@ -853,3 +853,53 @@ textarea.texto {
   border: 1px solid var(--vermelho);
   background: var(--superficie);
 }
+
+/* Parâmetros (0068): marcador de documento obrigatório e campos obrigatórios da Nova solicitação. */
+.marcaObrig {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--texto-sec);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.marcaObrig input,
+.marcaCampo input {
+  accent-color: var(--teal-700);
+  margin: 0;
+}
+.gradeObrig {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.grupoObrig {
+  border: 1px solid var(--borda);
+  margin: 0;
+  padding: 6px 12px 10px;
+  display: flex;
+  flex-direction: column;
+}
+.grupoObrig legend {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-sec);
+  padding: 0 4px;
+}
+.marcaCampo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.marcaCampo input:disabled {
+  cursor: default;
+}
+.docObrig {
+  font-size: 11px;
+  color: var(--vermelho);
+  margin-left: 6px;
+}

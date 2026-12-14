@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { camposEmBranco, lerObrigatorios } from '@/lib/clientes/obrigatorios';
 import { BUCKET, type EstadoDocumento } from '@/lib/clientes/tipos';
 import { supabaseAdmin, supabaseServidor, usuarioArquivoClientes, usuarioClientes } from '@/lib/supabase/servidor';
 import { clienteNoSig, comLimite, consultarCep, consultarCnpj, type ClienteSig, type DadosReceita } from '@/lib/clientes/consultas';
@@ -82,6 +83,10 @@ export async function buscarCep(cep: string) {
 
 export async function criarSolicitacao(dados: DadosNova): Promise<Resposta> {
   try {
+    // Campos marcados como obrigatórios nos Parâmetros (0068): confere aqui também, não só na tela.
+    const { data: cfg } = await (await supabaseServidor()).from('cli_config').select('valor').eq('chave', 'campos_obrigatorios').maybeSingle();
+    const faltam = camposEmBranco(lerObrigatorios(cfg ? (cfg.valor as string) : undefined), dados);
+    if (faltam.length) return { ok: false, erro: `Preencha: ${faltam.join(', ')}.` };
     return await chamar('cli_criar_solicitacao', { p: dados });
   } catch (e) {
     return falha(e);
@@ -193,7 +198,7 @@ export async function adicionarDocumento(tipo: 'PJ' | 'PF', nome: string): Promi
   }
 }
 
-export async function alterarDocumento(id: number, campos: { nome?: string; ativo?: boolean; ordem?: number }): Promise<Resposta> {
+export async function alterarDocumento(id: number, campos: { nome?: string; ativo?: boolean; ordem?: number; obrigatorio?: boolean }): Promise<Resposta> {
   try {
     const neg = await exigirCadastro();
     if (neg) return neg;
@@ -205,8 +210,22 @@ export async function alterarDocumento(id: number, campos: { nome?: string; ativ
     }
     if (campos.ativo !== undefined) c.ativo = campos.ativo;
     if (campos.ordem !== undefined) c.ordem = campos.ordem;
+    if (campos.obrigatorio !== undefined) c.obrigatorio = campos.obrigatorio;
     const sb = await supabaseServidor();
     return gravou(await sb.from('cli_documentos_exigidos').update(c).eq('id', id).select('id'), 'Lista de documentos atualizada.');
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+/** Campos obrigatórios da Nova solicitação (0068). Só o perfil Cadastro. */
+export async function salvarObrigatorios(campos: string[]): Promise<Resposta> {
+  try {
+    const neg = await exigirCadastro();
+    if (neg) return neg;
+    const lista = lerObrigatorios(campos.join(','));
+    const sb = await supabaseServidor();
+    return gravou(await sb.from('cli_config').update({ valor: lista.join(',') }).eq('chave', 'campos_obrigatorios').select('chave'), 'Campos obrigatórios salvos.');
   } catch (e) {
     return falha(e);
   }
