@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Attachment } from '@carbon/icons-react';
+import { Add, ArrowLeft, Attachment, Close } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
@@ -20,7 +20,10 @@ import {
   fmtDoc,
   lerMoeda,
   moeda,
+  tituloDocumento,
+  vendedorPodeAnexar,
   type Arquivo,
+  type DocumentoAdicional,
   type EstadoDocumento,
   type EventoHistorico,
   type Perfil,
@@ -62,6 +65,7 @@ export function DetalheSolicitacao({
   estados,
   arquivos,
   historico,
+  adicionais,
   docsDaLista,
   aviso,
 }: {
@@ -72,6 +76,7 @@ export function DetalheSolicitacao({
   estados: Record<string, EstadoDocumento>;
   arquivos: Arquivo[];
   historico: EventoHistorico[];
+  adicionais: DocumentoAdicional[];
   /** Documentos ativos da lista exigida para o tipo do cliente. */
   docsDaLista: string[];
   aviso: { tipo: 'ok' | 'erro'; texto: string } | null;
@@ -79,8 +84,10 @@ export function DetalheSolicitacao({
   const cad = perfil === 'cadastro';
   const vend = perfil === 'vendedor';
   const aberta = emAberto(sol.etapa);
-  // Lista do tipo + o que já tem marcação ou arquivo com outro nome (ex.: documento tirado da lista depois) + Outros.
+  // Lista do tipo + incluídos na solicitação + o que já tem marcação ou arquivo com outro nome (ex.: documento tirado
+  // da lista depois) + Outros.
   const nomes = [...docsDaLista];
+  for (const a of adicionais) if (!nomes.includes(a.nome)) nomes.push(a.nome);
   for (const n of [...Object.keys(estados), ...arquivos.map((a) => a.documento)]) if (n !== OUTROS && !nomes.includes(n)) nomes.push(n);
   const naoConferidos = nomes.filter((n) => estados[n] !== 'ok' && estados[n] !== 'na').length;
 
@@ -134,7 +141,7 @@ export function DetalheSolicitacao({
       <div className={s.colunas}>
         <div className={s.pilha}>
           <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} />
-          <Documentos sol={sol} cad={cad} vend={vend} aberta={aberta} podeAbrir={!vend} nomes={nomes} estados={estados} arquivos={arquivos} />
+          <Documentos sol={sol} cad={cad} vend={vend} aberta={aberta} podeAbrir={!vend} nomes={nomes} adicionais={adicionais} estados={estados} arquivos={arquivos} />
           <section className={s.bloco}>
             <h2 className={s.blocoTitulo}>Dados da solicitação</h2>
             <dl className={s.dados}>
@@ -257,7 +264,7 @@ function Acoes({ sol, cad, vend, aberta, euId, naoConferidos }: { sol: Solicitac
 }
 
 const TEXTOS: Record<Exclude<Form, null | 'aprovar' | 'cadastrado'>, { titulo: string; dica: string; botao: string }> = {
-  pedir: { titulo: 'O que o vendedor precisa enviar ou corrigir?', dica: 'Ex.: Falta a última alteração do contrato social. O comprovante de endereço está ilegível.', botao: 'Enviar ao vendedor' },
+  pedir: { titulo: 'O que o vendedor precisa enviar ou corrigir?', dica: 'Ex.: Falta a última alteração do contrato social. O comprovante de endereço está ilegível.', botao: 'Devolver ao vendedor' },
   responder: { titulo: 'O que foi enviado ou corrigido?', dica: 'Ex.: Anexei o contrato social atualizado e o comprovante de endereço.', botao: 'Enviar resposta' },
   recusar: { titulo: 'Motivo da recusa', dica: 'O vendedor vai ver este motivo.', botao: 'Recusar cadastro' },
   reabrir: { titulo: 'Reabrir análise', dica: 'Por que a solicitação está sendo reaberta? A decisão anterior é apagada.', botao: 'Reabrir' },
@@ -292,6 +299,13 @@ function FormAcao({
       return executar({ tipo: 'aprovar', limite, condicao: v('condicao'), parecer: v('parecer') });
     }
     if (form === 'cadastrado') return executar({ tipo: 'cadastrado', codigoSig: v('codigo') });
+    if (form === 'pedir') {
+      const linhas = v('novos').split('\n').map((l) => l.trim()).filter(Boolean);
+      const novos = linhas.map(tituloDocumento);
+      if (novos.some((n) => !n)) return setErro('Cada documento novo deve ter de 2 a 80 caracteres, um por linha.');
+      if (!v('texto').trim() && !novos.length) return setErro('Descreva o que falta ou inclua um documento novo.');
+      return executar({ tipo: 'pedir', texto: v('texto'), novos });
+    }
     return executar({ tipo: form, texto: v('texto') });
   }
 
@@ -333,6 +347,14 @@ function FormAcao({
           <textarea name="texto" maxLength={1500} placeholder={TEXTOS[form].dica} autoFocus />
         </label>
       )}
+      {form === 'pedir' && (
+        <label className={s.campo}>
+          <span>
+            Documentos novos <span className={s.opc}>(opcional; um por linha. Entram na lista desta solicitação como Falta)</span>
+          </span>
+          <textarea name="novos" maxLength={1700} placeholder={'Ex.: Balanço 2025\nCertidão negativa de débitos'} />
+        </label>
+      )}
       {erro && <div className={s.erro}>{erro}</div>}
       <div className={s.acoes}>
         <button type="submit" className={form === 'recusar' ? s.botaoPerigo : s.botaoPrim} disabled={ocupado}>
@@ -353,6 +375,7 @@ function Documentos({
   aberta,
   podeAbrir,
   nomes,
+  adicionais,
   estados,
   arquivos,
 }: {
@@ -362,6 +385,7 @@ function Documentos({
   aberta: boolean;
   podeAbrir: boolean;
   nomes: string[];
+  adicionais: DocumentoAdicional[];
   estados: Record<string, EstadoDocumento>;
   arquivos: Arquivo[];
 }) {
@@ -369,7 +393,10 @@ function Documentos({
   const { rodar, ocupado } = useAcao(sol.id);
   const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro' | 'aviso'; texto: string } | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const podeEnviar = (vend && aberta) || (cad && (aberta || sol.etapa === 'aprovada'));
+  // Vendedor: só ao abrir e quando o cadastro devolve (0058). Cadastro: em aberto ou aprovada.
+  const podeEnviar = (vend && vendedorPodeAnexar(sol)) || (cad && (aberta || sol.etapa === 'aprovada'));
+  const [novoDoc, setNovoDoc] = useState('');
+  const incluidoPor = new Map(adicionais.map((a) => [a.nome, a.incluidoPor]));
   const podeMarcar = cad && sol.etapa !== 'recusada' && sol.etapa !== 'cadastrada_sig';
   const conferidos = nomes.filter((n) => estados[n] === 'ok' || estados[n] === 'na').length;
 
@@ -390,6 +417,22 @@ function Documentos({
     if (e) setMsg({ tipo: 'erro', texto: e });
   }
 
+  async function incluir(e: React.FormEvent) {
+    e.preventDefault();
+    const nome = tituloDocumento(novoDoc);
+    if (!nome) return setMsg({ tipo: 'erro', texto: 'O título do documento deve ter de 2 a 80 caracteres.' });
+    setMsg(null);
+    const r = await rodar({ tipo: 'incluirDoc', nome });
+    if (r) setMsg({ tipo: 'erro', texto: r });
+    else setNovoDoc('');
+  }
+
+  async function remover(nome: string) {
+    setMsg(null);
+    const r = await rodar({ tipo: 'removerDoc', nome });
+    if (r) setMsg({ tipo: 'erro', texto: r });
+  }
+
   async function abrir(caminho: string) {
     const r = await chamarAcao(() => abrirArquivo(caminho));
     if (r.ok) window.open(r.url, '_blank', 'noopener');
@@ -404,7 +447,12 @@ function Documentos({
           {conferidos} de {nomes.length} conferidos
         </span>
       </h2>
-      {vend && arquivos.length > 0 && <p className={s.sub} style={{ marginBottom: 8 }}>Você vê o nome dos arquivos enviados; quem abre é o setor de cadastro.</p>}
+      {vend && (
+        <p className={s.sub} style={{ marginBottom: 8 }}>
+          {podeEnviar ? 'Anexe o que o cadastro pediu.' : 'Você anexa documentos quando o cadastro devolver a solicitação pedindo algo. Até lá, acompanhe e use o comentário.'}
+          {arquivos.length > 0 ? ' Você vê o nome dos arquivos enviados; quem abre é o setor de cadastro.' : ''}
+        </p>
+      )}
       {[...nomes, OUTROS].map((nome) => {
         const arqs = arquivos.filter((a) => a.documento === nome);
         const outros = nome === OUTROS;
@@ -412,7 +460,10 @@ function Documentos({
         const estado = estados[nome] ?? 'falta';
         return (
           <div key={nome} className={s.doc}>
-            <span className={s.docNome}>{nome}</span>
+            <span className={s.docNome}>
+              {nome}
+              {incluidoPor.has(nome) && <span className={s.docIncluido}>incluído por {incluidoPor.get(nome)}</span>}
+            </span>
             <div className={s.docCtl}>
               {!outros &&
                 (podeMarcar ? (
@@ -428,6 +479,11 @@ function Documentos({
                     {NOME_ESTADO_DOC[estado]}
                   </span>
                 ))}
+              {podeMarcar && incluidoPor.has(nome) && !arqs.length && (
+                <button type="button" className={`${s.botao} ${s.mini}`} disabled={ocupado} onClick={() => remover(nome)} aria-label={`Tirar ${nome}`}>
+                  <Close size={14} /> Tirar
+                </button>
+              )}
               {podeEnviar && (
                 <label className={`${s.botao} ${s.mini}`} aria-disabled={enviando}>
                   <Attachment size={14} /> Anexar
@@ -454,6 +510,14 @@ function Documentos({
           </div>
         );
       })}
+      {podeMarcar && (
+        <form className={s.incluirDoc} onSubmit={incluir}>
+          <input value={novoDoc} onChange={(e) => setNovoDoc(e.target.value)} maxLength={80} placeholder="Título do documento" aria-label="Título do documento novo" />
+          <button type="submit" className={`${s.botao} ${s.mini}`} disabled={ocupado}>
+            <Add size={14} /> Incluir documento
+          </button>
+        </form>
+      )}
       {msg && (
         <div className={msg.tipo === 'ok' ? s.ok : msg.tipo === 'aviso' ? s.aviso : s.erro} style={{ marginTop: 10 }}>
           {msg.texto}

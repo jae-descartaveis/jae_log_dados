@@ -1,6 +1,6 @@
 'use client';
 
-import { Close, Send } from '@carbon/icons-react';
+import { Add, Close, Send } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -8,13 +8,14 @@ import { criarSolicitacao } from '@/app/(clientes)/clientes/acoes';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
 import { enviarArquivos, type ItemEnvio } from '@/lib/clientes/enviarArquivos';
-import { EXTENSOES, MAX_MB, OUTROS, lerMoeda, problemaArquivo, type DocumentoExigido, type Perfil, type Pessoa } from '@/lib/clientes/tipos';
+import { EXTENSOES, MAX_MB, OUTROS, lerMoeda, problemaArquivo, tituloDocumento, type DocumentoExigido, type Perfil, type Pessoa } from '@/lib/clientes/tipos';
 import s from './clientes.module.css';
 
 const ACEITOS = EXTENSOES.map((e) => `.${e}`).join(',');
 
 /**
- * Nova solicitação: dados do cliente e anexos por documento da lista exigida (PJ ou PF). O cadastro pode abrir em
+ * Nova solicitação: dados do cliente e anexos por documento da lista exigida (PJ ou PF), mais documentos com título
+ * próprio incluídos aqui (viram linhas da solicitação, migração 0058). O cadastro pode abrir em
  * nome de um vendedor. Primeiro cria a solicitação (o banco valida CNPJ/CPF e duplicidade); depois envia os arquivos.
  */
 export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil: Perfil; eu: string; vendedores: Pessoa[]; documentos: DocumentoExigido[] }) {
@@ -24,8 +25,24 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
   const [erro, setErro] = useState('');
   const [progresso, setProgresso] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [incluidos, setIncluidos] = useState<string[]>([]);
+  const [novoDoc, setNovoDoc] = useState('');
 
-  const nomesDocs = [...documentos.filter((d) => d.tipo === tipo && d.ativo).map((d) => d.nome), OUTROS];
+  const daLista = documentos.filter((d) => d.tipo === tipo && d.ativo).map((d) => d.nome);
+  const nomesDocs = [...daLista, ...incluidos, OUTROS];
+
+  const incluir = () => {
+    const nome = tituloDocumento(novoDoc);
+    if (!nome) return setErro('O título do documento deve ter de 2 a 80 caracteres.');
+    if (nomesDocs.some((n) => n.toLowerCase() === nome.toLowerCase())) return setErro(`O documento "${nome}" já está na lista.`);
+    setErro('');
+    setIncluidos((l) => [...l, nome]);
+    setNovoDoc('');
+  };
+  const excluir = (nome: string) => {
+    setIncluidos((l) => l.filter((n) => n !== nome));
+    setAnexos((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== nome)));
+  };
 
   const anexar = (doc: string, lista: FileList | null) => {
     if (!lista?.length) return;
@@ -69,6 +86,8 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
           condicao_solicitada: v('condicao'),
           observacoes: v('obs'),
           vendedor_id: v('vendedor'),
+          // Um incluído com o mesmo nome de um da lista do tipo escolhido (trocou PJ/PF depois) já está coberto.
+          documentos: incluidos.filter((n) => !daLista.some((d) => d.toLowerCase() === n.toLowerCase())),
         }),
       );
       if (!r.ok || !r.id) {
@@ -180,15 +199,25 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
         </label>
 
         <h2 className={s.secaoForm}>Documentos</h2>
-        <p className={s.sub}>PDF ou foto legível, até {MAX_MB} MB por arquivo. O que não tiver agora pode ser anexado depois, na própria solicitação.</p>
+        <p className={s.sub}>PDF ou foto legível, até {MAX_MB} MB por arquivo. Depois de enviar, você só anexa de novo quando o cadastro devolver a solicitação pedindo algo.</p>
         <div>
           {nomesDocs.map((doc) => (
             <div key={doc} className={s.docNovo}>
-              <span className={s.docNome}>{doc}</span>
-              <label className={`${s.botao} ${s.mini}`}>
-                Anexar
-                <input type="file" multiple accept={ACEITOS} hidden onChange={(e) => (anexar(doc, e.target.files), (e.target.value = ''))} />
-              </label>
+              <span className={s.docNome}>
+                {doc}
+                {incluidos.includes(doc) && <span className={s.docIncluido}>incluído por você</span>}
+              </span>
+              <div className={s.docCtl}>
+                {incluidos.includes(doc) && (
+                  <button type="button" className={`${s.botao} ${s.mini}`} onClick={() => excluir(doc)} aria-label={`Tirar ${doc}`}>
+                    <Close size={14} /> Tirar
+                  </button>
+                )}
+                <label className={`${s.botao} ${s.mini}`}>
+                  Anexar
+                  <input type="file" multiple accept={ACEITOS} hidden onChange={(e) => (anexar(doc, e.target.files), (e.target.value = ''))} />
+                </label>
+              </div>
               {(anexos[doc] ?? []).length > 0 && (
                 <ul>
                   {(anexos[doc] ?? []).map((a, i) => (
@@ -203,6 +232,24 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
               )}
             </div>
           ))}
+        </div>
+        <div className={s.incluirDoc}>
+          <input
+            value={novoDoc}
+            onChange={(e) => setNovoDoc(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                incluir();
+              }
+            }}
+            maxLength={80}
+            placeholder="Outro documento? Escreva o título"
+            aria-label="Título do documento novo"
+          />
+          <button type="button" className={`${s.botao} ${s.mini}`} onClick={incluir}>
+            <Add size={14} /> Incluir documento
+          </button>
         </div>
 
         {erro && <div className={s.erro}>{erro}</div>}

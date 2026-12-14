@@ -1,4 +1,4 @@
-// Testes do banco do Cadastro de Clientes (migração 0054) num Postgres em memória (PGlite), sem tocar no Supabase.
+// Testes do banco do Cadastro de Clientes (migrações 0054 e 0058) num Postgres em memória (PGlite), sem tocar no Supabase.
 // Imita só o necessário: papéis anon/authenticated, auth.users, auth.uid(), a tabela perfis do portal e o esquema storage.
 //
 //   npm install --no-save @electric-sql/pglite
@@ -36,6 +36,7 @@ await db.exec(`
     ativo boolean not null default true, administrador boolean not null default false);
 `);
 await db.exec(migracao('0054_clientes.sql'));
+await db.exec(migracao('0058_clientes_documentos_adicionais.sql'));
 
 const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
 const CARLA = '00000000-0000-4000-8000-00000000000c', DIR = '00000000-0000-4000-8000-00000000000d';
@@ -151,7 +152,9 @@ igual(s.responsavel_id, CARLA, 'responsável definido');
 igual((await rpc(CARLA, 'iniciar_analise', S1)).ok, false, 'não inicia duas vezes');
 await rpc(CARLA, 'marcar_documento', S1, 'Cartão CNPJ', 'ok');
 igual(await estadoDoc(S1, 'Cartão CNPJ'), 'ok', 'cadastro confere documento');
-await arq(ANA, S1, 'Cartão CNPJ', 'outro.pdf', `${S1}/h.pdf`);
+ok(/quando o cadastro devolver/.test((await arq(ANA, S1, 'Cartão CNPJ', 'outro.pdf', `${S1}/h0.pdf`)).erro), 'vendedor não anexa com a solicitação em análise (0058)');
+igual((await subir(ANA, `${S1}/h1.pdf`)).ok, false, 'nem envia ao bucket com a solicitação em análise (0058)');
+await arq(CARLA, S1, 'Cartão CNPJ', 'outro.pdf', `${S1}/h.pdf`);
 igual(await estadoDoc(S1, 'Cartão CNPJ'), 'ok', 'novo envio não desfaz a conferência');
 await rpc(CARLA, 'marcar_documento', S1, 'Referências comerciais', 'na');
 await rpc(CARLA, 'marcar_documento', S1, 'Referências comerciais', 'falta');
@@ -162,6 +165,7 @@ igual((await rpc(CARLA, 'pedir_documentos', S1, 'Falta o contrato social.')).ok,
 igual((await sol(ANA, S1)).etapa, 'aguardando_documentos', 'etapa aguardando documentos');
 igual((await sol(ANA, S1)).pendencia, 'Falta o contrato social.', 'vendedor vê a pendência');
 igual((await admin('select destinatarios from cli_avisos'))[0].destinatarios.join(), 'ana@vend.com', 'vendedor avisado da pendência');
+igual((await arq(ANA, S1, 'Contrato social e última alteração', 'contrato.pdf', `${S1}/h2.pdf`)).ok, true, 'vendedor anexa quando devolvida (0058)');
 await admin('delete from cli_avisos');
 igual((await rpc(ANA, 'responder_pendencia', S1, 'Anexei.')).ok, true, 'vendedor responde');
 s = await sol(ANA, S1);
@@ -205,6 +209,41 @@ await rpc(CARLA, 'recusar', r3.linhas[0].id, 'teste');
 const r4 = await criar(ANA, base);
 ok(/Já existe outra solicitação/.test((await rpc(CARLA, 'reabrir', r3.linhas[0].id, 'x')).erro), 'reabrir barra se o CNPJ já tem outra em andamento');
 igual(r4.ok, true, 'recusada libera o CNPJ para nova solicitação');
+
+// --- documentos incluídos na solicitação (0058)
+const adicionais = async (id) => (await como(CARLA, 'select nome from cli_documentos_adicionais where solicitacao_id = $1 order by nome', [id])).linhas.map((l) => l.nome);
+ok(/já está nesta solicitação/.test((await criar(ANA, { ...base, doc: '06990590000123', documentos: ['cartão cnpj'] })).erro), 'não inclui documento que já está na lista');
+ok(/2 a 80/.test((await criar(ANA, { ...base, doc: '06990590000123', documentos: ['x'] })).erro), 'título curto barra');
+igual((await como(CARLA, `select count(*)::int n from cli_solicitacoes where doc = '06990590000123'`)).linhas[0].n, 0, 'erro no documento desfaz a criação');
+ok(/já está nesta solicitação/.test((await criar(ANA, { ...base, doc: '06990590000123', documentos: ['Alvará de funcionamento', ' Alvará  de funcionamento '] })).erro), 'título repetido barra');
+const r7 = await criar(ANA, { ...base, doc: '06990590000123', documentos: ['Alvará de funcionamento'] });
+igual(r7.ok, true, 'vendedor cria com documento incluído');
+const S7 = r7.linhas[0].id;
+igual((await adicionais(S7)).join(), 'Alvará de funcionamento', 'documento incluído vira linha da solicitação');
+igual((await como(ANA, 'select count(*)::int n from cli_documentos_adicionais where solicitacao_id = $1', [S7])).linhas[0].n, 1, 'vendedor vê os documentos incluídos');
+igual((await como(BIA, 'select count(*)::int n from cli_documentos_adicionais')).linhas[0].n, 0, 'outro vendedor não vê');
+await arq(ANA, S7, 'Alvará de funcionamento', 'alvara.pdf', `${S7}/k.pdf`);
+igual((await admin('select documento from cli_arquivos where caminho = $1', [`${S7}/k.pdf`]))[0].documento, 'Alvará de funcionamento', 'arquivo vai para o documento incluído');
+igual((await rpc(ANA, 'incluir_documento', S7, 'Balanço')).ok, false, 'vendedor não inclui documento depois de aberta');
+await admin(`update cli_solicitacoes set criada_em = now() - interval '2 hours' where id = $1`, [S7]);
+igual((await arq(ANA, S7, 'Cartão CNPJ', 'c.pdf', `${S7}/l.pdf`)).ok, false, 'vendedor não anexa mais de 1 hora depois de abrir');
+igual((await rpc(CARLA, 'incluir_documento', S7, 'Procuração')).ok, true, 'cadastro inclui documento');
+ok(/já tem arquivo/.test((await rpc(CARLA, 'remover_documento', S7, 'Alvará de funcionamento')).erro), 'não tira documento com arquivo');
+ok(/Só um documento incluído/.test((await rpc(CARLA, 'remover_documento', S7, 'Cartão CNPJ')).erro), 'não tira documento da lista exigida');
+igual((await rpc(CARLA, 'remover_documento', S7, 'Procuração')).ok, true, 'cadastro tira documento incluído sem arquivo');
+const pedir3 = (uid, id, texto, novos) => como(uid, 'select public.cli_pedir_documentos($1, $2, $3::text[])', [id, texto, novos]);
+igual((await pedir3(ANA, S7, '', ['Balanço'])).ok, false, 'vendedor não devolve');
+igual((await pedir3(CARLA, S7, '', ['Balanço 2025', 'Certidão negativa'])).ok, true, 'cadastro devolve com documentos novos');
+s = await sol(ANA, S7);
+igual(s.etapa, 'aguardando_documentos', 'devolvida aguarda documentos');
+igual(s.pendencia, 'Enviar: Balanço 2025, Certidão negativa', 'pendência lista os documentos novos');
+igual(await estadoDoc(S7, 'Balanço 2025'), undefined, 'documento novo fica como falta');
+igual((await arq(ANA, S7, 'Balanço 2025', 'balanco.pdf', `${S7}/m.pdf`)).ok, true, 'vendedor anexa o documento novo');
+igual(await estadoDoc(S7, 'Balanço 2025'), 'recebido', 'documento novo fica como enviado');
+igual((await rpc(ANA, 'comentar', S7, 'Certidão sai amanhã.')).ok, true, 'vendedor comenta');
+igual((await rpc(ANA, 'responder_pendencia', S7, 'Anexei o balanço.')).ok, true, 'vendedor responde');
+igual((await pedir3(CARLA, S7, 'Balanço sem assinatura.', [])).ok, true, 'pedir só com texto continua valendo');
+igual((await sol(CARLA, S7)).pendencia, 'Balanço sem assinatura.', 'pendência só com o texto');
 
 // --- bloqueio na hora
 await admin(`update perfis set ativo = false where id = $1`, [ANA]);

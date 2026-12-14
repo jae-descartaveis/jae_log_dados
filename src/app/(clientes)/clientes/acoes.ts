@@ -38,6 +38,8 @@ export interface DadosNova {
   observacoes: string;
   /** Só o cadastro, ao abrir em nome de um vendedor. */
   vendedor_id: string;
+  /** Títulos de documentos incluídos nesta solicitação, fora da lista exigida (0058). */
+  documentos: string[];
 }
 
 export async function criarSolicitacao(dados: DadosNova): Promise<Resposta> {
@@ -51,14 +53,16 @@ export async function criarSolicitacao(dados: DadosNova): Promise<Resposta> {
 export type TipoAcao =
   | { tipo: 'iniciar' }
   | { tipo: 'assumir' }
-  | { tipo: 'pedir'; texto: string }
+  | { tipo: 'pedir'; texto: string; novos?: string[] }
   | { tipo: 'responder'; texto: string }
   | { tipo: 'aprovar'; limite: number; condicao: string; parecer: string }
   | { tipo: 'recusar'; texto: string }
   | { tipo: 'cadastrado'; codigoSig: string }
   | { tipo: 'reabrir'; texto: string }
   | { tipo: 'comentar'; texto: string }
-  | { tipo: 'documento'; nome: string; estado: EstadoDocumento };
+  | { tipo: 'documento'; nome: string; estado: EstadoDocumento }
+  | { tipo: 'incluirDoc'; nome: string }
+  | { tipo: 'removerDoc'; nome: string };
 
 export async function executarAcao(id: string, a: TipoAcao): Promise<Resposta> {
   try {
@@ -69,7 +73,7 @@ export async function executarAcao(id: string, a: TipoAcao): Promise<Resposta> {
       case 'assumir':
         return await chamar('cli_assumir', { p_id });
       case 'pedir':
-        return await chamar('cli_pedir_documentos', { p_id, p_texto: a.texto });
+        return await chamar('cli_pedir_documentos', { p_id, p_texto: a.texto, p_novos: a.novos ?? [] });
       case 'responder':
         return await chamar('cli_responder_pendencia', { p_id, p_texto: a.texto });
       case 'aprovar':
@@ -84,6 +88,10 @@ export async function executarAcao(id: string, a: TipoAcao): Promise<Resposta> {
         return await chamar('cli_comentar', { p_id, p_texto: a.texto });
       case 'documento':
         return await chamar('cli_marcar_documento', { p_id, p_nome: a.nome, p_estado: a.estado });
+      case 'incluirDoc':
+        return await chamar('cli_incluir_documento', { p_id, p_nome: a.nome });
+      case 'removerDoc':
+        return await chamar('cli_remover_documento', { p_id, p_nome: a.nome });
     }
   } catch (e) {
     return falha(e);

@@ -26,7 +26,7 @@ O acesso é dado na tela **Usuários**, como nos outros sistemas, pela coluna "C
 | Papel no portal | Perfil no módulo | Quem é | Vê | Faz |
 |---|---|---|---|---|
 | Administrador | **Cadastro** | Setor de cadastro | Todas | Tudo do fluxo: analisa, confere documentos, pede o que falta, aprova, recusa, marca o lançamento no SIG, reabre. Pode abrir solicitação em nome de um vendedor. Mantém a lista de documentos (Parâmetros) |
-| Operador | **Vendedor** | Vendedores | Só as próprias | Abre solicitação, anexa documentos, responde pendência, comenta |
+| Operador | **Vendedor** | Vendedores | Só as próprias | Abre solicitação (com anexos e documentos incluídos com título próprio). Depois só acompanha e comenta; volta a anexar só quando o cadastro devolve (etapa Aguardando documentos), e responde a pendência. Nunca analisa, confere, aprova nem recusa |
 | Leitor | **Consulta** | Gerência, diretoria | Todas + Painel | Só comenta |
 
 - Usuário inativo, ou com o papel tirado, perde o acesso na hora (leitura e ações), mesmo com a tela aberta.
@@ -61,12 +61,14 @@ Cada ação é uma função do banco. Todas gravam uma linha no histórico; as m
 
 | Função | Quem | Quando pode | Efeito | E-mail para |
 |---|---|---|---|---|
-| `cli_criar_solicitacao(p jsonb)` | vendedor, cadastro | Sempre | Cria em `recebida` | Cadastro |
-| `cli_registrar_arquivo(id, documento, nome, caminho, tamanho)` | vendedor dono (em aberto); cadastro (em aberto ou aprovada) | Depois do upload ao Storage | Registra o arquivo; documento vira "enviado, a conferir" (sem desfazer um "conferido") | - |
+| `cli_criar_solicitacao(p jsonb)` | vendedor, cadastro | Sempre | Cria em `recebida`; `p.documentos` (lista de títulos) inclui documentos fora da lista exigida (0058) | Cadastro |
+| `cli_registrar_arquivo(id, documento, nome, caminho, tamanho)` | vendedor dono: ao abrir (etapa `recebida`, até 1 hora depois de criada, para refazer envio que falhou) e em `aguardando_documentos` (0058); cadastro: em aberto ou aprovada | Depois do upload ao Storage | Registra o arquivo; documento vira "enviado, a conferir" (sem desfazer um "conferido") | - |
+| `cli_incluir_documento(id, nome)` | cadastro | Menos `recusada` e `cadastrada_sig` | Inclui uma linha de documento com título próprio nesta solicitação, como Falta (0058) | - |
+| `cli_remover_documento(id, nome)` | cadastro | Menos `recusada` e `cadastrada_sig` | Tira um documento incluído, se ainda não tem arquivo (0058) | - |
 | `cli_iniciar_analise(id)` | cadastro | `recebida` | Vai para `em_analise`; quem clicou vira responsável | - |
 | `cli_assumir(id)` | cadastro | Em aberto | Troca o responsável | - |
 | `cli_marcar_documento(id, nome, estado)` | cadastro | Menos `recusada` e `cadastrada_sig` | Define a situação do documento | - |
-| `cli_pedir_documentos(id, texto)` | cadastro | Em aberto | Vai para `aguardando_documentos`; grava a pendência | Vendedor |
+| `cli_pedir_documentos(id, texto, novos[])` | cadastro | Em aberto | Vai para `aguardando_documentos`; grava a pendência. `novos` (opcional, 0058): documentos incluídos na hora como Falta; com eles o texto pode ficar em branco e a pendência vira "Enviar: ..." | Vendedor |
 | `cli_responder_pendencia(id, texto)` | vendedor dono | `aguardando_documentos` | Volta para `em_analise` (ou `recebida`, se não havia responsável) | Responsável (ou cadastro) |
 | `cli_aprovar(id, limite, condicao, parecer)` | cadastro | Em aberto | Vai para `aprovada`; grava limite, condição e parecer interno | Vendedor |
 | `cli_recusar(id, motivo)` | cadastro | Em aberto | Vai para `recusada`; motivo obrigatório | Vendedor |
@@ -98,7 +100,8 @@ Regras transversais:
 
 - A lista exigida fica em `cli_documentos_exigidos`, separada por PJ e PF, editável pelo cadastro na tela **Parâmetros** (incluir, renomear, reordenar, tirar da lista).
 - Cada documento tem uma situação por solicitação: **Falta**, **Enviado, a conferir**, **Conferido** ou **Não se aplica**.
-- Arquivo anexado a um nome fora da lista vai para "Outros documentos".
+- **Documento incluído** (14/12/2026, migração 0058, tabela `cli_documentos_adicionais`): além da lista, cada solicitação pode ganhar documentos com título próprio. O vendedor inclui na Nova solicitação ("Incluir documento"); o cadastro inclui no detalhe, sozinho ou junto com **Pedir documentos ou correção** (campo "Documentos novos", um por linha), que devolve ao vendedor com o documento como Falta. Título de 2 a 80 caracteres, sem repetir um da lista ou outro incluído (maiúscula e minúscula contam igual); até 20 por solicitação. O detalhe mostra quem incluiu. O cadastro tira um incluído por engano enquanto não tem arquivo.
+- Arquivo anexado a um nome fora da lista e fora dos incluídos vai para "Outros documentos".
 - Arquivos aceitos: PDF, JPG, PNG, HEIC, Word e Excel; até 10 MB cada; até 40 por solicitação.
 - Os arquivos ficam no Supabase Storage, bucket privado `clientes-documentos`, caminho `<id da solicitação>/<uuid>.<extensão>`. Sobem direto do navegador (a Vercel não aceita corpo de 10 MB) e depois são registrados no banco; se o registro falhar, o arquivo enviado é apagado.
 - O vendedor vê o nome dos arquivos que enviou, mas não os abre. Cadastro e consulta abrem (link temporário de 2 minutos). Ver item 9.
@@ -134,7 +137,7 @@ As funções gravam na fila `cli_avisos` (destinatários, assunto, linhas do cor
 |---|---|---|
 | Solicitações: abas por etapa com contagem, busca por cliente/CNPJ/vendedor/número, selo PARADA | `/clientes` | Todos (vendedor só as dele) |
 | Detalhe: situação, ações do perfil, documentos (situação, anexar, abrir), dados, histórico com comentário | `/clientes/<id>` | Todos que veem a solicitação |
-| Nova solicitação: formulário + anexos por documento | `/clientes/nova` | Vendedor e Cadastro |
+| Nova solicitação: formulário + anexos por documento + incluir documento com título | `/clientes/nova` | Vendedor e Cadastro |
 | Painel | `/clientes/painel` | Cadastro e Consulta |
 | Parâmetros: documentos exigidos (PJ e PF), dias para parada, e-mails do aviso de solicitação nova | `/clientes/parametros` | Cadastro |
 

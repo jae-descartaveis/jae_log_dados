@@ -334,6 +334,35 @@
   font-weight: 600;
   font-size: 13px;
 }
+/* Documento incluído na própria solicitação (0058): quem incluiu, abaixo do título. */
+.docIncluido {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.incluirDoc {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-top: 10px;
+  margin-top: 8px;
+  border-top: 1px solid var(--borda);
+}
+.incluirDoc input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--texto);
+}
+.incluirDoc input:focus {
+  outline: none;
+  border: 2px solid var(--jae-teal);
+}
 .docCtl {
   display: flex;
   gap: 8px;

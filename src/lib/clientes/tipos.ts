@@ -120,6 +120,23 @@ export interface DocumentoExigido {
   ativo: boolean;
 }
 
+/** Documento incluído na própria solicitação (vendedor ao abrir; cadastro depois). Migração 0058. */
+export interface DocumentoAdicional {
+  nome: string;
+  incluidoPor: string;
+}
+
+/** O vendedor anexa ao abrir (até 1 hora depois, para refazer envio que falhou) e quando o cadastro devolve. Mesma regra do banco. */
+export const JANELA_ANEXO_VENDEDOR_MIN = 60;
+export const vendedorPodeAnexar = (sol: Pick<Solicitacao, 'etapa' | 'criadaEm'>, agora = Date.now()) =>
+  sol.etapa === 'aguardando_documentos' || (sol.etapa === 'recebida' && agora - new Date(sol.criadaEm).getTime() < JANELA_ANEXO_VENDEDOR_MIN * 60_000);
+
+/** Título de documento como o banco grava (espaços juntados); "" se inválido. */
+export function tituloDocumento(t: string) {
+  const n = t.trim().replace(/\s+/g, ' ');
+  return n.length >= 2 && n.length <= 80 ? n : '';
+}
+
 export const codigo = (numero: number) => `CAD-${String(numero).padStart(4, '0')}`;
 
 /** CNPJ/CPF guardado só com letras e números → formato de leitura. */

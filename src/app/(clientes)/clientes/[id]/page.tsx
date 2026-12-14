@@ -42,6 +42,7 @@ export default async function PaginaSolicitacao({
         estados={d.estados}
         arquivos={d.arquivos}
         historico={d.historico}
+        adicionais={d.adicionais}
         docsDaLista={base.documentos.filter((x) => x.tipo === sol.tipo && x.ativo).map((x) => x.nome)}
         aviso={aviso}
       />

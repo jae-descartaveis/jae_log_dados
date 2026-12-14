@@ -275,7 +275,8 @@ Ao criar arquivos novos do Estoque: telas em `src/app/(estoque)/estoque/`, APIs 
 | Ações (chamam as funções do banco) | [app/(clientes)/clientes/acoes.ts](src/app/(clientes)/clientes/acoes.ts) |
 | Leitura, tipos e upload | [lib/clientes/banco.ts](src/lib/clientes/banco.ts) · [lib/clientes/tipos.ts](src/lib/clientes/tipos.ts) · [lib/clientes/enviarArquivos.ts](src/lib/clientes/enviarArquivos.ts) |
 | Banco: tabelas `cli_`, funções do fluxo, RLS e bucket `clientes-documentos` | [supabase/migrations/0054_clientes.sql](supabase/migrations/0054_clientes.sql) |
-| Testes do banco (117, em memória, sem tocar no Supabase) | [scripts/clientes/testar-banco.mjs](scripts/clientes/testar-banco.mjs): `npm install --no-save @electric-sql/pglite` e `node scripts/clientes/testar-banco.mjs` |
+| Banco: documentos incluídos na solicitação e anexo do vendedor só ao abrir e na devolução | [supabase/migrations/0058_clientes_documentos_adicionais.sql](supabase/migrations/0058_clientes_documentos_adicionais.sql) |
+| Testes do banco (146, em memória, sem tocar no Supabase) | [scripts/clientes/testar-banco.mjs](scripts/clientes/testar-banco.mjs): `npm install --no-save @electric-sql/pglite` e `node scripts/clientes/testar-banco.mjs` |
 | Capa da tela Sistemas | [public/sistemas/clientes.webp](public/sistemas/clientes.webp) |
 
 Ao criar arquivos novos do Cadastro de Clientes: telas em `src/app/(clientes)/clientes/`, componentes em `src/components/clientes/`, regras em `src/lib/clientes/`, scripts em `scripts/clientes/`, documentação em `docs/clientes/`. Tabelas novas com prefixo `cli_`; escrita só por função do banco.

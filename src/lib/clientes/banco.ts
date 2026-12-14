@@ -1,6 +1,6 @@
 import 'server-only';
 import { supabaseServidor } from '@/lib/supabase/servidor';
-import type { Arquivo, DocumentoExigido, EstadoDocumento, Etapa, EventoHistorico, Perfil, Pessoa, Solicitacao } from './tipos';
+import type { Arquivo, DocumentoAdicional, DocumentoExigido, EstadoDocumento, Etapa, EventoHistorico, Perfil, Pessoa, Solicitacao } from './tipos';
 
 /**
  * Leitura das tabelas cli_ com a sessão de quem está logado: o RLS do banco decide o que cada perfil vê
@@ -103,24 +103,28 @@ export interface Detalhe {
   estados: Record<string, EstadoDocumento>;
   arquivos: Arquivo[];
   historico: EventoHistorico[];
+  /** Documentos incluídos nesta solicitação (fora da lista exigida), na ordem em que entraram. */
+  adicionais: DocumentoAdicional[];
 }
 
 /** Uma solicitação com documentos, arquivos e histórico. null se não existe ou o usuário não pode ver. */
 export async function carregarDetalhe(id: string, pessoas: Pessoa[]): Promise<Detalhe | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const sb = await supabaseServidor();
-  const [s, p, d, a, h] = await Promise.all([
+  const [s, p, d, a, h, x] = await Promise.all([
     sb.from('cli_solicitacoes').select('*').eq('id', id).maybeSingle(),
     sb.from('cli_pareceres').select('texto').eq('solicitacao_id', id).maybeSingle(),
     sb.from('cli_solicitacao_documentos').select('nome, estado').eq('solicitacao_id', id),
     sb.from('cli_arquivos').select('*').eq('solicitacao_id', id).order('enviado_em'),
     sb.from('cli_historico').select('*').eq('solicitacao_id', id).order('em', { ascending: false }).order('id', { ascending: false }),
+    sb.from('cli_documentos_adicionais').select('nome, incluido_por_nome').eq('solicitacao_id', id).order('incluido_em'),
   ]);
   erro(s.error, 'a solicitação');
   if (!s.data) return null;
   erro(d.error, 'os documentos');
   erro(a.error, 'os arquivos');
   erro(h.error, 'o histórico');
+  erro(x.error, 'os documentos incluídos');
   return {
     solicitacao: montar(s.data as Linha, nomesDe(pessoas)),
     parecer: p.error ? '' : txt(p.data?.texto),
@@ -142,5 +146,6 @@ export async function carregarDetalhe(id: string, pessoas: Pessoa[]): Promise<De
       detalhe: txt(l.detalhe),
       em: txt(l.em),
     })),
+    adicionais: ((x.data ?? []) as Linha[]).map((l) => ({ nome: txt(l.nome), incluidoPor: txt(l.incluido_por_nome) })),
   };
 }
