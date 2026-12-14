@@ -6,6 +6,7 @@ import { Add, Close, Download, Information } from '@carbon/icons-react';
 import { useState } from 'react';
 import p from '@/components/comum/painel.module.css';
 import { usuarioWmsDoNome } from '@/lib/agendamento/equipe';
+import { CAMPOS_FORMULARIO } from '@/lib/agendamento/obrigatorios';
 import type { Cadastros, CampoCadastro, Conferente, JanelaRecebimento } from '@/lib/agendamento/tipos';
 import s from './agendamento.module.css';
 import c from './parametros.module.css';
@@ -127,6 +128,41 @@ export function Parametros({ janela, cadastros, conferentes: confIniciais }: { j
               carros por dia ({Math.floor(cap.uteis / 60)}h{String(cap.uteis % 60).padStart(2, '0')} úteis × {j.boxes} boxes)
             </span>
           </div>
+        </div>
+      </section>
+
+      <section className={c.bloco}>
+        <h2 className="rotulo">Campos obrigatórios no Novo agendamento</h2>
+        <p className={p.dica}>
+          Marque o que precisa ser preenchido para salvar um agendamento (novo ou em edição). O que ficar desmarcado é opcional. A data agendada é sempre obrigatória. Nos campos da nota
+          fiscal, a regra vale para cada nota.
+        </p>
+        <div className={c.obrigatorios}>
+          {CAMPOS_FORMULARIO.map((g) => (
+            <fieldset key={g.grupo} className={c.grupoObrigatorio}>
+              <legend className="rotulo">{g.grupo}</legend>
+              {g.grupo === 'Entrega' && (
+                <label className={c.marcador}>
+                  <input type="checkbox" checked disabled />
+                  <span>Data agendada</span>
+                  <span className={p.dica}>sempre</span>
+                </label>
+              )}
+              {g.campos.map((x) => (
+                <label key={x.id} className={c.marcador}>
+                  <input
+                    type="checkbox"
+                    checked={j.obrigatorios.includes(x.id)}
+                    onChange={(e) =>
+                      setJ((v) => ({ ...v, obrigatorios: e.target.checked ? [...v.obrigatorios, x.id] : v.obrigatorios.filter((o) => o !== x.id) }))
+                    }
+                  />
+                  <span>{x.rotulo}</span>
+                  {x.dica && <span className={p.dica}>{x.dica}</span>}
+                </label>
+              ))}
+            </fieldset>
+          ))}
         </div>
       </section>
 

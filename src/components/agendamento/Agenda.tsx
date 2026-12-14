@@ -513,6 +513,7 @@ export function Agenda({ podeEditar }: { podeEditar: boolean }) {
                 dataPadrao={data}
                 proximoId={Math.max(0, ...lista.map((x) => x.id)) + 1}
                 senhasUsadas={lista.map((x) => x.senha)}
+                obrigatorios={janela.obrigatorios}
                 onFechar={() => setPainel(painel === 'editar' ? 'ver' : null)}
                 onSalvar={async (a) => {
                   const gravado = await salvar(a);

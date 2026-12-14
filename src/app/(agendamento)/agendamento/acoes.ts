@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { TIPOS_CADASTRO } from '@/lib/agendamento/banco';
+import { limparObrigatorios } from '@/lib/agendamento/obrigatorios';
 import { estadoCargaDe, hojeSP, opcoesDigitadas } from '@/lib/agendamento/regras';
 import { normalizarNF } from '@/lib/agendamento/wms';
 import type { Agendamento, Cadastros, CampoCadastro, Conferente, JanelaRecebimento, StatusEquipe } from '@/lib/agendamento/tipos';
@@ -224,6 +225,7 @@ export async function salvarParametros(janela: JanelaRecebimento, cadastros: Cad
         margem_min: janela.margemSegurancaMin,
         boxes: janela.boxes,
         tempo_box_min: janela.tempoPorBoxMin,
+        campos_obrigatorios: limparObrigatorios(janela.obrigatorios),
         atualizado_em: new Date().toISOString(),
       })
       .eq('id', 1);

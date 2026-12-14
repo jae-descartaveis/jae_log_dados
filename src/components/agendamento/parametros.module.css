@@ -101,3 +101,37 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Campos obrigatórios do Novo agendamento (0066): um quadro por grupo do formulário. */
+.obrigatorios {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+.grupoObrigatorio {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  margin: 0;
+  padding: 8px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.grupoObrigatorio legend {
+  padding: 0 4px;
+}
+.marcador {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.marcador input {
+  accent-color: var(--teal-700);
+  margin: 0;
+}
+.marcador input:disabled + span {
+  color: var(--texto-sec);
+}
