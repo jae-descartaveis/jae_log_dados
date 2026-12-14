@@ -22,7 +22,8 @@
     "estoque-picking": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/estoque/importar-picking.ts",
     "vendas": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/vendas/coletar-sig.ts",
     "vendas-parametros": "tsx --env-file-if-exists=.env.local scripts/vendas/importar-parametros.ts",
-    "robo-sig": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/clientes/robo-sig.ts"
+    "robo-sig": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/clientes/robo-sig.ts",
+    "clientes-descarte": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/clientes/descarte.ts"
   },
   "dependencies": {
     "@carbon/icons-react": "^11.53.0",

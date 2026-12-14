@@ -171,6 +171,27 @@ O acesso ao SIG2000 (MCP do IntegradorERP, ver `src/lib/comum/sig2000.ts`) **só
 - **Baixa automática:** ao abrir a lista (cadastro e consulta) ou o detalhe de uma solicitação `aprovada`, o servidor procura o CNPJ/CPF no SIG (empresa 1). Cliente com data de cadastro no SIG **a partir do dia em que a solicitação foi aberta** = é o cadastro dela: grava o código, passa para `cadastrada_sig` (`_cli_marcar_cadastrado_auto`, só com a chave secreta), registra no histórico como "Sistema (SIG2000)" e avisa o vendedor. Cadastro mais antigo = o cliente já existia: não marca sozinho; o detalhe mostra o código e já o preenche em "Marcar como cadastrado no SIG". Se o SIG não responder em 8 s, a tela abre normalmente e a busca se repete na próxima abertura.
 - Quando o SIG2000 liberar uma rota de inclusão de cliente (pedir junto com a API REST), "Aprovar" pode criar o cliente direto.
 
+## 10b. Arquivo e regra de guarda (14/12/2026, migração 0062)
+
+**Arquivo** (`/clientes/arquivo`): todas as solicitações com os documentos guardados, a data de conclusão, o código no SIG e o prazo de guarda de cada uma. Busca por cliente, CNPJ/CPF, código no SIG, vendedor ou número; filtros por situação (concluídas, cadastradas, recusadas, em andamento), por período de conclusão, "A descartar em 30 dias" e "Guardadas"; lista dos últimos descartes.
+
+**Acesso:** só quem aprova (perfil Cadastro) e os administradores do portal (`cli_pode_arquivo()`; administrador sem papel no módulo entra pelo Arquivo e lê o detalhe, sem ações). Documentos e parecer de solicitação **concluída** (cadastrada no SIG ou recusada) só Cadastro e administradores abrem; a Consulta continua abrindo os de solicitação em andamento e vendo os números do painel; o vendedor continua sem abrir arquivos.
+
+**Regra de guarda** (prazos na migração; mudar = migração nova, nunca pela tela):
+
+| Situação | Documentos (arquivos) | Informações (dados, parecer, histórico) |
+|---|---|---|
+| Cadastrada no SIG | 5 anos depois da entrada no SIG | 5 anos depois da entrada no SIG |
+| Recusada | 180 dias depois da decisão | 2 anos depois da decisão |
+| Em andamento | não descarta | não descarta |
+
+- 5 anos = prazo para cobrar dívida de documento (art. 206 §5º I do Código Civil); depois o cliente segue só no SIG. A recusada fica 2 anos para consultar se o cliente pedir de novo.
+- **Guardar** (detalhe, quadro "Guarda dos documentos"): cadastro ou administrador suspende o descarte com motivo (ex.: cobrança na justiça); fica no histórico; **Liberar guarda** volta a regra.
+- 30 dias antes do prazo a solicitação aparece em "A descartar em 30 dias".
+- **Rotina diária** (`/api/clientes/descarte`, agendada no `vercel.json` às 06:00 UTC = 03:00 de Brasília; só roda com a variável `CRON_SECRET` no projeto da Vercel): o banco diz o que venceu; apaga o arquivo no Storage e só depois o registro dele (o banco confere a regra de novo); o registro inteiro só sai quando venceu e não sobrou arquivo. No máximo 300 solicitações por dia. Limpeza técnica: arquivo enviado e nunca registrado sai em 2 dias; aviso de e-mail enviado sai em 90 dias.
+- Cada descarte fica em `cli_descartes` com número, tipo, etapa, código no SIG e quantidades, **sem CNPJ/CPF nem nome**.
+- Pelo terminal: `npm run clientes-descarte -- --ensaio` mostra o que sairia hoje sem apagar nada; sem `--ensaio` roda de verdade.
+
 ## 10a. Fora do escopo desta versão
 
 Gravar o cliente no SIG; revisão de limite de cliente já cadastrado; consulta automática ao Serasa com aprovação automática até um valor X (direção definida pela gerência para depois do piloto, ver o início deste documento). O sistema **não grava no SIG**: o lançamento segue manual; "Cadastrada no SIG" é a confirmação, com o código do cliente, dada sozinha pela baixa automática ou à mão.

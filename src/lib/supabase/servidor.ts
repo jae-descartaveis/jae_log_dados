@@ -161,6 +161,16 @@ export async function usuarioClientes(): Promise<Usuario | null> {
   return { ...u, papel: u.papeis.clientes };
 }
 
+/**
+ * Arquivo do Cadastro de Clientes (0062): perfil Cadastro ou administrador do portal (mesmo sem papel no módulo; aí
+ * entra como Consulta nas telas, só leitura). Mesma regra de cli_pode_arquivo() no banco.
+ */
+export async function usuarioArquivoClientes(): Promise<Usuario | null> {
+  const u = await usuarioPortal();
+  if (!u || !(u.papeis.clientes === 'admin' || u.administrador)) return null;
+  return { ...u, papel: u.papeis.clientes ?? 'leitor' };
+}
+
 /** Usuário com acesso ao Vendas (11/12/2026). Leitor consulta; operador também ajusta metas; admin também os parâmetros. */
 export async function usuarioVendas(): Promise<Usuario | null> {
   const u = await usuarioPortal();

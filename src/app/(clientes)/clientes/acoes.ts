@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { BUCKET, type EstadoDocumento } from '@/lib/clientes/tipos';
-import { supabaseServidor, usuarioClientes } from '@/lib/supabase/servidor';
+import { supabaseServidor, usuarioArquivoClientes, usuarioClientes } from '@/lib/supabase/servidor';
 import { clienteNoSig, comLimite, consultarCep, consultarCnpj, type ClienteSig, type DadosReceita } from '@/lib/clientes/consultas';
 
 /**
@@ -144,12 +144,16 @@ export async function executarAcao(id: string, a: TipoAcao): Promise<Resposta> {
   }
 }
 
-/** Endereço temporário (2 min) para abrir um arquivo. O bucket é privado; o Storage só libera para cadastro e consulta. */
+/**
+ * Endereço temporário (2 min) para abrir um arquivo. O bucket é privado; o Storage libera para cadastro e
+ * administradores, e para a consulta só enquanto a solicitação está em andamento (0062).
+ */
 export async function abrirArquivo(caminho: string): Promise<{ ok: true; url: string } | { ok: false; erro: string }> {
   try {
-    if (!(await usuarioClientes())) return SEM_ACESSO as { ok: false; erro: string };
+    if (!(await usuarioClientes()) && !(await usuarioArquivoClientes())) return SEM_ACESSO as { ok: false; erro: string };
     const { data, error } = await (await supabaseServidor()).storage.from(BUCKET).createSignedUrl(caminho, 120);
-    if (error || !data) return { ok: false, erro: 'Não foi possível abrir o arquivo. Só o setor de cadastro e a consulta abrem os documentos.' };
+    if (error || !data)
+      return { ok: false, erro: 'Não foi possível abrir o arquivo. Documento de solicitação concluída só o setor de cadastro e os administradores abrem; o que passou do prazo de guarda já foi descartado.' };
     return { ok: true, url: data.signedUrl };
   } catch (e) {
     return falha(e) as { ok: false; erro: string };
@@ -243,5 +247,31 @@ export async function linkRoboSig(id: string): Promise<{ ok: true; url: string }
     return { ok: true, url: `jae-sig://preencher/${senhaRobo(id, u.id)}` };
   } catch (e) {
     return { ok: false, erro: e instanceof Error ? e.message : 'Erro inesperado.' };
+  }
+}
+
+// ---------- Arquivo: guarda dos documentos (0062; o banco confere cadastro ou administrador) ----------
+
+export async function guardarSolicitacao(id: string, motivo: string): Promise<Resposta> {
+  try {
+    if (!(await usuarioArquivoClientes())) return { ok: false, erro: 'Só o setor de cadastro e os administradores guardam documentos.' };
+    const { error } = await (await supabaseServidor()).rpc('cli_guardar', { p_id: id, p_motivo: motivo });
+    if (error) return { ok: false, erro: error.message };
+    revalidatePath('/clientes', 'layout');
+    return { ok: true, mensagem: 'Guardada: o descarte fica suspenso até alguém liberar.' };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+export async function liberarGuarda(id: string): Promise<Resposta> {
+  try {
+    if (!(await usuarioArquivoClientes())) return { ok: false, erro: 'Só o setor de cadastro e os administradores liberam a guarda.' };
+    const { error } = await (await supabaseServidor()).rpc('cli_liberar_guarda', { p_id: id });
+    if (error) return { ok: false, erro: error.message };
+    revalidatePath('/clientes', 'layout');
+    return { ok: true, mensagem: 'Guarda liberada: volta a valer a regra de descarte.' };
+  } catch (e) {
+    return falha(e);
   }
 }

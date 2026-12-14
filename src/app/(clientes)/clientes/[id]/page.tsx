@@ -5,7 +5,7 @@ import { conferirNoSig } from '@/lib/clientes/baixaSig';
 import { carregarBase, carregarDetalhe } from '@/lib/clientes/banco';
 import { vendedoresSig } from '@/lib/clientes/consultas';
 import { codigo, perfilDe } from '@/lib/clientes/tipos';
-import { usuarioClientes } from '@/lib/supabase/servidor';
+import { usuarioArquivoClientes, usuarioClientes } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,8 +20,10 @@ export default async function PaginaSolicitacao({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ enviada?: string; falhou?: string; erro?: string }>;
 }) {
-  const usuario = await usuarioClientes();
+  // Administrador do portal sem papel no módulo entra pelo Arquivo, só para ler (0062).
+  const usuario = (await usuarioClientes()) ?? (await usuarioArquivoClientes());
   if (!usuario) redirect('/inicio');
+  const podeArquivo = usuario.papeis.clientes === 'admin' || usuario.administrador;
   const [{ id }, q] = await Promise.all([params, searchParams]);
   const base = await carregarBase();
   let d = await carregarDetalhe(id, base.pessoas);
@@ -55,6 +57,7 @@ export default async function PaginaSolicitacao({
         aviso={aviso}
         sig={sig && !sig.marcada ? { existente: sig.existente, erro: sig.erro } : null}
         vendedores={vendedores}
+        podeArquivo={podeArquivo}
       />
     </>
   );

@@ -110,6 +110,43 @@ export interface Solicitacao {
   cnae: string;
   situacaoReceita: string;
   cadastroAutomatico: boolean;
+  /** Guardada (descarte suspenso, 0062): motivo; vazio = segue a regra de guarda. */
+  guardarMotivo: string;
+  guardarEm: string | null;
+  /** Quando a rotina apagou os arquivos (regra de guarda). */
+  arquivosDescartadosEm: string | null;
+}
+
+/**
+ * Regra de guarda (migração 0062; os prazos valem lá, aqui só se mostra). Cadastrada no SIG: arquivos e registro 5
+ * anos depois da entrada no SIG. Recusada: arquivos 180 dias e registro 2 anos depois da decisão. Em andamento: nada.
+ */
+export const REGRA_GUARDA = [
+  'Cadastrada no SIG: documentos e informações ficam 5 anos depois da entrada no SIG (prazo para cobrar dívida de documento, art. 206 do Código Civil). Depois o cliente segue só no SIG.',
+  'Recusada: documentos ficam 180 dias e as informações 2 anos depois da decisão, para consultar se o cliente pedir de novo.',
+  'Em andamento: nada é descartado.',
+  'Guardar suspende o descarte (ex.: cliente em cobrança na justiça) até alguém liberar.',
+  '30 dias antes do prazo a solicitação aparece em "A descartar". O descarte é feito por uma rotina diária e fica anotado, sem CNPJ/CPF nem nome.',
+];
+export const concluida = (e: Etapa) => e === 'recusada' || e === 'cadastrada_sig';
+
+const somar = (iso: string, dias: number, anos: number) => {
+  const d = new Date(iso);
+  d.setUTCFullYear(d.getUTCFullYear() + anos);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString();
+};
+/** Conclusão e prazos (ISO). null = em andamento. Mesma conta de cli_guarda (0062). */
+export function prazosGuarda(x: Pick<Solicitacao, 'etapa' | 'decididaEm' | 'cadastradaEm' | 'atualizadaEm'>) {
+  if (x.etapa === 'recusada') {
+    const c = x.decididaEm ?? x.atualizadaEm;
+    return { concluidaEm: c, arquivosAte: somar(c, 180, 0), registroAte: somar(c, 0, 2) };
+  }
+  if (x.etapa === 'cadastrada_sig') {
+    const c = x.cadastradaEm ?? x.atualizadaEm;
+    return { concluidaEm: c, arquivosAte: somar(c, 0, 5), registroAte: somar(c, 0, 5) };
+  }
+  return null;
 }
 
 /** "Rio de Janeiro/RJ". As solicitações antigas guardavam cidade e estado juntos em `cidade`. */

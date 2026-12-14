@@ -1,4 +1,4 @@
-// Testes do banco do Cadastro de Clientes (migrações 0054, 0058, 0059, 0060 e 0061) num Postgres em memória (PGlite), sem tocar no Supabase.
+// Testes do banco do Cadastro de Clientes (migrações 0054 e 0058 a 0062) num Postgres em memória (PGlite), sem tocar no Supabase.
 // Imita só o necessário: papéis anon/authenticated, auth.users, auth.uid(), a tabela perfis do portal e o esquema storage.
 //
 //   npm install --no-save @electric-sql/pglite
@@ -24,7 +24,7 @@ await db.exec(`
     as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   create schema storage;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner_id text);
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner_id text, created_at timestamptz default now());
   alter table storage.objects enable row level security;
   create function storage.foldername(name text) returns text[] language sql immutable
     as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
@@ -40,6 +40,7 @@ await db.exec(migracao('0058_clientes_documentos_adicionais.sql'));
 await db.exec(migracao('0059_clientes_dados_sig.sql'));
 await db.exec(migracao('0060_clientes_aprovacao_sig.sql'));
 await db.exec(migracao('0061_clientes_enderecos_sig.sql'));
+await db.exec(migracao('0062_clientes_arquivo.sql'));
 
 const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
 const CARLA = '00000000-0000-4000-8000-00000000000c', DIR = '00000000-0000-4000-8000-00000000000d';
@@ -324,6 +325,76 @@ igual((await admin('select count(*)::int n from storage.objects where name = $1'
 await como(BIA, `delete from storage.objects where name like $1`, [`${S5}/%`]);
 igual((await admin('select count(*)::int n from storage.objects where name = $1', [`${S5}/orfao.pdf`]))[0].n, 0, 'quem enviou apaga o arquivo não registrado');
 igual((await admin('select count(*)::int n from storage.objects where name = $1', [`${S5}/registrado.pdf`]))[0].n, 1, 'arquivo registrado não pode ser apagado');
+
+// --- Arquivo e regra de guarda (0062)
+const ADM = '00000000-0000-4000-8000-000000000001';
+await db.exec(`insert into auth.users values ('${ADM}', 'adm@jae.com'); insert into perfis (id, nome, papel_clientes, ativo, administrador) values ('${ADM}', 'Admin Portal', null, true, true)`);
+const nova = async (etapa, campo, dias, extra = '') => (await admin(`insert into cli_solicitacoes (vendedor_id, tipo, doc, razao, cidade, limite_solicitado, etapa, ${campo}${extra ? ', arquivos_descartados_em' : ''})
+  values ('${BIA}', 'PJ', '11222333000181', 'Antiga Ltda', 'Rio', 0, '${etapa}', now() - interval '${dias} days'${extra ? ', now()' : ''}) returning id`))[0].id;
+const RR = await nova('recusada', 'decidida_em', 200);           // arquivos vencidos (180 dias), registro não
+const CC = await nova('cadastrada_sig', 'cadastrada_em', 1460);   // 4 anos: nada vence
+const VV = await nova('cadastrada_sig', 'cadastrada_em', 1900);   // mais de 5 anos: arquivos vencidos
+const R2 = await nova('recusada', 'decidida_em', 800, 'sim');     // registro vencido (2 anos), arquivos já descartados
+for (const [id, nome] of [[RR, 'r.pdf'], [VV, 'v.pdf']]) {
+  await admin(`insert into cli_arquivos (solicitacao_id, documento, nome, caminho, tamanho, enviado_por) values ($1, 'Cartão CNPJ', $2, $3, 2048, '${BIA}')`, [id, nome, `${id}/${nome}`]);
+  await admin(`insert into storage.objects (bucket_id, name, owner_id) values ('clientes-documentos', $1, '${BIA}')`, [`${id}/${nome}`]);
+}
+await admin(`insert into cli_pareceres (solicitacao_id, texto, autor_id) values ($1, 'parecer antigo', '${CARLA}'), ($2, 'parecer em andamento', '${CARLA}')`, [RR, S5]);
+igual((await como(CARLA, 'select count(*)::int n from public.cli_arquivo()')).ok, true, 'cadastro abre o Arquivo');
+igual((await como(ADM, 'select count(*)::int n from public.cli_arquivo()')).ok, true, 'administrador do portal abre o Arquivo');
+ok(/só do setor de cadastro/.test((await como(DIR, 'select * from public.cli_arquivo()')).erro), 'consulta não abre o Arquivo');
+igual((await como(BIA, 'select * from public.cli_arquivo()')).ok, false, 'vendedor não abre o Arquivo');
+igual((await como(FORA, 'select * from public.cli_arquivo()')).ok, false, 'usuário sem acesso não abre o Arquivo');
+const linhaArq = (await como(CARLA, 'select * from public.cli_arquivo() where id = $1', [RR])).linhas[0];
+igual(linhaArq.qtd_arquivos, 1, 'Arquivo conta os arquivos guardados');
+igual(Math.round((new Date(linhaArq.arquivos_ate) - new Date(linhaArq.concluida_em)) / 864e5), 180, 'recusada: arquivos por 180 dias');
+ok([730, 731].includes(Math.round((new Date(linhaArq.registro_ate) - new Date(linhaArq.concluida_em)) / 864e5)), 'recusada: registro por 2 anos');
+const lc = (await como(CARLA, 'select * from public.cli_arquivo() where id = $1', [CC])).linhas[0];
+igual(new Date(lc.arquivos_ate).getUTCFullYear() - new Date(lc.concluida_em).getUTCFullYear(), 5, 'cadastrada: 5 anos');
+igual((await como(CARLA, 'select * from public.cli_arquivo() where id = $1', [S5])).linhas[0].arquivos_ate, null, 'em andamento não tem prazo');
+igual(await conta(ADM, 'cli_solicitacoes') > 0, true, 'administrador sem papel no módulo lê as solicitações');
+igual(await conta(DIR, 'cli_pareceres'), 1, 'consulta lê só o parecer em andamento');
+igual(await conta(CARLA, 'cli_pareceres') >= 2, true, 'cadastro lê o parecer de concluída');
+igual(await conta(ADM, 'cli_pareceres') >= 2, true, 'administrador lê o parecer de concluída');
+const verObj = async (uid, nome) => (await como(uid, 'select count(*)::int n from storage.objects where name = $1', [nome])).linhas[0].n;
+igual(await verObj(DIR, `${RR}/r.pdf`), 0, 'consulta não abre documento de concluída');
+igual(await verObj(DIR, `${S5}/registrado.pdf`), 1, 'consulta abre documento em andamento');
+igual(await verObj(CARLA, `${RR}/r.pdf`), 1, 'cadastro abre documento de concluída');
+igual(await verObj(ADM, `${RR}/r.pdf`), 1, 'administrador abre documento de concluída');
+igual(await verObj(BIA, `${RR}/r.pdf`), 0, 'vendedor não abre documento registrado');
+igual((await como(CARLA, 'select * from public._cli_descarte_vencido()')).ok, false, 'navegador não chama a rotina de descarte');
+igual((await como(CARLA, 'select public._cli_descartar_registro($1)', [R2])).ok, false, 'navegador não descarta registro');
+let venc = await admin('select * from public._cli_descarte_vencido()');
+const tem = (o, id) => venc.some((v) => v.o_que === o && v.solicitacao_id === id);
+ok(tem('arquivos', RR) && tem('arquivos', VV) && tem('registro', R2), 'rotina acha o que venceu');
+ok(!venc.some((v) => v.solicitacao_id === CC || v.solicitacao_id === S5) && !tem('registro', RR), 'rotina não pega o que não venceu');
+igual(venc.find((v) => v.solicitacao_id === RR).caminhos.join(), `${RR}/r.pdf`, 'rotina recebe os caminhos para o Storage');
+ok(/motivo/.test((await como(CARLA, 'select public.cli_guardar($1, $2)', [VV, 'x'])).erro), 'guardar pede motivo');
+igual((await como(DIR, 'select public.cli_guardar($1, $2)', [VV, 'cobrança na justiça'])).ok, false, 'consulta não guarda');
+igual((await como(CARLA, 'select public.cli_guardar($1, $2)', [VV, 'cobrança na justiça'])).ok, true, 'cadastro guarda');
+venc = await admin('select * from public._cli_descarte_vencido()');
+ok(!tem('arquivos', VV), 'guardada sai do descarte');
+ok(/não está vencida/.test(await admin('select public._cli_marcar_arquivos_descartados($1, $2)', [VV, [`${VV}/v.pdf`]]).then(() => '', (e) => e.message)), 'guardada não é descartada nem por engano');
+igual((await admin(`select count(*)::int n from cli_historico where solicitacao_id = $1 and evento like 'Guardada%'`, [VV]))[0].n, 1, 'guardar vai para o histórico');
+igual((await como(ADM, 'select public.cli_liberar_guarda($1)', [VV])).ok, true, 'administrador libera a guarda');
+igual((await admin('select * from public._cli_marcar_arquivos_descartados($1, $2) n', [RR, ['outro/caminho.pdf']]))[0].n, 0, 'só tira registro do arquivo que saiu do Storage');
+igual((await admin('select arquivos_descartados_em from cli_solicitacoes where id = $1', [RR]))[0].arquivos_descartados_em, null, 'com arquivo sobrando não marca como descartada');
+igual((await admin('select * from public._cli_marcar_arquivos_descartados($1, $2) n', [RR, [`${RR}/r.pdf`]]))[0].n, 1, 'tira o registro do arquivo descartado');
+ok((await admin('select arquivos_descartados_em from cli_solicitacoes where id = $1', [RR]))[0].arquivos_descartados_em, 'marca a data do descarte dos arquivos');
+igual((await admin('select public._cli_descartar_registro($1) r', [RR]))[0].r, false, 'registro da recusada fica até 2 anos');
+igual((await admin('select public._cli_descartar_registro($1) r', [R2]))[0].r, true, 'registro vencido é apagado');
+igual((await admin('select count(*)::int n from cli_solicitacoes where id = $1', [R2]))[0].n, 0, 'solicitação some com o histórico');
+const desc = await admin('select * from cli_descartes order by id');
+igual(desc.map((d) => d.o_que).join(), 'arquivos,registro', 'descartes anotados');
+ok(!Object.keys(desc[0]).some((k) => /doc|razao|cnpj|cpf/.test(k)), 'registro de descarte sem dado pessoal');
+igual(Number(desc[0].bytes), 2048, 'descarte anota o tamanho');
+igual(await conta(CARLA, 'cli_descartes'), 2, 'cadastro vê os descartes');
+igual(await conta(DIR, 'cli_descartes'), 0, 'consulta não vê os descartes');
+await admin(`insert into storage.objects (bucket_id, name, owner_id, created_at) values ('clientes-documentos', $1, '${BIA}', now() - interval '3 days'), ('clientes-documentos', $2, '${BIA}', now())`, [`${S5}/velho.pdf`, `${S5}/novo.pdf`]);
+const orf = (await admin('select * from public._cli_orfaos()')).map((o) => o.caminho);
+ok(orf.includes(`${S5}/velho.pdf`) && !orf.includes(`${S5}/novo.pdf`) && !orf.includes(`${S5}/registrado.pdf`), 'órfão só depois de 2 dias e nunca o registrado');
+await admin(`insert into cli_avisos (destinatarios, assunto, linhas, enviado_em) values ('{a@b.c}', 'x', '{x}', now() - interval '100 days'), ('{a@b.c}', 'y', '{y}', now() - interval '10 days')`);
+igual((await admin('select public._cli_limpar_avisos() n'))[0].n, 1, 'limpa só aviso enviado há mais de 90 dias');
 
 console.log(`Testes: ${total - falhas.length} de ${total} passaram.` + (falhas.length ? '\nFALHAS:\n- ' + falhas.join('\n- ') : ''));
 process.exit(falhas.length ? 1 : 0);

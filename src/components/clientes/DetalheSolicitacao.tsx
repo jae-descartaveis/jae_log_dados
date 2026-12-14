@@ -4,7 +4,7 @@ import { Add, ArrowLeft, Attachment, Close } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { abrirArquivo, executarAcao, linkRoboSig, type TipoAcao } from '@/app/(clientes)/clientes/acoes';
+import { abrirArquivo, executarAcao, guardarSolicitacao, liberarGuarda, linkRoboSig, type TipoAcao } from '@/app/(clientes)/clientes/acoes';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
 import type { ClienteSig, VendedorSig } from '@/lib/clientes/consultas';
@@ -18,6 +18,7 @@ import {
   OUTROS,
   cidadeUf,
   codigo,
+  concluida,
   dataCurta,
   dataHora,
   fmtCep,
@@ -25,6 +26,7 @@ import {
   fmtDoc,
   lerMoeda,
   moeda,
+  prazosGuarda,
   tituloDocumento,
   vendedorPodeAnexar,
   type Arquivo,
@@ -77,6 +79,7 @@ export function DetalheSolicitacao({
   aviso,
   sig,
   vendedores = [],
+  podeArquivo = false,
 }: {
   sol: Solicitacao;
   perfil: Perfil;
@@ -93,6 +96,8 @@ export function DetalheSolicitacao({
   sig: { existente: ClienteSig | null; erro: string } | null;
   /** Vendedores do SIG para a aprovação (vazio: o código é digitado). */
   vendedores?: VendedorSig[];
+  /** Cadastro ou administrador do portal (0062): abre documento de concluída e guarda/libera o descarte. */
+  podeArquivo?: boolean;
 }) {
   const cad = perfil === 'cadastro';
   const vend = perfil === 'vendedor';
@@ -160,7 +165,11 @@ export function DetalheSolicitacao({
           <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} codigoSugerido={sig?.existente?.codigo ?? ''} vendedores={vendedores} />
           {cad && sol.etapa === 'aprovada' && <RoboSig id={sol.id} />}
           {cad && sol.etapa !== 'recusada' && <FichaSig sol={sol} />}
-          <Documentos sol={sol} cad={cad} vend={vend} aberta={aberta} podeAbrir={!vend} nomes={nomes} adicionais={adicionais} estados={estados} arquivos={arquivos} />
+          <Documentos sol={sol} cad={cad} vend={vend} aberta={aberta} podeAbrir={!vend && (podeArquivo || !concluida(sol.etapa))} nomes={nomes} adicionais={adicionais} estados={estados} arquivos={arquivos} />
+          {podeArquivo && <Guarda sol={sol} />}
+          {!vend && !podeArquivo && concluida(sol.etapa) && (
+            <p className={s.sub}>Documentos e parecer de solicitação concluída ficam no Arquivo: só o setor de cadastro e os administradores abrem.</p>
+          )}
           <section className={s.bloco}>
             <h2 className={s.blocoTitulo}>Dados da solicitação</h2>
             <dl className={s.dados}>
@@ -508,6 +517,78 @@ function RoboSig({ id }: { id: string }) {
           Se o navegador perguntar, permita abrir o &quot;JAE Robô SIG&quot;. Se nada abrir, o robô ainda não está instalado neste computador.
         </p>
       )}
+      {erro && <div className={s.erro} style={{ marginTop: 8 }}>{erro}</div>}
+    </section>
+  );
+}
+
+/** Guarda dos documentos (0062): prazos da regra de descarte e Guardar/Liberar. Só cadastro e administradores. */
+function Guarda({ sol }: { sol: Solicitacao }) {
+  const router = useRouter();
+  const [motivo, setMotivo] = useState('');
+  const [abrir, setAbrir] = useState(false);
+  const [erro, setErro] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const p = prazosGuarda(sol);
+  async function rodar(f: () => ReturnType<typeof liberarGuarda>) {
+    setErro('');
+    setOcupado(true);
+    try {
+      const r = await chamarAcao(f);
+      if (!r.ok) return setErro(r.erro);
+      setAbrir(false);
+      setMotivo('');
+      router.refresh();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Erro inesperado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+  return (
+    <section className={s.bloco}>
+      <h2 className={s.blocoTitulo}>Guarda dos documentos</h2>
+      {sol.guardarMotivo ? (
+        <div className={s.aviso}>
+          <b>Guardada{sol.guardarEm ? ` desde ${dataCurta(sol.guardarEm)}` : ''}:</b> {sol.guardarMotivo}. Nada é descartado até alguém liberar.
+        </div>
+      ) : p ? (
+        <p className={s.sub}>
+          {sol.arquivosDescartadosEm ? `Documentos descartados em ${dataCurta(sol.arquivosDescartadosEm)}. ` : `Documentos guardados até ${dataCurta(p.arquivosAte)}. `}
+          Informações guardadas até {dataCurta(p.registroAte)}. Depois disso saem do portal{sol.etapa === 'cadastrada_sig' ? ' (o cliente segue no SIG)' : ''}.
+        </p>
+      ) : (
+        <p className={s.sub}>Em andamento: nada é descartado. O prazo de guarda começa quando a solicitação for concluída.</p>
+      )}
+      <div className={s.acoes} style={{ marginTop: 8 }}>
+        {sol.guardarMotivo ? (
+          <button type="button" className={s.botao} disabled={ocupado} onClick={() => rodar(() => liberarGuarda(sol.id))}>
+            Liberar guarda
+          </button>
+        ) : !abrir ? (
+          <button type="button" className={s.botao} onClick={() => setAbrir(true)}>
+            Guardar (suspender o descarte)
+          </button>
+        ) : (
+          <>
+            <input
+              className={s.busca}
+              style={{ flex: '1 1 260px' }}
+              value={motivo}
+              maxLength={300}
+              onChange={(e) => setMotivo(e.target.value)}
+              placeholder="Motivo (ex.: cliente em cobrança na justiça)"
+              aria-label="Motivo para guardar"
+            />
+            <button type="button" className={s.botaoPrim} disabled={ocupado} onClick={() => rodar(() => guardarSolicitacao(sol.id, motivo))}>
+              Guardar
+            </button>
+            <button type="button" className={s.botao} onClick={() => (setAbrir(false), setErro(''))}>
+              Cancelar
+            </button>
+          </>
+        )}
+      </div>
       {erro && <div className={s.erro} style={{ marginTop: 8 }}>{erro}</div>}
     </section>
   );

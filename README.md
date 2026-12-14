@@ -55,7 +55,7 @@ Migrações: `npx supabase db push --remote` (aplica as novas de [supabase/migra
 |---|---|---|
 | Papéis | `perfis` (migração 0018) | Por sistema: `leitor`, `operador`, `admin`, ou sem acesso. `perfis.papel` + `acesso_monitoramento` = Monitoramento; `papel_agendamento` = Agendamento; `papel_compras` = Compras (migração 0034); `papel_estoque` = Estoque (migração 0043); `papel_fiscal` = Fiscal (migração 0049); `papel_clientes` = Cadastro de Clientes (migração 0054: admin = Cadastro, operador = Vendedor, leitor = Consulta); `papel_vendas` + `vendas_visao` = Vendas (migração 0057; visão `todas`, `gerencia:<nome>` ou `supervisao:<nome>`, escolhida na tela Usuários; admin do Vendas e administrador veem tudo); `administrador` = acessa a tela Usuários. |
 | RLS do banco | `papel_atual()` / `papel_agendamento_atual()` / `papel_compras_atual()` / `papel_estoque_atual()` / `papel_fiscal_atual()` / `cli_meu_perfil()` | Toda tabela de dados libera leitura/escrita pelo papel no sistema dela. |
-| Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `usuarioCompras()`, `usuarioEstoque()`, `usuarioFiscal()`, `usuarioClientes()`, `usuarioVendas()`, `usuarioAgendamentoOuFiscal()` e `ehFiscal()` (APIs que o Agendamento e o Fiscal dividem), `exigirAdmin()`. |
+| Funções de servidor | [src/lib/supabase/servidor.ts](src/lib/supabase/servidor.ts) | `usuarioPortal()` (qualquer perfil ativo), `usuarioAtual()` (Monitoramento), `usuarioAgendamento()`, `usuarioCompras()`, `usuarioEstoque()`, `usuarioFiscal()`, `usuarioClientes()`, `usuarioArquivoClientes()` (Arquivo do Cadastro de Clientes: Cadastro ou administrador), `usuarioVendas()`, `usuarioAgendamentoOuFiscal()` e `ehFiscal()` (APIs que o Agendamento e o Fiscal dividem), `exigirAdmin()`. |
 | Sessão | [src/components/comum/SessaoDaAba.tsx](src/components/comum/SessaoDaAba.tsx) + [src/lib/supabase/cookies.ts](src/lib/supabase/cookies.ts) | F5/Ctrl+F5 mantém o login; fechar a guia (ou o navegador) pede login de novo. Uma segunda guia aberta herda o login da primeira. |
 | ERP SIG2000 | [src/lib/comum/sig2000.ts](src/lib/comum/sig2000.ts) | `sessaoSig()` / `consultar()`: leitura do SIG2000 (empresa 1). Por ora pelo servidor MCP (`SIG2000_MCP_URL`); a API REST, quando chegar, troca só este arquivo. Usado no PDF das Devoluções, na coleta do Compras e no Picking do Estoque. |
 | Ações de servidor | [src/lib/comum/acaoServidor.ts](src/lib/comum/acaoServidor.ts) | `chamarAcao()`: guia aberta antes de um deploy recebe "o sistema foi atualizado, recarregue" em vez de "Server Action ... was not found on the server". Fixar `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` na Vercel evita o erro. |
@@ -108,7 +108,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (compras)/             compras (painel e cadastro)
     │   ├── (estoque)/             estoque (picking, aéreo, pallets, alertas, consulta, divergências)
     │   ├── (fiscal)/              fiscal (devoluções, movimentação + /gerar, /historico), com componentes e APIs do Agendamento
-    │   ├── (clientes)/            clientes (solicitações, /nova, /<id>, /painel, /parametros) e acoes.ts
+    │   ├── (clientes)/            clientes (solicitações, /nova, /<id>, /painel, /arquivo, /parametros, /robo-sig) e acoes.ts
     │   ├── (vendas)/              vendas (painel, /parcial, /parametros e acoes.ts)
     │   └── api/
     │       ├── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
@@ -116,7 +116,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     ├── components/
     │   ├── comum/                 Topo, SessaoDaAba, SelecaoPeriodo (período dos dois dashboards), CampoMoeda (valor em R$ formatado ao digitar), CampoData (data sempre em DD/MM/AAAA, com calendário), notificacoes.module.css (sino dos dois sistemas), pagina.module.css, painel.module.css, selecao.module.css
     │   ├── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/, transportadoras/
-    │   ├── clientes/              ListaSolicitacoes, NovaSolicitacao, DetalheSolicitacao, PainelClientes, ParametrosClientes
+    │   ├── clientes/              ListaSolicitacoes, NovaSolicitacao, DetalheSolicitacao, PainelClientes, ArquivoClientes, ParametrosClientes
     │   ├── vendas/                PainelVendas, ParcialVendas, ParametrosVendas, SemVisao, ui (termômetro, quadros, barras), vendas.module.css
     │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, AoVivo, PainelAgendamento, RelatorioDiario, Parametros, DadosAgendamento, NotificacoesAgendamento (sino), movimentacao/ (Relatório de movimentação), devolucoes/ (Devoluções de item)
     └── lib/

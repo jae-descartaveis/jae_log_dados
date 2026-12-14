@@ -793,3 +793,34 @@ textarea.texto {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+/* Arquivo (0062): busca com período, regra de guarda e guarda no detalhe. */
+.linhaFiltros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.campoLinha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--texto-sec);
+}
+.campoLinha input {
+  height: 32px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  padding: 0 8px;
+  font: inherit;
+  color: var(--texto);
+}
+.regra {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
