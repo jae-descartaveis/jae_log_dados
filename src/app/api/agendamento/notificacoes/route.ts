@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
 import type { SistemaSino } from '@/lib/agendamento/notificacoes';
 import { listarNotificacoes, marcarLidas } from '@/lib/agendamento/notificacoesBanco';
-import { supabaseAdmin, supabaseServidor, usuarioAgendamento, usuarioFiscal } from '@/lib/supabase/servidor';
+import { supabaseAdmin, supabaseServidor, usuarioAgendamento, usuarioClientes, usuarioFiscal } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
 
-/** ?sistema=fiscal para o sino do Fiscal (10/12/2026); sem ele, o do Agendamento. */
+/** ?sistema=fiscal (10/12/2026) ou ?sistema=clientes (14/12/2026); sem ele, o do Agendamento. */
 async function acesso(req: Request) {
-  const sistema: SistemaSino = new URL(req.url).searchParams.get('sistema') === 'fiscal' ? 'fiscal' : 'agendamento';
-  const usuario = sistema === 'fiscal' ? await usuarioFiscal() : await usuarioAgendamento();
+  const pedido = new URL(req.url).searchParams.get('sistema');
+  const sistema: SistemaSino = pedido === 'fiscal' || pedido === 'clientes' ? pedido : 'agendamento';
+  const usuario = sistema === 'fiscal' ? await usuarioFiscal() : sistema === 'clientes' ? await usuarioClientes() : await usuarioAgendamento();
   return { sistema, usuario };
 }
 

@@ -4,7 +4,7 @@ import { Add, ArrowLeft, Attachment, Close } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { abrirArquivo, executarAcao, guardarSolicitacao, liberarGuarda, linkRoboSig, type TipoAcao } from '@/app/(clientes)/clientes/acoes';
+import { abrirArquivo, executarAcao, linkRoboSig, type TipoAcao } from '@/app/(clientes)/clientes/acoes';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
 import type { ClienteSig, VendedorSig } from '@/lib/clientes/consultas';
@@ -522,74 +522,27 @@ function RoboSig({ id }: { id: string }) {
   );
 }
 
-/** Guarda dos documentos (0062): prazos da regra de descarte e Guardar/Liberar. Só cadastro e administradores. */
+/** Guarda (0062): quando a solicitação é compilada e, depois disso, o resumo. Só cadastro e administradores. */
 function Guarda({ sol }: { sol: Solicitacao }) {
-  const router = useRouter();
-  const [motivo, setMotivo] = useState('');
-  const [abrir, setAbrir] = useState(false);
-  const [erro, setErro] = useState('');
-  const [ocupado, setOcupado] = useState(false);
   const p = prazosGuarda(sol);
-  async function rodar(f: () => ReturnType<typeof liberarGuarda>) {
-    setErro('');
-    setOcupado(true);
-    try {
-      const r = await chamarAcao(f);
-      if (!r.ok) return setErro(r.erro);
-      setAbrir(false);
-      setMotivo('');
-      router.refresh();
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Erro inesperado.');
-    } finally {
-      setOcupado(false);
-    }
-  }
   return (
     <section className={s.bloco}>
-      <h2 className={s.blocoTitulo}>Guarda dos documentos</h2>
-      {sol.guardarMotivo ? (
-        <div className={s.aviso}>
-          <b>Guardada{sol.guardarEm ? ` desde ${dataCurta(sol.guardarEm)}` : ''}:</b> {sol.guardarMotivo}. Nada é descartado até alguém liberar.
-        </div>
+      <h2 className={s.blocoTitulo}>Guarda no portal</h2>
+      {sol.compiladaEm ? (
+        <>
+          <p className={s.sub} style={{ marginBottom: 8 }}>
+            Compilada em {dataCurta(sol.compiladaEm)}: os documentos saíram e os detalhes viraram o resumo abaixo. O cadastro completo está no SIG.
+          </p>
+          <pre className={s.resumo}>{sol.resumo || 'Sem resumo.'}</pre>
+        </>
       ) : p ? (
         <p className={s.sub}>
-          {sol.arquivosDescartadosEm ? `Documentos descartados em ${dataCurta(sol.arquivosDescartadosEm)}. ` : `Documentos guardados até ${dataCurta(p.arquivosAte)}. `}
-          Informações guardadas até {dataCurta(p.registroAte)}. Depois disso saem do portal{sol.etapa === 'cadastrada_sig' ? ' (o cliente segue no SIG)' : ''}.
+          Documentos e detalhes ficam até {dataCurta(p.compilarEm)} (90 dias depois da conclusão). Depois viram um resumo; os dados do cliente, a decisão e o parecer
+          continuam aqui. Uma solicitação nova deste CNPJ/CPF concluída substitui esta.
         </p>
       ) : (
-        <p className={s.sub}>Em andamento: nada é descartado. O prazo de guarda começa quando a solicitação for concluída.</p>
+        <p className={s.sub}>Em andamento: nada muda. Os 90 dias começam quando a solicitação for concluída.</p>
       )}
-      <div className={s.acoes} style={{ marginTop: 8 }}>
-        {sol.guardarMotivo ? (
-          <button type="button" className={s.botao} disabled={ocupado} onClick={() => rodar(() => liberarGuarda(sol.id))}>
-            Liberar guarda
-          </button>
-        ) : !abrir ? (
-          <button type="button" className={s.botao} onClick={() => setAbrir(true)}>
-            Guardar (suspender o descarte)
-          </button>
-        ) : (
-          <>
-            <input
-              className={s.busca}
-              style={{ flex: '1 1 260px' }}
-              value={motivo}
-              maxLength={300}
-              onChange={(e) => setMotivo(e.target.value)}
-              placeholder="Motivo (ex.: cliente em cobrança na justiça)"
-              aria-label="Motivo para guardar"
-            />
-            <button type="button" className={s.botaoPrim} disabled={ocupado} onClick={() => rodar(() => guardarSolicitacao(sol.id, motivo))}>
-              Guardar
-            </button>
-            <button type="button" className={s.botao} onClick={() => (setAbrir(false), setErro(''))}>
-              Cancelar
-            </button>
-          </>
-        )}
-      </div>
-      {erro && <div className={s.erro} style={{ marginTop: 8 }}>{erro}</div>}
     </section>
   );
 }

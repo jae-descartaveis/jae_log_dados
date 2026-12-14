@@ -824,3 +824,15 @@ textarea.texto {
   gap: 6px;
   font-size: 13px;
 }
+.resumo {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--fundo, var(--superficie));
+  border: 1px solid var(--borda);
+  font: inherit;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 360px;
+  overflow: auto;
+}

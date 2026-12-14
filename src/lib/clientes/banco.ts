@@ -93,9 +93,8 @@ function montar(l: Linha, nomes: Map<string, string>): Solicitacao {
     cnae: txt(l.cnae),
     situacaoReceita: txt(l.situacao_receita),
     cadastroAutomatico: l.cadastro_automatico === true,
-    guardarMotivo: txt(l.guardar_motivo),
-    guardarEm: l.guardar_em ? txt(l.guardar_em) : null,
-    arquivosDescartadosEm: l.arquivos_descartados_em ? txt(l.arquivos_descartados_em) : null,
+    compiladaEm: l.compilada_em ? txt(l.compilada_em) : null,
+    resumo: txt(l.resumo),
   };
 }
 

@@ -1,12 +1,30 @@
 'use client';
 
-import { CheckmarkOutline, Close, Notification } from '@carbon/icons-react';
+import { AddAlt, Chat, CheckmarkFilled, CheckmarkOutline, Close, ErrorFilled, Notification, NotificationNew, Time, WarningAltFilled } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIntervaloVisivel } from '@/components/comum/useIntervaloVisivel';
 import s from '@/components/comum/notificacoes.module.css';
 import type { NotificacaoAgendamento, SistemaSino } from '@/lib/agendamento/notificacoes';
+
+/** Onde o rodapé leva e o nome do sistema no cabeçalho. */
+const DESTINO: Record<SistemaSino, { nome: string; href: string; rotulo: string }> = {
+  agendamento: { nome: 'do Agendamento', href: '/agendamento/devolucoes', rotulo: 'Ir para Devoluções' },
+  fiscal: { nome: 'do Fiscal', href: '/fiscal/devolucoes', rotulo: 'Ir para Devoluções' },
+  clientes: { nome: 'do Cadastro de Clientes', href: '/clientes', rotulo: 'Ir para as solicitações' },
+};
+
+/** Ícone e cor de cada tipo de aviso (Cadastro de Clientes, 0063); os outros sistemas usam o padrão. */
+function IconeAviso({ tipo }: { tipo: string }) {
+  if (tipo === 'aprovado' || tipo === 'liberado') return <CheckmarkFilled size={16} style={{ color: 'var(--verde)' }} />;
+  if (tipo === 'recusado') return <ErrorFilled size={16} style={{ color: 'var(--vermelho)' }} />;
+  if (tipo === 'pendencia') return <WarningAltFilled size={16} style={{ color: 'var(--amarelo)' }} />;
+  if (tipo === 'nova') return <AddAlt size={16} />;
+  if (tipo === 'comentario' || tipo === 'resposta') return <Chat size={16} />;
+  if (tipo === 'andamento') return <Time size={16} />;
+  return <CheckmarkOutline size={16} />;
+}
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 
@@ -70,7 +88,7 @@ export function NotificacoesAgendamento({ sistema = 'agendamento' }: { sistema?:
         title="Notificações"
         onClick={() => setAberto(!aberto)}
       >
-        <Notification size={20} />
+        {naoLidas > 0 ? <NotificationNew size={20} /> : <Notification size={20} />}
         {naoLidas > 0 && <span className={s.contador}>{naoLidas > 99 ? '99+' : naoLidas}</span>}
       </button>
 
@@ -79,7 +97,7 @@ export function NotificacoesAgendamento({ sistema = 'agendamento' }: { sistema?:
           <header className={s.cab}>
             <div>
               <strong>Notificações</strong>
-              <span>Avisos do {sistema === 'fiscal' ? 'Fiscal' : 'Agendamento'} para você.</span>
+              <span>Avisos {DESTINO[sistema].nome} para você.</span>
             </div>
             <button type="button" className={s.fechar} onClick={() => setAberto(false)} aria-label="Fechar">
               <Close size={16} />
@@ -111,7 +129,7 @@ export function NotificacoesAgendamento({ sistema = 'agendamento' }: { sistema?:
                 </h3>
                 <ul>
                   <li>
-                    <CheckmarkOutline size={16} />
+                    <IconeAviso tipo={n.tipo} />
                     <span>{n.texto}</span>
                   </li>
                 </ul>
@@ -120,8 +138,8 @@ export function NotificacoesAgendamento({ sistema = 'agendamento' }: { sistema?:
           </div>
 
           <footer className={s.rodape}>
-            <Link href={`/${sistema}/devolucoes`} onClick={() => setAberto(false)}>
-              Ir para Devoluções
+            <Link href={DESTINO[sistema].href} onClick={() => setAberto(false)}>
+              {DESTINO[sistema].rotulo}
             </Link>
             <button type="button" onClick={() => marcar({ todas: true })} disabled={!naoLidas}>
               Marcar tudo como lido

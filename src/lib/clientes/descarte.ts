@@ -5,72 +5,72 @@ import { BUCKET, codigo } from './tipos';
 /**
  * Rotina diária da regra de guarda (migração 0062). Roda com a chave secreta (api/clientes/descarte, agendada na
  * Vercel, ou npm run clientes-descarte). Ordem que não perde nada por engano:
- *   1. o banco diz o que venceu (_cli_descarte_vencido: já tira guardadas e em andamento);
+ *   1. o banco diz o que fazer (_cli_descarte_vencido): solicitação substituída por uma mais nova do mesmo CNPJ/CPF
+ *      (apagar inteira) e solicitação com 90 dias de concluída (compilar em resumo);
  *   2. apaga os arquivos no Storage e SÓ DEPOIS tira o registro dos que saíram de fato (o banco confere a regra de
  *      novo); se o Storage falhar, nada muda e a próxima rodada tenta de novo;
- *   3. apaga o registro (dados, parecer, histórico) só quando venceu e não sobrou arquivo;
- *   4. limpeza técnica: arquivo sem registro há mais de 2 dias e aviso de e-mail enviado há mais de 90 dias.
+ *   3. limpeza técnica: arquivo sem registro há mais de 2 dias; aviso de e-mail e do sino com mais de 90 dias.
  * Ensaio: só conta o que faria, sem apagar nada.
  */
 
 export interface ResultadoDescarte {
   ensaio: boolean;
-  /** Solicitações (CAD-xxxx) e quantos arquivos saíram de cada uma. */
-  arquivos: { codigo: string; qtd: number }[];
-  registros: string[];
+  /** Solicitações (CAD-xxxx) compiladas e quantos documentos saíram de cada uma. */
+  compiladas: { codigo: string; qtd: number }[];
+  /** Apagadas por terem sido substituídas por uma mais nova. */
+  substituidas: string[];
   orfaos: number;
   avisos: number;
   erros: string[];
 }
 
-type Vencido = { o_que: 'arquivos' | 'registro'; solicitacao_id: string; numero: number; caminhos: string[] };
+type Vencido = { o_que: 'compilar' | 'substituida'; solicitacao_id: string; numero: number; caminhos: string[] };
+
+/** Apaga no Storage e devolve os caminhos que não existem mais (apagados agora ou antes, à mão). null = falhou. */
+async function apagarNoStorage(sb: SupabaseClient, v: Vencido, erros: string[]): Promise<string[] | null> {
+  if (!v.caminhos.length) return [];
+  const cad = codigo(v.numero);
+  const rem = await sb.storage.from(BUCKET).remove(v.caminhos);
+  if (rem.error) {
+    erros.push(`${cad}: Storage não apagou (${rem.error.message}); tenta de novo amanhã.`);
+    return null;
+  }
+  const saiu = (rem.data ?? []).map((o) => o.name);
+  const faltam = v.caminhos.filter((c) => !saiu.includes(c));
+  if (faltam.length) {
+    const lista = await sb.storage.from(BUCKET).list(v.solicitacao_id, { limit: 1000 });
+    if (lista.error) erros.push(`${cad}: não deu para conferir o Storage (${lista.error.message}).`);
+    else {
+      const existem = new Set((lista.data ?? []).map((o) => `${v.solicitacao_id}/${o.name}`));
+      saiu.push(...faltam.filter((c) => !existem.has(c)));
+    }
+  }
+  return saiu;
+}
 
 export async function rodarDescarte(sb: SupabaseClient, ensaio: boolean): Promise<ResultadoDescarte> {
-  const r: ResultadoDescarte = { ensaio, arquivos: [], registros: [], orfaos: 0, avisos: 0, erros: [] };
+  const r: ResultadoDescarte = { ensaio, compiladas: [], substituidas: [], orfaos: 0, avisos: 0, erros: [] };
   const { data, error } = await sb.rpc('_cli_descarte_vencido', { p_limite: 300 });
-  if (error) return { ...r, erros: [`Lista do que venceu: ${error.message}`] };
-  const vencidos = (data ?? []) as Vencido[];
+  if (error) return { ...r, erros: [`Lista do que fazer: ${error.message}`] };
 
-  for (const v of vencidos.filter((x) => x.o_que === 'arquivos')) {
+  for (const v of (data ?? []) as Vencido[]) {
     const cad = codigo(v.numero);
     if (ensaio) {
-      r.arquivos.push({ codigo: cad, qtd: v.caminhos.length });
+      if (v.o_que === 'compilar') r.compiladas.push({ codigo: cad, qtd: v.caminhos.length });
+      else r.substituidas.push(cad);
       continue;
     }
-    let saiu: string[] = [];
-    if (v.caminhos.length) {
-      const rem = await sb.storage.from(BUCKET).remove(v.caminhos);
-      if (rem.error) {
-        r.erros.push(`${cad}: Storage não apagou (${rem.error.message}); tenta de novo amanhã.`);
-        continue;
-      }
-      saiu = (rem.data ?? []).map((o) => o.name);
-      // O Storage só devolve o que apagou agora. Arquivo que já não existia (apagado à mão) também conta como saído.
-      const faltam = v.caminhos.filter((c) => !saiu.includes(c));
-      if (faltam.length) {
-        const lista = await sb.storage.from(BUCKET).list(v.solicitacao_id, { limit: 1000 });
-        if (lista.error) {
-          r.erros.push(`${cad}: não deu para conferir o Storage (${lista.error.message}).`);
-        } else {
-          const existem = new Set((lista.data ?? []).map((o) => `${v.solicitacao_id}/${o.name}`));
-          saiu.push(...faltam.filter((c) => !existem.has(c)));
-        }
-      }
+    const saiu = await apagarNoStorage(sb, v, r.erros);
+    if (saiu === null) continue;
+    if (v.o_que === 'compilar') {
+      const c = await sb.rpc('_cli_compilar', { p_id: v.solicitacao_id, p_caminhos: saiu });
+      if (c.error) r.erros.push(`${cad}: ${c.error.message}`);
+      else r.compiladas.push({ codigo: cad, qtd: Number(c.data) || 0 });
+    } else {
+      const c = await sb.rpc('_cli_apagar_substituida', { p_id: v.solicitacao_id, p_caminhos: saiu });
+      if (c.error) r.erros.push(`${cad}: ${c.error.message}`);
+      else if (c.data === true) r.substituidas.push(cad);
     }
-    const marca = await sb.rpc('_cli_marcar_arquivos_descartados', { p_id: v.solicitacao_id, p_caminhos: saiu });
-    if (marca.error) r.erros.push(`${cad}: ${marca.error.message}`);
-    else r.arquivos.push({ codigo: cad, qtd: Number(marca.data) || 0 });
-  }
-
-  for (const v of vencidos.filter((x) => x.o_que === 'registro')) {
-    const cad = codigo(v.numero);
-    if (ensaio) {
-      r.registros.push(cad);
-      continue;
-    }
-    const d = await sb.rpc('_cli_descartar_registro', { p_id: v.solicitacao_id });
-    if (d.error) r.erros.push(`${cad}: ${d.error.message}`);
-    else if (d.data === true) r.registros.push(cad);
   }
 
   const orf = await sb.rpc('_cli_orfaos', { p_limite: 500 });

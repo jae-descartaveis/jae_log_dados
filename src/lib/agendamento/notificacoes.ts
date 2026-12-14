@@ -9,5 +9,5 @@ export interface NotificacaoAgendamento {
   lidaEm: string | null;
 }
 
-/** Sistema do sino (10/12/2026): cada um tem os seus avisos. */
-export type SistemaSino = 'agendamento' | 'fiscal';
+/** Sistema do sino (10/12/2026): cada um tem os seus avisos. Cadastro de Clientes desde 14/12/2026 (migração 0063). */
+export type SistemaSino = 'agendamento' | 'fiscal' | 'clientes';

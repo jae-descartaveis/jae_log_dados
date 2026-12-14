@@ -22,17 +22,15 @@ export interface LinhaArquivo {
   motivoRecusa: string;
   qtdArquivos: number;
   bytes: number;
-  arquivosDescartadosEm: string | null;
-  arquivosAte: string | null;
-  registroAte: string | null;
-  guardarMotivo: string;
-  guardarPor: string;
-  guardarEm: string | null;
+  compilarEm: string | null;
+  compiladaEm: string | null;
+  /** Número da solicitação mais nova que substitui esta (a rotina apaga esta na próxima noite). */
+  substituidaPor: number | null;
 }
 
 export interface Descarte {
   em: string;
-  oQue: 'arquivos' | 'registro' | 'orfaos';
+  oQue: 'compilada' | 'substituida' | 'orfaos';
   numero: number | null;
   etapa: Etapa | null;
   qtdArquivos: number;
@@ -69,12 +67,9 @@ export async function carregarArquivo(): Promise<{ linhas: LinhaArquivo[]; desca
         motivoRecusa: txt(l.motivo_recusa),
         qtdArquivos: Number(l.qtd_arquivos) || 0,
         bytes: Number(l.bytes) || 0,
-        arquivosDescartadosEm: dataOuNulo(l.arquivos_descartados_em),
-        arquivosAte: dataOuNulo(l.arquivos_ate),
-        registroAte: dataOuNulo(l.registro_ate),
-        guardarMotivo: txt(l.guardar_motivo),
-        guardarPor: txt(l.guardar_por),
-        guardarEm: dataOuNulo(l.guardar_em),
+        compilarEm: dataOuNulo(l.compilar_em),
+        compiladaEm: dataOuNulo(l.compilada_em),
+        substituidaPor: l.substituida_por === null || l.substituida_por === undefined ? null : Number(l.substituida_por),
       })),
     );
     if (lote.length < 1000) break;

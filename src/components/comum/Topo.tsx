@@ -154,6 +154,8 @@ export function Topo({
         {sistema === 'agendamento' && (papel === 'operador' || papel === 'admin') && <NotificacoesAgendamento />}
         {/* Sino do Fiscal (10/12/2026): devolução nova para avaliar e liberar. */}
         {sistema === 'fiscal' && (papel === 'operador' || papel === 'admin') && <NotificacoesAgendamento sistema="fiscal" />}
+        {/* Cadastro de Clientes (14/12/2026, 0063): cadastro recebe as novas e as respostas; vendedora, andamento e decisão. */}
+        {sistema === 'clientes' && (papel === 'operador' || papel === 'admin') && <NotificacoesAgendamento sistema="clientes" />}
         <Link href="/conta" className={s.usuario} aria-current={ativo === 'conta' ? 'page' : undefined} title="Minha conta">
           <UserAvatar size={20} />
           <span className={s.usuarioNome}>

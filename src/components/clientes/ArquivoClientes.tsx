@@ -9,7 +9,7 @@ import { NOME_ETAPA, REGRA_GUARDA, cidadeUf, codigo, concluida, dataCurta, fmtDo
 import s from './clientes.module.css';
 
 type Situacao = 'concluidas' | 'cadastrada_sig' | 'recusada' | 'andamento' | 'todas';
-type Atalho = '' | 'descartar' | 'guardadas';
+type Atalho = '' | 'compilar' | 'compiladas';
 
 const SITUACOES: { id: Situacao; rotulo: string; f: (x: LinhaArquivo) => boolean }[] = [
   { id: 'concluidas', rotulo: 'Concluídas', f: (x) => concluida(x.etapa) },
@@ -24,13 +24,6 @@ const mb = (b: number) => `${(b / 1024 / 1024).toLocaleString('pt-BR', { minimum
 const gb = (b: number) =>
   b >= 1024 ** 3 ? `${(b / 1024 ** 3).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GB` : mb(b);
 
-/** Próximo descarte da linha (documentos, se ainda há; senão o registro). null = nada previsto. */
-function proximo(x: LinhaArquivo): { oque: string; em: string } | null {
-  if (x.guardarMotivo) return null;
-  if (!x.arquivosDescartadosEm && x.arquivosAte) return { oque: 'Documentos', em: x.arquivosAte };
-  if (x.registroAte) return { oque: 'Registro', em: x.registroAte };
-  return null;
-}
 
 /**
  * Arquivo do Cadastro de Clientes (0062): todas as solicitações com documentos guardados e o prazo de guarda de
@@ -44,10 +37,8 @@ export function ArquivoClientes({ linhas, descartes, agora }: { linhas: LinhaArq
   const [de, setDe] = useState('');
   const [ate, setAte] = useState('');
 
-  const aDescartar = (x: LinhaArquivo) => {
-    const p = proximo(x);
-    return !!p && new Date(p.em).getTime() - agora <= 30 * DIA;
-  };
+  // Compila em até 15 dias (ou já passou e a rotina faz na próxima noite), ou foi substituída.
+  const aCompilar = (x: LinhaArquivo) => x.substituidaPor !== null || (!x.compiladaEm && !!x.compilarEm && new Date(x.compilarEm).getTime() - agora <= 15 * DIA);
 
   const visiveis = useMemo(() => {
     const sit = SITUACOES.find((x) => x.id === situacao) ?? SITUACOES[0];
@@ -55,8 +46,8 @@ export function ArquivoClientes({ linhas, descartes, agora }: { linhas: LinhaArq
     const termoDoc = termo.replace(/[.\-/\s]/g, '');
     return linhas.filter((x) => {
       if (!sit.f(x)) return false;
-      if (atalho === 'descartar' && !aDescartar(x)) return false;
-      if (atalho === 'guardadas' && !x.guardarMotivo) return false;
+      if (atalho === 'compilar' && !aCompilar(x)) return false;
+      if (atalho === 'compiladas' && !x.compiladaEm) return false;
       const dia = (x.concluidaEm ?? '').slice(0, 10);
       if ((de || ate) && !dia) return false;
       if (de && dia < de) return false;
@@ -72,13 +63,13 @@ export function ArquivoClientes({ linhas, descartes, agora }: { linhas: LinhaArq
 
   const totalArquivos = linhas.reduce((t, x) => t + x.qtdArquivos, 0);
   const totalBytes = linhas.reduce((t, x) => t + x.bytes, 0);
-  const qtdDescartar = linhas.filter(aDescartar).length;
-  const qtdGuardadas = linhas.filter((x) => x.guardarMotivo).length;
+  const qtdCompilar = linhas.filter(aCompilar).length;
+  const qtdCompiladas = linhas.filter((x) => x.compiladaEm).length;
   const kpis = [
     { rot: 'Solicitações no Arquivo', val: linhas.length.toLocaleString('pt-BR'), ctx: `${linhas.filter((x) => concluida(x.etapa)).length} concluídas` },
     { rot: 'Documentos guardados', val: totalArquivos.toLocaleString('pt-BR'), ctx: gb(totalBytes) },
-    { rot: 'A descartar em 30 dias', val: String(qtdDescartar), ctx: 'documentos ou registro', atencao: qtdDescartar > 0 },
-    { rot: 'Guardadas', val: String(qtdGuardadas), ctx: 'descarte suspenso' },
+    { rot: 'Compilam em 15 dias', val: String(qtdCompilar), ctx: 'viram resumo ou são substituídas', atencao: qtdCompilar > 0 },
+    { rot: 'Compiladas', val: String(qtdCompiladas), ctx: 'só o resumo, sem documentos' },
   ];
 
   return (
@@ -106,11 +97,11 @@ export function ArquivoClientes({ linhas, descartes, agora }: { linhas: LinhaArq
             {f.rotulo} <b>{linhas.filter(f.f).length}</b>
           </button>
         ))}
-        <button type="button" className={s.filtro} aria-pressed={atalho === 'descartar'} onClick={() => setAtalho((a) => (a === 'descartar' ? '' : 'descartar'))}>
-          A descartar em 30 dias <b>{qtdDescartar}</b>
+        <button type="button" className={s.filtro} aria-pressed={atalho === 'compilar'} onClick={() => setAtalho((a) => (a === 'compilar' ? '' : 'compilar'))}>
+          Compilam em 15 dias <b>{qtdCompilar}</b>
         </button>
-        <button type="button" className={s.filtro} aria-pressed={atalho === 'guardadas'} onClick={() => setAtalho((a) => (a === 'guardadas' ? '' : 'guardadas'))}>
-          Guardadas <b>{qtdGuardadas}</b>
+        <button type="button" className={s.filtro} aria-pressed={atalho === 'compiladas'} onClick={() => setAtalho((a) => (a === 'compiladas' ? '' : 'compiladas'))}>
+          Compiladas <b>{qtdCompiladas}</b>
         </button>
       </div>
 
@@ -148,8 +139,6 @@ export function ArquivoClientes({ linhas, descartes, agora }: { linhas: LinhaArq
             </thead>
             <tbody>
               {visiveis.map((x) => {
-                const p = proximo(x);
-                const perto = aDescartar(x);
                 return (
                   <tr key={x.id} className={s.clicavel} onClick={() => router.push(`/clientes/${x.id}`)}>
                     <td className={s.mono}>{codigo(x.numero)}</td>
@@ -172,8 +161,8 @@ export function ArquivoClientes({ linhas, descartes, agora }: { linhas: LinhaArq
                       {x.codigoSig || <span className={s.fraco}>-</span>}
                     </td>
                     <td className={s.num} data-rotulo="Documentos">
-                      {x.arquivosDescartadosEm ? (
-                        <span className={s.fraco}>Descartados em {dataCurta(x.arquivosDescartadosEm)}</span>
+                      {x.compiladaEm ? (
+                        <span className={s.fraco}>Resumo</span>
                       ) : (
                         <>
                           {x.qtdArquivos}
@@ -182,14 +171,12 @@ export function ArquivoClientes({ linhas, descartes, agora }: { linhas: LinhaArq
                       )}
                     </td>
                     <td data-rotulo="Guarda">
-                      {x.guardarMotivo ? (
-                        <span title={`${x.guardarPor}${x.guardarEm ? ` em ${dataCurta(x.guardarEm)}` : ''}`}>
-                          <b>Guardada:</b> {x.guardarMotivo}
-                        </span>
-                      ) : p ? (
-                        <span className={perto ? s.alerta : undefined}>
-                          {p.oque} até {dataCurta(p.em)}
-                        </span>
+                      {x.substituidaPor !== null ? (
+                        <span className={s.alerta}>Substituída por {codigo(x.substituidaPor)}: sai na próxima noite</span>
+                      ) : x.compiladaEm ? (
+                        <span className={s.fraco}>Compilada em {dataCurta(x.compiladaEm)}</span>
+                      ) : x.compilarEm ? (
+                        <span className={aCompilar(x) ? s.alerta : undefined}>Compila em {dataCurta(x.compilarEm)}</span>
                       ) : (
                         <span className={s.fraco}>Sem prazo (em andamento)</span>
                       )}
@@ -212,16 +199,16 @@ export function ArquivoClientes({ linhas, descartes, agora }: { linhas: LinhaArq
           </ul>
         </section>
         <section className={s.bloco}>
-          <h2 className={s.blocoTitulo}>Últimos descartes</h2>
+          <h2 className={s.blocoTitulo}>Últimas compilações</h2>
           {descartes.length === 0 ? (
-            <p className={s.sub}>Nenhum descarte ainda.</p>
+            <p className={s.sub}>Nada compilado ainda.</p>
           ) : (
             <table className={s.tabela}>
               <thead>
                 <tr>
                   <th>Data</th>
-                  <th>O que saiu</th>
-                  <th className={s.num}>Arquivos</th>
+                  <th>O que houve</th>
+                  <th className={s.num}>Documentos</th>
                 </tr>
               </thead>
               <tbody>
@@ -231,7 +218,7 @@ export function ArquivoClientes({ linhas, descartes, agora }: { linhas: LinhaArq
                     <td>
                       {d.oQue === 'orfaos'
                         ? 'Envios interrompidos (arquivos sem registro)'
-                        : `${d.numero ? codigo(d.numero) : ''} ${d.oQue === 'arquivos' ? 'documentos' : 'registro inteiro'}${d.etapa ? ` (${NOME_ETAPA[d.etapa]})` : ''}`}
+                        : `${d.numero ? codigo(d.numero) : ''} ${d.oQue === 'compilada' ? 'compilada em resumo' : 'apagada (substituída por uma mais nova)'}${d.etapa ? ` (${NOME_ETAPA[d.etapa]})` : ''}`}
                     </td>
                     <td className={s.num}>
                       {d.qtdArquivos || '-'}

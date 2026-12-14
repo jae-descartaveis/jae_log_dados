@@ -121,6 +121,21 @@ As funções gravam na fila `cli_avisos` (destinatários, assunto, linhas do cor
 - Solicitação nova: e-mails de Parâmetros ("E-mails que recebem solicitação nova"); em branco = todos os usuários ativos de perfil Cadastro.
 - Aviso "para o cadastro" depois que há responsável: só o responsável.
 
+### 6a. Sino na barra superior (14/12/2026, migração 0063)
+
+Cada aviso acima também vai para o **sino** (ícone de notificação na barra do módulo, com o número de não lidas e o ícone de "novo" quando há alguma) de quem é usuário ativo do módulo. Mesma tabela do Agendamento e do Fiscal (`ag_notificacoes`, `sistema = 'clientes'`). Quem fez a ação nunca é avisado da própria ação. Clicar abre a solicitação e marca como lida.
+
+| Quem recebe | Quando | Ícone |
+|---|---|---|
+| Setor de cadastro (todos os usuários de perfil Cadastro) | Solicitação nova | novo |
+| Cadastro (responsável; sem responsável, a lista de Parâmetros) | Vendedora comentou ou respondeu a pendência | conversa |
+| Vendedora | Análise iniciada, solicitação reaberta (gatilho na mudança de etapa) | relógio |
+| Vendedora | Cadastro pediu documentos ou correções | alerta amarelo |
+| Vendedora | Comentário do cadastro | conversa |
+| Vendedora | **Aviso final**: aprovado (limite e condição), recusado (motivo), liberado para pedido (código no SIG e limite) | verde / vermelho |
+
+Os avisos do sino com mais de 90 dias saem na rotina diária (§10b).
+
 ## 7. Painel (cadastro e consulta)
 
 | Indicador | Definição |
@@ -173,24 +188,19 @@ O acesso ao SIG2000 (MCP do IntegradorERP, ver `src/lib/comum/sig2000.ts`) **só
 
 ## 10b. Arquivo e regra de guarda (14/12/2026, migração 0062)
 
-**Arquivo** (`/clientes/arquivo`): todas as solicitações com os documentos guardados, a data de conclusão, o código no SIG e o prazo de guarda de cada uma. Busca por cliente, CNPJ/CPF, código no SIG, vendedor ou número; filtros por situação (concluídas, cadastradas, recusadas, em andamento), por período de conclusão, "A descartar em 30 dias" e "Guardadas"; lista dos últimos descartes.
+**Arquivo** (`/clientes/arquivo`): todas as solicitações com os documentos, a data de conclusão, o código no SIG e quando cada uma compila. Busca por cliente, CNPJ/CPF, código no SIG, vendedor ou número; filtros por situação, por período de conclusão, "Compilam em 15 dias" e "Compiladas"; lista das últimas compilações.
 
-**Acesso:** só quem aprova (perfil Cadastro) e os administradores do portal (`cli_pode_arquivo()`; administrador sem papel no módulo entra pelo Arquivo e lê o detalhe, sem ações). Documentos e parecer de solicitação **concluída** (cadastrada no SIG ou recusada) só Cadastro e administradores abrem; a Consulta continua abrindo os de solicitação em andamento e vendo os números do painel; o vendedor continua sem abrir arquivos.
+**Acesso:** só quem aprova (perfil Cadastro) e os administradores do portal (`cli_pode_arquivo()`; administrador sem papel no módulo entra pelo Arquivo e lê o detalhe, sem ações). Documentos e parecer de solicitação **concluída** só Cadastro e administradores abrem; a Consulta continua abrindo os de solicitação em andamento e vendo o painel; o vendedor continua sem abrir arquivos.
 
-**Regra de guarda** (prazos na migração; mudar = migração nova, nunca pela tela):
+**Regra de guarda** (decisão do usuário, 14/12): vale para o portal; o cadastro de verdade fica no SIG, e antes do portal nada disso era guardado.
 
-| Situação | Documentos (arquivos) | Informações (dados, parecer, histórico) |
-|---|---|---|
-| Cadastrada no SIG | 5 anos depois da entrada no SIG | 5 anos depois da entrada no SIG |
-| Recusada | 180 dias depois da decisão | 2 anos depois da decisão |
-| Em andamento | não descarta | não descarta |
-
-- 5 anos = prazo para cobrar dívida de documento (art. 206 §5º I do Código Civil); depois o cliente segue só no SIG. A recusada fica 2 anos para consultar se o cliente pedir de novo.
-- **Guardar** (detalhe, quadro "Guarda dos documentos"): cadastro ou administrador suspende o descarte com motivo (ex.: cobrança na justiça); fica no histórico; **Liberar guarda** volta a regra.
-- 30 dias antes do prazo a solicitação aparece em "A descartar em 30 dias".
-- **Rotina diária** (`/api/clientes/descarte`, agendada no `vercel.json` às 06:00 UTC = 03:00 de Brasília; só roda com a variável `CRON_SECRET` no projeto da Vercel): o banco diz o que venceu; apaga o arquivo no Storage e só depois o registro dele (o banco confere a regra de novo); o registro inteiro só sai quando venceu e não sobrou arquivo. No máximo 300 solicitações por dia. Limpeza técnica: arquivo enviado e nunca registrado sai em 2 dias; aviso de e-mail enviado sai em 90 dias.
-- Cada descarte fica em `cli_descartes` com número, tipo, etapa, código no SIG e quantidades, **sem CNPJ/CPF nem nome**.
-- Pelo terminal: `npm run clientes-descarte -- --ensaio` mostra o que sairia hoje sem apagar nada; sem `--ensaio` roda de verdade.
+- **90 dias** depois da conclusão (recusa: data da decisão; cadastrada: entrada no SIG) a solicitação é **compilada**: os documentos saem do Storage e os detalhes (histórico, conferência de cada documento, documentos incluídos, avisos) viram um **resumo** em texto (abertura, documentos recebidos e linha do tempo), mostrado no detalhe em "Guarda no portal". Ficam os dados do cliente, a decisão (limite, condição, motivo, código no SIG), o parecer e o resumo.
+- **Substituição:** solicitação nova do mesmo CNPJ/CPF concluída (ex.: a futura **atualização de cadastro**) apaga a anterior inteira, e a nova conta os seus 90 dias. Uma recusa depois de um cadastro não apaga o cadastro.
+- Em andamento: nada muda. O prazo fica na migração (mudar = migração nova).
+- **Rotina diária** (`/api/clientes/descarte`, agendada no `vercel.json` às 06:00 UTC = 03:00 de Brasília; só roda com a variável `CRON_SECRET` no projeto da Vercel): apaga o arquivo no Storage e só depois o registro dele (o banco confere a regra de novo). No máximo 300 por dia de cada tipo. Limpeza técnica: arquivo enviado e nunca registrado sai em 2 dias; aviso de e-mail enviado e aviso do sino saem em 90 dias.
+- Cada compilação ou substituição fica em `cli_descartes` com número, tipo, etapa, código no SIG e quantidades, **sem CNPJ/CPF nem nome**.
+- Painel: a solicitação substituída sai das contas dos meses antigos (vale a mais nova).
+- Pelo terminal: `npm run clientes-descarte -- --ensaio` mostra o que a rotina faria hoje sem apagar nada; sem `--ensaio` roda de verdade.
 
 ## 10a. Fora do escopo desta versão
 

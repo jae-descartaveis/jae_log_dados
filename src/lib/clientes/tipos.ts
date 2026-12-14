@@ -110,43 +110,28 @@ export interface Solicitacao {
   cnae: string;
   situacaoReceita: string;
   cadastroAutomatico: boolean;
-  /** Guardada (descarte suspenso, 0062): motivo; vazio = segue a regra de guarda. */
-  guardarMotivo: string;
-  guardarEm: string | null;
-  /** Quando a rotina apagou os arquivos (regra de guarda). */
-  arquivosDescartadosEm: string | null;
+  /** Compilada (0062): 90 dias depois da conclusão arquivos e detalhes viram o resumo abaixo. */
+  compiladaEm: string | null;
+  resumo: string;
 }
 
 /**
- * Regra de guarda (migração 0062; os prazos valem lá, aqui só se mostra). Cadastrada no SIG: arquivos e registro 5
- * anos depois da entrada no SIG. Recusada: arquivos 180 dias e registro 2 anos depois da decisão. Em andamento: nada.
+ * Regra de guarda (migração 0062; o prazo vale lá, aqui só se mostra). Vale para o portal; o cadastro de verdade fica
+ * no SIG.
  */
 export const REGRA_GUARDA = [
-  'Cadastrada no SIG: documentos e informações ficam 5 anos depois da entrada no SIG (prazo para cobrar dívida de documento, art. 206 do Código Civil). Depois o cliente segue só no SIG.',
-  'Recusada: documentos ficam 180 dias e as informações 2 anos depois da decisão, para consultar se o cliente pedir de novo.',
-  'Em andamento: nada é descartado.',
-  'Guardar suspende o descarte (ex.: cliente em cobrança na justiça) até alguém liberar.',
-  '30 dias antes do prazo a solicitação aparece em "A descartar". O descarte é feito por uma rotina diária e fica anotado, sem CNPJ/CPF nem nome.',
+  '90 dias depois da conclusão (recusa ou entrada no SIG) a solicitação é compilada: os documentos saem e os detalhes (histórico, conferência de documentos) viram um resumo. Ficam os dados do cliente, a decisão, o parecer e o resumo.',
+  'Uma solicitação nova do mesmo CNPJ/CPF (ex.: atualização de cadastro) concluída substitui a anterior, que é apagada; a contagem dos 90 dias recomeça na nova. Recusa depois de um cadastro não substitui o cadastro.',
+  'Em andamento: nada muda.',
+  'Antes do portal nada disso era guardado; o cadastro de verdade continua no SIG.',
 ];
 export const concluida = (e: Etapa) => e === 'recusada' || e === 'cadastrada_sig';
 
-const somar = (iso: string, dias: number, anos: number) => {
-  const d = new Date(iso);
-  d.setUTCFullYear(d.getUTCFullYear() + anos);
-  d.setUTCDate(d.getUTCDate() + dias);
-  return d.toISOString();
-};
-/** Conclusão e prazos (ISO). null = em andamento. Mesma conta de cli_guarda (0062). */
+/** Conclusão e data da compilação (ISO). null = em andamento. Mesma conta de cli_guarda (0062). */
 export function prazosGuarda(x: Pick<Solicitacao, 'etapa' | 'decididaEm' | 'cadastradaEm' | 'atualizadaEm'>) {
-  if (x.etapa === 'recusada') {
-    const c = x.decididaEm ?? x.atualizadaEm;
-    return { concluidaEm: c, arquivosAte: somar(c, 180, 0), registroAte: somar(c, 0, 2) };
-  }
-  if (x.etapa === 'cadastrada_sig') {
-    const c = x.cadastradaEm ?? x.atualizadaEm;
-    return { concluidaEm: c, arquivosAte: somar(c, 0, 5), registroAte: somar(c, 0, 5) };
-  }
-  return null;
+  const c = x.etapa === 'recusada' ? (x.decididaEm ?? x.atualizadaEm) : x.etapa === 'cadastrada_sig' ? (x.cadastradaEm ?? x.atualizadaEm) : null;
+  if (!c) return null;
+  return { concluidaEm: c, compilarEm: new Date(new Date(c).getTime() + 90 * 86_400_000).toISOString() };
 }
 
 /** "Rio de Janeiro/RJ". As solicitações antigas guardavam cidade e estado juntos em `cidade`. */

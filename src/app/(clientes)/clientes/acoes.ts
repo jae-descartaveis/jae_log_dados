@@ -250,28 +250,3 @@ export async function linkRoboSig(id: string): Promise<{ ok: true; url: string }
   }
 }
 
-// ---------- Arquivo: guarda dos documentos (0062; o banco confere cadastro ou administrador) ----------
-
-export async function guardarSolicitacao(id: string, motivo: string): Promise<Resposta> {
-  try {
-    if (!(await usuarioArquivoClientes())) return { ok: false, erro: 'Só o setor de cadastro e os administradores guardam documentos.' };
-    const { error } = await (await supabaseServidor()).rpc('cli_guardar', { p_id: id, p_motivo: motivo });
-    if (error) return { ok: false, erro: error.message };
-    revalidatePath('/clientes', 'layout');
-    return { ok: true, mensagem: 'Guardada: o descarte fica suspenso até alguém liberar.' };
-  } catch (e) {
-    return falha(e);
-  }
-}
-
-export async function liberarGuarda(id: string): Promise<Resposta> {
-  try {
-    if (!(await usuarioArquivoClientes())) return { ok: false, erro: 'Só o setor de cadastro e os administradores liberam a guarda.' };
-    const { error } = await (await supabaseServidor()).rpc('cli_liberar_guarda', { p_id: id });
-    if (error) return { ok: false, erro: error.message };
-    revalidatePath('/clientes', 'layout');
-    return { ok: true, mensagem: 'Guarda liberada: volta a valer a regra de descarte.' };
-  } catch (e) {
-    return falha(e);
-  }
-}

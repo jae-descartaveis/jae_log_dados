@@ -1,39 +1,39 @@
--- Cadastro de Clientes (14/12/2026): Arquivo de cadastros e regra de guarda (descarte).
+-- Cadastro de Clientes (14/12/2026): Arquivo de cadastros e regra de guarda.
 -- Pedido: um banco para guardar documentos e informações e fazer consultas, com acesso só de quem aprova (perfil
--- Cadastro) e dos administradores do portal; sem guardar para sempre, com regra que mantenha o banco saudável.
+-- Cadastro) e dos administradores do portal; sem guardar para sempre.
 --
--- REGRA DE GUARDA (prazos contados da conclusão da solicitação):
---   * Cadastrada no SIG: arquivos e registro por 5 anos depois da entrada no SIG (prazo para cobrar dívida
---     de documento, art. 206 §5º I do Código Civil). Depois disso o cliente segue só no SIG.
---   * Recusada: arquivos por 180 dias depois da decisão; o registro (dados, parecer, histórico) por 2 anos, para
---     consultar se o cliente pedir de novo.
---   * Em andamento: nada é descartado.
---   * Guardar: o cadastro (ou um administrador) suspende o descarte com motivo (ex.: cobrança na justiça) até liberar.
---   * 30 dias antes do prazo a solicitação aparece em "A descartar" no Arquivo.
+-- REGRA DE GUARDA (decisão do usuário, 14/12): vale para o NOSSO sistema; o cadastro de verdade fica no SIG. Antes do
+-- portal nada disso era guardado.
+--   * 90 dias depois da conclusão (recusada: data da decisão; cadastrada no SIG: data da entrada no SIG) a
+--     solicitação é COMPILADA: os arquivos saem do Storage e os detalhes (histórico, situação de cada documento,
+--     documentos incluídos, avisos) viram um resumo em texto. Ficam os dados do cliente, a decisão (limite,
+--     condição, motivo, código no SIG), o parecer e o resumo.
+--   * Solicitação nova do mesmo CNPJ/CPF (ex.: a futura atualização de cadastro) que for concluída SUBSTITUI a
+--     anterior: a anterior é apagada inteira e a nova conta os seus 90 dias. Uma recusada não substitui uma
+--     cadastrada no SIG (o cliente continua com o cadastro antigo).
+--   * Em andamento: nada muda.
 --   * Limpeza técnica: arquivo enviado e nunca registrado (envio que caiu no meio) sai em 2 dias; aviso de e-mail já
 --     enviado sai em 90 dias.
--- Os prazos ficam AQUI (mudar = migração nova), não numa tela: ninguém encurta por engano.
--- Quem descarta é a rotina diária do servidor (api/clientes/descarte, com a chave secreta): apaga o arquivo no
--- Storage e só depois o registro dele; e anota em cli_descartes número, tipo, etapa, código SIG e quantidades —
--- sem CNPJ/CPF nem nome (LGPD: o que foi descartado não volta pela porta dos fundos).
+-- O prazo fica AQUI (mudar = migração nova), não numa tela.
+-- Quem executa é a rotina diária do servidor (api/clientes/descarte, com a chave secreta): apaga o arquivo no
+-- Storage e só depois o registro dele; anota em cli_descartes número, tipo, etapa, código SIG e quantidades, sem
+-- CNPJ/CPF nem nome.
 --
--- ACESSO: o Arquivo (lista, busca, guarda) e os documentos/parecer de solicitação CONCLUÍDA ficam só com Cadastro e
--- administradores. A Consulta continua acompanhando o que está em andamento (documentos e parecer inclusos) e os
--- números do painel; o vendedor continua vendo só as próprias, sem abrir arquivos.
+-- ACESSO: o Arquivo e os documentos/parecer de solicitação CONCLUÍDA ficam só com Cadastro e administradores. A
+-- Consulta continua acompanhando o que está em andamento (documentos e parecer inclusos) e os números do painel; o
+-- vendedor continua vendo só as próprias, sem abrir arquivos.
 
 -- ---------- Colunas ----------
 
 alter table public.cli_solicitacoes
-  add column guardar_motivo text not null default '',
-  add column guardar_por uuid references auth.users (id),
-  add column guardar_em timestamptz,
-  add column arquivos_descartados_em timestamptz;
+  add column compilada_em timestamptz,
+  add column resumo text not null default '';
 
--- Registro do que a rotina descartou. Sem dado pessoal.
+-- Registro do que a rotina fez. Sem dado pessoal.
 create table public.cli_descartes (
   id bigint generated always as identity primary key,
   em timestamptz not null default now(),
-  o_que text not null check (o_que in ('arquivos', 'registro', 'orfaos')),
+  o_que text not null check (o_que in ('compilada', 'substituida', 'orfaos')),
   numero int,
   tipo public.cli_tipo,
   etapa public.cli_etapa,
@@ -43,6 +43,7 @@ create table public.cli_descartes (
   bytes bigint not null default 0
 );
 create index cli_descartes_em on public.cli_descartes (em desc);
+create index cli_solicitacoes_doc on public.cli_solicitacoes (doc);
 
 -- ---------- Regra ----------
 
@@ -57,20 +58,27 @@ create function public.cli_concluida(e public.cli_etapa) returns boolean
   language sql immutable
 as $$ select e in ('recusada', 'cadastrada_sig') $$;
 
--- Data de conclusão e prazos da regra de guarda. null = em andamento (não descarta).
-create function public.cli_guarda(s public.cli_solicitacoes, out concluida_em timestamptz, out arquivos_ate timestamptz, out registro_ate timestamptz)
+-- Data de conclusão e data em que a solicitação é compilada. null = em andamento.
+create function public.cli_guarda(s public.cli_solicitacoes, out concluida_em timestamptz, out compilar_em timestamptz)
   language sql stable
 as $$
-  select c,
-    case s.etapa when 'recusada' then c + interval '180 days' when 'cadastrada_sig' then c + interval '5 years' end,
-    case s.etapa when 'recusada' then c + interval '2 years' when 'cadastrada_sig' then c + interval '5 years' end
+  select c, c + interval '90 days'
   from (select case s.etapa
                  when 'recusada' then coalesce(s.decidida_em, s.atualizada_em)
                  when 'cadastrada_sig' then coalesce(s.cadastrada_em, s.atualizada_em)
                end as c) x
 $$;
 
--- Caminho no bucket (<id>/<arquivo>) de solicitação ainda em andamento.
+-- Solicitação mais nova, concluída, do mesmo CNPJ/CPF que substitui esta (null = não foi substituída).
+create function public.cli_substituida_por(s public.cli_solicitacoes) returns int
+  language sql stable security definer set search_path = public
+as $$
+  select min(n.numero) from public.cli_solicitacoes n
+  where n.doc = s.doc and n.numero > s.numero and public.cli_concluida(s.etapa) and public.cli_concluida(n.etapa)
+    and (n.etapa = 'cadastrada_sig' or s.etapa = 'recusada')
+$$;
+
+-- Caminho no bucket (<id>/<arquivo>) de solicitação ainda em andamento (usado na política do Storage).
 create function public.cli_caminho_em_andamento(p_nome text) returns boolean
   language sql stable security definer set search_path = public
 as $$
@@ -124,12 +132,12 @@ grant select on public.cli_descartes to authenticated;
 
 -- ---------- Arquivo: lista para consulta ----------
 
--- Todas as solicitações com o que o Arquivo mostra (arquivos guardados e prazos). Só Cadastro e administradores.
+-- Todas as solicitações com o que o Arquivo mostra. Só Cadastro e administradores.
 create function public.cli_arquivo()
 returns table (id uuid, numero int, tipo public.cli_tipo, doc text, razao text, fantasia text, cidade text, uf text,
   etapa public.cli_etapa, vendedor text, criada_em timestamptz, concluida_em timestamptz, codigo_sig text,
-  limite_aprovado numeric, motivo_recusa text, qtd_arquivos int, bytes bigint, arquivos_descartados_em timestamptz,
-  arquivos_ate timestamptz, registro_ate timestamptz, guardar_motivo text, guardar_por text, guardar_em timestamptz)
+  limite_aprovado numeric, motivo_recusa text, qtd_arquivos int, bytes bigint, compilar_em timestamptz,
+  compilada_em timestamptz, substituida_por int)
   language plpgsql stable security definer set search_path = public
 as $$
 begin
@@ -139,73 +147,80 @@ begin
   return query
   select s.id, s.numero, s.tipo, s.doc, s.razao, s.fantasia, s.cidade, s.uf, s.etapa, coalesce(pv.nome, ''),
     s.criada_em, g.concluida_em, s.codigo_sig, s.limite_aprovado, s.motivo_recusa,
-    coalesce(a.qtd, 0), coalesce(a.bytes, 0), s.arquivos_descartados_em, g.arquivos_ate, g.registro_ate,
-    s.guardar_motivo, coalesce(pg.nome, ''), s.guardar_em
+    coalesce(a.qtd, 0), coalesce(a.bytes, 0), g.compilar_em, s.compilada_em, public.cli_substituida_por(s)
   from public.cli_solicitacoes s
   cross join lateral public.cli_guarda(s) g
   left join (select solicitacao_id, count(*)::int qtd, sum(tamanho)::bigint bytes from public.cli_arquivos group by 1) a on a.solicitacao_id = s.id
   left join public.perfis pv on pv.id = s.vendedor_id
-  left join public.perfis pg on pg.id = s.guardar_por
   order by s.numero desc;
 end $$;
 
--- Guardar (suspende o descarte) e liberar. Motivo obrigatório; fica no histórico.
-create function public.cli_guardar(p_id uuid, p_motivo text) returns void
-  language plpgsql security definer set search_path = public
-as $$
-declare
-  v_motivo text := public._cli_txt(p_motivo, 300);
-  u public.cli_usuario;
-  s public.cli_solicitacoes;
-begin
-  if not public.cli_pode_arquivo() then
-    raise exception 'Só o setor de cadastro e os administradores guardam documentos.' using errcode = '42501';
-  end if;
-  if char_length(v_motivo) < 5 then raise exception 'Escreva o motivo para guardar (pelo menos 5 letras).'; end if;
-  select * into s from public.cli_solicitacoes where id = p_id for update;
-  if not found then raise exception 'Solicitação não encontrada.' using errcode = 'P0002'; end if;
-  update public.cli_solicitacoes set guardar_motivo = v_motivo, guardar_por = auth.uid(), guardar_em = now() where id = p_id;
-  u := public.cli_eu();
-  insert into public.cli_historico (solicitacao_id, autor_id, autor_nome, perfil, evento, detalhe)
-  select p_id, p.id, p.nome, coalesce(u.perfil, 'cadastro'), 'Guardada (descarte suspenso)', v_motivo from public.perfis p where p.id = auth.uid();
-end $$;
+-- ---------- Rotina diária (só o servidor, com a chave secreta) ----------
 
-create function public.cli_liberar_guarda(p_id uuid) returns void
-  language plpgsql security definer set search_path = public
-as $$
-declare u public.cli_usuario;
-begin
-  if not public.cli_pode_arquivo() then
-    raise exception 'Só o setor de cadastro e os administradores liberam a guarda.' using errcode = '42501';
-  end if;
-  update public.cli_solicitacoes set guardar_motivo = '', guardar_por = null, guardar_em = null where id = p_id and guardar_motivo <> '';
-  if not found then raise exception 'Esta solicitação não está guardada.'; end if;
-  u := public.cli_eu();
-  insert into public.cli_historico (solicitacao_id, autor_id, autor_nome, perfil, evento, detalhe)
-  select p_id, p.id, p.nome, coalesce(u.perfil, 'cadastro'), 'Guarda liberada', 'Volta a valer a regra de descarte.' from public.perfis p where p.id = auth.uid();
-end $$;
-
--- ---------- Rotina de descarte (só o servidor, com a chave secreta) ----------
-
--- O que vence hoje. o_que = 'arquivos' (com os caminhos a apagar no Storage) ou 'registro'.
+-- O que fazer hoje: 'substituida' (apagar inteira) ou 'compilar', com os caminhos a apagar no Storage.
 create function public._cli_descarte_vencido(p_limite int default 300)
 returns table (o_que text, solicitacao_id uuid, numero int, caminhos text[])
   language sql stable security definer set search_path = public
 as $$
-  (select 'arquivos', s.id, s.numero, coalesce((select array_agg(a.caminho order by a.caminho) from public.cli_arquivos a where a.solicitacao_id = s.id), '{}')
-   from public.cli_solicitacoes s cross join lateral public.cli_guarda(s) g
-   where g.arquivos_ate <= now() and s.guardar_motivo = '' and s.arquivos_descartados_em is null
-   order by g.arquivos_ate limit p_limite)
-  union all
-  (select 'registro', s.id, s.numero, '{}'::text[]
-   from public.cli_solicitacoes s cross join lateral public.cli_guarda(s) g
-   where g.registro_ate <= now() and s.guardar_motivo = '' and s.arquivos_descartados_em is not null
-   order by g.registro_ate limit p_limite)
+  select x.o_que, x.id, x.numero,
+    coalesce((select array_agg(a.caminho order by a.caminho) from public.cli_arquivos a where a.solicitacao_id = x.id), '{}')
+  from (
+    (select 'substituida'::text o_que, s.id, s.numero from public.cli_solicitacoes s
+     where public.cli_substituida_por(s) is not null order by s.numero limit p_limite)
+    union all
+    (select 'compilar', s.id, s.numero from public.cli_solicitacoes s cross join lateral public.cli_guarda(s) g
+     where g.compilar_em <= now() and s.compilada_em is null and public.cli_substituida_por(s) is null
+     order by g.compilar_em limit p_limite)
+  ) x
 $$;
 
--- Depois de apagar no Storage: tira o registro dos arquivos que SAÍRAM de fato. Se não sobrou nenhum, marca a
--- solicitação. Confere de novo a regra (alguém pode ter guardado no meio). Devolve quantos registros tirou.
-create function public._cli_marcar_arquivos_descartados(p_id uuid, p_caminhos text[]) returns int
+-- Texto do resumo: abertura, documentos recebidos, linha do tempo e decisão.
+create function public._cli_resumo(s public.cli_solicitacoes) returns text
+  language sql stable security definer set search_path = public
+as $$
+  select left(concat_ws(E'\n',
+    'Aberta em ' || to_char(s.criada_em at time zone 'America/Sao_Paulo', 'DD/MM/YYYY') || ' por ' || coalesce((select nome from public.perfis where id = s.vendedor_id), 'vendedor') || '.',
+    (select 'Documentos recebidos: ' || string_agg(d, ', ' order by d) || '.' from (select distinct documento d from public.cli_arquivos where solicitacao_id = s.id) x),
+    (select string_agg(to_char(h.em at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') || ' · ' || h.autor_nome || ' · ' || h.evento
+                         || case when h.detalhe <> '' then ': ' || left(h.detalhe, 300) else '' end, E'\n' order by h.em, h.id)
+     from public.cli_historico h where h.solicitacao_id = s.id)), 12000)
+$$;
+
+-- Depois de apagar no Storage: tira o registro dos arquivos que SAÍRAM de fato. Se não sobrou nenhum, compila:
+-- grava o resumo e apaga os detalhes. Confere de novo a regra. Devolve quantos arquivos tirou.
+create function public._cli_compilar(p_id uuid, p_caminhos text[]) returns int
+  language plpgsql security definer set search_path = public
+as $$
+declare
+  s public.cli_solicitacoes;
+  g record;
+  v_resumo text;
+  n int := 0;
+  b bigint := 0;
+begin
+  select * into s from public.cli_solicitacoes where id = p_id for update;
+  if not found or s.compilada_em is not null then return 0; end if;
+  select * into g from public.cli_guarda(s);
+  if g.compilar_em is null or g.compilar_em > now() then
+    raise exception 'CAD-% ainda não completou 90 dias de concluída.', s.numero;
+  end if;
+  v_resumo := public._cli_resumo(s);  -- antes de apagar: usa a lista de documentos e o histórico
+  with d as (delete from public.cli_arquivos where solicitacao_id = p_id and caminho = any (coalesce(p_caminhos, '{}')) returning tamanho)
+  select count(*), coalesce(sum(tamanho), 0) into n, b from d;
+  if exists (select 1 from public.cli_arquivos where solicitacao_id = p_id) then return n; end if;
+  delete from public.cli_historico where solicitacao_id = p_id;
+  delete from public.cli_solicitacao_documentos where solicitacao_id = p_id;
+  delete from public.cli_documentos_adicionais where solicitacao_id = p_id;
+  delete from public.cli_avisos where solicitacao_id = p_id;
+  update public.cli_solicitacoes set compilada_em = now(), resumo = v_resumo where id = p_id;
+  insert into public.cli_descartes (o_que, numero, tipo, etapa, codigo_sig, concluida_em, qtd_arquivos, bytes)
+  values ('compilada', s.numero, s.tipo, s.etapa, s.codigo_sig, g.concluida_em, n, b);
+  return n;
+end $$;
+
+-- Apaga inteira a solicitação substituída por uma mais nova do mesmo CNPJ/CPF. Os arquivos já devem ter saído do
+-- Storage: tira o registro dos que saíram; com arquivo sobrando, não apaga.
+create function public._cli_apagar_substituida(p_id uuid, p_caminhos text[]) returns boolean
   language plpgsql security definer set search_path = public
 as $$
 declare
@@ -215,38 +230,13 @@ declare
   b bigint := 0;
 begin
   select * into s from public.cli_solicitacoes where id = p_id for update;
-  if not found then return 0; end if;
-  select * into g from public.cli_guarda(s);
-  if g.arquivos_ate is null or g.arquivos_ate > now() or s.guardar_motivo <> '' then
-    raise exception 'CAD-% não está vencida para descarte.', s.numero;
-  end if;
+  if not found or public.cli_substituida_por(s) is null then return false; end if;
   with d as (delete from public.cli_arquivos where solicitacao_id = p_id and caminho = any (coalesce(p_caminhos, '{}')) returning tamanho)
   select count(*), coalesce(sum(tamanho), 0) into n, b from d;
-  if not exists (select 1 from public.cli_arquivos where solicitacao_id = p_id) then
-    update public.cli_solicitacoes set arquivos_descartados_em = now() where id = p_id;
-    insert into public.cli_descartes (o_que, numero, tipo, etapa, codigo_sig, concluida_em, qtd_arquivos, bytes)
-    values ('arquivos', s.numero, s.tipo, s.etapa, s.codigo_sig, g.concluida_em, n, b);
-  end if;
-  return n;
-end $$;
-
--- Apaga a solicitação inteira (dados, parecer, histórico, avisos) quando o registro venceu e os arquivos já saíram.
-create function public._cli_descartar_registro(p_id uuid) returns boolean
-  language plpgsql security definer set search_path = public
-as $$
-declare
-  s public.cli_solicitacoes;
-  g record;
-begin
-  select * into s from public.cli_solicitacoes where id = p_id for update;
-  if not found then return false; end if;
+  if exists (select 1 from public.cli_arquivos where solicitacao_id = p_id) then return false; end if;
   select * into g from public.cli_guarda(s);
-  if g.registro_ate is null or g.registro_ate > now() or s.guardar_motivo <> '' or s.arquivos_descartados_em is null
-     or exists (select 1 from public.cli_arquivos where solicitacao_id = p_id) then
-    return false;
-  end if;
-  insert into public.cli_descartes (o_que, numero, tipo, etapa, codigo_sig, concluida_em)
-  values ('registro', s.numero, s.tipo, s.etapa, s.codigo_sig, g.concluida_em);
+  insert into public.cli_descartes (o_que, numero, tipo, etapa, codigo_sig, concluida_em, qtd_arquivos, bytes)
+  values ('substituida', s.numero, s.tipo, s.etapa, s.codigo_sig, g.concluida_em, n, b);
   delete from public.cli_solicitacoes where id = p_id;
   return true;
 end $$;
@@ -290,8 +280,8 @@ begin
     end if;
   end loop;
   if exists (select 1 from pg_roles where rolname = 'service_role') then
-    execute 'grant execute on function public._cli_descarte_vencido(int), public._cli_marcar_arquivos_descartados(uuid, text[]),
-      public._cli_descartar_registro(uuid), public._cli_orfaos(int), public._cli_anotar_orfaos(int), public._cli_limpar_avisos(),
-      public._cli_marcar_cadastrado_auto(uuid, text) to service_role';
+    execute 'grant execute on function public._cli_descarte_vencido(int), public._cli_compilar(uuid, text[]),
+      public._cli_apagar_substituida(uuid, text[]), public._cli_orfaos(int), public._cli_anotar_orfaos(int),
+      public._cli_limpar_avisos(), public._cli_marcar_cadastrado_auto(uuid, text) to service_role';
   end if;
 end $$;
