@@ -728,7 +728,7 @@ textarea.texto {
 /* Ficha para o SIG: campos na ordem da tela Clientes 1/11, cada um com botão de copiar. */
 .ficha {
   display: grid;
-  grid-template-columns: minmax(130px, auto) 1fr auto;
+  grid-template-columns: minmax(130px, auto) 1fr;
   gap: 2px 12px;
   align-items: center;
   font-size: 13px;

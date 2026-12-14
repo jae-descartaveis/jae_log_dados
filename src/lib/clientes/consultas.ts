@@ -4,12 +4,15 @@ import { sessaoSig, sigConfigurado, type SessaoSig } from '@/lib/comum/sig2000';
 /**
  * Cadastro de Clientes (14/12/2026): consultas externas, só no servidor.
  * - CNPJ e CEP na BrasilAPI (base pública da Receita e dos Correios, sem chave), para a Nova solicitação vir
- *   preenchida igual à Receita, que é o que o SIG espera.
+ *   preenchida igual à Receita, que é o que o SIG espera. Se a BrasilAPI falhar, o CNPJ vai na minhareceita.org
+ *   (mesma base e mesmos campos). As duas recusam (403) chamada sem User-Agent: sempre mandar o UA abaixo.
  * - Cliente no SIG2000 pelo CNPJ/CPF: avisa se já é cliente e dá baixa automática depois da aprovação.
  */
 
 const BRASILAPI = 'https://brasilapi.com.br/api';
-const LIMITE_MS = 10_000;
+const MINHA_RECEITA = 'https://minhareceita.org';
+const LIMITE_MS = 8_000;
+const CABECALHOS = { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; JAE-Cadastro/1.0)' };
 
 /** Campos da Nova solicitação que a consulta preenche. Vazio = a fonte não informou. */
 export interface DadosReceita {
@@ -33,7 +36,7 @@ type Json = Record<string, unknown>;
 const txt = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
 
 async function buscarJson(url: string): Promise<{ status: number; dados: Json | null }> {
-  const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(LIMITE_MS), headers: { Accept: 'application/json' } });
+  const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(LIMITE_MS), headers: CABECALHOS });
   if (!r.ok) return { status: r.status, dados: null };
   return { status: r.status, dados: (await r.json()) as Json };
 }
@@ -47,7 +50,9 @@ export async function consultarCnpj(cnpj: string): Promise<{ ok: true; dados: Da
   const doc = cnpj.replace(/[^0-9A-Za-z]/g, '').toUpperCase();
   if (doc.length !== 14) return { ok: false, erro: 'Digite o CNPJ completo (14 caracteres).' };
   try {
-    const { status, dados: d } = await buscarJson(`${BRASILAPI}/cnpj/v1/${doc}`);
+    let { status, dados: d } = await buscarJson(`${BRASILAPI}/cnpj/v1/${doc}`).catch(() => ({ status: 0, dados: null as Json | null }));
+    // Reserva: a BrasilAPI fora do ar ou bloqueando. 404 dela é "não existe" e vale como resposta.
+    if (!d && status !== 404 && status !== 400) ({ status, dados: d } = await buscarJson(`${MINHA_RECEITA}/${doc}`));
     if (status === 404 || status === 400) return { ok: false, erro: 'CNPJ não encontrado na Receita. Confira os números ou preencha à mão.' };
     if (!d) return { ok: false, erro: 'A consulta da Receita não respondeu agora. Preencha à mão ou tente de novo.' };
     const tipoLog = txt(d.descricao_tipo_de_logradouro);
@@ -80,9 +85,13 @@ export async function consultarCep(cep: string): Promise<{ ok: true; dados: Pick
   const c = cep.replace(/\D/g, '');
   if (c.length !== 8) return { ok: false, erro: 'O CEP deve ter 8 números.' };
   try {
-    const { dados: d } = await buscarJson(`${BRASILAPI}/cep/v2/${c}`);
-    if (!d) return { ok: false, erro: 'CEP não encontrado. Confira os números ou preencha à mão.' };
-    return { ok: true, dados: { cep: c, logradouro: txt(d.street), bairro: txt(d.neighborhood), cidade: txt(d.city), uf: txt(d.state) } };
+    const { status, dados: d } = await buscarJson(`${BRASILAPI}/cep/v2/${c}`).catch(() => ({ status: 0, dados: null as Json | null }));
+    if (d) return { ok: true, dados: { cep: c, logradouro: txt(d.street), bairro: txt(d.neighborhood), cidade: txt(d.city), uf: txt(d.state) } };
+    if (status === 404 || status === 400) return { ok: false, erro: 'CEP não encontrado. Confira os números ou preencha à mão.' };
+    // Reserva: ViaCEP (responde 200 com { erro: true } quando o CEP não existe).
+    const { dados: v } = await buscarJson(`https://viacep.com.br/ws/${c}/json/`);
+    if (!v || v.erro) return { ok: false, erro: 'CEP não encontrado. Confira os números ou preencha à mão.' };
+    return { ok: true, dados: { cep: c, logradouro: txt(v.logradouro), bairro: txt(v.bairro), cidade: txt(v.localidade), uf: txt(v.uf) } };
   } catch {
     return { ok: false, erro: 'A consulta do CEP não respondeu agora. Preencha à mão ou tente de novo.' };
   }

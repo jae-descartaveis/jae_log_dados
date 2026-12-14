@@ -522,12 +522,11 @@ function SituacaoSig({ sig }: { sig: { existente: ClienteSig | null; erro: strin
         solicitação. Se for o mesmo cliente, use &quot;Marcar como cadastrado no SIG&quot; com esse código (já vem preenchido).
       </div>
     );
-  return <div className={s.aviso}>Procurado no SIG agora: o cliente ainda não foi salvo lá. Use a Ficha para o SIG abaixo para copiar os dados.</div>;
+  return <div className={s.aviso}>Procurado no SIG agora: o cliente ainda não foi salvo lá. Use o botão Preencher no SIG; a Ficha para o SIG abaixo mostra o que vai ser digitado.</div>;
 }
 
 /** Campos na ordem da tela Clientes 1/11 do SIG2000 (cabeçalho, aba Endereços, aba Ficha Financeira). */
 function FichaSig({ sol }: { sol: Solicitacao }) {
-  const [copiado, setCopiado] = useState('');
   const pj = sol.tipo === 'PJ';
   const grupos: { titulo: string; campos: [string, string][] }[] = [
     {
@@ -563,9 +562,8 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
       titulo: 'Aba Ficha Financeira',
       campos: [
         ['Limite crédito', sol.limiteAprovado === null ? '' : sol.limiteAprovado.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })],
-        // Copia só o código, que é o que se digita no SIG; a descrição vai no rótulo.
-        [comDescricao('Modo de cobrança', descricaoModo(sol.sigModoCobranca)), sol.sigModoCobranca],
-        [comDescricao('Prazo de pagamento', descricaoPrazo(sol.sigPrazoPagamento)), sol.sigPrazoPagamento],
+        ['Modo de cobrança', comDescricao(sol.sigModoCobranca, descricaoModo(sol.sigModoCobranca))],
+        ['Prazo de pagamento', comDescricao(sol.sigPrazoPagamento, descricaoPrazo(sol.sigPrazoPagamento))],
         ['Vendedor (código)', sol.sigVendedor === null ? '' : String(sol.sigVendedor)],
         ['Condição aprovada', sol.condicaoAprovada],
       ],
@@ -575,20 +573,11 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
       campos: [['Tipo de saída padrão', TIPO_SAIDA_PADRAO]],
     },
   ];
-  async function copiar(rot: string, val: string) {
-    try {
-      await navigator.clipboard.writeText(val);
-      setCopiado(rot);
-      setTimeout(() => setCopiado((c) => (c === rot ? '' : c)), 1500);
-    } catch {
-      setCopiado('');
-    }
-  }
   return (
     <section className={s.bloco}>
       <h2 className={s.blocoTitulo}>Ficha para o SIG (tela Clientes 1/11)</h2>
       <p className={s.sub} style={{ marginBottom: 8 }}>
-        Na ordem da tela do SIG. Copie cada campo e cole lá. Campo vazio: a solicitação não trouxe; preencha no SIG.
+        O que o robô vai digitar no SIG, na ordem da tela, para conferir. Campo vazio: a solicitação não trouxe; preencha no SIG.
       </p>
       <dl className={s.ficha}>
         {grupos.map((g) => (
@@ -598,13 +587,6 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
               <div key={rot} style={{ display: 'contents' }}>
                 <dt>{rot}</dt>
                 <dd>{val || '-'}</dd>
-                {val ? (
-                  <button type="button" className={s.copiar} data-feito={copiado === rot ? '1' : '0'} onClick={() => copiar(rot, val)}>
-                    {copiado === rot ? 'Copiado' : 'Copiar'}
-                  </button>
-                ) : (
-                  <span />
-                )}
               </div>
             ))}
           </div>

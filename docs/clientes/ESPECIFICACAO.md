@@ -166,7 +166,8 @@ A lista vira blocos no celular (é onde o vendedor usa).
 
 O acesso ao SIG2000 (MCP do IntegradorERP, ver `src/lib/comum/sig2000.ts`) **só lê** clientes: não há rota para incluir cliente. O cadastro continua lançando na tela 1/11, com duas ajudas:
 
-- **Ficha para o SIG** (detalhe, perfil Cadastro, menos em `recusada`): os dados na ordem da tela 1/11 (cabeçalho, aba Endereços, aba Ficha Financeira com limite e condição aprovados), cada um com botão **Copiar**.
+- **Ficha para o SIG** (detalhe, perfil Cadastro, menos em `recusada`): os dados na ordem da tela 1/11 (cabeçalho, aba Endereços, aba Ficha Financeira com limite e condição aprovados), só para conferir o que o robô vai digitar (desde 14/12 sem botão Copiar: quem preenche o SIG é o robô).
+- **Buscar na Receita** (Nova solicitação): BrasilAPI com User-Agent (sem ele a BrasilAPI responde 403) e, se falhar, minhareceita.org; traz razão, fantasia, fundação, endereço completo, telefone, e-mail, CNAE e situação. **Buscar CEP**: BrasilAPI e, se falhar, ViaCEP. Valores maiores que o campo são cortados no tamanho dele.
 - **Baixa automática:** ao abrir a lista (cadastro e consulta) ou o detalhe de uma solicitação `aprovada`, o servidor procura o CNPJ/CPF no SIG (empresa 1). Cliente com data de cadastro no SIG **a partir do dia em que a solicitação foi aberta** = é o cadastro dela: grava o código, passa para `cadastrada_sig` (`_cli_marcar_cadastrado_auto`, só com a chave secreta), registra no histórico como "Sistema (SIG2000)" e avisa o vendedor. Cadastro mais antigo = o cliente já existia: não marca sozinho; o detalhe mostra o código e já o preenche em "Marcar como cadastrado no SIG". Se o SIG não responder em 8 s, a tela abre normalmente e a busca se repete na próxima abertura.
 - Quando o SIG2000 liberar uma rota de inclusão de cliente (pedir junto com a API REST), "Aprovar" pode criar o cliente direto.
 

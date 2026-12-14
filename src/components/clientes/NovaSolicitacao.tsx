@@ -39,7 +39,9 @@ export function NovaSolicitacao({ perfil, eu, vendedores, documentos }: { perfil
       const c = campo(nome);
       if (!c || !valor) continue;
       if ((nome === 'telefone' || nome === 'email') && c.value.trim()) continue;
-      c.value = nome === 'cep' && valor.length === 8 ? `${valor.slice(0, 5)}-${valor.slice(5)}` : valor;
+      const v = nome === 'cep' && valor.length === 8 ? `${valor.slice(0, 5)}-${valor.slice(5)}` : valor;
+      // Preencher por código passa por cima do maxLength: corta aqui (a Receita às vezes manda complemento longo).
+      c.value = c.maxLength > 0 ? v.slice(0, c.maxLength) : v;
     }
   };
   const textoSig = (x: { codigo: string; razao: string; cadastro: string; status: number }) =>
