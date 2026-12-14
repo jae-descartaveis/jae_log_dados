@@ -1,4 +1,4 @@
-<#
+﻿<#
   Robô do SIG2000, parte que mexe na tela (14/12/2026). Ver docs/clientes/ROBO_SIG.md.
 
   Lê e preenche a tela Clientes 1/11 (Cadastro de Clientes) do Clientes.exe pelo Windows, sem instalar nada:
@@ -213,13 +213,13 @@ if ($Modo -eq 'listar') {
 }
 
 if ($Modo -eq 'inspecionar') {
-  $saida = [ordered]@{}
+  $valores = [ordered]@{}
   $faltando = @()
   foreach ($c in ($mapa.campos | Where-Object { $_.modo -ne 'caixa' })) {
     $ctl = Achar-Campo $c
-    if ($ctl) { $saida[$c.campo] = [SigTela]::Texto($ctl.Handle) } else { $faltando += $c.campo }
+    if ($ctl) { $valores[$c.campo] = [SigTela]::Texto($ctl.Handle) } else { $faltando += $c.campo }
   }
-  [ordered]@{ formulario = $form; campos = $saida; naoAchados = $faltando } | ConvertTo-Json -Depth 3
+  [ordered]@{ formulario = $form; campos = $valores; naoAchados = $faltando } | ConvertTo-Json -Depth 3
   exit 0
 }
 

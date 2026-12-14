@@ -227,3 +227,21 @@ export async function salvarConfig(diasAlerta: number, emailsCadastro: string): 
     return falha(e);
   }
 }
+
+/**
+ * "Preencher no SIG": link jae-sig://preencher/<senha> que abre o robô instalado neste computador
+ * (docs/clientes/ROBO_SIG.md). Só o perfil Cadastro, só solicitação aprovada. A senha vale 15 minutos.
+ */
+export async function linkRoboSig(id: string): Promise<{ ok: true; url: string } | { ok: false; erro: string }> {
+  try {
+    const u = await usuarioClientes();
+    if (!u || u.papel !== 'admin') return { ok: false, erro: 'Só o perfil Cadastro aciona o robô do SIG.' };
+    const { data, error } = await (await supabaseServidor()).from('cli_solicitacoes').select('etapa').eq('id', id).maybeSingle();
+    if (error || !data) return { ok: false, erro: 'Solicitação não encontrada.' };
+    if (data.etapa !== 'aprovada') return { ok: false, erro: 'Só solicitação aprovada vai para o SIG.' };
+    const { senhaRobo } = await import('@/lib/clientes/roboSig');
+    return { ok: true, url: `jae-sig://preencher/${senhaRobo(id, u.id)}` };
+  } catch (e) {
+    return { ok: false, erro: e instanceof Error ? e.message : 'Erro inesperado.' };
+  }
+}

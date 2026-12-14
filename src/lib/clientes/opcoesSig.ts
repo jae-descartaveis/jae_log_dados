@@ -1,5 +1,5 @@
 // Opções das listas suspensas da tela Clientes 1/11 do SIG2000, lidas da própria tela em 14/12/2026
-// (scripts/clientes/robo-sig/sig-tela.ps1 -Modo foto-lista). São cadastros do SIG, não dados de cliente.
+// (public/robo-sig/sig-tela.ps1 -Modo foto-lista). São cadastros do SIG, não dados de cliente.
 // Se o SIG ganhar uma opção nova, ela aparece na lista ao reler a tela; até lá, o campo aceita o código digitado.
 // Descrições que o SIG corta na tela terminam em "…".
 

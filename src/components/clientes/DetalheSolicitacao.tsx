@@ -4,7 +4,7 @@ import { Add, ArrowLeft, Attachment, Close } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { abrirArquivo, executarAcao, type TipoAcao } from '@/app/(clientes)/clientes/acoes';
+import { abrirArquivo, executarAcao, linkRoboSig, type TipoAcao } from '@/app/(clientes)/clientes/acoes';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
 import type { ClienteSig, VendedorSig } from '@/lib/clientes/consultas';
@@ -158,6 +158,7 @@ export function DetalheSolicitacao({
         <div className={s.pilha}>
           {sol.etapa === 'aprovada' && sig && !vend && <SituacaoSig sig={sig} />}
           <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} codigoSugerido={sig?.existente?.codigo ?? ''} vendedores={vendedores} />
+          {cad && sol.etapa === 'aprovada' && <RoboSig id={sol.id} />}
           {cad && sol.etapa !== 'recusada' && <FichaSig sol={sol} />}
           <Documentos sol={sol} cad={cad} vend={vend} aberta={aberta} podeAbrir={!vend} nomes={nomes} adicionais={adicionais} estados={estados} arquivos={arquivos} />
           <section className={s.bloco}>
@@ -466,6 +467,49 @@ function FormAcao({
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Robô do SIG no computador de quem clica (docs/clientes/ROBO_SIG.md): abre jae-sig://preencher/<senha>, que o robô
+ * instalado recebe. Sem o robô instalado, o navegador não faz nada: daí o link de instalação.
+ */
+function RoboSig({ id }: { id: string }) {
+  const [estado, setEstado] = useState<'' | 'abrindo' | 'aberto'>('');
+  const [erro, setErro] = useState('');
+  async function acionar() {
+    setErro('');
+    setEstado('abrindo');
+    const r = await linkRoboSig(id);
+    if (!r.ok) {
+      setEstado('');
+      return setErro(r.erro);
+    }
+    window.location.href = r.url;
+    setEstado('aberto');
+  }
+  return (
+    <section className={s.bloco}>
+      <h2 className={s.blocoTitulo}>Robô do SIG</h2>
+      <p className={s.sub} style={{ marginBottom: 10 }}>
+        Deixe o SIG aberto em Clientes 1/11, clique em <b>Inserir</b> e depois no botão abaixo. Não mexa no mouse nem no teclado até a janela do robô dizer que
+        terminou. O robô não salva: confira a tela e salve no SIG.
+      </p>
+      <div className={s.acoes}>
+        <button type="button" className={s.botaoPrim} onClick={acionar} disabled={estado === 'abrindo'}>
+          Preencher no SIG
+        </button>
+        <Link href="/clientes/robo-sig" className={s.botao}>
+          Instalar o robô neste computador
+        </Link>
+      </div>
+      {estado === 'aberto' && (
+        <p className={s.sub} style={{ marginTop: 8 }}>
+          Se o navegador perguntar, permita abrir o &quot;JAE Robô SIG&quot;. Se nada abrir, o robô ainda não está instalado neste computador.
+        </p>
+      )}
+      {erro && <div className={s.erro} style={{ marginTop: 8 }}>{erro}</div>}
+    </section>
   );
 }
 

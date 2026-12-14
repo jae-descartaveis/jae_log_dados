@@ -278,7 +278,7 @@ Ao criar arquivos novos do Estoque: telas em `src/app/(estoque)/estoque/`, APIs 
 | Banco: documentos incluídos na solicitação e anexo do vendedor só ao abrir e na devolução | [supabase/migrations/0058_clientes_documentos_adicionais.sql](supabase/migrations/0058_clientes_documentos_adicionais.sql) |
 | Banco: campos da tela Clientes 1/11 do SIG e baixa automática no SIG | [supabase/migrations/0059_clientes_dados_sig.sql](supabase/migrations/0059_clientes_dados_sig.sql) |
 | Consulta de CNPJ/CEP (BrasilAPI) e do cliente no SIG; baixa automática | [lib/clientes/consultas.ts](src/lib/clientes/consultas.ts) · [lib/clientes/baixaSig.ts](src/lib/clientes/baixaSig.ts) |
-| Robô do SIG2000 (preenche a tela Clientes 1/11; fase 1 não salva) | [docs/clientes/ROBO_SIG.md](docs/clientes/ROBO_SIG.md) · [scripts/clientes/robo-sig.ts](scripts/clientes/robo-sig.ts) · [scripts/clientes/robo-sig/](scripts/clientes/robo-sig/) (`npm run robo-sig -- CAD-0012`) |
+| Robô do SIG2000 (preenche a tela Clientes 1/11; fase 1 não salva) | [docs/clientes/ROBO_SIG.md](docs/clientes/ROBO_SIG.md) · [public/robo-sig/](public/robo-sig/) (robô instalado no computador de quem aciona; passo a passo em /clientes/robo-sig) · [scripts/clientes/robo-sig.ts](scripts/clientes/robo-sig.ts) (manutenção: `npm run robo-sig -- --atualizar-enderecos`) |
 | Testes do banco (165, em memória, sem tocar no Supabase) | [scripts/clientes/testar-banco.mjs](scripts/clientes/testar-banco.mjs): `npm install --no-save @electric-sql/pglite` e `node scripts/clientes/testar-banco.mjs` |
 | Capa da tela Sistemas | [public/sistemas/clientes.webp](public/sistemas/clientes.webp) |
 

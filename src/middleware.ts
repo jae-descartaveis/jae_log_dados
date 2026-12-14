@@ -34,5 +34,6 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   // Ícone da aba (src/app/icon.png e apple-icon.png) também é público: aparece na tela de login.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|marca/|sistemas/).*)'],
+  // Robô do SIG (Cadastro de Clientes): arquivos de instalação e a rota do plano, que se protege pela senha de 15 min.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|marca/|sistemas/|robo-sig/|api/clientes/robo-sig).*)'],
 };

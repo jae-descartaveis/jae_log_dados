@@ -1,4 +1,4 @@
-// Testes do banco do Cadastro de Clientes (migrações 0054, 0058, 0059 e 0060) num Postgres em memória (PGlite), sem tocar no Supabase.
+// Testes do banco do Cadastro de Clientes (migrações 0054, 0058, 0059, 0060 e 0061) num Postgres em memória (PGlite), sem tocar no Supabase.
 // Imita só o necessário: papéis anon/authenticated, auth.users, auth.uid(), a tabela perfis do portal e o esquema storage.
 //
 //   npm install --no-save @electric-sql/pglite
@@ -39,6 +39,7 @@ await db.exec(migracao('0054_clientes.sql'));
 await db.exec(migracao('0058_clientes_documentos_adicionais.sql'));
 await db.exec(migracao('0059_clientes_dados_sig.sql'));
 await db.exec(migracao('0060_clientes_aprovacao_sig.sql'));
+await db.exec(migracao('0061_clientes_enderecos_sig.sql'));
 
 const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
 const CARLA = '00000000-0000-4000-8000-00000000000c', DIR = '00000000-0000-4000-8000-00000000000d';
@@ -65,6 +66,12 @@ async function como(uid, sql, params = []) {
 }
 const admin = async (sql, params = []) => (await db.query(sql, params)).rows;
 const sol = async (uid, id) => (await como(uid, 'select * from cli_solicitacoes where id = $1', [id])).linhas?.[0];
+
+// --- endereços do SIG para o robô (0061): só o servidor
+await admin(`insert into cli_sig_enderecos values ('20961100','RJ','SAMPAIO',12282,7043,'005',8)`);
+igual((await como(CARLA, 'select count(*) from cli_sig_enderecos')).ok, false, 'navegador não lê os endereços do SIG');
+igual((await como(null, 'select count(*) from cli_sig_enderecos')).ok, false, 'visitante não lê os endereços do SIG');
+igual((await admin(`select count(*)::int n from cli_sig_enderecos where cep like '20961%'`))[0].n, 1, 'busca pela região do CEP');
 
 // --- validação de documento
 const valido = async (t, d) => (await admin('select public.cli_doc_valido($1, $2) v', [t, d]))[0].v;

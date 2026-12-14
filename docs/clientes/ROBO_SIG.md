@@ -11,13 +11,21 @@ Criado em 14/12/2026. O acesso ao SIG2000 pelo IntegradorERP **só lê** cliente
 
 A passagem para a fase 2 acontece quando **o setor de cadastro** definir quantas solicitações seguidas preenchidas sem correção bastam (o usuário avisa o Claude). Depois de salvo no SIG, a **baixa automática** (ESPECIFICACAO, item 10) acha o código pelo CNPJ/CPF e marca a solicitação como Cadastrada no SIG.
 
-## Como funciona
+## Onde roda: no computador de quem aciona (decisão de 14/12)
 
-| Peça | Arquivo | Papel |
+O preenchimento acontece logo depois da aprovação, acionado por pessoas diferentes ao longo do dia. Enquanto o robô digita (cerca de 1 minuto), mouse e teclado daquele computador ficam presos. Por isso ele roda **no computador de quem clicou**, não num computador central.
+
+| Peça | Onde | Papel |
 |---|---|---|
-| Mapa da tela | [scripts/clientes/robo-sig/mapa-sig.json](../../scripts/clientes/robo-sig/mapa-sig.json) | Cada campo da tela 1/11: aba, posição dentro do formulário, modo de digitação e de qual dado da solicitação vem |
-| Mãos | [scripts/clientes/robo-sig/sig-tela.ps1](../../scripts/clientes/robo-sig/sig-tela.ps1) | PowerShell + Windows (sem instalar nada). Acha o formulário `TfrmClientesClientes`, acha cada campo pelo tipo e posição (tolerância 8 px), digita como teclado e relê |
-| Cérebro | [scripts/clientes/robo-sig.ts](../../scripts/clientes/robo-sig.ts) | Lê a solicitação no banco (chave secreta do `.env.local`), monta o plano na ordem da tela, chama as mãos e mostra o que conferir |
+| Botão **Preencher no SIG** | Solicitação aprovada, só perfil Cadastro ([DetalheSolicitacao.tsx](../../src/components/clientes/DetalheSolicitacao.tsx)) | Gera uma senha de 15 minutos amarrada à solicitação e a quem clicou ([roboSig.ts](../../src/lib/clientes/roboSig.ts)) e abre `jae-sig://preencher/<senha>` |
+| Rota do plano | [/api/clientes/robo-sig](../../src/app/api/clientes/robo-sig/route.ts) (fora do login; vale a senha) | Confere senha e perfil, monta o plano ([planoSig.ts](../../src/lib/clientes/planoSig.ts)) e registra "Robô do SIG" no histórico |
+| Robô local | [public/robo-sig/robo-sig-local.ps1](../../public/robo-sig/robo-sig-local.ps1), instalado em `%LOCALAPPDATA%\JaeRoboSig` | Recebe o link do Windows, baixa a versão atual das mãos e do mapa, troca a senha pelo plano, preenche, confere e mostra o resumo |
+| Mapa da tela | [public/robo-sig/mapa-sig.json](../../public/robo-sig/mapa-sig.json) | Cada campo da tela 1/11: aba, posição dentro do formulário, modo de digitação e de qual dado vem |
+| Mãos | [public/robo-sig/sig-tela.ps1](../../public/robo-sig/sig-tela.ps1) | PowerShell + Windows. Acha o formulário `TfrmClientesClientes`, acha cada campo pelo tipo e posição (tolerância 8 px), digita como teclado e relê |
+| Bairro e cidade | Tabela `cli_sig_enderecos` (migração 0061) | Endereços dos clientes do SIG agrupados por CEP + bairro + códigos (sem dado de cliente). Carga: `npm run robo-sig -- --atualizar-enderecos`, uma vez por mês |
+| Instalador | [public/robo-sig/instalar.ps1](../../public/robo-sig/instalar.ps1) | Uma linha no PowerShell, sem administrador: copia os arquivos e registra o link `jae-sig://` para o usuário do Windows |
+
+O computador da usuária não guarda chave do banco: só a senha de 15 minutos passa por ele. Os arquivos de `public/robo-sig/` são públicos (não têm segredo nem dado de cliente). A cada uso o robô se atualiza pelo portal; mudança de mapa ou correção chega sozinha (vale a partir do uso seguinte para o próprio `robo-sig-local.ps1`).
 
 Leitura da tela: o SIG é feito em Delphi com componentes DevExpress (`TcxDBTextEdit`, `TcxDBLookupComboBox`...). Cada campo tem janela própria e responde à leitura do Windows, inclusive nas abas escondidas. Na inspeção de 14/12 (cliente 31077) os **64 campos do mapa** foram achados e lidos com os valores certos.
 
@@ -31,12 +39,15 @@ Leitura da tela: o SIG é feito em Delphi com componentes DevExpress (`TcxDBText
 
 ## Uso (fase 1)
 
-No computador com o SIG aberto na tela Clientes 1/11:
+Passo a passo para as usuárias: página **/clientes/robo-sig** do portal (link "Instalar o robô neste computador" na solicitação aprovada).
 
-1. No SIG, clique em **Inserir** (cadastro em branco).
-2. `npm run robo-sig -- CAD-0012` (o número da solicitação aprovada). Para só ver o plano, sem mexer no SIG: `npm run robo-sig -- CAD-0012 --ensaio`.
-3. Não mexa no mouse nem no teclado enquanto ele digita (alguns segundos).
-4. O robô lista o que ficou diferente do esperado e o que falta preencher à mão. Confira a tela e **salve**.
+1. **Instalar**, uma vez por computador e usuário do Windows: abrir o Windows PowerShell, colar a linha da página e apertar Enter.
+2. **Testar**: SIG em Clientes 1/11 com qualquer cliente na tela, botão "Testar o robô" (só lê; deve dizer 72 de 72 campos). No primeiro clique, o navegador pergunta se pode abrir o "JAE Robo SIG": marcar para sempre permitir.
+3. **Usar**: no SIG, Inserir; no portal, "Preencher no SIG" na solicitação aprovada; soltar mouse e teclado; no fim, aviso por cima de tudo e a lista do que conferir e do que falta; conferir e salvar no SIG.
+
+Manutenção (computador de quem cuida do portal, com o `.env.local`): `npm run robo-sig -- --atualizar-enderecos` (mensal), `npm run robo-sig -- CAD-0012 --ensaio` (mostra o plano). Registro do último uso em cada computador: `%LOCALAPPDATA%\JaeRoboSig\ultimo-uso.txt`. Desinstalar: apagar essa pasta e a chave `HKCU\Software\Classes\jae-sig`.
+
+Testado em 14/12 neste computador, sem instalar: modo testar leu 72 de 72 campos; senha válida, adulterada, trocada e vencida; portal fora do ar; senha inválida (mensagem do portal); autoatualização dos arquivos.
 
 Outros modos das mãos, para manutenção (todos só leem; os que fotografam trazem o SIG para a frente):
 
@@ -69,7 +80,7 @@ Plano e resultado ficam em `dados-locais/clientes/robo/` (fora do git).
 | Caixas ao lado de Limite Crédito e Modo de Cobrança (Ficha Financeira) e de Tabela de Preços (aba Vendas) | Sempre **marcadas** (pedido de 14/12: "locais com checkbox marcada, mantenha marcando") | No plano. Prazo de Pagamento e Regra de Negócio ficam como estão (desmarcadas no cliente modelo 31077) |
 | Tipo de Saída Padrão (aba Vendas) | Sempre **512** | No plano |
 | Observações | **Parecer** escrito na aprovação (decisão de 14/12). Sem parecer: "dd/mm/aaaa- LIBERADO LIMITE DE R$ X/CONDIÇÃO" | No plano. O preenchimento vai só até a aba Observações (decisão de 14/12) |
-| Bairro e Cidade | Códigos do SIG (ex.: 12282 SAMPAIO, 7043 RIO DE JANEIRO), aprendidos dos endereços dos clientes do SIG ([enderecos.ts](../../scripts/clientes/robo-sig/enderecos.ts)): 1º CEP exato; 2º cidade pela região do CEP (5 primeiros números) e bairro pelo nome dentro dela; só com 70% ou mais de concordância. Depois de digitar, relê o nome que o SIG mostra e compara | No plano. Sem decisão ou nome diferente = CONFERIR/lupa. Testado em 14/12: 22.079 endereços (2 min, cópia local renovada a cada 7 dias; `--atualizar-enderecos` força) |
+| Bairro e Cidade | Códigos do SIG (ex.: 12282 SAMPAIO, 7043 RIO DE JANEIRO), aprendidos dos endereços dos clientes do SIG ([planoSig.ts](../../src/lib/clientes/planoSig.ts), tabela `cli_sig_enderecos`): 1º CEP exato; 2º cidade pela região do CEP (5 primeiros números) e bairro pelo nome dentro dela; só com 70% ou mais de concordância. Depois de digitar, relê o nome que o SIG mostra e compara | No plano. Sem decisão ou nome diferente = CONFERIR/lupa. Testado em 14/12: 22.079 endereços (carga de ~2 min com `npm run robo-sig -- --atualizar-enderecos`, mensal) |
 | Vencimento do Limite | Ex.: 23/05/2052 | **Em aberto** |
 | Tabela de Preços, Grupo de Clientes, Conta/Faturamento, Pedido WEB, Isento PIS/COFINS (aba Vendas) | No 31077: 001, 2, 0012568-7, Sim, Não | **Em aberto**: no mapa, fora do plano |
 | Roteiro, Grau de Risco, Status, Tipo de Contribuinte, CST, Transportadora, Parâmetros (ex.: REVENDAS), Título do Endereço, País | - | **Em aberto**: o SIG sugere ou o cadastro define? |
@@ -83,3 +94,5 @@ O usuário está alinhando com o cadastro para onde vai cada dado em aberto. Mud
 - Campos de lista (Pessoa, Estado...) são preenchidos digitando o texto; confirmar no primeiro teste real se o SIG aceita assim ou se precisa abrir a lista.
 - Mensagem do SIG no meio do preenchimento (ex.: CNPJ já cadastrado) ainda não é tratada: o campo aparece em "CONFERIR" e a pessoa resolve. Na fase 2, cada mensagem conhecida vira uma regra (parar e devolver o erro para a solicitação).
 - Versão nova do SIG pode mexer nas posições: rodar `-Modo inspecionar`; campo não achado aparece em `naoAchados`.
+- Computador com o tamanho do texto do Windows diferente de 100% (ou outra resolução) pode deslocar as posições: o "Testar o robô" mostra quantos campos achou. Se faltar, ajustar o mapa para esse caso.
+- Ambiente que bloqueie PowerShell (política da TI) impede o robô; o teste mostra.

@@ -770,3 +770,26 @@ textarea.texto {
   border-color: var(--jae-teal);
   color: var(--teal-700);
 }
+
+/* Robô do SIG: passo a passo e comando de instalação. */
+.passos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 20px;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.comando {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--borda);
+  background: var(--fundo, var(--superficie));
+  padding: 8px 10px;
+}
+.comando code {
+  flex: 1;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
