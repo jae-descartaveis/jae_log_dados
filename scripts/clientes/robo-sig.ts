@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
+import { codigosDoEndereco, normal as semAcento, tabelaEnderecos, type CodigosEndereco } from './robo-sig/enderecos';
 
 type Linha = Record<string, unknown>;
 const txt = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
@@ -34,17 +35,16 @@ const hojeSP = () => new Date().toLocaleDateString('pt-BR', { timeZone: 'America
  * Plano na ordem da tela: cabeçalho (Pessoa antes do CNPJ/CPF, que muda a máscara), aba Endereços, aba Ficha
  * Financeira, aba Observações. Campo vazio fica de fora (o robô não apaga o que o SIG já sugere).
  */
-function montarPlano(s: Linha, aprovador: string): { plano: ItemPlano[]; pendentes: string[] } {
+function montarPlano(s: Linha, parecer: string, end: CodigosEndereco): { plano: ItemPlano[]; pendentes: string[] } {
   const pj = s.tipo !== 'PF';
   const emailNfe = txt(s.email_nfe) || txt(s.email_cliente);
   const limite = valorSig(s.limite_aprovado);
   const condicao = txt(s.condicao_aprovada);
-  const numeroCad = `CAD-${String(s.numero).padStart(4, '0')}`;
-  // Mesmo estilo das observações que o cadastro já escreve no SIG ("06/1/2025- LIBERADO LIMITE DE R$ 2.000/28DD").
-  const observacao = [
-    `${hojeSP()}- LIBERADO LIMITE DE R$ ${Number(s.limite_aprovado ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}${condicao ? `/${condicao.toUpperCase()}` : ''}`,
-    `SOLICITACAO ${numeroCad} (SISTEMAS JAE). APROVADO POR ${aprovador.toUpperCase()}.`,
-  ].join('\r\n');
+  // Aba Observações = o parecer escrito na aprovação (decisão de 14/12). Sem parecer, a linha de liberação no estilo
+  // que o cadastro já usa no SIG ("06/1/2025- LIBERADO LIMITE DE R$ 2.000/28DD").
+  const observacao = parecer.trim()
+    ? parecer.trim().replace(/\r?\n/g, '\r\n')
+    : `${hojeSP()}- LIBERADO LIMITE DE R$ ${Number(s.limite_aprovado ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}${condicao ? `/${condicao.toUpperCase()}` : ''}`;
 
   const todos: ItemPlano[] = [
     { campo: 'pessoa', valor: pj ? 'Jurídica' : 'Física' },
@@ -61,6 +61,9 @@ function montarPlano(s: Linha, aprovador: string): { plano: ItemPlano[]; pendent
     { campo: 'numero', valor: txt(s.endereco_numero).toUpperCase() },
     { campo: 'complemento', valor: txt(s.complemento).toUpperCase() },
     { campo: 'estado', valor: txt(s.uf).toUpperCase() },
+    // Cidade antes do bairro; o nome que o SIG mostra ao lado é conferido depois (main).
+    { campo: 'cidade_codigo', valor: end.cidadeCodigo ? String(end.cidadeCodigo) : '' },
+    { campo: 'bairro_codigo', valor: end.bairroCodigo ? String(end.bairroCodigo) : '' },
     { campo: 'pessoa_contato', valor: txt(s.contato).toUpperCase() },
     { campo: 'fone1', valor: txt(s.telefone) },
     { campo: 'fone2', valor: txt(s.whatsapp) },
@@ -69,9 +72,10 @@ function montarPlano(s: Linha, aprovador: string): { plano: ItemPlano[]; pendent
   ];
   // Regras que ainda dependem de definição do cadastro (docs/clientes/ROBO_SIG.md, "Campos em aberto").
   const pendentes = [
-    'Bairro e Cidade (códigos do SIG): preencher pela lupa',
+    ...(end.cidadeCodigo ? [] : ['Cidade: pela lupa (código não achado no SIG)']),
+    ...(end.bairroCodigo ? [] : ['Bairro: pela lupa (código não achado no SIG)']),
     'Vendedor (código do SIG)',
-    'Modo de cobrança, prazo de pagamento, vencimento do limite, roteiro, grau de risco, Parâmetros',
+    `Roteiro${end.roteiro ? ` (sugestão pelos vizinhos: ${end.roteiro})` : ''}, modo de cobrança, prazo de pagamento, vencimento do limite, grau de risco, Parâmetros`,
   ];
   return { plano: todos.filter((i) => i.valor), pendentes };
 }
@@ -90,15 +94,18 @@ async function main() {
   if (error) throw new Error(`Banco: ${error.message}`);
   if (!s) throw new Error(`CAD-${String(numero).padStart(4, '0')} não existe.`);
   if (s.etapa !== 'aprovada' && !ensaio) throw new Error(`CAD-${String(numero).padStart(4, '0')} está em "${s.etapa}". O robô só preenche solicitação aprovada.`);
-  const { data: p } = await sb.from('perfis').select('nome').eq('id', s.decidida_por).maybeSingle();
+  const { data: par } = await sb.from('cli_pareceres').select('texto').eq('solicitacao_id', s.id).maybeSingle();
+  const tabela = await tabelaEnderecos(args.includes('--atualizar-enderecos'), (t) => console.log(t));
+  const end = codigosDoEndereco(tabela, txt(s.cep), txt(s.bairro), txt(s.uf).toUpperCase());
 
-  const { plano, pendentes } = montarPlano(s as Linha, txt(p?.nome) || 'CADASTRO');
+  const { plano, pendentes } = montarPlano(s as Linha, txt(par?.texto), end);
   const pasta = join(process.cwd(), 'dados-locais', 'clientes', 'robo');
   mkdirSync(pasta, { recursive: true });
   const arquivo = join(pasta, `plano-CAD-${String(numero).padStart(4, '0')}.json`);
   writeFileSync(arquivo, JSON.stringify(plano, null, 2), 'utf8');
 
   console.log(`[${agora()}] CAD-${String(numero).padStart(4, '0')} · ${s.razao} · ${plano.length} campo(s) no plano.`);
+  console.log(`  Bairro/cidade: ${end.fonte}.`);
   if (s.etapa !== 'aprovada') console.log(`  (etapa "${s.etapa}": só o ensaio mostra; o preenchimento exige aprovada)`);
   if (ensaio) {
     for (const i of plano) console.log(`  ${i.campo.padEnd(20)} ${i.valor.replace(/\r\n/g, ' | ')}`);
@@ -123,6 +130,19 @@ async function main() {
   }
   const r = JSON.parse(saida) as { preenchidos: { campo: string; ok: boolean; enviado?: string; lido?: string; erro?: string }[] };
   const problemas = r.preenchidos.filter((x) => !x.ok || (x.campo !== 'observacoes' && normal(x.lido ?? '') !== normal(x.enviado ?? '')));
+  // Confere o nome que o SIG mostra ao lado dos códigos de cidade e bairro.
+  try {
+    const tela = JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps, '-Modo', 'inspecionar'], { encoding: 'utf8', timeout: 60_000 })) as { campos: Record<string, string> };
+    const confere = (campo: string, esperado: string, rotulo: string) => {
+      if (!plano.some((i) => i.campo === campo)) return;
+      const lido = tela.campos[campo.replace('_codigo', '_nome')] ?? '';
+      if (semAcento(lido) !== semAcento(esperado)) problemas.push({ campo, ok: false, erro: `${rotulo}: o SIG mostra "${lido}", a solicitação diz "${esperado}". Confira pela lupa.` });
+    };
+    confere('cidade_codigo', txt(s.cidade).replace(/\/.*/, ''), 'Cidade');
+    confere('bairro_codigo', txt(s.bairro), 'Bairro');
+  } catch {
+    problemas.push({ campo: 'bairro_codigo', ok: false, erro: 'não consegui reler bairro e cidade; confira na tela' });
+  }
   console.log(`Preenchidos ${r.preenchidos.length - problemas.length} de ${r.preenchidos.length}.`);
   for (const x of problemas) console.log(`  CONFERIR ${x.campo}: ${x.erro ?? `enviado "${x.enviado}", na tela "${x.lido}"`}`);
   console.log('Falta preencher à mão:');
