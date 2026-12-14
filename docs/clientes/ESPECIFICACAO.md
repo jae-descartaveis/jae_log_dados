@@ -202,6 +202,10 @@ O acesso ao SIG2000 (MCP do IntegradorERP, ver `src/lib/comum/sig2000.ts`) **só
 - Painel: a solicitação substituída sai das contas dos meses antigos (vale a mais nova).
 - Pelo terminal: `npm run clientes-descarte -- --ensaio` mostra o que a rotina faria hoje sem apagar nada; sem `--ensaio` roda de verdade.
 
+## 10c. Excluir solicitação (14/12/2026, migração 0064)
+
+Só o perfil **Cadastro**, em qualquer etapa, pelo link discreto "Excluir solicitação" no fim do detalhe; confirma digitando o código CAD-xxxx. Apaga tudo (dados, parecer, histórico, documentos, avisos e avisos do sino que levavam a ela) e libera o CNPJ/CPF para nova solicitação. Os arquivos saem do Storage na hora (se falhar, a limpeza de órfãos tira em 2 dias). Não mexe no SIG. Fica anotado em `cli_descartes` (`excluida`, com o nome de quem excluiu, sem dados do cliente). Uso previsto: testes.
+
 ## 10a. Fora do escopo desta versão
 
 Gravar o cliente no SIG; revisão de limite de cliente já cadastrado; consulta automática ao Serasa com aprovação automática até um valor X (direção definida pela gerência para depois do piloto, ver o início deste documento). O sistema **não grava no SIG**: o lançamento segue manual; "Cadastrada no SIG" é a confirmação, com o código do cliente, dada sozinha pela baixa automática ou à mão.

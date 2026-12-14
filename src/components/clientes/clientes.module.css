@@ -836,3 +836,20 @@ textarea.texto {
   max-height: 360px;
   overflow: auto;
 }
+/* Excluir (0064): discreto no fim do detalhe. */
+.excluir {
+  font-size: 12px;
+  color: var(--texto-sec);
+}
+.excluir summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.excluir[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--vermelho);
+  background: var(--superficie);
+}

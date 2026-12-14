@@ -1,4 +1,4 @@
-// Testes do banco do Cadastro de Clientes (migrações 0054 e 0058 a 0063) num Postgres em memória (PGlite), sem tocar no Supabase.
+// Testes do banco do Cadastro de Clientes (migrações 0054 e 0058 a 0064) num Postgres em memória (PGlite), sem tocar no Supabase.
 // Imita só o necessário: papéis anon/authenticated, auth.users, auth.uid(), a tabela perfis do portal e o esquema storage.
 //
 //   npm install --no-save @electric-sql/pglite
@@ -48,6 +48,7 @@ await db.exec(migracao('0060_clientes_aprovacao_sig.sql'));
 await db.exec(migracao('0061_clientes_enderecos_sig.sql'));
 await db.exec(migracao('0062_clientes_arquivo.sql'));
 await db.exec(migracao('0063_clientes_notificacoes.sql'));
+await db.exec(migracao('0064_clientes_excluir.sql'));
 
 const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
 const CARLA = '00000000-0000-4000-8000-00000000000c', DIR = '00000000-0000-4000-8000-00000000000d';
@@ -432,6 +433,26 @@ igual((await como(BIA, 'select count(*)::int n from ag_notificacoes')).linhas[0]
 await admin(`insert into ag_notificacoes (usuario_id, sistema, tipo, titulo, criado_em) values ('${BIA}', 'clientes', 'x', 'velha', now() - interval '100 days')`);
 await admin(`insert into cli_avisos (destinatarios, assunto, linhas, enviado_em) values ('{a@b.c}', 'x', '{x}', now() - interval '100 days'), ('{a@b.c}', 'y', '{y}', now() - interval '10 days')`);
 igual((await admin('select public._cli_limpar_avisos() n'))[0].n, 2, 'limpa aviso de e-mail e do sino com mais de 90 dias');
+
+// --- Excluir solicitação (0064): só o perfil Cadastro, com o código digitado
+const rX = await criar(BIA, { ...base, doc: cnpj('776543230001') });
+const SX = rX.linhas[0].id;
+await arq(BIA, SX, 'Cartão CNPJ', 'x.pdf', `${SX}/x.pdf`);
+const codX = (await admin('select public.cli_codigo(numero) c from cli_solicitacoes where id = $1', [SX]))[0].c;
+igual((await como(BIA, 'select public.cli_excluir($1, $2)', [SX, codX])).ok, false, 'vendedora não exclui');
+igual((await como(DIR, 'select public.cli_excluir($1, $2)', [SX, codX])).ok, false, 'consulta não exclui');
+igual((await como(ADM, 'select public.cli_excluir($1, $2)', [SX, codX])).ok, false, 'administrador sem perfil Cadastro não exclui');
+ok(/para confirmar/.test((await como(CARLA, 'select public.cli_excluir($1, $2)', [SX, 'CAD-9999'])).erro), 'exclusão pede o código certo');
+ok((await sino(CARLA)).some((n) => n.link === `/clientes/${SX}`), 'havia aviso no sino da solicitação');
+const ex = await como(CARLA, 'select public.cli_excluir($1, $2) c', [SX, codX.toLowerCase()]);
+igual(ex.ok, true, 'cadastro exclui');
+igual(ex.linhas?.[0].c.join(), `${SX}/x.pdf`, 'devolve os arquivos para apagar no Storage');
+igual((await admin('select count(*)::int n from cli_solicitacoes where id = $1', [SX]))[0].n, 0, 'solicitação some');
+igual((await admin('select count(*)::int n from cli_arquivos where solicitacao_id = $1', [SX]))[0].n, 0, 'arquivos registrados somem');
+ok(!(await sino(CARLA)).some((n) => n.link === `/clientes/${SX}`), 'aviso do sino some junto');
+const dx = (await admin(`select * from cli_descartes where o_que = 'excluida'`))[0];
+ok(dx && dx.por_nome === 'Carla Cadastro' && dx.qtd_arquivos === 1, 'exclusão anotada com quem excluiu');
+igual(await criar(BIA, { ...base, doc: cnpj('776543230001') }).then((r) => r.ok), true, 'CNPJ fica livre para nova solicitação');
 
 console.log(`Testes: ${total - falhas.length} de ${total} passaram.` + (falhas.length ? '\nFALHAS:\n- ' + falhas.join('\n- ') : ''));
 process.exit(falhas.length ? 1 : 0);

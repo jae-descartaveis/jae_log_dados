@@ -4,7 +4,7 @@ import { Add, ArrowLeft, Attachment, Close } from '@carbon/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { abrirArquivo, executarAcao, linkRoboSig, type TipoAcao } from '@/app/(clientes)/clientes/acoes';
+import { abrirArquivo, excluirSolicitacao, executarAcao, linkRoboSig, type TipoAcao } from '@/app/(clientes)/clientes/acoes';
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
 import type { ClienteSig, VendedorSig } from '@/lib/clientes/consultas';
@@ -197,6 +197,7 @@ export function DetalheSolicitacao({
               {!vend && <Dado rot="Parecer interno do cadastro (o vendedor não vê)" val={parecer} cheio />}
             </dl>
           </section>
+          {cad && <Excluir sol={sol} />}
         </div>
         <Historico sol={sol} historico={historico} />
       </div>
@@ -519,6 +520,43 @@ function RoboSig({ id }: { id: string }) {
       )}
       {erro && <div className={s.erro} style={{ marginTop: 8 }}>{erro}</div>}
     </section>
+  );
+}
+
+/** Excluir (0064): escondido no fim do detalhe, só para o perfil Cadastro; pede o código CAD-xxxx. */
+function Excluir({ sol }: { sol: Solicitacao }) {
+  const router = useRouter();
+  const [conf, setConf] = useState('');
+  const [erro, setErro] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const cod = codigo(sol.numero);
+  async function excluir() {
+    setErro('');
+    setOcupado(true);
+    try {
+      const r = await chamarAcao(() => excluirSolicitacao(sol.id, conf));
+      if (!r.ok) return setErro(r.erro);
+      router.push(`/clientes?msg=${encodeURIComponent(`${cod} excluída. ${r.mensagem ?? ''}`.trim())}`);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Erro inesperado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+  return (
+    <details className={s.excluir}>
+      <summary>Excluir solicitação</summary>
+      <p className={s.sub}>
+        Apaga a solicitação inteira: dados, parecer, histórico, documentos e avisos. Não tem volta e não mexe no SIG. Digite <b className="mono">{cod}</b> para confirmar.
+      </p>
+      <div className={s.acoes}>
+        <input className={s.busca} style={{ maxWidth: 180 }} value={conf} onChange={(e) => setConf(e.target.value)} placeholder={cod} aria-label="Código para confirmar" />
+        <button type="button" className={s.botaoPerigo} disabled={ocupado || conf.trim().toUpperCase() !== cod} onClick={excluir}>
+          {ocupado ? 'Excluindo...' : 'Excluir de vez'}
+        </button>
+      </div>
+      {erro && <div className={s.erro}>{erro}</div>}
+    </details>
   );
 }
 

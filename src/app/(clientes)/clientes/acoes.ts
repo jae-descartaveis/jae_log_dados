@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { BUCKET, type EstadoDocumento } from '@/lib/clientes/tipos';
-import { supabaseServidor, usuarioArquivoClientes, usuarioClientes } from '@/lib/supabase/servidor';
+import { supabaseAdmin, supabaseServidor, usuarioArquivoClientes, usuarioClientes } from '@/lib/supabase/servidor';
 import { clienteNoSig, comLimite, consultarCep, consultarCnpj, type ClienteSig, type DadosReceita } from '@/lib/clientes/consultas';
 
 /**
@@ -250,3 +250,26 @@ export async function linkRoboSig(id: string): Promise<{ ok: true; url: string }
   }
 }
 
+
+/**
+ * Excluir a solicitação (0064): só o perfil Cadastro, com o código CAD-xxxx digitado. O banco apaga tudo e devolve os
+ * arquivos; aqui eles saem do Storage. Se o Storage falhar, a limpeza de órfãos da rotina diária tira em 2 dias.
+ */
+export async function excluirSolicitacao(id: string, confirmacao: string): Promise<Resposta> {
+  try {
+    const u = await usuarioClientes();
+    if (!u || u.papel !== 'admin') return { ok: false, erro: 'Só o perfil Cadastro exclui solicitações.' };
+    const { data, error } = await (await supabaseServidor()).rpc('cli_excluir', { p_id: id, p_confirmacao: confirmacao });
+    if (error) return { ok: false, erro: error.message };
+    const caminhos = ((data ?? []) as string[]).filter(Boolean);
+    let resto = '';
+    if (caminhos.length) {
+      const rem = await supabaseAdmin().storage.from(BUCKET).remove(caminhos);
+      if (rem.error) resto = ' Os arquivos saem na limpeza automática em até 2 dias.';
+    }
+    revalidatePath('/clientes', 'layout');
+    return { ok: true, mensagem: `Solicitação excluída.${resto}` };
+  } catch (e) {
+    return falha(e);
+  }
+}
