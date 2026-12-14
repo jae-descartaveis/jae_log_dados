@@ -575,11 +575,11 @@ function Guarda({ sol }: { sol: Solicitacao }) {
         </>
       ) : p ? (
         <p className={s.sub}>
-          Documentos e detalhes ficam até {dataCurta(p.compilarEm)} (90 dias depois da conclusão). Depois viram um resumo; os dados do cliente, a decisão e o parecer
+          Documentos e detalhes ficam até {dataCurta(p.compilarEm)} (180 dias depois da conclusão). Depois viram um resumo; os dados do cliente, a decisão e o parecer
           continuam aqui. Uma solicitação nova deste CNPJ/CPF concluída substitui esta.
         </p>
       ) : (
-        <p className={s.sub}>Em andamento: nada muda. Os 90 dias começam quando a solicitação for concluída.</p>
+        <p className={s.sub}>Em andamento: nada muda. Os 180 dias começam quando a solicitação for concluída.</p>
       )}
     </section>
   );

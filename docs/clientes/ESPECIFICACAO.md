@@ -134,7 +134,7 @@ Cada aviso acima também vai para o **sino** (ícone de notificação na barra d
 | Vendedora | Comentário do cadastro | conversa |
 | Vendedora | **Aviso final**: aprovado (limite e condição), recusado (motivo), liberado para pedido (código no SIG e limite) | verde / vermelho |
 
-Os avisos do sino com mais de 90 dias saem na rotina diária (§10b).
+Os avisos do sino com mais de 180 dias saem na rotina diária (§10b).
 
 ## 7. Painel (cadastro e consulta)
 
@@ -194,10 +194,10 @@ O acesso ao SIG2000 (MCP do IntegradorERP, ver `src/lib/comum/sig2000.ts`) **só
 
 **Regra de guarda** (decisão do usuário, 14/12): vale para o portal; o cadastro de verdade fica no SIG, e antes do portal nada disso era guardado.
 
-- **90 dias** depois da conclusão (recusa: data da decisão; cadastrada: entrada no SIG) a solicitação é **compilada**: os documentos saem do Storage e os detalhes (histórico, conferência de cada documento, documentos incluídos, avisos) viram um **resumo** em texto (abertura, documentos recebidos e linha do tempo), mostrado no detalhe em "Guarda no portal". Ficam os dados do cliente, a decisão (limite, condição, motivo, código no SIG), o parecer e o resumo.
-- **Substituição:** solicitação nova do mesmo CNPJ/CPF concluída (ex.: a futura **atualização de cadastro**) apaga a anterior inteira, e a nova conta os seus 90 dias. Uma recusa depois de um cadastro não apaga o cadastro.
+- **180 dias** depois da conclusão (era 90 até a 0065, de 14/12/2026; dobrado porque os documentos ficam num espaço próprio do Storage com 100 GB no Pro; rever conforme o volume acumular) (recusa: data da decisão; cadastrada: entrada no SIG) a solicitação é **compilada**: os documentos saem do Storage e os detalhes (histórico, conferência de cada documento, documentos incluídos, avisos) viram um **resumo** em texto (abertura, documentos recebidos e linha do tempo), mostrado no detalhe em "Guarda no portal". Ficam os dados do cliente, a decisão (limite, condição, motivo, código no SIG), o parecer e o resumo.
+- **Substituição:** solicitação nova do mesmo CNPJ/CPF concluída (ex.: a futura **atualização de cadastro**) apaga a anterior inteira, e a nova conta os seus 180 dias. Uma recusa depois de um cadastro não apaga o cadastro.
 - Em andamento: nada muda. O prazo fica na migração (mudar = migração nova).
-- **Rotina diária** (`/api/clientes/descarte`, agendada no `vercel.json` às 06:00 UTC = 03:00 de Brasília; só roda com a variável `CRON_SECRET` no projeto da Vercel): apaga o arquivo no Storage e só depois o registro dele (o banco confere a regra de novo). No máximo 300 por dia de cada tipo. Limpeza técnica: arquivo enviado e nunca registrado sai em 2 dias; aviso de e-mail enviado e aviso do sino saem em 90 dias.
+- **Rotina diária** (`/api/clientes/descarte`, agendada no `vercel.json` às 06:00 UTC = 03:00 de Brasília; só roda com a variável `CRON_SECRET` no projeto da Vercel): apaga o arquivo no Storage e só depois o registro dele (o banco confere a regra de novo). No máximo 300 por dia de cada tipo. Limpeza técnica: arquivo enviado e nunca registrado sai em 2 dias; aviso de e-mail enviado e aviso do sino saem em 180 dias.
 - Cada compilação ou substituição fica em `cli_descartes` com número, tipo, etapa, código no SIG e quantidades, **sem CNPJ/CPF nem nome**.
 - Painel: a solicitação substituída sai das contas dos meses antigos (vale a mais nova).
 - Pelo terminal: `npm run clientes-descarte -- --ensaio` mostra o que a rotina faria hoje sem apagar nada; sem `--ensaio` roda de verdade.

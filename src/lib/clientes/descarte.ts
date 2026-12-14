@@ -6,10 +6,10 @@ import { BUCKET, codigo } from './tipos';
  * Rotina diária da regra de guarda (migração 0062). Roda com a chave secreta (api/clientes/descarte, agendada na
  * Vercel, ou npm run clientes-descarte). Ordem que não perde nada por engano:
  *   1. o banco diz o que fazer (_cli_descarte_vencido): solicitação substituída por uma mais nova do mesmo CNPJ/CPF
- *      (apagar inteira) e solicitação com 90 dias de concluída (compilar em resumo);
+ *      (apagar inteira) e solicitação com 180 dias de concluída (compilar em resumo);
  *   2. apaga os arquivos no Storage e SÓ DEPOIS tira o registro dos que saíram de fato (o banco confere a regra de
  *      novo); se o Storage falhar, nada muda e a próxima rodada tenta de novo;
- *   3. limpeza técnica: arquivo sem registro há mais de 2 dias; aviso de e-mail e do sino com mais de 90 dias.
+ *   3. limpeza técnica: arquivo sem registro há mais de 2 dias; aviso de e-mail e do sino com mais de 180 dias.
  * Ensaio: só conta o que faria, sem apagar nada.
  */
 

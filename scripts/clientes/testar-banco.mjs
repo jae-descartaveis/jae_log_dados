@@ -1,4 +1,4 @@
-// Testes do banco do Cadastro de Clientes (migrações 0054 e 0058 a 0064) num Postgres em memória (PGlite), sem tocar no Supabase.
+// Testes do banco do Cadastro de Clientes (migrações 0054 e 0058 a 0065) num Postgres em memória (PGlite), sem tocar no Supabase.
 // Imita só o necessário: papéis anon/authenticated, auth.users, auth.uid(), a tabela perfis do portal e o esquema storage.
 //
 //   npm install --no-save @electric-sql/pglite
@@ -49,6 +49,7 @@ await db.exec(migracao('0061_clientes_enderecos_sig.sql'));
 await db.exec(migracao('0062_clientes_arquivo.sql'));
 await db.exec(migracao('0063_clientes_notificacoes.sql'));
 await db.exec(migracao('0064_clientes_excluir.sql'));
+await db.exec(migracao('0065_clientes_guarda_180.sql'));
 
 const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
 const CARLA = '00000000-0000-4000-8000-00000000000c', DIR = '00000000-0000-4000-8000-00000000000d';
@@ -334,13 +335,13 @@ await como(BIA, `delete from storage.objects where name like $1`, [`${S5}/%`]);
 igual((await admin('select count(*)::int n from storage.objects where name = $1', [`${S5}/orfao.pdf`]))[0].n, 0, 'quem enviou apaga o arquivo não registrado');
 igual((await admin('select count(*)::int n from storage.objects where name = $1', [`${S5}/registrado.pdf`]))[0].n, 1, 'arquivo registrado não pode ser apagado');
 
-// --- Arquivo e regra de guarda (0062): compila em 90 dias; a mais nova do mesmo CNPJ/CPF substitui a anterior
+// --- Arquivo e regra de guarda (0062): compila em 180 dias (0065; era 90); a mais nova do mesmo CNPJ/CPF substitui a anterior
 const ADM = '00000000-0000-4000-8000-000000000001';
 await db.exec(`insert into auth.users values ('${ADM}', 'adm@jae.com'); insert into perfis (id, nome, papel_clientes, ativo, administrador) values ('${ADM}', 'Admin Portal', null, true, true)`);
 const nova = async (etapa, campo, dias, doc = '11222333000181') => (await admin(`insert into cli_solicitacoes (vendedor_id, tipo, doc, razao, cidade, limite_solicitado, etapa, ${campo})
   values ('${BIA}', 'PJ', $1, 'Antiga Ltda', 'Rio', 0, '${etapa}', now() - interval '${dias} days') returning id`, [doc]))[0].id;
-const VELHA = await nova('cadastrada_sig', 'cadastrada_em', 120, '33000167000101');  // passou de 90 dias: compila
-const NOVA90 = await nova('recusada', 'decidida_em', 30, '33000167000102');         // 30 dias: nada
+const VELHA = await nova('cadastrada_sig', 'cadastrada_em', 200, '33000167000101');  // passou de 180 dias: compila
+const NOVA90 = await nova('recusada', 'decidida_em', 120, '33000167000102');        // 120 dias: com a regra antiga compilava, agora não
 const ANT = await nova('cadastrada_sig', 'cadastrada_em', 40, '33000167000103');     // substituída pela ATU
 const ATU = await nova('cadastrada_sig', 'cadastrada_em', 2, '33000167000103');      // atualização de cadastro
 const CAD1 = await nova('cadastrada_sig', 'cadastrada_em', 40, '33000167000104');    // cadastrada...
@@ -360,7 +361,7 @@ igual((await como(FORA, 'select * from public.cli_arquivo()')).ok, false, 'usuá
 const linhaArq = async (id) => (await como(CARLA, 'select * from public.cli_arquivo() where id = $1', [id])).linhas[0];
 const lv = await linhaArq(VELHA);
 igual(lv.qtd_arquivos, 1, 'Arquivo conta os arquivos guardados');
-igual(Math.round((new Date(lv.compilar_em) - new Date(lv.concluida_em)) / 864e5), 90, 'compila 90 dias depois da conclusão');
+igual(Math.round((new Date(lv.compilar_em) - new Date(lv.concluida_em)) / 864e5), 180, 'compila 180 dias depois da conclusão');
 igual((await linhaArq(S5)).compilar_em, null, 'em andamento não tem prazo');
 igual((await linhaArq(ANT)).substituida_por, (await admin('select numero from cli_solicitacoes where id = $1', [ATU]))[0].numero, 'atualização substitui a anterior');
 igual((await linhaArq(CAD1)).substituida_por, null, 'recusa depois não substitui a cadastrada');
@@ -381,7 +382,7 @@ const tem = (o, id) => venc.some((v) => v.o_que === o && v.solicitacao_id === id
 ok(tem('compilar', VELHA) && tem('substituida', ANT), 'rotina acha o que venceu e o que foi substituído');
 ok(![NOVA90, ATU, CAD1, REC2, S5].some((id) => venc.some((v) => v.solicitacao_id === id)), 'rotina não pega o que não venceu');
 igual(venc.find((v) => v.solicitacao_id === VELHA).caminhos.join(), `${VELHA}/v.pdf`, 'rotina recebe os caminhos para o Storage');
-ok(/90 dias/.test(await admin('select public._cli_compilar($1, $2)', [NOVA90, []]).then(() => '', (e) => e.message)), 'não compila antes dos 90 dias');
+ok(/data de compilar/.test(await admin('select public._cli_compilar($1, $2)', [NOVA90, []]).then(() => '', (e) => e.message)), 'não compila antes dos 180 dias');
 igual((await admin('select public._cli_compilar($1, $2) n', [VELHA, ['outro/caminho.pdf']]))[0].n, 0, 'só tira registro do arquivo que saiu do Storage');
 igual((await admin('select compilada_em from cli_solicitacoes where id = $1', [VELHA]))[0].compilada_em, null, 'com arquivo sobrando não compila');
 igual((await admin('select public._cli_compilar($1, $2) n', [VELHA, [`${VELHA}/v.pdf`]]))[0].n, 1, 'tira o registro do arquivo apagado');
@@ -430,9 +431,9 @@ const rR = await criar(BIA, { ...base, doc: cnpj('776543220001') });
 await rpc(CARLA, 'recusar', rR.linhas[0].id, 'Restrição no Serasa.');
 ok((await sino(BIA)).some((n) => n.tipo === 'recusado' && /Serasa/.test(n.texto)), 'vendedora recebe a recusa com o motivo');
 igual((await como(BIA, 'select count(*)::int n from ag_notificacoes')).linhas[0].n, (await sino(BIA)).length, 'cada um lê só as próprias');
-await admin(`insert into ag_notificacoes (usuario_id, sistema, tipo, titulo, criado_em) values ('${BIA}', 'clientes', 'x', 'velha', now() - interval '100 days')`);
-await admin(`insert into cli_avisos (destinatarios, assunto, linhas, enviado_em) values ('{a@b.c}', 'x', '{x}', now() - interval '100 days'), ('{a@b.c}', 'y', '{y}', now() - interval '10 days')`);
-igual((await admin('select public._cli_limpar_avisos() n'))[0].n, 2, 'limpa aviso de e-mail e do sino com mais de 90 dias');
+await admin(`insert into ag_notificacoes (usuario_id, sistema, tipo, titulo, criado_em) values ('${BIA}', 'clientes', 'x', 'velha', now() - interval '200 days')`);
+await admin(`insert into cli_avisos (destinatarios, assunto, linhas, enviado_em) values ('{a@b.c}', 'x', '{x}', now() - interval '200 days'), ('{a@b.c}', 'y', '{y}', now() - interval '120 days')`);
+igual((await admin('select public._cli_limpar_avisos() n'))[0].n, 2, 'limpa aviso de e-mail e do sino com mais de 180 dias (o de 120 fica)');
 
 // --- Excluir solicitação (0064): só o perfil Cadastro, com o código digitado
 const rX = await criar(BIA, { ...base, doc: cnpj('776543230001') });

@@ -110,7 +110,7 @@ export interface Solicitacao {
   cnae: string;
   situacaoReceita: string;
   cadastroAutomatico: boolean;
-  /** Compilada (0062): 90 dias depois da conclusão arquivos e detalhes viram o resumo abaixo. */
+  /** Compilada (0062; prazo da 0065): 180 dias depois da conclusão arquivos e detalhes viram o resumo abaixo. */
   compiladaEm: string | null;
   resumo: string;
 }
@@ -120,8 +120,8 @@ export interface Solicitacao {
  * no SIG.
  */
 export const REGRA_GUARDA = [
-  '90 dias depois da conclusão (recusa ou entrada no SIG) a solicitação é compilada: os documentos saem e os detalhes (histórico, conferência de documentos) viram um resumo. Ficam os dados do cliente, a decisão, o parecer e o resumo.',
-  'Uma solicitação nova do mesmo CNPJ/CPF (ex.: atualização de cadastro) concluída substitui a anterior, que é apagada; a contagem dos 90 dias recomeça na nova. Recusa depois de um cadastro não substitui o cadastro.',
+  '180 dias depois da conclusão (recusa ou entrada no SIG) a solicitação é compilada: os documentos saem e os detalhes (histórico, conferência de documentos) viram um resumo. Ficam os dados do cliente, a decisão, o parecer e o resumo.',
+  'Uma solicitação nova do mesmo CNPJ/CPF (ex.: atualização de cadastro) concluída substitui a anterior, que é apagada; a contagem dos 180 dias recomeça na nova. Recusa depois de um cadastro não substitui o cadastro.',
   'Em andamento: nada muda.',
   'Antes do portal nada disso era guardado; o cadastro de verdade continua no SIG.',
 ];
@@ -131,7 +131,7 @@ export const concluida = (e: Etapa) => e === 'recusada' || e === 'cadastrada_sig
 export function prazosGuarda(x: Pick<Solicitacao, 'etapa' | 'decididaEm' | 'cadastradaEm' | 'atualizadaEm'>) {
   const c = x.etapa === 'recusada' ? (x.decididaEm ?? x.atualizadaEm) : x.etapa === 'cadastrada_sig' ? (x.cadastradaEm ?? x.atualizadaEm) : null;
   if (!c) return null;
-  return { concluidaEm: c, compilarEm: new Date(new Date(c).getTime() + 90 * 86_400_000).toISOString() };
+  return { concluidaEm: c, compilarEm: new Date(new Date(c).getTime() + 180 * 86_400_000).toISOString() };
 }
 
 /** "Rio de Janeiro/RJ". As solicitações antigas guardavam cidade e estado juntos em `cidade`. */
