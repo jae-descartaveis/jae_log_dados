@@ -11,14 +11,58 @@ $Host.UI.RawUI.WindowTitle = 'JAE Robô SIG'
 $pasta = $PSScriptRoot
 try { Start-Transcript -Path (Join-Path $pasta 'ultimo-uso.txt') -Force | Out-Null } catch {}
 
+# Volta para o portal no fim: a janela do navegador com o título do portal ("Sistemas de Dados JAE"); se não
+# achar, a janela que estava na frente quando o robô abriu. Mouse e teclado ficam com a pessoa.
+Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public class Janelas {
+  public delegate bool Cb(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Cb cb, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+  /// Primeira janela visível (de cima para baixo) cujo título contém o texto.
+  public static long PorTitulo(string parte) {
+    long achada = 0;
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      if (!IsWindowVisible(h)) return true;
+      var s = new StringBuilder(512); GetWindowText(h, s, 512);
+      if (s.ToString().IndexOf(parte, StringComparison.OrdinalIgnoreCase) >= 0) { achada = h.ToInt64(); return false; }
+      return true;
+    }, IntPtr.Zero);
+    return achada;
+  }
+  public static void Ativar(long janela) {
+    var h = new IntPtr(janela);
+    if (IsIconic(h)) ShowWindow(h, 9);
+    keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero); // Alt: o Windows só troca a janela da frente logo depois de uma tecla
+    SetForegroundWindow(h);
+  }
+}
+'@
+$janelaInicial = [Janelas]::GetForegroundWindow().ToInt64()
+if ($janelaInicial -eq [Janelas]::GetConsoleWindow().ToInt64()) { $janelaInicial = 0 }
+function Voltar-AoPortal() {
+  $j = [Janelas]::PorTitulo('Sistemas de Dados JAE')
+  if (-not $j) { $j = $janelaInicial }
+  if ($j) { try { [Janelas]::Ativar($j) } catch {} }
+}
+
 function Encerrar([string]$texto, [bool]$ok) {
   Write-Host ''
   Write-Host $texto -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
-  # Aviso por cima de tudo: a janela do robô fica atrás do SIG.
+  Voltar-AoPortal
   if ($env:JAE_ROBO_SEM_ESPERA) { try { Stop-Transcript | Out-Null } catch {}; exit }  # testes automáticos: sem aviso nem espera
-  try { (New-Object -ComObject WScript.Shell).Popup($texto, 0, 'JAE Robô SIG', 4096 + $(if ($ok) { 64 } else { 16 })) | Out-Null } catch {}
   try { Stop-Transcript | Out-Null } catch {}
-  Read-Host 'Pressione Enter para fechar'
+  # Aviso por cima do portal; ao clicar OK, a janela do robô fecha (o texto fica em ultimo-uso.txt).
+  try { (New-Object -ComObject WScript.Shell).Popup($texto, 0, 'JAE Robô SIG', 4096 + $(if ($ok) { 64 } else { 16 })) | Out-Null } catch { Read-Host 'Pressione Enter para fechar' }
   exit
 }
 
@@ -115,5 +159,9 @@ Write-Host "Preenchidos $($feitos.Count - $conferir.Count) de $($feitos.Count)."
 foreach ($c in $conferir) { Write-Host "  CONFERIR $c" -ForegroundColor Yellow }
 Write-Host 'Falta preencher à mão:'
 foreach ($p in @($plano.pendentes)) { Write-Host "  - $p" }
-if ($r.erro) { Encerrar "Parei no meio: $($r.erro) Confira a tela; o que falta está na lista acima." $false }
-Encerrar "Pronto: $($plano.codigo). Confira a tela (veja a lista nesta janela) e SALVE no SIG." ($conferir.Count -eq 0)
+if ($r.erro) { Encerrar "Parei no meio: $($r.erro)`n`nNada foi salvo. Vá ao SIG, confira o que já foi preenchido e complete à mão." $false }
+$resumo = "$($plano.codigo) preenchido no SIG ($($feitos.Count - $conferir.Count) de $($feitos.Count) campos). NADA foi salvo."
+if ($conferir.Count) { $resumo += "`n`nConferir:`n- " + ($conferir -join "`n- ") }
+$resumo += "`n`nFalta preencher à mão:`n- " + (@($plano.pendentes) -join "`n- ")
+$resumo += "`n`nVá ao SIG, confira, complete e salve."
+Encerrar $resumo ($conferir.Count -eq 0)

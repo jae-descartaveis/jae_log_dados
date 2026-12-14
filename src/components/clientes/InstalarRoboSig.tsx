@@ -75,7 +75,8 @@ export function InstalarRoboSig() {
           </li>
           <li>Solte o mouse e o teclado. O robô traz o SIG para a frente, troca de aba e digita sozinho.</li>
           <li>
-            No fim aparece um aviso. A janela do robô lista o que <b>conferir</b> e o que <b>falta preencher à mão</b>.
+            No fim o robô volta para o portal e solta o mouse e o teclado. Um aviso mostra o que <b>conferir</b> e o que <b>falta preencher à mão</b> (fica guardado
+            também em ultimo-uso.txt).
           </li>
           <li>
             Confira a tela e <b>salve no SIG</b>. A solicitação vira &quot;Cadastrada no SIG&quot; sozinha quando o portal acha o CNPJ/CPF no SIG.

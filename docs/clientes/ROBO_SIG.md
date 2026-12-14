@@ -43,7 +43,7 @@ Passo a passo para as usuárias: página **/clientes/robo-sig** do portal (link 
 
 1. **Instalar**, uma vez por computador e usuário do Windows: abrir o Windows PowerShell, colar a linha da página e apertar Enter.
 2. **Testar**: SIG em Clientes 1/11 com qualquer cliente na tela, botão "Testar o robô" (só lê; deve dizer 72 de 72 campos). No primeiro clique, o navegador pergunta se pode abrir o "JAE Robo SIG": marcar para sempre permitir.
-3. **Usar**: no SIG, Inserir; no portal, "Preencher no SIG" na solicitação aprovada; soltar mouse e teclado; no fim, aviso por cima de tudo e a lista do que conferir e do que falta; conferir e salvar no SIG.
+3. **Usar**: no SIG, Inserir; no portal, "Preencher no SIG" na solicitação aprovada; soltar mouse e teclado; no fim o robô **volta para a janela do portal** (a do navegador com o título "Sistemas de Dados JAE"; se não achar, a que estava na frente) e libera mouse e teclado, com um aviso do que conferir e do que falta; a pessoa vai ao SIG, confere, completa e salva. O robô **nunca salva nem finaliza** o cadastro no SIG (fase 1, mantida por decisão de 14/12): só usa Ctrl+A, Delete, Tab e digitação nos campos.
 
 Manutenção (computador de quem cuida do portal, com o `.env.local`): `npm run robo-sig -- --atualizar-enderecos` (mensal), `npm run robo-sig -- CAD-0012 --ensaio` (mostra o plano). Registro do último uso em cada computador: `%LOCALAPPDATA%\JaeRoboSig\ultimo-uso.txt`. Desinstalar: apagar essa pasta e a chave `HKCU\Software\Classes\jae-sig`.
 
