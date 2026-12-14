@@ -50,8 +50,8 @@ Plano e resultado ficam em `dados-locais/clientes/robo/` (fora do git).
 | Pessoa Contato | Contato | No plano |
 | Telefone 1 (Comercial), Telefone 2 (WhatsApp) | Telefone, WhatsApp | No plano |
 | Limite Crédito | Limite aprovado | No plano |
-| Observações | "dd/mm/aaaa- LIBERADO LIMITE DE R$ X/CONDIÇÃO" + número da solicitação e quem aprovou (mesmo estilo das observações atuais) | No plano |
-| Bairro e Cidade | Códigos do SIG (ex.: 12282 SAMPAIO, 7043 RIO DE JANEIRO) | **Em aberto**: pela lupa ou pelo botão de busca do CEP; testar na fase 1 |
+| Observações | **Parecer** escrito na aprovação (decisão de 14/12). Sem parecer: "dd/mm/aaaa- LIBERADO LIMITE DE R$ X/CONDIÇÃO" | No plano. O preenchimento vai só até a aba Observações (decisão de 14/12) |
+| Bairro e Cidade | Códigos do SIG (ex.: 12282 SAMPAIO, 7043 RIO DE JANEIRO), aprendidos dos endereços dos clientes do SIG ([enderecos.ts](../../scripts/clientes/robo-sig/enderecos.ts)): 1º CEP exato; 2º cidade pela região do CEP (5 primeiros números) e bairro pelo nome dentro dela; só com 70% ou mais de concordância. Depois de digitar, relê o nome que o SIG mostra e compara | No plano. Sem decisão ou nome diferente = CONFERIR/lupa. Testado em 14/12: 22.079 endereços (2 min, cópia local renovada a cada 7 dias; `--atualizar-enderecos` força) |
 | Vendedor | Código do vendedor no SIG (ex.: 242) | **Em aberto**: tabela usuário do portal → código do SIG |
 | Modo de Cobrança, Prazo de Pagamento, Vencimento do Limite | Ex.: BLT, 028, 23/05/2052 | **Em aberto**: padrão ou condição aprovada? |
 | Roteiro, Grau de Risco, Status, Tipo de Contribuinte, CST, Transportadora, Parâmetros (ex.: REVENDAS), Título do Endereço, País | - | **Em aberto**: o SIG sugere ou o cadastro define? |

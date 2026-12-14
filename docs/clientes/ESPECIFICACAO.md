@@ -135,6 +135,8 @@ As funções gravam na fila `cli_avisos` (destinatários, assunto, linhas do cor
 | Fila por responsável | Em aberto, por responsável: recebidas, em análise, aguardando vendedor, paradas |
 | Por vendedor (90 dias) | Abertas em 90 dias: total, em aberto, aprovadas, recusadas, limite aprovado |
 
+**Cadastro e crédito** (14/12/2026), com seletor de mês: Hoje e No mês para solicitações recebidas (`criada_em`), clientes aprovados (aprovada ou cadastrada no SIG com `decidida_em` no período), clientes criados no SIG (`cadastrada_em`), crédito liberado (soma de `limite_aprovado` dos aprovados) e crédito médio por cliente (crédito ÷ aprovados); a mesma conta dia a dia no mês; e o ranking das vendedoras que mais mandaram clientes no mês (solicitações abertas no mês, com aprovados e crédito). Datas no fuso de São Paulo. Código em `src/lib/clientes/painel.ts` (`resumoCredito`, `diasDoMes`, `rankingVendedoras`).
+
 `atualizada_em` muda em toda movimentação (inclusive anexo e conferência de documento), mas **não** em comentário.
 
 ## 8. Telas

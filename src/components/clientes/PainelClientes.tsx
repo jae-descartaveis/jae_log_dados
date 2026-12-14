@@ -1,5 +1,6 @@
 import { filaPorResponsavel, indicadores, porVendedor } from '@/lib/clientes/painel';
 import { moeda, type Solicitacao } from '@/lib/clientes/tipos';
+import { PainelCredito } from './PainelCredito';
 import s from './clientes.module.css';
 
 const n1 = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -23,7 +24,7 @@ export function PainelClientes({ lista, diasAlerta, agora }: { lista: Solicitaca
     <div className={s.pagina}>
       <div>
         <h1 className={s.titulo}>Painel do cadastro de clientes</h1>
-        <p className={s.sub}>Situação da fila e resultado das análises.</p>
+        <p className={s.sub}>Situação da fila, cadastro e crédito liberado por dia e por mês, e resultado das análises.</p>
       </div>
       <div className={s.kpis}>
         {kpis.map((x) => (
@@ -36,6 +37,8 @@ export function PainelClientes({ lista, diasAlerta, agora }: { lista: Solicitaca
           </div>
         ))}
       </div>
+
+      <PainelCredito lista={lista} agora={agora} />
 
       <section className={s.bloco}>
         <h2 className={s.blocoTitulo}>Fila por responsável (em aberto)</h2>
