@@ -157,11 +157,15 @@ foreach ($par in @(@('cidade', 'cidade_nome', 'Cidade'), @('bairro', 'bairro_nom
 Write-Host ''
 Write-Host "Preenchidos $($feitos.Count - $conferir.Count) de $($feitos.Count)."
 foreach ($c in $conferir) { Write-Host "  CONFERIR $c" -ForegroundColor Yellow }
+# Consultas da Receita/CEP e mensagens que o SIG abriu por cima: o robô fechou para não ficar preso.
+$popups = @($r.popups | Where-Object { $_ })
+foreach ($p in $popups) { Write-Host "  Janela do SIG fechada: $p" }
 Write-Host 'Falta preencher à mão:'
 foreach ($p in @($plano.pendentes)) { Write-Host "  - $p" }
 if ($r.erro) { Encerrar "Parei no meio: $($r.erro)`n`nNada foi salvo. Vá ao SIG, confira o que já foi preenchido e complete à mão." $false }
 $resumo = "$($plano.codigo) preenchido no SIG ($($feitos.Count - $conferir.Count) de $($feitos.Count) campos). NADA foi salvo."
 if ($conferir.Count) { $resumo += "`n`nConferir:`n- " + ($conferir -join "`n- ") }
+if ($popups.Count) { $resumo += "`n`nJanelas do SIG fechadas pelo robô (consulta da Receita, do CEP ou mensagem):`n- " + ($popups -join "`n- ") }
 $resumo += "`n`nFalta preencher à mão:`n- " + (@($plano.pendentes) -join "`n- ")
 $resumo += "`n`nVá ao SIG, confira, complete e salve."
 Encerrar $resumo ($conferir.Count -eq 0)

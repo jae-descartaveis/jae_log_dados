@@ -17,7 +17,7 @@
   Uso: powershell -NoProfile -ExecutionPolicy Bypass -File sig-tela.ps1 -Modo inspecionar
 #>
 param(
-  [ValidateSet('listar', 'inspecionar', 'preencher', 'foto-lista', 'foto-aba', 'caixas')] [string]$Modo = 'inspecionar',
+  [ValidateSet('listar', 'inspecionar', 'preencher', 'foto-lista', 'foto-aba', 'caixas', 'popups')] [string]$Modo = 'inspecionar',
   [string]$Plano = '',
   [string]$Campo = '',
   [string]$Saida = '',
@@ -94,6 +94,49 @@ public class SigTela {
   }
 
   public static R Ret(long h) { R r; GetWindowRect(new IntPtr(h), out r); return r; }
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  static string Titulo(IntPtr h) { var s = new StringBuilder(300); GetWindowText(h, s, 300); return s.ToString(); }
+
+  /// Janelas do SIG abertas por cima do cadastro (consulta da Receita pelo CNPJ, consulta do CEP, mensagens):
+  /// visíveis, com título, do mesmo processo, que não sejam a principal nem as listas suspensas e dicas.
+  public static List<string[]> Popups(long janela) {
+    var r = new List<string[]>();
+    uint pid; GetWindowThreadProcessId(new IntPtr(janela), out pid);
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p != pid || h.ToInt64() == janela || !IsWindowVisible(h)) return true;
+      string c = Classe(h), tt = Titulo(h);
+      if (c == "TApplication" || c.Contains("Popup") || c.Contains("Hint") || c.Contains("IME") || c.Contains("MSCTF")) return true;
+      if (tt.Length == 0 && c != "#32770" && c != "TMessageForm") return true;
+      r.Add(new string[] { h.ToInt64().ToString(), c, tt });
+      return true;
+    }, IntPtr.Zero);
+    return r;
+  }
+
+  /// Fecha uma janela por cima sem mouse nem teclado: aperta o botão de recusar/fechar (BM_CLICK); sem botão
+  /// conhecido, pede para fechar (WM_CLOSE). Devolve o que fez.
+  public static string FecharPopup(long popup) {
+    var h = new IntPtr(popup);
+    string[] ordem = { "não", "nao", "no", "cancelar", "cancel", "fechar", "sair", "ok" };
+    var botoes = new List<IntPtr>();
+    EnumChildWindows(h, delegate(IntPtr b, IntPtr l) {
+      string c = Classe(b);
+      if ((c.Contains("Button") || c.Contains("BitBtn") || c == "Button") && IsWindowVisible(b) && IsWindowEnabled(b)) botoes.Add(b);
+      return true;
+    }, IntPtr.Zero);
+    foreach (string o in ordem) {
+      foreach (IntPtr b in botoes) {
+        string tx = Titulo(b).Replace("&", "").Trim().ToLowerInvariant();
+        if (tx.Length == 0) tx = Texto(b.ToInt64()).Replace("&", "").Trim().ToLowerInvariant();
+        if (tx == o || tx.StartsWith(o + " ")) { PostMessage(b, 0x00F5, IntPtr.Zero, IntPtr.Zero); return "botão " + tx; }
+      }
+    }
+    PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+    return "fechar janela";
+  }
 
   /// Todos os controles abaixo do formulário, com posição relativa ao canto dele.
   public static List<Controle> Controles(long form) {
@@ -233,6 +276,12 @@ if ($Modo -eq 'listar') {
   $script:controles | ForEach-Object {
     [ordered]@{ handle = $_.Handle; pai = $_.Pai; classe = $_.Classe; x = $_.X; y = $_.Y; largura = $_.L; altura = $_.A; visivel = $_.Visivel; valor = $(if ($_.Classe -match 'Inner|TcxTabSheet|TcxButton') { [SigTela]::Texto($_.Handle) } else { '' }) }
   } | ConvertTo-Json -Depth 3
+  exit 0
+}
+
+# popups: lista as janelas do SIG abertas por cima do cadastro (só lê; para conferir o que o robô fecharia).
+if ($Modo -eq 'popups') {
+  @([SigTela]::Popups($janela) | ForEach-Object { [ordered]@{ handle = $_[0]; classe = $_[1]; titulo = $_[2] } }) | ConvertTo-Json -Depth 3
   exit 0
 }
 
@@ -379,6 +428,34 @@ if ($Modo -eq 'foto-lista') {
   exit 0
 }
 
+# ---------- pop-ups do SIG ----------
+# CNPJ e CEP abrem consultas (Receita, endereço) em janela própria; mensagens também. O robô não fica preso: fecha cada
+# janela por cima (botão Não/Cancelar/Fechar/Sair/OK, senão "fechar janela", senão Esc), traz o cadastro de volta e
+# anota. Espera até $espera ms pela janela aparecer (as consultas demoram; nos outros campos, só confere).
+function Fechar-Popups([int]$espera = 0) {
+  $fechados = @()
+  $fim = (Get-Date).AddMilliseconds($espera)
+  do {
+    $abertas = @([SigTela]::Popups($janela))
+    if ($abertas.Count) { break }
+    if ((Get-Date) -ge $fim) { return $fechados }
+    Start-Sleep -Milliseconds 250
+  } while ($true)
+  for ($rodada = 0; $rodada -lt 6; $rodada++) {
+    $abertas = @([SigTela]::Popups($janela))
+    if (-not $abertas.Count) { break }
+    $p = $abertas[0]
+    $como = [SigTela]::FecharPopup([long]$p[0])
+    Start-Sleep -Milliseconds 600
+    if (@([SigTela]::Popups($janela) | Where-Object { $_[0] -eq $p[0] }).Count) {
+      [SigTela]::Tecla(0x1B, $false, $false); $como += ' + Esc'; Start-Sleep -Milliseconds 500
+    }
+    $fechados += "'$($p[2])' ($como)"
+  }
+  if (-not [SigTela]::Ativar($janela)) { throw 'Não consegui trazer o cadastro do SIG de volta depois de fechar uma janela por cima.' }
+  return $fechados
+}
+
 # ---------- preencher ----------
 if (-not $Plano -or -not (Test-Path $Plano)) { Sair-ComErro 'Informe o plano de preenchimento (-Plano arquivo.json).' }
 $itens = Get-Content $Plano -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -399,12 +476,14 @@ if ($docNaTela -or $razaoNaTela) {
 if (-not [SigTela]::Ativar($janela)) { Sair-ComErro 'Não consegui trazer o SIG para a frente. Deixe a tela desbloqueada e o SIG visível.' }
 
 $resultado = @()
+$popups = @(Fechar-Popups 0)
 $limiteCaixa = 18  # pontos escuros dentro do quadrado: ~9 desmarcada (borda), ~29 marcada (lido em 14/12/2026)
 try {
 foreach ($i in $itens) {
   $c = $mapa.campos | Where-Object { $_.campo -eq $i.campo } | Select-Object -First 1
   if (-not $c) { $resultado += [ordered]@{ campo = $i.campo; ok = $false; erro = 'campo fora do mapa' }; continue }
   if ($c.modo -eq 'so_leitura') { $resultado += [ordered]@{ campo = $i.campo; ok = $false; erro = 'campo só de leitura' }; continue }
+  $popups += @(Fechar-Popups 0)
   if ($null -ne $c.aba) { Abrir-Aba ([int]$c.aba) }
   $ctl = Achar-Campo $c
   if (-not $ctl) { Start-Sleep -Milliseconds 500; Ler-Controles; $ctl = Achar-Campo $c }
@@ -428,6 +507,8 @@ foreach ($i in $itens) {
   [SigTela]::Digitar($valor)
   [SigTela]::Tecla(0x09, $false, $false)  # Tab: o SIG valida o campo ao sair
   Start-Sleep -Milliseconds 300
+  # CNPJ/CPF e CEP chamam consultas que abrem janela por cima: espera um pouco por elas e fecha.
+  $popups += @(Fechar-Popups $(if ($c.campo -in @('doc', 'cep')) { 3000 } else { 0 }))
 
   # Se o SIG abriu uma mensagem (janela da frente mudou), para tudo: a pessoa resolve.
   $lido = [SigTela]::Texto($ctl.Handle)
@@ -435,7 +516,7 @@ foreach ($i in $itens) {
 }
 } catch {
   # O SIG saiu da frente (ou outra falha): para no meio e devolve o que já foi feito.
-  [ordered]@{ preenchidos = $resultado; erro = $_.Exception.Message } | ConvertTo-Json -Depth 4
+  [ordered]@{ preenchidos = $resultado; popups = $popups; erro = $_.Exception.Message } | ConvertTo-Json -Depth 4
   exit 1
 }
-[ordered]@{ preenchidos = $resultado } | ConvertTo-Json -Depth 4
+[ordered]@{ preenchidos = $resultado; popups = $popups } | ConvertTo-Json -Depth 4
