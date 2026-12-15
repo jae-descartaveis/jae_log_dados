@@ -12,7 +12,7 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 const PERFIL_CLIENTES: Record<Papel, string> = { admin: 'Cadastro', operador: 'Vendedor', leitor: 'Consulta' };
 
-type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'fsDevolucoes' | 'fsMovimentacao' | 'cliSolicitacoes' | 'cliNova' | 'cliPainel' | 'cliParametros' | 'cliArquivo' | 'vdPainel' | 'vdParcial' | 'vdParametros';
+type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'estPedidos' | 'fsDevolucoes' | 'fsMovimentacao' | 'cliSolicitacoes' | 'cliNova' | 'cliPainel' | 'cliParametros' | 'cliArquivo' | 'vdPainel' | 'vdParcial' | 'vdParametros';
 type Area = Sistema | 'portal';
 
 const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes', vendas: 'Vendas', portal: 'Sistemas de Dados JAE' };
@@ -68,6 +68,8 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'estAlertas', href: '/estoque/alertas', rotulo: 'Alerta de saldo', Icone: WarningAlt, visivel: true },
       { id: 'estConsulta', href: '/estoque/consulta', rotulo: 'Consulta', Icone: Search, visivel: true },
       { id: 'estDivergencias', href: '/estoque/divergencias', rotulo: 'Divergências', Icone: Compare, visivel: true },
+      // Pedido de venda (15/12/2026): pedidos em separação no WMS, ao vivo (marca do ao vivo).
+      { id: 'estPedidos', href: '/estoque/pedidos', rotulo: 'Pedido de venda', Icone: MarcaAoVivo as unknown as typeof Dashboard, visivel: true },
     ];
   // Fiscal (10/12/2026): as tarefas do fiscal que ficavam no Agendamento.
   if (area === 'fiscal')

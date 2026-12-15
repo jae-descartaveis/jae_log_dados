@@ -600,3 +600,21 @@
   display: flex;
   gap: 8px;
 }
+
+/* Pedido de venda (15/12/2026): situação do pedido e marca de papelaria. */
+.selo[data-pv='nao_iniciado'],
+.selo[data-pv='pap-sem'] {
+  color: var(--texto-sec);
+}
+.selo[data-pv='em_separacao'] {
+  color: var(--amarelo);
+}
+.selo[data-pv='separado'] {
+  color: var(--verde);
+}
+.selo[data-pv='pap-so'] {
+  color: var(--teal-900);
+}
+.selo[data-pv='pap-contem'] {
+  color: var(--teal-700);
+}

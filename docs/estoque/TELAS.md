@@ -209,6 +209,17 @@ Não achamos no site onde fica o "produto de picking do endereço" (se existe co
 
 Observação: o endereço 101.52.16.00.25 está cadastrado duas vezes no WMS, uma delas com o código no formato errado (com pontos). Corrigir no WMS à mão.
 
+## Pedido de venda (`/estoque/pedidos`, 15/12/2026)
+
+Aba com o marcador de ao vivo. Traz a tela Separação / Pedido de venda / Listagem do WMS Nexus, só leitura.
+
+- **De onde vem:** rota `WMS_MOV_PEDVENDA?dataDe=&dataAte=` do WMS, pelo mesmo `getNexus` e o mesmo token (`ag_wms_token`) do Agendamento e do Mapa de pallets. Cada pedido tem carga, cliente, transportadora, emissão e itens; um item está separado quando tem o separador (`user_separacao`).
+- **Leitura compartilhada:** uma cópia por dia de emissão em `est_pv_leituras`. Quem abrir a tela usa a mesma cópia; o WMS só é lido de novo se a cópia tiver mais de 55 s, e só com a tela aberta (seg a sex, 6h às 19h, aba visível). Os pedidos só são regravados quando mudam (assinatura sha1), e a tela só baixa a lista quando a versão muda. Hoje e ontem se atualizam; dias anteriores ficam na cópia (botão Atualizar relê). Cópias com mais de 60 dias são apagadas.
+- **Indicadores:** pedidos, não iniciados, em separação, separados, andamento (itens separados / itens), separadores ativos (separaram nos últimos 30 min) e itens na última hora. Clicar filtra a lista.
+- **Papelaria:** cada item é batido com o grupo do produto no SIG (`cp_produtos.grupo`, que o Compras já puxa). O pedido fica **só papelaria**, **contém papelaria** ou **sem papelaria**; mais o indicador de pedidos com papelaria ainda a separar. Os grupos que contam como papelaria ficam em `est_pv_parametros` (padrão: 125 PAPELARIA), botão **Grupos de papelaria** (operador e administrador).
+- **Lista:** pedido, carga, cliente, transportadora, itens separados/total, andamento, situação, papelaria e última separação; busca, filtros por situação, papelaria e carga; clicar abre os itens (grupo do SIG, quem separou e quando).
+- **Dia:** navegação pelo dia de emissão (anterior, data, próximo, Hoje); `?dia=AAAA-MM-DD` abre direto.
+
 ## Carga da planilha (terminal)
 
 A tela Importar saiu do menu em 09/12/2026. A carga das abas PICKING e PORTA PALETE de uma planilha "GP xx Armazenagem & Endereçamento" (.xlsx ou .xlsm) continua pelo terminal.
@@ -234,7 +245,7 @@ Base inicial, das planilhas de 27/11 a 02/12/2026:
 | GP 101 | 736 | 58 | 668 |
 | GP 661 | 426 | 23 | 394 |
 
-## Banco (migrações 0043, 0046, 0047 e 0048)
+## Banco (migrações 0043, 0046, 0047, 0048 e 0072)
 
 - `perfis.papel_estoque` e `papel_estoque_atual()`: acesso ao módulo. Quem administra usuários já entra como administrador.
 - `est_picking`: galpão, rua, prédio, nível, apto, código (null = disponível), quem alterou e quando. O endereço não é único, porque um mesmo endereço pode ter dois produtos.
@@ -245,6 +256,7 @@ Base inicial, das planilhas de 27/11 a 02/12/2026:
 - `est_parametros` (0048): uma linha com os dias de estoque no picking por curva (A, B, C), as faixas do alerta (alerta e crítica) e quem alterou.
 - `est_capacidade_picking` (0048): capacidade do picking definida à mão por código, com quem alterou e quando.
 - `est_wms_mapas` (0046): resumo de cada galpão na última leitura (indicadores, ruas, estado de cada endereço, produtos com mais saldo), quando e por quem.
+- `est_pv_leituras` e `est_pv_parametros` (0072): cópia do Pedido de venda por dia de emissão (pedidos em jsonb, assinatura, quando leu, quando mudou) e os grupos do SIG que contam como papelaria.
 - **Leitura:** RLS libera para quem tem papel no Estoque.
 - **Gravação:** só pelo servidor (chave secreta), depois de conferir o papel.
 - **Dados do produto:** a lista e a consulta usam a chave secreta, porque `cp_produtos` e `cp_estoque` são do Compras.
@@ -257,6 +269,7 @@ Base inicial, das planilhas de 27/11 a 02/12/2026:
 | APIs | [api/estoque/picking](../../src/app/api/estoque/picking/route.ts) (listar, criar, editar, apagar) · [api/estoque/produto](../../src/app/api/estoque/produto/route.ts) (produto pelo código) |
 | Divergências | [src/app/(estoque)/estoque/divergencias/page.tsx](../../src/app/(estoque)/estoque/divergencias/page.tsx) · [components/estoque/Divergencias.tsx](../../src/components/estoque/Divergencias.tsx) · [api/estoque/divergencias](../../src/app/api/estoque/divergencias/route.ts) · [lib/estoque/divergencias.ts](../../src/lib/estoque/divergencias.ts) · [lib/estoque/divergenciasBanco.ts](../../src/lib/estoque/divergenciasBanco.ts) · [migração 0047](../../supabase/migrations/0047_estoque_porta_palete_divergencias.sql) |
 | Mapa de pallets | [src/app/(estoque)/estoque/pallets/page.tsx](../../src/app/(estoque)/estoque/pallets/page.tsx) · [components/estoque/MapaPallets.tsx](../../src/components/estoque/MapaPallets.tsx) · [components/estoque/pallets.module.css](../../src/components/estoque/pallets.module.css) · [api/estoque/pallets](../../src/app/api/estoque/pallets/route.ts) · [lib/estoque/pallets.ts](../../src/lib/estoque/pallets.ts) · [lib/estoque/palletsBanco.ts](../../src/lib/estoque/palletsBanco.ts) · [migração 0046](../../supabase/migrations/0046_estoque_mapa_pallets.sql) |
+| Pedido de venda | [src/app/(estoque)/estoque/pedidos/page.tsx](../../src/app/(estoque)/estoque/pedidos/page.tsx) · [components/estoque/PedidosVenda.tsx](../../src/components/estoque/PedidosVenda.tsx) · [components/estoque/pedidos.module.css](../../src/components/estoque/pedidos.module.css) · [api/estoque/pedidos](../../src/app/api/estoque/pedidos/route.ts) · [lib/estoque/pedidosVenda.ts](../../src/lib/estoque/pedidosVenda.ts) · [lib/estoque/pedidosVendaBanco.ts](../../src/lib/estoque/pedidosVendaBanco.ts) · [migração 0072](../../supabase/migrations/0072_estoque_pedidos_venda.sql) |
 | Regras e tipos | [lib/estoque/picking.ts](../../src/lib/estoque/picking.ts) · [lib/estoque/layouts.ts](../../src/lib/estoque/layouts.ts) (desenho dos galpões) |
 | Banco | [lib/estoque/pickingBanco.ts](../../src/lib/estoque/pickingBanco.ts) · [lib/estoque/produtoSig.ts](../../src/lib/estoque/produtoSig.ts) |
 | Aéreo, Alerta de saldo e Consulta | [components/estoque/Aereo.tsx](../../src/components/estoque/Aereo.tsx) · [components/estoque/Alertas.tsx](../../src/components/estoque/Alertas.tsx) · [components/estoque/Consulta.tsx](../../src/components/estoque/Consulta.tsx) · [api/estoque/aereo](../../src/app/api/estoque/aereo/route.ts) · [api/estoque/alertas](../../src/app/api/estoque/alertas/route.ts) · [api/estoque/consulta](../../src/app/api/estoque/consulta/route.ts) · [api/estoque/parametros](../../src/app/api/estoque/parametros/route.ts) · [components/estoque/ParametrosPicking.tsx](../../src/components/estoque/ParametrosPicking.tsx) · [migração 0048](../../supabase/migrations/0048_estoque_parametros_picking.sql) · [lib/estoque/consolidado.ts](../../src/lib/estoque/consolidado.ts) · [lib/estoque/consolidadoBanco.ts](../../src/lib/estoque/consolidadoBanco.ts) |

@@ -246,6 +246,7 @@ Ao criar arquivos novos do Compras: telas em `src/app/(compras)/compras/`, APIs 
 | Divergências (`/estoque/divergencias`, 08/12/2026): Picking (planilha) × WMS dos três galpões juntos (filtro opcional), só no botão Comparar; nada é gravado no WMS; cada divergência decidida como "Planilha certa" (corrigir no WMS) ou "WMS certo" (corrige o Picking); migração 0047 | [components/estoque/Divergencias.tsx](src/components/estoque/Divergencias.tsx) · [lib/estoque/divergenciasBanco.ts](src/lib/estoque/divergenciasBanco.ts) · [api/estoque/divergencias/route.ts](src/app/api/estoque/divergencias/route.ts) |
 | Mapa de pallets (`/estoque/pallets`, 08/12/2026): Picking do sistema sobre os endereços e pallets do WMS Nexus (robô de hora em hora, 07h–19h) e saldo do SIG ao vivo × soma do WMS; ocupação de todos os endereços por galpão, rua, prédio, nível e apartamento (ocupado, empenhado, vazio, posição de picking), busca de produto e produtos do endereço; leitura do WMS guardada no banco (`est_wms_posicoes`, `est_wms_mapas`, migração 0046) | [components/estoque/MapaPallets.tsx](src/components/estoque/MapaPallets.tsx) · [lib/estoque/palletsBanco.ts](src/lib/estoque/palletsBanco.ts) · [api/estoque/pallets/route.ts](src/app/api/estoque/pallets/route.ts) · [scripts/estoque/wms-mapa.ts](scripts/estoque/wms-mapa.ts) · [.github/workflows/estoque-wms-mapa.yml](.github/workflows/estoque-wms-mapa.yml) |
 | Aéreo (`/estoque/aereo`, 09/12/2026): pulmão do WMS (nível 1+) por galpão, no formato do Picking, só leitura. Alerta de saldo (`/estoque/alertas`): picking (endereços da planilha, saldo do SIG; nada do WMS no picking) abaixo das faixas (padrão 75% / 50%) da capacidade de referência (a definida no produto, ou média diária × dias da curva, padrão A 5, B 12, C 20; botão Parâmetros e capacidade por produto, migração 0048) com o aéreo para repor, e dias de estoque do aéreo nas faixas do Compras. Consulta (`/estoque/consulta`): todos os produtos, SIG + aéreo do WMS, com detalhe (SIG ao vivo, Compras, pedidos, picking e aéreo). A tela Importar saiu (carga pelo terminal) | [components/estoque/Aereo.tsx](src/components/estoque/Aereo.tsx) · [components/estoque/Alertas.tsx](src/components/estoque/Alertas.tsx) · [components/estoque/Consulta.tsx](src/components/estoque/Consulta.tsx) · [components/estoque/ParametrosPicking.tsx](src/components/estoque/ParametrosPicking.tsx) · [lib/estoque/consolidado.ts](src/lib/estoque/consolidado.ts) · [lib/estoque/consolidadoBanco.ts](src/lib/estoque/consolidadoBanco.ts) · [api/estoque/](src/app/api/estoque/) · [lib/estoque/planilha.ts](src/lib/estoque/planilha.ts) · [scripts/estoque/importar-picking.ts](scripts/estoque/importar-picking.ts) |
+| Pedido de venda (`/estoque/pedidos`, 15/12/2026, ao vivo): Separação / Pedido de venda do WMS (pedidos, não iniciados, em separação, separados, andamento, separadores ativos, lista com os itens) e a marca só / contém / sem papelaria pelo grupo do SIG; uma cópia por dia compartilhada entre quem abre (migração 0072) | [components/estoque/PedidosVenda.tsx](src/components/estoque/PedidosVenda.tsx) · [lib/estoque/pedidosVendaBanco.ts](src/lib/estoque/pedidosVendaBanco.ts) · [api/estoque/pedidos](src/app/api/estoque/pedidos/route.ts) |
 | Acesso e tabelas: `perfis.papel_estoque`, `est_picking`, `est_importacoes` | [supabase/migrations/0043_estoque.sql](supabase/migrations/0043_estoque.sql) |
 | Capa da tela Sistemas | [public/sistemas/estoque.webp](public/sistemas/estoque.webp) |
 
@@ -300,6 +301,20 @@ Ao criar arquivos novos do Cadastro de Clientes: telas em `src/app/(clientes)/cl
 | Capa da tela Sistemas | [public/sistemas/vendas.webp](public/sistemas/vendas.webp) |
 
 Ao criar arquivos novos do Vendas: telas em `src/app/(vendas)/vendas/`, componentes em `src/components/vendas/`, regras em `src/lib/vendas/`, scripts em `scripts/vendas/`, documentação em `docs/vendas/`. Tabelas novas com prefixo `vd_`.
+
+---
+
+## Dados compartilhados entre os sistemas
+
+Os módulos foram nascendo separados e hoje conversam. Regra: antes de puxar um dado de fora, ver se outro módulo já o guarda no banco e reaproveitar; leitura ao vivo de fonte externa passa por uma cópia única no banco, usada por todos.
+
+| Dado | Quem puxa | Quem reaproveita |
+|---|---|---|
+| Produtos, grupos, estoque e pedidos de compra do SIG (`cp_produtos`, `cp_grupos`, `cp_estoque`, …) | Compras (robô, duas vezes ao dia) | Estoque (Consulta, Alerta de saldo, papelaria do Pedido de venda), Fiscal/Agendamento (PDF de devolução) |
+| Token do WMS Nexus (`ag_wms_token`) e as leituras via `getNexus` ([lib/agendamento/wms.ts](src/lib/agendamento/wms.ts)) | Agendamento | Estoque (Mapa de pallets, Aéreo, Pedido de venda) |
+| Endereços e saldos do WMS (`est_wms_posicoes`) | Estoque (robô de hora em hora) | Aéreo, Alerta de saldo, Consulta, Divergências |
+| Pedido de venda do WMS (`est_pv_leituras`) | Estoque (com a tela aberta, no máximo a cada 55 s) | Todos que abrem a tela usam a mesma cópia |
+| NF-e (`ag_nfe`) | Robô NF-e local | Agendamento, Fiscal |
 
 ---
 

@@ -1,0 +1,80 @@
+/* Estoque (15/12/2026): Pedido de venda. Reaproveita indicadores e barras do Mapa de pallets (pallets.module.css) e a
+   tabela, filtros e selos do Estoque (estoque.module.css). DESIGN.md: cantos retos, semáforo em quadrado. */
+
+.navDia {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.indicadores4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* Indicador que filtra a lista ao clicar. */
+.indicadorBotao {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.indicadorBotao:hover {
+  border-color: var(--borda-forte);
+}
+.indicadorBotao[aria-pressed='true'] {
+  background: var(--teal-50);
+  border-color: var(--teal-700);
+}
+.indicadorBotao[data-tom='cinza'] {
+  border-top-color: var(--texto-sec);
+}
+.indicadorBotao[data-tom='amarelo'] {
+  border-top-color: var(--amarelo);
+}
+.indicadorBotao[data-tom='verde'] {
+  border-top-color: var(--verde);
+}
+.indicadorBotao[data-tom='pap'] {
+  border-top-color: var(--teal-900);
+}
+.detalhe {
+  font-size: 11px;
+  color: var(--texto-sec);
+}
+
+.colAndamento {
+  width: 180px;
+}
+.andamento {
+  display: grid;
+  grid-template-columns: 1fr 48px;
+  align-items: center;
+  gap: 8px;
+}
+
+.linhaItens > td {
+  background: var(--superficie-alt);
+  padding: 8px 12px 12px 32px;
+}
+.tabelaItens {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+}
+
+.listaGrupos {
+  max-height: 50vh;
+  overflow: auto;
+  border: 1px solid var(--borda);
+}
+.grupo {
+  display: grid;
+  grid-template-columns: 18px 40px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--borda);
+  font-size: 13px;
+}
+.grupo input {
+  width: 16px;
+  height: 16px;
+}
