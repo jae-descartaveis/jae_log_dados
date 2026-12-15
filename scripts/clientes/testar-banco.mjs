@@ -1,4 +1,4 @@
-// Testes do banco do Cadastro de Clientes (migrações 0054, 0058 a 0065, 0068 a 0070) num Postgres em memória (PGlite), sem tocar no Supabase.
+// Testes do banco do Cadastro de Clientes (migrações 0054, 0058 a 0065, 0068 a 0071) num Postgres em memória (PGlite), sem tocar no Supabase.
 // Imita só o necessário: papéis anon/authenticated, auth.users, auth.uid(), a tabela perfis do portal e o esquema storage.
 //
 //   npm install --no-save @electric-sql/pglite
@@ -53,6 +53,7 @@ await db.exec(migracao('0065_clientes_guarda_180.sql'));
 await db.exec(migracao('0068_clientes_campos_obrigatorios.sql'));
 await db.exec(migracao('0069_clientes_ficha_sig.sql'));
 await db.exec(migracao('0070_clientes_grupo_sig.sql'));
+await db.exec(migracao('0071_clientes_agente_credito.sql'));
 const FICHA = JSON.stringify({ atividade: 'revendas', grau_risco: 'a', tipo_contribuinte: 'Todos/CONTRB', cst: '0 - Contribuinte do Imposto', isento_pis_cofins: 'Não', vencimento_limite: '2052-05-23', grupo_clientes: '177' });
 
 const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
@@ -473,6 +474,66 @@ igual((await admin('select count(*)::int n from cli_documentos_exigidos where ob
 igual((await como(CARLA, "update cli_config set valor = 'cep' where chave = 'campos_obrigatorios' returning chave")).linhas.length, 1, 'cadastro altera os campos obrigatórios');
 igual((await como(BIA, "update cli_config set valor = '' where chave = 'campos_obrigatorios' returning chave")).linhas?.length ?? 0, 0, 'vendedor não altera os campos obrigatórios');
 igual((await como(CARLA, 'update cli_documentos_exigidos set obrigatorio = true where id = (select min(id) from cli_documentos_exigidos) returning id')).linhas.length, 1, 'cadastro marca documento obrigatório');
+
+// --- Agente de crédito (0069)
+const AGT = '00000000-0000-4000-8000-0000000000a9';
+await db.exec(`insert into auth.users values ('${AGT}', 'agente@jae.com'); insert into perfis (id, nome, papel_clientes, ativo) values ('${AGT}', 'Agente de crédito', 'admin', true)`);
+igual((await como(CARLA, 'select count(*)::int n from cli_credito_regras')).linhas?.[0].n, 13, 'regras iniciais carregadas e lidas pelo cadastro');
+igual((await como(DIR, 'select count(*)::int n from cli_credito_regras')).linhas?.[0].n, 13, 'consulta lê as regras');
+igual((await como(BIA, 'select count(*)::int n from cli_credito_regras')).linhas?.[0].n, 0, 'vendedor não lê as regras');
+const regra = (uid, p) => como(uid, 'select public.cli_salvar_regra($1::jsonb) id', [JSON.stringify(p)]);
+igual((await regra(BIA, { nome: 'Teste', fator: 'serasa.score', operador: '<', valor: '100', efeito: 'recusar' })).ok, false, 'vendedor não cria regra');
+const rg = await regra(CARLA, { nome: 'Score muito baixo', fator: 'serasa.score', operador: '<', valor: '200', efeito: 'recusar' });
+igual(rg.ok, true, 'cadastro cria regra');
+const RG = rg.linhas?.[0].id;
+igual((await regra(CARLA, { id: RG, ativo: false })).ok, true, 'cadastro desliga a regra');
+const rgL = (await admin('select * from cli_credito_regras where id = $1', [RG]))[0];
+ok(rgL.ativo === false && rgL.nome === 'Score muito baixo' && rgL.valor === '200', 'alteração parcial mantém os outros campos');
+ok(/Regra incompleta/.test((await regra(CARLA, { nome: 'Sem teto', fator: 'receita.idade_meses', operador: '<', valor: '3', efeito: 'limite_maximo' })).erro), 'teto de limite exige o valor');
+ok(/Regra incompleta/.test((await regra(CARLA, { nome: 'Fator ruim', fator: 'Score', operador: '<', valor: '3', efeito: 'recusar' })).erro), 'fator fora do formato barra');
+
+const rA = await criar(BIA, { ...base, doc: cnpj('451230980001'), limite_solicitado: 2500 });
+const SA = rA.linhas[0].id;
+const analise = async (id) => (await admin(`insert into cli_credito_analises (solicitacao_id, origem, situacao, recomendacao, limite_sugerido, confianca, parecer)
+  values ($1, 'automatica', 'concluida', 'aprovar', 2000, 0.9, 'Parecer de teste') returning id`, [id]))[0].id;
+const AN = await analise(SA);
+igual((await como(BIA, 'select count(*)::int n from cli_credito_analises')).linhas?.[0].n, 0, 'vendedor não lê a análise do agente');
+igual((await como(CARLA, 'select count(*)::int n from cli_credito_analises')).linhas?.[0].n, 1, 'cadastro lê a análise');
+igual((await como(DIR, 'select count(*)::int n from cli_credito_analises')).linhas?.[0].n, 1, 'consulta lê a análise');
+igual((await como(CARLA, `insert into cli_credito_analises (solicitacao_id, origem) values ($1, 'manual')`, [SA])).ok, false, 'navegador não grava análise');
+const FICHA_AG = JSON.stringify({ atividade: 'Comercio varejista', tipo_contribuinte: 'Todos/CONTRB', cst: '0 - Contribuinte do Imposto', grupo_clientes: '2' });
+const aprovarAg = (lim, modo = 'BLT', prazo = '029', ven = 242, id = SA, an = AN, ficha = FICHA_AG) =>
+  como(null, 'select 1').then(() => db.query('select public._cli_agente_aprovar($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb) r', [id, an, lim, '28 dias', 'Parecer do agente', modo, prazo, ven, ficha])
+    .then((r) => ({ ok: true, r: r.rows[0].r })).catch((e) => ({ ok: false, erro: e.message })));
+igual((await como(CARLA, 'select public._cli_agente_aprovar($1, $2, 1, $3, $4, $5, $6, 1, $7::jsonb)', [SA, AN, '', '', 'BLT', '029', FICHA_AG])).ok, false, 'navegador não chama a aprovação do agente');
+ok(/sem usuário/.test((await aprovarAg(2000)).erro), 'sem usuário configurado o agente não aprova');
+await admin(`update cli_config set valor = $1 where chave = 'agente_usuario_id'`, [AGT]);
+ok(/modo automático/.test((await aprovarAg(2000)).erro), 'no modo sugestão o agente não aprova');
+await admin(`update cli_config set valor = 'automatico' where chave = 'agente_modo'`);
+ok(/alçada/.test((await aprovarAg(2000)).erro), 'alçada 0 = nunca aprova sozinho');
+await admin(`update cli_config set valor = '3000' where chave = 'agente_alcada'`);
+ok(/alçada/.test((await aprovarAg(3500)).erro), 'acima da alçada barra');
+ok(/Ficha do SIG/.test((await aprovarAg(2000, 'BLT', '')).erro), 'sem prazo do SIG barra');
+ok(/Ficha do SIG/.test((await aprovarAg(2000, 'BLT', '029', 242, SA, AN, '{}')).erro), 'sem atividade barra');
+await admin(`update perfis set papel_clientes = 'operador' where id = $1`, [AGT]);
+ok(/sem usuário/.test((await aprovarAg(2000)).erro), 'usuário do agente precisa ser do perfil Cadastro');
+await admin(`update perfis set papel_clientes = 'admin' where id = $1`, [AGT]);
+const ap = await aprovarAg(2000);
+igual(ap.r, true, 'agente aprova dentro da alçada');
+const sA = (await admin('select * from cli_solicitacoes where id = $1', [SA]))[0];
+ok(sA.etapa === 'aprovada' && Number(sA.limite_aprovado) === 2000 && sA.decidida_por === AGT && sA.sig_prazo_pagamento === '029' && sA.sig_vendedor === 242 && sA.sig_ficha.atividade === 'COMERCIO VAREJISTA' && sA.sig_ficha.grupo_clientes === '2', 'aprovação grava limite, quem decidiu e a Ficha do SIG');
+igual((await admin('select texto from cli_pareceres where solicitacao_id = $1', [SA]))[0]?.texto, 'Parecer do agente', 'parecer do agente fica no parecer interno');
+igual((await admin('select aprovada_automaticamente a from cli_credito_analises where id = $1', [AN]))[0].a, true, 'análise marcada como aprovada automaticamente');
+ok((await admin(`select autor_nome, detalhe from cli_historico where solicitacao_id = $1 and evento = 'Aprovada'`, [SA]))[0]?.detalhe.startsWith('Aprovada automaticamente'), 'histórico mostra a aprovação automática');
+ok((await sino(BIA)).some((n) => n.tipo === 'aprovado' && n.link === `/clientes/${SA}`), 'vendedora recebe o aviso de aprovado');
+igual((await aprovarAg(2000)).r, false, 'não aprova de novo solicitação que já saiu de Recebida');
+const rB = await criar(BIA, { ...base, doc: cnpj('451230980002'.slice(0, 12)), limite_solicitado: 1000 });
+const SB = rB.linhas?.[0]?.id;
+if (SB) {
+  await como(CARLA, 'select public.cli_iniciar_analise($1)', [SB]);
+  igual((await aprovarAg(1000, 'BLT', '029', 242, SB, await analise(SB))).r, false, 'solicitação que uma pessoa já pegou fica com ela');
+}
+igual((await db.query('select public._cli_agente_registrar($1, $2) r', [SA, 'Análise concluída'])).rows[0].r, true, 'agente registra no histórico');
 
 console.log(`Testes: ${total - falhas.length} de ${total} passaram.` + (falhas.length ? '\nFALHAS:\n- ' + falhas.join('\n- ') : ''));
 process.exit(falhas.length ? 1 : 0);

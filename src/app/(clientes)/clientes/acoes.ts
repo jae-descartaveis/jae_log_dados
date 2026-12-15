@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { camposEmBranco, lerObrigatorios } from '@/lib/clientes/obrigatorios';
 import { BUCKET, type EstadoDocumento, type FichaSig } from '@/lib/clientes/tipos';
 import { supabaseAdmin, supabaseServidor, usuarioArquivoClientes, usuarioClientes } from '@/lib/supabase/servidor';
@@ -87,7 +88,18 @@ export async function criarSolicitacao(dados: DadosNova): Promise<Resposta> {
     const { data: cfg } = await (await supabaseServidor()).from('cli_config').select('valor').eq('chave', 'campos_obrigatorios').maybeSingle();
     const faltam = camposEmBranco(lerObrigatorios(cfg ? (cfg.valor as string) : undefined), dados);
     if (faltam.length) return { ok: false, erro: `Preencha: ${faltam.join(', ')}.` };
-    return await chamar('cli_criar_solicitacao', { p: dados });
+    const r = await chamar('cli_criar_solicitacao', { p: dados });
+    // Agente de crédito (0071): analisa logo depois de responder à vendedora, sem atrasar o envio dos anexos.
+    // A análise relê a solicitação; os documentos enviados em seguida entram numa nova análise ("Analisar de novo").
+    if (r.ok && r.id && process.env.SUPABASE_SECRET_KEY) {
+      const id = r.id;
+      after(async () => {
+        await new Promise((ok) => setTimeout(ok, 20_000)); // dá tempo de os anexos subirem
+        const { analisarCredito } = await import('@/lib/clientes/credito/agente');
+        await analisarCredito(id, 'automatica').catch(() => undefined);
+      });
+    }
+    return r;
   } catch (e) {
     return falha(e);
   }
@@ -289,6 +301,88 @@ export async function excluirSolicitacao(id: string, confirmacao: string): Promi
     }
     revalidatePath('/clientes', 'layout');
     return { ok: true, mensagem: `Solicitação excluída.${resto}` };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+// ---------- Agente de crédito (0071) ----------
+
+/** "Analisar com o agente": roda a análise agora (perfil Cadastro). Pode levar até 1 minuto. */
+export async function analisarComAgente(id: string): Promise<Resposta> {
+  try {
+    const u = await usuarioClientes();
+    if (!u || u.papel !== 'admin') return { ok: false, erro: 'Só o perfil Cadastro aciona o agente de crédito.' };
+    const { analisarCredito } = await import('@/lib/clientes/credito/agente');
+    const r = await analisarCredito(id, 'manual', u.id);
+    revalidatePath('/clientes', 'layout');
+    return r.ok ? { ok: true, mensagem: r.mensagem } : { ok: false, erro: r.mensagem };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+export interface DadosRegra {
+  id?: number;
+  ordem?: number;
+  ativo?: boolean;
+  tipo_cliente?: 'PJ' | 'PF' | 'todos';
+  nome?: string;
+  fator?: string;
+  operador?: string;
+  valor?: string;
+  efeito?: string;
+  parametro?: number | null;
+  explicacao?: string;
+}
+
+export async function salvarRegraAgente(p: DadosRegra): Promise<Resposta> {
+  try {
+    const neg = await exigirCadastro();
+    if (neg) return neg;
+    const { error } = await (await supabaseServidor()).rpc('cli_salvar_regra', { p });
+    if (error) return { ok: false, erro: error.message };
+    revalidatePath('/clientes', 'layout');
+    return { ok: true, mensagem: p.id ? 'Regra atualizada.' : 'Regra incluída.' };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+export interface DadosConfigAgente {
+  modo: 'desligado' | 'sugestao' | 'automatico';
+  alcada: number;
+  confiancaMinima: number;
+  fontesObrigatorias: string[];
+  modoCobranca: string;
+  prazoPagamento: string;
+}
+
+export async function salvarConfigAgente(c: DadosConfigAgente): Promise<Resposta> {
+  try {
+    const neg = await exigirCadastro();
+    if (neg) return neg;
+    if (!['desligado', 'sugestao', 'automatico'].includes(c.modo)) return { ok: false, erro: 'Modo inválido.' };
+    if (!Number.isFinite(c.alcada) || c.alcada < 0 || c.alcada > 1e7) return { ok: false, erro: 'Alçada inválida.' };
+    if (!(c.confiancaMinima >= 0.5 && c.confiancaMinima <= 1)) return { ok: false, erro: 'Confiança mínima: de 50% a 100%.' };
+    if (c.modo === 'automatico' && (!c.modoCobranca.trim() || !c.prazoPagamento.trim()))
+      return { ok: false, erro: 'Para o modo automático, escolha o modo de cobrança e o prazo que o agente usa no SIG.' };
+    const fontes = c.fontesObrigatorias.filter((f) => ['receita', 'sintegra', 'serasa', 'sig'].includes(f));
+    const sb = await supabaseServidor();
+    const valores: [string, string][] = [
+      ['agente_modo', c.modo],
+      ['agente_alcada', String(Math.round(c.alcada * 100) / 100)],
+      ['agente_confianca_minima', String(c.confiancaMinima)],
+      ['agente_fontes_obrigatorias', fontes.join(',')],
+      ['agente_modo_cobranca', c.modoCobranca.trim().toUpperCase()],
+      ['agente_prazo_pagamento', c.prazoPagamento.trim()],
+    ];
+    for (const [chave, valor] of valores) {
+      const r = await sb.from('cli_config').update({ valor }).eq('chave', chave).select('chave');
+      if (r.error || !r.data?.length) return gravou(r, '');
+    }
+    revalidatePath('/clientes', 'layout');
+    return { ok: true, mensagem: 'Configuração do agente salva.' };
   } catch (e) {
     return falha(e);
   }

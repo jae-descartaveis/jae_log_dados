@@ -1,0 +1,303 @@
+import 'server-only';
+import { sessaoSig, sigConfigurado } from '@/lib/comum/sig2000';
+import { clienteNoSig } from '../consultas';
+import type { Fatores, Fonte, ResultadoFonte } from './tipos';
+
+/**
+ * Agente de crédito: consultas aos portais. Cada fonte devolve fatores normalizados (as regras e a IA só enxergam
+ * esses fatores, nunca a resposta crua do portal) e um resumo curto para a tela.
+ *
+ * Fonte sem credencial no servidor volta "não configurada" e o agente segue com as outras; só não aprova sozinho se
+ * ela estiver em agente_fontes_obrigatorias. Nenhuma fonte pode travar a análise: todas têm tempo limite.
+ */
+
+/** Dados da solicitação que as fontes usam (linha de cli_solicitacoes). */
+export interface Pedido {
+  tipo: 'PJ' | 'PF';
+  doc: string;
+  razao: string;
+  uf: string;
+  inscricaoEstadual: string;
+}
+
+const LIMITE_MS = 20_000;
+const UA = { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; JAE-Credito/1.0)' };
+type Json = Record<string, unknown>;
+const txt = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
+const num = (v: unknown) => {
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
+const simNao = (v: unknown) => (v === true || v === 'S' || v === 'SIM' ? 'sim' : v === false || v === 'N' || v === 'NAO' ? 'nao' : null);
+const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+async function json(url: string, headers: Record<string, string> = {}): Promise<{ status: number; dados: Json | null }> {
+  const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(LIMITE_MS), headers: { ...UA, ...headers } });
+  if (!r.ok) return { status: r.status, dados: null };
+  return { status: r.status, dados: (await r.json()) as Json };
+}
+
+/** Roda a consulta com tempo limite e transforma qualquer erro em resultado (a análise nunca para por uma fonte). */
+async function rodar(fonte: Fonte, configurada: boolean, fn: () => Promise<Omit<ResultadoFonte, 'fonte' | 'configurada' | 'ms'>>): Promise<ResultadoFonte> {
+  const ini = Date.now();
+  if (!configurada) return { fonte, configurada, ok: false, erro: 'Fonte não configurada no servidor.', resumo: [], fatores: {}, ms: 0 };
+  try {
+    const r = await Promise.race([
+      fn(),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('A consulta demorou demais.')), LIMITE_MS + 5_000)),
+    ]);
+    return { fonte, configurada, ...r, ms: Date.now() - ini };
+  } catch (e) {
+    return { fonte, configurada, ok: false, erro: e instanceof Error ? e.message : String(e), resumo: [], fatores: {}, ms: Date.now() - ini };
+  }
+}
+
+const mesesDesde = (iso: string) => {
+  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  const h = new Date();
+  return (h.getUTCFullYear() - d.getUTCFullYear()) * 12 + (h.getUTCMonth() - d.getUTCMonth()) - (h.getUTCDate() < d.getUTCDate() ? 1 : 0);
+};
+
+// ---------- Receita Federal (BrasilAPI, reserva minhareceita.org; sem chave) ----------
+
+const SITUACAO: Record<string, string> = { '1': 'NULA', '2': 'ATIVA', '3': 'SUSPENSA', '4': 'INAPTA', '8': 'BAIXADA' };
+
+export function consultarReceita(p: Pedido): Promise<ResultadoFonte> {
+  return rodar('receita', true, async () => {
+    if (p.tipo === 'PF') return { ok: true, naoSeAplica: true, erro: '', resumo: ['Pessoa física: a Receita não tem consulta pública de CPF.'], fatores: {} };
+    let { status, dados: d } = await json(`https://brasilapi.com.br/api/cnpj/v1/${p.doc}`).catch(() => ({ status: 0, dados: null as Json | null }));
+    if (!d && status !== 404 && status !== 400) ({ status, dados: d } = await json(`https://minhareceita.org/${p.doc}`));
+    if (status === 404 || status === 400) return { ok: true, erro: '', resumo: ['CNPJ não encontrado na Receita.'], fatores: { 'receita.situacao': 'NAO_ENCONTRADO' } };
+    if (!d) throw new Error('A Receita não respondeu.');
+    const situacao = (txt(d.descricao_situacao_cadastral) || SITUACAO[txt(d.situacao_cadastral)] || '').toUpperCase();
+    const fundacao = txt(d.data_inicio_atividade);
+    const idade = fundacao ? mesesDesde(fundacao) : null;
+    const capital = num(d.capital_social);
+    const porte = txt(d.porte || d.descricao_porte).toUpperCase();
+    const uf = txt(d.uf).toUpperCase();
+    const cnae = txt(d.cnae_fiscal);
+    const f: Fatores = {
+      'receita.situacao': situacao || null,
+      'receita.idade_meses': idade,
+      'receita.capital_social': capital,
+      'receita.porte': porte || null,
+      'receita.simples': simNao(d.opcao_pelo_simples),
+      'receita.mei': simNao(d.opcao_pelo_mei),
+      'receita.cnae': cnae || null,
+      'receita.uf_confere': uf && p.uf ? (uf === p.uf.toUpperCase() ? 'sim' : 'nao') : null,
+    };
+    const socios = Array.isArray(d.qsa) ? d.qsa.length : null;
+    return {
+      ok: true,
+      erro: '',
+      fatores: f,
+      resumo: [
+        `Situação: ${situacao || 'não informada'}`,
+        idade !== null ? `Aberta há ${idade >= 24 ? `${Math.floor(idade / 12)} anos` : `${idade} meses`} (${fundacao.split('-').reverse().join('/')})` : 'Data de abertura não informada',
+        `Porte: ${porte || '-'}${f['receita.simples'] === 'sim' ? ' · Simples' : ''}${f['receita.mei'] === 'sim' ? ' · MEI' : ''}`,
+        capital !== null ? `Capital social: ${moeda(capital)}` : '',
+        cnae ? `CNAE ${cnae} - ${txt(d.cnae_fiscal_descricao)}` : '',
+        socios !== null ? `${socios} sócio(s) no quadro` : '',
+      ].filter(Boolean),
+    };
+  });
+}
+
+// ---------- Sintegra / Cadastro Centralizado de Contribuintes (CNPJá, com chave) ----------
+// Os sites do Sintegra são um por estado e têm captcha; a consulta automática passa por um agregador pago.
+// Provedor escolhido em SINTEGRA_PROVEDOR. Hoje: "cnpja" (api.cnpja.com, parâmetro registrations=BR), a validar
+// com a chave contratada.
+
+export const sintegraConfigurado = () => process.env.SINTEGRA_PROVEDOR === 'cnpja' && !!process.env.CNPJA_CHAVE;
+
+export function consultarSintegra(p: Pedido): Promise<ResultadoFonte> {
+  const semIe = p.tipo === 'PF' && !p.inscricaoEstadual;
+  if (semIe) return rodar('sintegra', true, async () => ({ ok: true, naoSeAplica: true, erro: '', resumo: ['Pessoa física sem inscrição estadual.'], fatores: { 'sintegra.situacao': 'sem_ie' } }));
+  return rodar('sintegra', sintegraConfigurado(), async () => {
+    const { status, dados: d } = await json(`https://api.cnpja.com/office/${p.doc}?registrations=BR`, { Authorization: process.env.CNPJA_CHAVE ?? '' });
+    if (status === 404) return { ok: true, erro: '', resumo: ['Sem cadastro no Sintegra.'], fatores: { 'sintegra.situacao': 'sem_ie' } };
+    if (!d) throw new Error(`O Sintegra (CNPJá) respondeu ${status}.`);
+    const regs = (Array.isArray(d.registrations) ? d.registrations : []) as Json[];
+    const daUf = regs.filter((r) => txt(r.state).toUpperCase() === p.uf.toUpperCase());
+    const lista = daUf.length ? daUf : regs;
+    if (!lista.length) return { ok: true, erro: '', resumo: ['Nenhuma inscrição estadual encontrada.'], fatores: { 'sintegra.situacao': 'sem_ie', 'sintegra.ie_confere': p.inscricaoEstadual ? 'nao' : null } };
+    const habilitada = lista.find((r) => r.enabled === true);
+    const ie = (x: unknown) => txt(x).replace(/\D/g, '');
+    const informada = ie(p.inscricaoEstadual);
+    const f: Fatores = {
+      'sintegra.situacao': habilitada ? 'habilitada' : 'nao_habilitada',
+      'sintegra.ie_confere': informada ? (lista.some((r) => ie(r.number) === informada) ? 'sim' : 'nao') : null,
+    };
+    return {
+      ok: true,
+      erro: '',
+      fatores: f,
+      resumo: lista.slice(0, 4).map((r) => `IE ${txt(r.number)} (${txt(r.state)}): ${r.enabled ? 'habilitada' : 'não habilitada'}${(r.status as Json | undefined)?.text ? ` - ${txt((r.status as Json).text)}` : ''}`),
+    };
+  });
+}
+
+// ---------- Serasa ----------
+// Depende do contrato com a Serasa Experian (produto e formato da resposta). Até lá a fonte volta "não configurada".
+// Quando o contrato chegar, implementar `consultaSerasaContratada` devolvendo DadosSerasa: o resto do agente não muda.
+// SERASA_PROVEDOR=teste gera dados fictícios a partir do documento, só fora da produção, para demonstração.
+
+export interface DadosSerasa {
+  score: number | null;
+  pendenciasQtd: number;
+  pendenciasValor: number;
+  protestosQtd: number;
+  protestosValor: number;
+  chequesSemFundo: number;
+  acoesJudiciais: number;
+  recuperacaoJudicial: boolean;
+}
+
+const serasaTeste = () => process.env.SERASA_PROVEDOR === 'teste' && process.env.VERCEL_ENV !== 'production';
+export const serasaConfigurado = () => serasaTeste();
+
+/** Dados fictícios e estáveis por documento: só para ver a tela funcionando antes do contrato. */
+function serasaFicticio(doc: string): DadosSerasa {
+  const h = [...doc].reduce((t, c) => (t * 31 + c.charCodeAt(0)) % 100_003, 7);
+  const ruim = h % 5 === 0;
+  return {
+    score: ruim ? 250 + (h % 200) : 550 + (h % 400),
+    pendenciasQtd: ruim ? 1 + (h % 3) : 0,
+    pendenciasValor: ruim ? 1500 + (h % 9000) : 0,
+    protestosQtd: ruim && h % 2 ? 1 : 0,
+    protestosValor: ruim && h % 2 ? 800 : 0,
+    chequesSemFundo: 0,
+    acoesJudiciais: 0,
+    recuperacaoJudicial: false,
+  };
+}
+
+export function consultarSerasa(p: Pedido): Promise<ResultadoFonte> {
+  return rodar('serasa', serasaConfigurado(), async () => {
+    const d = serasaFicticio(p.doc);
+    const f: Fatores = {
+      'serasa.score': d.score,
+      'serasa.pendencias_qtd': d.pendenciasQtd,
+      'serasa.pendencias_valor': d.pendenciasValor,
+      'serasa.protestos_qtd': d.protestosQtd,
+      'serasa.protestos_valor': d.protestosValor,
+      'serasa.cheques_sem_fundo': d.chequesSemFundo,
+      'serasa.acoes_judiciais': d.acoesJudiciais,
+      'serasa.recuperacao_judicial': d.recuperacaoJudicial ? 'sim' : 'nao',
+    };
+    return {
+      ok: true,
+      erro: '',
+      fatores: f,
+      resumo: [
+        'DADOS FICTÍCIOS (modo de teste, sem contrato Serasa)',
+        `Score: ${d.score ?? '-'}`,
+        `Pendências: ${d.pendenciasQtd} (${moeda(d.pendenciasValor)})`,
+        `Protestos: ${d.protestosQtd} (${moeda(d.protestosValor)})`,
+        `Cheques sem fundo: ${d.chequesSemFundo} · Ações judiciais: ${d.acoesJudiciais}`,
+        d.recuperacaoJudicial ? 'Em recuperação judicial ou falência' : '',
+      ].filter(Boolean),
+    };
+  });
+}
+
+// ---------- Histórico na JAE (SIG2000, só leitura) ----------
+
+/** "27-01-2025" → milissegundos (meio-dia UTC), ou null. */
+const diaSig = (d: unknown) => {
+  const m = txt(d).match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+  return m ? Date.UTC(+m[3], +m[2] - 1, +m[1], 12) : null;
+};
+const fmtSig = (ms: number) => {
+  const d = new Date(ms);
+  return `${String(d.getUTCDate()).padStart(2, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${d.getUTCFullYear()}`;
+};
+const DIA = 86_400_000;
+/** Pago até 3 dias depois do vencimento conta como em dia (compensação de boleto, fim de semana). */
+const TOLERANCIA_DIAS = 3;
+
+/** Títulos de um cliente no SIG (abertos e pagos) com vencimento nos últimos 24 meses e nos próximos 24. */
+export function consultarSig(p: Pedido): Promise<ResultadoFonte> {
+  return rodar('sig', sigConfigurado(), async () => {
+    const sig = await sessaoSig();
+    const cli = await clienteNoSig(p.doc, sig);
+    if (!cli) {
+      return { ok: true, erro: '', resumo: ['Ainda não é cliente da JAE.'], fatores: { 'sig.ja_cliente': 'nao', 'sig.titulos_abertos_valor': 0, 'sig.titulos_vencidos_valor': 0, 'sig.titulos_vencidos_qtd': 0, 'sig.judicial': 'nao' } };
+    }
+    const hoje = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate(), 12);
+    const linhas: Record<string, unknown>[] = [];
+    // Na prática a rota devolve OU os abertos (liquidados=False) OU só os pagos (liquidados=True): conferido em
+    // 15/12/2026 com o cliente 31077. Por isso duas consultas.
+    for (const liquidados of ['False', 'True']) {
+      for (let pagina = 1; pagina <= 5; pagina++) {
+        const r = await sig.pagina('financeiro_documentos_a_receber', {
+          clienteIni: cli.codigo,
+          clienteFim: cli.codigo,
+          dataInicio: fmtSig(hoje - 730 * DIA),
+          dataFim: fmtSig(hoje + 730 * DIA),
+          tipoData: 'vencto',
+          liquidados,
+          qtde: '2000',
+          pagina: String(pagina),
+        });
+        linhas.push(...r.linhas);
+        if (r.brutas < 2000) break;
+      }
+    }
+    const { fatores: f, resumo } = fatoresSig(linhas, hoje);
+    return { ok: true, erro: '', fatores: f, resumo: [`Cliente ${cli.codigo} desde ${cli.cadastro.split('-').reverse().join('/')}${cli.status ? ' (bloqueado ou inativo no SIG)' : ''}`, ...resumo] };
+  });
+}
+
+/** Fatores do histórico de pagamento a partir dos títulos do SIG (financeiro_documentos_a_receber). Pura: testável. */
+export function fatoresSig(linhas: Record<string, unknown>[], hoje: number): { fatores: Fatores; resumo: string[] } {
+  let abertos = 0, vencidos = 0, vencidosQtd = 0, faturado = 0, judicial = false;
+  const atrasos: number[] = [];
+  let emDia = 0;
+  for (const l of linhas) {
+    const valor = num(l.VALOR) ?? 0;
+    const saldo = num(l.SALDO) ?? 0;
+    const venc = diaSig(l.VENCTO);
+    const baixa = diaSig(l.BAIXA);
+    const emissao = diaSig(l.EMISSAO);
+    if (Number(l.JUDICIAL) === 1) judicial = true;
+    if (emissao !== null && emissao >= hoje - 365 * DIA) faturado += valor;
+    if (saldo > 0.005) {
+      abertos += saldo;
+      if (venc !== null && venc < hoje) {
+        vencidos += saldo;
+        vencidosQtd++;
+      }
+    }
+    // Comportamento de pagamento: títulos que venceram nos últimos 12 meses.
+    if (venc === null || venc > hoje || venc < hoje - 365 * DIA) continue;
+    const fim = saldo > 0.005 ? hoje : (baixa ?? hoje);
+    const atraso = Math.max(0, Math.round((fim - venc) / DIA));
+    atrasos.push(atraso);
+    if (saldo <= 0.005 && atraso <= TOLERANCIA_DIAS) emDia++;
+  }
+  const maior = atrasos.length ? Math.max(...atrasos) : 0;
+  const medio = atrasos.length ? Math.round(atrasos.reduce((a, b) => a + b, 0) / atrasos.length) : 0;
+  const pct = atrasos.length ? Math.round((emDia / atrasos.length) * 100) : null;
+  const f: Fatores = {
+    'sig.ja_cliente': 'sim',
+    'sig.titulos_abertos_valor': Math.round(abertos * 100) / 100,
+    'sig.titulos_vencidos_valor': Math.round(vencidos * 100) / 100,
+    'sig.titulos_vencidos_qtd': vencidosQtd,
+    'sig.maior_atraso_dias': maior,
+    'sig.atraso_medio_dias': medio,
+    'sig.pago_em_dia_pct': pct,
+    'sig.faturado_12m': Math.round(faturado * 100) / 100,
+    'sig.judicial': judicial ? 'sim' : 'nao',
+  };
+  return {
+    fatores: f,
+    resumo: [
+      `Em aberto: ${moeda(abertos)} · vencido: ${moeda(vencidos)} (${vencidosQtd} título(s))`,
+      atrasos.length ? `12 meses: ${atrasos.length} título(s), ${pct}% pagos em dia, maior atraso ${maior} dias, médio ${medio}` : 'Nenhum título vencido nos últimos 12 meses',
+      `Faturado em 12 meses: ${moeda(faturado)}`,
+      judicial ? 'Tem título em cobrança judicial' : '',
+    ].filter(Boolean),
+  };
+}

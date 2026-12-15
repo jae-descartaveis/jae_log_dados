@@ -52,6 +52,8 @@ import {
   type Perfil,
   type Solicitacao,
 } from '@/lib/clientes/tipos';
+import type { Analise } from '@/lib/clientes/credito/tipos';
+import { PainelAgente } from './PainelAgente';
 import s from './clientes.module.css';
 
 const comDescricao = (rot: string, desc: string) => (desc ? `${rot} (${desc})` : rot);
@@ -97,6 +99,7 @@ export function DetalheSolicitacao({
   vendedores = [],
   grupoRaiz = null,
   podeArquivo = false,
+  analise = null,
 }: {
   sol: Solicitacao;
   perfil: Perfil;
@@ -117,6 +120,8 @@ export function DetalheSolicitacao({
   grupoRaiz?: GrupoPorRaiz | null;
   /** Cadastro ou administrador do portal (0062): abre documento de concluída e guarda/libera o descarte. */
   podeArquivo?: boolean;
+  /** Última análise do agente de crédito (0069); só chega para cadastro e consulta. */
+  analise?: Analise | null;
 }) {
   const cad = perfil === 'cadastro';
   const vend = perfil === 'vendedor';
@@ -181,6 +186,7 @@ export function DetalheSolicitacao({
       <div className={s.colunas}>
         <div className={s.pilha}>
           {sol.etapa === 'aprovada' && sig && !vend && <SituacaoSig sig={sig} />}
+          {!vend && (aberta || analise) && <PainelAgente solicitacaoId={sol.id} analise={analise} podeRodar={cad && aberta} />}
           <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} codigoSugerido={sig?.existente?.codigo ?? ''} vendedores={vendedores} grupoRaiz={grupoRaiz} />
           {cad && sol.etapa === 'aprovada' && <RoboSig id={sol.id} />}
           {cad && sol.etapa !== 'recusada' && <FichaSig sol={sol} />}

@@ -1,0 +1,155 @@
+import 'server-only';
+import type { CasoSemelhante, Fatores, RegraAvaliada, ResultadoFonte } from './tipos';
+import { NOME_FATOR, NOME_FONTE } from './tipos';
+import type { ParecerIa } from './regras';
+import { ATIVIDADES } from '../opcoesSig';
+
+const LISTA_ATIVIDADES = ATIVIDADES.map((a) => a.descricao);
+
+/**
+ * Agente de crédito: parecer escrito pela IA (Claude, API da Anthropic). A IA recebe só os fatores normalizados, as
+ * regras avaliadas e as decisões anteriores parecidas, e devolve um parecer estruturado (ferramenta obrigatória).
+ * As regras continuam valendo por cima do que ela disser (regras.ts, decidir).
+ *
+ * Sem ANTHROPIC_API_KEY_CREDITO (ou a geral ANTHROPIC_API_KEY), ou se a API falhar, o parecer sai das próprias regras (parecerSemIa): o agente segue
+ * funcionando, só manda tudo para o setor.
+ */
+
+const API = 'https://api.anthropic.com/v1/messages';
+export const MODELO = process.env.AGENTE_CREDITO_MODELO || 'claude-sonnet-5-5';
+/** Chave própria do agente (workspace separado no Claude Console, custo segmentado); a geral é reserva. */
+const chave = () => process.env.ANTHROPIC_API_KEY_CREDITO || process.env.ANTHROPIC_API_KEY || '';
+export const iaConfigurada = () => !!chave();
+
+export interface EntradaIa {
+  codigo: string;
+  tipo: 'PJ' | 'PF';
+  razao: string;
+  uf: string;
+  limiteSolicitado: number;
+  condicaoSolicitada: string;
+  compraMensal: number | null;
+  observacoes: string;
+  ramo: string;
+  fatores: Fatores;
+  consultas: ResultadoFonte[];
+  regras: RegraAvaliada[];
+  casos: CasoSemelhante[];
+  alcada: number;
+}
+
+const SISTEMA = `Você é o analista de crédito da JAE Descartáveis, distribuidora de descartáveis e produtos de limpeza que vende a prazo para empresas e pessoas físicas.
+Sua tarefa: dar um parecer sobre o pedido de limite de crédito de um cliente novo, para o setor de cadastro.
+
+Como decidir:
+- As REGRAS da empresa são obrigatórias. Regra acionada com efeito "recusar" ou "analista" já decide o encaminhamento; não contrarie. Regra "limite_maximo" é teto.
+- Use as DECISÕES ANTERIORES do setor como referência de como a empresa costuma decidir casos parecidos (limite aprovado em relação ao pedido, motivos de recusa). Diga quais casos pesaram.
+- Use só os dados fornecidos. Dado ausente ou consulta que falhou: diga que faltou e reduza a confiança; nunca invente.
+- Não use, nem mencione, características pessoais sensíveis (raça, religião, gênero, saúde, opinião política etc.). A análise é só financeira e comercial.
+- Prefira aprovar um limite MENOR que o pedido a recusar, quando os dados permitirem. Limite 0 significa venda só à vista.
+- Confiança: 0,9 ou mais só quando todas as consultas responderam, nenhuma regra pediu análise e os casos parecidos apontam na mesma direção.
+
+O parecer é texto interno do setor de cadastro (o vendedor não vê): em português, direto, no máximo 12 linhas, citando os números que pesaram.`;
+
+const FERRAMENTA = {
+  name: 'registrar_parecer',
+  description: 'Registra o parecer de crédito da solicitação.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      recomendacao: { type: 'string', enum: ['aprovar', 'recusar', 'analista'], description: 'aprovar, recusar ou analista (mandar para uma pessoa do setor decidir)' },
+      limite_sugerido: { type: 'number', description: 'Limite de crédito sugerido em reais (0 = só à vista). Não passe do pedido.' },
+      condicao_sugerida: { type: 'string', description: 'Condição de pagamento sugerida, ex.: "28 dias", "à vista nas 3 primeiras compras". Vazio se não houver.' },
+      confianca: { type: 'number', description: 'De 0 a 1.' },
+      fatores_decisivos: { type: 'array', items: { type: 'string' }, description: 'Até 5 fatores que mais pesaram, cada um em uma frase curta.' },
+      parecer: { type: 'string', description: 'Parecer para o setor de cadastro.' },
+      atividade_sig: { type: 'string', enum: LISTA_ATIVIDADES, description: 'Atividade do cliente no SIG (aba Parâmetros), pela atividade/CNAE. GERAL ou OUTROS só se nenhuma servir.' },
+    },
+    required: ['recomendacao', 'limite_sugerido', 'confianca', 'fatores_decisivos', 'parecer', 'atividade_sig'],
+  },
+} as const;
+
+const moeda = (v: number | null) => (v === null ? '-' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+
+function montarMensagem(e: EntradaIa): string {
+  const fatores = Object.entries(e.fatores)
+    .filter(([, v]) => v !== null && v !== '')
+    .map(([k, v]) => `- ${NOME_FATOR.get(k) ?? k}: ${v}`)
+    .join('\n');
+  const consultas = e.consultas
+    .map((c) => `- ${NOME_FONTE[c.fonte]}: ${c.ok ? (c.naoSeAplica ? 'não se aplica' : 'respondeu') : c.configurada ? `FALHOU (${c.erro})` : 'NÃO CONFIGURADA (sem dados)'}${c.resumo.length ? `\n    ${c.resumo.join('\n    ')}` : ''}`)
+    .join('\n');
+  const regras = e.regras
+    .map((r) => `- [${r.resultado === 'acionada' ? 'ACIONADA' : r.resultado === 'sem_dado' ? 'sem dado' : 'ok'}] ${r.nome} (efeito: ${r.efeito}${r.parametro !== null ? ` ${r.parametro}` : ''}; valor: ${r.valor ?? '-'})`)
+    .join('\n');
+  const casos = e.casos.length
+    ? e.casos
+        .map((c) => `- CAD-${String(c.numero).padStart(4, '0')} (semelhança ${Math.round(c.semelhanca * 100)}%): ${c.tipo}, ${c.uf}, CNAE ${c.cnae || '-'}, pediu ${moeda(c.limiteSolicitado)} → ${c.decisao === 'aprovada' ? `APROVADO ${moeda(c.limiteAprovado)}${c.condicao ? ` (${c.condicao})` : ''}` : `RECUSADO: ${c.motivo}`}${c.parecer ? `\n    Parecer: ${c.parecer.replace(/\s+/g, ' ')}` : ''}`)
+        .join('\n')
+    : '(nenhuma decisão anterior registrada ainda)';
+  return `Solicitação ${e.codigo}
+Cliente: ${e.razao} (${e.tipo === 'PJ' ? 'empresa' : 'pessoa física'}, ${e.uf})
+Limite pedido: ${moeda(e.limiteSolicitado)} · Condição pedida: ${e.condicaoSolicitada || '-'} · Compra mensal prevista: ${moeda(e.compraMensal)}
+Ramo informado pelo vendedor: ${e.ramo || '-'}
+Observações do vendedor: ${e.observacoes || '-'}
+Alçada do agente para aprovar sozinho: ${moeda(e.alcada)}
+
+CONSULTAS
+${consultas}
+
+FATORES
+${fatores || '(nenhum)'}
+
+REGRAS DA EMPRESA
+${regras || '(nenhuma ativa)'}
+
+DECISÕES ANTERIORES PARECIDAS
+${casos}
+
+Registre o parecer com a ferramenta registrar_parecer.`;
+}
+
+export async function parecerIa(e: EntradaIa): Promise<ParecerIa & { modelo: string; decisivos: string[] }> {
+  const r = await fetch(API, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': chave(), 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({
+      model: MODELO,
+      max_tokens: 2000,
+      system: SISTEMA,
+      tools: [FERRAMENTA],
+      tool_choice: { type: 'tool', name: FERRAMENTA.name },
+      messages: [{ role: 'user', content: montarMensagem(e) }],
+    }),
+    signal: AbortSignal.timeout(90_000),
+    cache: 'no-store',
+  });
+  const corpo = (await r.json().catch(() => null)) as { content?: { type: string; input?: Record<string, unknown> }[]; error?: { message?: string }; model?: string } | null;
+  if (!r.ok) throw new Error(`IA respondeu ${r.status}: ${corpo?.error?.message ?? ''}`.trim());
+  const ent = corpo?.content?.find((c) => c.type === 'tool_use')?.input;
+  if (!ent) throw new Error('A IA não devolveu o parecer.');
+  const rec = ent.recomendacao === 'aprovar' || ent.recomendacao === 'recusar' ? ent.recomendacao : 'analista';
+  const decisivos = Array.isArray(ent.fatores_decisivos) ? ent.fatores_decisivos.map(String).slice(0, 5) : [];
+  const parecer = String(ent.parecer ?? '').trim();
+  return {
+    recomendacao: rec,
+    limite: Math.max(0, Number(ent.limite_sugerido) || 0),
+    condicao: String(ent.condicao_sugerida ?? '').slice(0, 80),
+    confianca: Math.max(0, Math.min(1, Number(ent.confianca) || 0)),
+    parecer: decisivos.length ? `${parecer}\n\nPesou: ${decisivos.join(' · ')}` : parecer,
+    decisivos,
+    atividade: LISTA_ATIVIDADES.includes(String(ent.atividade_sig)) ? String(ent.atividade_sig) : '',
+    modelo: corpo?.model ?? MODELO,
+  };
+}
+
+/** Parecer sem IA: resume as regras. Confiança baixa de propósito (nunca aprova sozinho assim). */
+export function parecerSemIa(e: EntradaIa, motivo: string): ParecerIa & { modelo: string } {
+  const acionadas = e.regras.filter((r) => r.resultado === 'acionada');
+  const linhas = [
+    `Parecer gerado só pelas regras (${motivo}).`,
+    acionadas.length ? `Regras acionadas: ${acionadas.map((r) => r.nome).join('; ')}.` : 'Nenhuma regra acionada.',
+    ...e.consultas.filter((c) => !c.ok).map((c) => `${NOME_FONTE[c.fonte]}: ${c.configurada ? c.erro : 'não configurada'}.`),
+  ];
+  return { recomendacao: 'analista', limite: e.limiteSolicitado, condicao: '', confianca: 0.3, parecer: linhas.join('\n'), atividade: '', modelo: 'regras' };
+}
