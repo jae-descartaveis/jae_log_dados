@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { GrupoPorRaiz } from './tipos';
 import { codigosDoEndereco, montarPlano, normal, txt, type EnderecoSig, type ItemPlano } from './planoSig';
 
 /**
@@ -97,4 +98,17 @@ export async function planoDaSolicitacao(sb: SupabaseClient, filtro: { id: strin
     conferir: { cidade: end.cidadeCodigo ? txt(s.cidade).replace(/\/.*/, '') : '', bairro: end.bairroCodigo ? txt(s.bairro) : '' },
     fonteEndereco: end.fonte,
   };
+}
+
+/** Clientes do SIG com a mesma raiz de CNPJ (matriz e filiais) que estão num grupo (cli_sig_grupos, migração 0070). */
+
+export async function grupoPorRaiz(sb: SupabaseClient, doc: string): Promise<GrupoPorRaiz | null> {
+  const d = doc.replace(/\D/g, '');
+  if (d.length !== 14) return null;
+  const { data, error } = await sb.from('cli_sig_grupos').select('cliente, grupo').eq('raiz', d.slice(0, 8)).limit(50);
+  if (error || !data?.length) return null;
+  const conta = new Map<number, number>();
+  for (const x of data) conta.set(x.grupo, (conta.get(x.grupo) ?? 0) + 1);
+  const grupo = [...conta.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  return { grupo, clientes: data.slice(0, 5) };
 }

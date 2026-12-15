@@ -167,7 +167,7 @@ export function montarPlano(s: Linha, parecer: string, end: CodigosEndereco): { 
     // Aba Vendas: tipo de saída padrão sempre 512; caixa da tabela de preços marcada; tarifa 1,90 só no modo FAT.
     { campo: 'tabela_precos', valor: FIXOS_SIG.tabelaPrecos },
     { campo: 'caixa_tabela_precos', valor: 'marcada' },
-    { campo: 'grupo_clientes', valor: FIXOS_SIG.grupoClientes },
+    { campo: 'grupo_clientes', valor: txt(fi.grupo_clientes) || FIXOS_SIG.grupoClientes },
     { campo: 'conta_faturamento', valor: CONTA_FATURAMENTO },
     { campo: 'tipo_saida', valor: TIPO_SAIDA_PADRAO },
     { campo: 'tarifa_bancaria', valor: modo === TARIFA_FATURADO.modo ? TARIFA_FATURADO.valor : '' },

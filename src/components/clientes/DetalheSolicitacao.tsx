@@ -48,6 +48,7 @@ import {
   type DocumentoAdicional,
   type EstadoDocumento,
   type EventoHistorico,
+  type GrupoPorRaiz,
   type Perfil,
   type Solicitacao,
 } from '@/lib/clientes/tipos';
@@ -94,6 +95,7 @@ export function DetalheSolicitacao({
   aviso,
   sig,
   vendedores = [],
+  grupoRaiz = null,
   podeArquivo = false,
 }: {
   sol: Solicitacao;
@@ -111,6 +113,8 @@ export function DetalheSolicitacao({
   sig: { existente: ClienteSig | null; erro: string } | null;
   /** Vendedores do SIG para a aprovação (vazio: o código é digitado). */
   vendedores?: VendedorSig[];
+  /** Clientes do SIG com a mesma raiz de CNPJ num grupo (0070), para a aprovação. */
+  grupoRaiz?: GrupoPorRaiz | null;
   /** Cadastro ou administrador do portal (0062): abre documento de concluída e guarda/libera o descarte. */
   podeArquivo?: boolean;
 }) {
@@ -177,7 +181,7 @@ export function DetalheSolicitacao({
       <div className={s.colunas}>
         <div className={s.pilha}>
           {sol.etapa === 'aprovada' && sig && !vend && <SituacaoSig sig={sig} />}
-          <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} codigoSugerido={sig?.existente?.codigo ?? ''} vendedores={vendedores} />
+          <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} codigoSugerido={sig?.existente?.codigo ?? ''} vendedores={vendedores} grupoRaiz={grupoRaiz} />
           {cad && sol.etapa === 'aprovada' && <RoboSig id={sol.id} />}
           {cad && sol.etapa !== 'recusada' && <FichaSig sol={sol} />}
           <Documentos sol={sol} cad={cad} vend={vend} aberta={aberta} podeAbrir={!vend && (podeArquivo || !concluida(sol.etapa))} nomes={nomes} adicionais={adicionais} estados={estados} arquivos={arquivos} />
@@ -239,6 +243,7 @@ function Acoes({
   naoConferidos,
   codigoSugerido,
   vendedores,
+  grupoRaiz,
 }: {
   sol: Solicitacao;
   cad: boolean;
@@ -248,6 +253,7 @@ function Acoes({
   naoConferidos: number;
   codigoSugerido: string;
   vendedores: VendedorSig[];
+  grupoRaiz: GrupoPorRaiz | null;
 }) {
   const { rodar, ocupado } = useAcao(sol.id);
   const [form, setForm] = useState<Form>(null);
@@ -323,6 +329,7 @@ function Acoes({
           naoConferidos={naoConferidos}
           codigoSugerido={codigoSugerido}
           vendedores={vendedores}
+          grupoRaiz={grupoRaiz}
           ocupado={ocupado}
           erro={erro}
           setErro={setErro}
@@ -348,6 +355,7 @@ function FormAcao({
   naoConferidos,
   codigoSugerido,
   vendedores,
+  grupoRaiz,
   ocupado,
   erro,
   setErro,
@@ -359,6 +367,7 @@ function FormAcao({
   naoConferidos: number;
   codigoSugerido: string;
   vendedores: VendedorSig[];
+  grupoRaiz: GrupoPorRaiz | null;
   ocupado: boolean;
   erro: string;
   setErro: (e: string) => void;
@@ -387,7 +396,9 @@ function FormAcao({
         cst: v('cst'),
         isento_pis_cofins: v('isento_pis_cofins'),
         vencimento_limite: v('vencimento_limite'),
+        grupo_clientes: v('grupo_clientes').trim(),
       };
+      if (ficha.grupo_clientes && !/^[1-9]\d{0,4}$/.test(ficha.grupo_clientes)) return setErro('Grupo de clientes: informe o código do SIG (2 = VAGO, sem grupo).');
       return executar({ tipo: 'aprovar', limite, condicao: v('condicao'), parecer: v('parecer'), modo: v('modo'), prazo: v('prazo'), vendedor, ficha });
     }
     if (form === 'cadastrado') return executar({ tipo: 'cadastrado', codigoSig: v('codigo') });
@@ -473,6 +484,12 @@ function FormAcao({
             </label>
           </div>
           <strong className={s.sub}>Cadastro do SIG</strong>
+          {grupoRaiz && (
+            <div className={s.aviso}>
+              Este CNPJ é da mesma empresa (raiz {sol.doc.replace(/\D/g, '').slice(0, 8)}) de cliente(s) do SIG que estão num grupo:{' '}
+              {grupoRaiz.clientes.map((x) => `código ${x.cliente} no grupo ${x.grupo}`).join('; ')}. O grupo {grupoRaiz.grupo} já veio sugerido abaixo; confira no SIG.
+            </div>
+          )}
           <div className={s.grade2}>
             <label className={s.campo}>
               <span>
@@ -512,6 +529,18 @@ function FormAcao({
                   <option key={o}>{o}</option>
                 ))}
               </select>
+            </label>
+            <label className={s.campo}>
+              <span>
+                Grupo de clientes <span className={s.opc}>(aba Vendas; 2 = VAGO, sem grupo)</span>
+              </span>
+              <input
+                name="grupo_clientes"
+                inputMode="numeric"
+                maxLength={5}
+                className="mono"
+                defaultValue={fichaAtual.grupo_clientes ?? String(grupoRaiz?.grupo ?? FIXOS_SIG.grupoClientes)}
+              />
             </label>
             <label className={s.campo}>
               Isento PIS/COFINS
@@ -738,7 +767,7 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
       titulo: 'Aba Vendas',
       campos: [
         ['Tabela de preços', FIXOS_SIG.tabelaPrecos],
-        ['Grupo de clientes', FIXOS_SIG.grupoClientes],
+        ['Grupo de clientes', fi.grupo_clientes ?? FIXOS_SIG.grupoClientes],
         ['Conta/Faturamento', 'Conta padrão (a do cliente modelo)'],
         ['Tipo de saída padrão', TIPO_SAIDA_PADRAO],
         ['Tarifa bancária', sol.sigModoCobranca === TARIFA_FATURADO.modo ? TARIFA_FATURADO.valor : ''],

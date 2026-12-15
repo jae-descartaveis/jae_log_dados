@@ -1,4 +1,4 @@
-// Testes do banco do Cadastro de Clientes (migrações 0054, 0058 a 0065, 0068 e 0069) num Postgres em memória (PGlite), sem tocar no Supabase.
+// Testes do banco do Cadastro de Clientes (migrações 0054, 0058 a 0065, 0068 a 0070) num Postgres em memória (PGlite), sem tocar no Supabase.
 // Imita só o necessário: papéis anon/authenticated, auth.users, auth.uid(), a tabela perfis do portal e o esquema storage.
 //
 //   npm install --no-save @electric-sql/pglite
@@ -52,7 +52,8 @@ await db.exec(migracao('0064_clientes_excluir.sql'));
 await db.exec(migracao('0065_clientes_guarda_180.sql'));
 await db.exec(migracao('0068_clientes_campos_obrigatorios.sql'));
 await db.exec(migracao('0069_clientes_ficha_sig.sql'));
-const FICHA = JSON.stringify({ atividade: 'revendas', grau_risco: 'a', tipo_contribuinte: 'Todos/CONTRB', cst: '0 - Contribuinte do Imposto', isento_pis_cofins: 'Não', vencimento_limite: '2052-05-23' });
+await db.exec(migracao('0070_clientes_grupo_sig.sql'));
+const FICHA = JSON.stringify({ atividade: 'revendas', grau_risco: 'a', tipo_contribuinte: 'Todos/CONTRB', cst: '0 - Contribuinte do Imposto', isento_pis_cofins: 'Não', vencimento_limite: '2052-05-23', grupo_clientes: '177' });
 
 const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
 const CARLA = '00000000-0000-4000-8000-00000000000c', DIR = '00000000-0000-4000-8000-00000000000d';
@@ -204,12 +205,16 @@ igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', '', 'BOLETO', '021', 242
 igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', 'Serasa ok.', 'blt', '021', 242)).ok, false, 'aprovar exige a atividade (0069)');
 igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', '', 'BLT', '021', 242, JSON.stringify({ atividade: 'REVENDAS', grau_risco: 'Z' }))).ok, false, 'grau de risco fora da lista barra');
 igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', '', 'BLT', '021', 242, JSON.stringify({ atividade: 'REVENDAS', vencimento_limite: '2052-02-31' }))).ok, false, 'vencimento inexistente barra');
+igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', '', 'BLT', '021', 242, JSON.stringify({ atividade: 'REVENDAS', grupo_clientes: 'abc' }))).ok, false, 'grupo de clientes é código (0070)');
+igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', '', 'BLT', '021', 242, JSON.stringify({ atividade: 'REVENDAS', grupo_clientes: '0' }))).ok, false, 'grupo 0 barra (0070)');
 igual((await rpc(CARLA, 'aprovar', S1, 3000, '21 dias', 'Serasa ok.', 'blt', '021', 242, FICHA)).ok, true, 'aprovar');
 s = await sol(ANA, S1);
 igual(s.etapa, 'aprovada', 'etapa aprovada');
 igual(Number(s.limite_aprovado), 3000, 'vendedor vê o limite aprovado');
 igual(s.sig_modo_cobranca + '|' + s.sig_prazo_pagamento + '|' + s.sig_vendedor, 'BLT|021|242', 'campos do SIG gravados (modo em maiúsculas)');
 igual(s.sig_ficha.atividade + '|' + s.sig_ficha.grau_risco + '|' + s.sig_ficha.vencimento_limite, 'REVENDAS|A|2052-05-23', 'ficha do SIG gravada (0069)');
+igual(s.sig_ficha.grupo_clientes, '177', 'grupo de clientes gravado (0070)');
+igual((await como(CARLA, 'select count(*) from cli_sig_grupos')).ok, false, 'navegador não lê os grupos do SIG (0070)');
 igual((await admin(`select detalhe from cli_historico where solicitacao_id = $1 and evento = 'Aprovada'`, [S1]))[0]?.detalhe.includes('cobrança BLT, prazo 021, vendedor 242'), true, 'histórico mostra os campos do SIG');
 igual(await conta(ANA, 'cli_pareceres'), 0, 'vendedor não vê o parecer interno');
 igual(await conta(CARLA, 'cli_pareceres'), 1, 'cadastro vê o parecer');

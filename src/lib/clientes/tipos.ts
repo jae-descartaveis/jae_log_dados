@@ -232,4 +232,14 @@ export interface FichaSig {
   isento_pis_cofins?: string;
   /** aaaa-mm-dd */
   vencimento_limite?: string;
+  /** Grupo de Clientes do SIG (aba Vendas); 2 = VAGO. Desde 0070. */
+  grupo_clientes?: string;
+}
+
+/** Clientes do SIG com a mesma raiz de CNPJ que estão num grupo (0070): sinal para a aprovação. */
+export interface GrupoPorRaiz {
+  /** Grupo mais comum entre eles (sugestão). */
+  grupo: number;
+  /** Códigos no SIG e grupo de cada um (até 5). */
+  clientes: { cliente: number; grupo: number }[];
 }

@@ -4,8 +4,9 @@ import { Topo } from '@/components/comum/Topo';
 import { conferirNoSig } from '@/lib/clientes/baixaSig';
 import { carregarBase, carregarDetalhe } from '@/lib/clientes/banco';
 import { vendedoresSig } from '@/lib/clientes/consultas';
+import { grupoPorRaiz } from '@/lib/clientes/roboSig';
 import { codigo, perfilDe } from '@/lib/clientes/tipos';
-import { usuarioArquivoClientes, usuarioClientes } from '@/lib/supabase/servidor';
+import { supabaseAdmin, usuarioArquivoClientes, usuarioClientes } from '@/lib/supabase/servidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +35,11 @@ export default async function PaginaSolicitacao({
   const sol = d.solicitacao;
   // Quem aprova escolhe o vendedor do SIG: a lista vem do SIG (se não responder, o código é digitado).
   const aprovavel = ['recebida', 'em_analise', 'aguardando_documentos'].includes(sol.etapa);
-  const vendedores = aprovavel && perfilDe(usuario.papel) === 'cadastro' ? await vendedoresSig() : [];
+  const aprova = aprovavel && perfilDe(usuario.papel) === 'cadastro';
+  // Mesma raiz de CNPJ num grupo do SIG (0070): a aprovação sinaliza e sugere o grupo.
+  const [vendedores, grupoRaiz] = aprova
+    ? await Promise.all([vendedoresSig(), grupoPorRaiz(supabaseAdmin(), sol.doc).catch(() => null)])
+    : [[], null];
   const falhou = Number(q.falhou) || 0;
   const aviso = falhou
     ? { tipo: 'erro' as const, texto: `Solicitação ${codigo(sol.numero)} criada, mas ${falhou} arquivo(s) não foram enviados. Anexe de novo em Documentos. ${(q.erro ?? '').slice(0, 300)}` }
@@ -57,6 +62,7 @@ export default async function PaginaSolicitacao({
         aviso={aviso}
         sig={sig && !sig.marcada ? { existente: sig.existente, erro: sig.erro } : null}
         vendedores={vendedores}
+        grupoRaiz={grupoRaiz}
         podeArquivo={podeArquivo}
       />
     </>

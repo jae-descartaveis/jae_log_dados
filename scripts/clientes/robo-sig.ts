@@ -4,6 +4,8 @@
  *
  *   npm run robo-sig -- --atualizar-enderecos   recarrega cli_sig_enderecos com os endereços dos clientes do SIG
  *                                               (bairro e cidade por CEP; ~2 minutos; rodar uma vez por mês)
+ *   npm run robo-sig -- --atualizar-grupos      recarrega cli_sig_grupos: raiz de CNPJ e grupo dos clientes do SIG que estão
+ *                                               num grupo (Grupo de Clientes diferente de 2 = VAGO); rodar junto com o de cima
  *   npm run robo-sig -- CAD-0012 --ensaio       mostra o plano que o portal entregaria (qualquer etapa)
  *   npm run robo-sig -- CAD-0012                preenche o SIG deste computador (SIG em Clientes 1/11, Inserir clicado)
  *
@@ -53,15 +55,46 @@ async function atualizarEnderecos(sb: SupabaseClient) {
   console.log(`[${agora()}] Tabela atualizada: ${lidos} endereço(s) de clientes em ${linhas.length} grupo(s).`);
 }
 
+/** Raiz de CNPJ (8 números) + grupo dos clientes do SIG (empresa 1) que estão num grupo; substitui a tabela (0070). */
+async function atualizarGrupos(sb: SupabaseClient) {
+  console.log(`[${agora()}] Lendo os grupos dos clientes no SIG...`);
+  const sig = await sessaoSig();
+  const linhas = new Map<string, { raiz: string; cliente: number; grupo: number }>();
+  let lidos = 0;
+  for (let pagina = 1; pagina < 500; pagina++) {
+    const { linhas: ls, brutas } = await sig.pagina('clientes_buscar', { qtde: '1000', pagina: String(pagina) });
+    for (const l of ls) {
+      if (Number(l.EMP_COD) !== 1) continue;
+      lidos++;
+      const doc = String(l.CLI_CGCCPF ?? '').replace(/\D/g, '');
+      const grupo = Number(l.GRUPO_CLI);
+      const cliente = Number(l.CLI_COD);
+      if (doc.length !== 14 || !grupo || grupo === 2 || !cliente) continue;
+      linhas.set(`${doc.slice(0, 8)}|${cliente}`, { raiz: doc.slice(0, 8), cliente, grupo });
+    }
+    if (brutas < 1000) break;
+  }
+  if (lidos < 1000) throw new Error(`Só ${lidos} cliente(s) lidos do SIG; tabela mantida como estava.`);
+  const lista = [...linhas.values()];
+  const { error: e1 } = await sb.from('cli_sig_grupos').delete().neq('raiz', '');
+  if (e1) throw new Error(`Banco: ${e1.message}`);
+  for (let i = 0; i < lista.length; i += 1000) {
+    const { error } = await sb.from('cli_sig_grupos').insert(lista.slice(i, i + 1000));
+    if (error) throw new Error(`Banco: ${error.message}`);
+  }
+  console.log(`[${agora()}] Tabela atualizada: ${lidos} cliente(s) lidos; ${lista.length} com CNPJ em algum grupo.`);
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
   if (args.includes('--atualizar-enderecos')) await atualizarEnderecos(sb);
+  if (args.includes('--atualizar-grupos')) await atualizarGrupos(sb);
 
   const alvo = args.find((a) => !a.startsWith('--')) ?? '';
   const numero = Number(alvo.replace(/\D/g, ''));
   if (!numero) {
-    if (!args.includes('--atualizar-enderecos')) throw new Error('Informe o número da solicitação. Ex.: npm run robo-sig -- CAD-0012 --ensaio');
+    if (!args.includes('--atualizar-enderecos') && !args.includes('--atualizar-grupos')) throw new Error('Informe o número da solicitação. Ex.: npm run robo-sig -- CAD-0012 --ensaio');
     return;
   }
   const ensaio = args.includes('--ensaio');
