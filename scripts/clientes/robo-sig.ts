@@ -72,6 +72,8 @@ async function atualizarGrupos(sb: SupabaseClient) {
       if (doc.length !== 14 || !grupo || grupo === 2 || !cliente) continue;
       linhas.set(`${doc.slice(0, 8)}|${cliente}`, { raiz: doc.slice(0, 8), cliente, grupo });
     }
+    // A rota devolve cada cliente uma vez por empresa (6x): leva uns 5 minutos. Mostra o andamento.
+    if (pagina % 10 === 0) console.log(`  página ${pagina}: ${lidos} cliente(s) da empresa 1, ${linhas.size} em grupo...`);
     if (brutas < 1000) break;
   }
   if (lidos < 1000) throw new Error(`Só ${lidos} cliente(s) lidos do SIG; tabela mantida como estava.`);
