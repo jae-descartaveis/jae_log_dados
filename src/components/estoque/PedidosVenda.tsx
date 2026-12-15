@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Renew } from '@carbon/icons-react';
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Renew } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { textoPausa, useAtualizacaoAtiva } from '@/components/agendamento/SincronizacaoWms';
@@ -167,26 +167,28 @@ export function PedidosVenda({ hoje, diaInicial }: { hoje: string; diaInicial: s
       {erro && <div className={p.erro}>{erro}</div>}
       {dados?.aviso && <p className={p.dica}>{dados.aviso}</p>}
 
-      <div className={m.indicadores}>
-        <Indicador rotulo="Pedidos" valor={fmtQtd(ind.pedidos)} ativo={!situacao && !papelaria} onClick={() => (setSituacao(''), setPapelaria(''))} />
-        <Indicador rotulo="Não iniciados" valor={fmtQtd(ind.naoIniciados)} tom="cinza" ativo={situacao === 'nao_iniciado'} onClick={() => filtro(situacao, 'nao_iniciado', setSituacao)} />
-        <Indicador rotulo="Em separação" valor={fmtQtd(ind.emSeparacao)} tom="amarelo" ativo={situacao === 'em_separacao'} onClick={() => filtro(situacao, 'em_separacao', setSituacao)} />
-        <Indicador rotulo="Separados" valor={fmtQtd(ind.separados)} tom="verde" ativo={situacao === 'separado'} onClick={() => filtro(situacao, 'separado', setSituacao)} />
-        <div className={m.indicador}>
+      {/* Linha 1 (maior): total e andamento. Linha 2: o caminho do pedido, ligado por setas. */}
+      <div className={v.indicadoresTopo}>
+        <Indicador rotulo="Pedidos" valor={fmtQtd(ind.pedidos)} grande ativo={!situacao && !papelaria} onClick={() => (setSituacao(''), setPapelaria(''))}>
+          <span className={v.detalhe}>{fmtQtd(ind.itens)} itens · clique para ver todos</span>
+        </Indicador>
+        <div className={`${m.indicador} ${v.grande}`}>
           <span className="rotulo">Andamento</span>
           <strong>{pct(ind.andamento)}</strong>
           <span className={m.barra} data-grossa>
             <span style={{ width: `${ind.andamento}%` }} />
           </span>
           <span className={v.detalhe}>
-            {fmtQtd(ind.itensSeparados)} de {fmtQtd(ind.itens)} itens
+            {fmtQtd(ind.itensSeparados)} de {fmtQtd(ind.itens)} itens separados
           </span>
         </div>
-        <div className={m.indicador}>
-          <span className="rotulo">Separadores ativos</span>
-          <strong>{fmtQtd(ind.separadoresAtivos)}</strong>
-          <span className={v.detalhe}>{fmtQtd(ind.itensUltimaHora)} itens na última hora</span>
-        </div>
+      </div>
+      <div className={v.fluxo}>
+        <Indicador rotulo="Não iniciados" valor={fmtQtd(ind.naoIniciados)} tom="cinza" ativo={situacao === 'nao_iniciado'} onClick={() => filtro(situacao, 'nao_iniciado', setSituacao)} />
+        <ArrowRight size={20} className={v.seta} aria-hidden />
+        <Indicador rotulo="Em separação" valor={fmtQtd(ind.emSeparacao)} tom="amarelo" ativo={situacao === 'em_separacao'} onClick={() => filtro(situacao, 'em_separacao', setSituacao)} />
+        <ArrowRight size={20} className={v.seta} aria-hidden />
+        <Indicador rotulo="Separados" valor={fmtQtd(ind.separados)} tom="verde" ativo={situacao === 'separado'} onClick={() => filtro(situacao, 'separado', setSituacao)} />
       </div>
       <div className={`${m.indicadores} ${v.indicadores4}`}>
         <Indicador rotulo="Só papelaria" valor={fmtQtd(ind.soPapelaria)} tom="pap" ativo={papelaria === 'so'} onClick={() => filtro(papelaria, 'so', setPapelaria)} />
@@ -308,7 +310,8 @@ export function PedidosVenda({ hoje, diaInicial }: { hoje: string; diaInicial: s
       <h2 className={v.tituloSecao}>
         Por conferente
         <span className={v.detalhe}>
-          {conferentes.length} {conferentes.length === 1 ? 'conferente' : 'conferentes'} · quem separou no WMS{carga ? ` · carga ${carga}` : ''} · clique para ver os pedidos
+          <strong>{fmtQtd(ind.separadoresAtivos)}</strong> {ind.separadoresAtivos === 1 ? 'ativo' : 'ativos'} agora (separaram nos últimos 30 min) ·{' '}
+          {fmtQtd(ind.itensUltimaHora)} itens na última hora · {conferentes.length} {conferentes.length === 1 ? 'conferente' : 'conferentes'} no dia{carga ? ` · carga ${carga}` : ''} · clique para ver os pedidos
         </span>
       </h2>
       <div className={e.tabelaCaixa}>
@@ -372,11 +375,28 @@ export function PedidosVenda({ hoje, diaInicial }: { hoje: string; diaInicial: s
   );
 }
 
-function Indicador({ rotulo, valor, ativo, tom, onClick }: { rotulo: string; valor: string; ativo: boolean; tom?: string; onClick: () => void }) {
+function Indicador({
+  rotulo,
+  valor,
+  ativo,
+  tom,
+  grande,
+  onClick,
+  children,
+}: {
+  rotulo: string;
+  valor: string;
+  ativo: boolean;
+  tom?: string;
+  grande?: boolean;
+  onClick: () => void;
+  children?: React.ReactNode;
+}) {
   return (
-    <button type="button" className={`${m.indicador} ${v.indicadorBotao}`} data-tom={tom} aria-pressed={ativo} onClick={onClick}>
+    <button type="button" className={`${m.indicador} ${v.indicadorBotao} ${grande ? v.grande : ''}`} data-tom={tom} aria-pressed={ativo} onClick={onClick}>
       <span className="rotulo">{rotulo}</span>
       <strong>{valor}</strong>
+      {children}
     </button>
   );
 }

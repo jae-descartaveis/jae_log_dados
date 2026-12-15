@@ -74,3 +74,29 @@
   font-size: 16px;
   font-weight: 600;
 }
+
+/* Indicadores (15/12/2026): linha 1 maior (pedidos e andamento); linha 2 o caminho não iniciados → em separação →
+   separados, ligado por setas discretas. */
+.indicadoresTopo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.grande {
+  padding: 12px 16px;
+}
+.grande strong {
+  font-size: 32px;
+  line-height: 1.1;
+}
+.fluxo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr) 28px minmax(0, 1fr);
+  align-items: center;
+  margin-bottom: 12px;
+}
+.seta {
+  justify-self: center;
+  color: var(--borda-forte);
+}
