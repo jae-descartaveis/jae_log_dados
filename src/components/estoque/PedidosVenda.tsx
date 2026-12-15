@@ -1,6 +1,6 @@
 'use client';
 
-import { Checkmark, ChevronDown, Download, ChevronLeft, ChevronRight, ChevronUp, Close, Renew, Settings } from '@carbon/icons-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Renew } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { textoPausa, useAtualizacaoAtiva } from '@/components/agendamento/SincronizacaoWms';
@@ -36,7 +36,7 @@ const pct = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits:
  * papelaria (grupo do produto no SIG, da coleta do Compras). Hoje e ontem se atualizam a cada minuto com a aba visível
  * e no horário. Os indicadores filtram a lista ao clicar.
  */
-export function PedidosVenda({ hoje, diaInicial, podeEditar }: { hoje: string; diaInicial: string; podeEditar: boolean }) {
+export function PedidosVenda({ hoje, diaInicial }: { hoje: string; diaInicial: string }) {
   const router = useRouter();
   const ativa = useAtualizacaoAtiva();
   const [dia, setDia] = useState(diaInicial);
@@ -49,7 +49,6 @@ export function PedidosVenda({ hoje, diaInicial, podeEditar }: { hoje: string; d
   const [papelaria, setPapelaria] = useState<PapelariaPv | 'pendente' | ''>('');
   const [aberto, setAberto] = useState<string | null>(null);
   const [conferente, setConferente] = useState('');
-  const [grupos, setGrupos] = useState(false);
   /** Versão que a tela já tem: o servidor responde sem os pedidos se nada mudou (consumo mínimo). */
   const versao = useRef<string | null>(null);
 
@@ -125,9 +124,6 @@ export function PedidosVenda({ hoje, diaInicial, podeEditar }: { hoje: string; d
           </p>
         </div>
         <div className={e.botoesCabecalho}>
-          <button className={p.botao} onClick={() => setGrupos(true)} title="Escolher quais grupos de produto do SIG contam como papelaria">
-            <Settings size={16} /> Definir papelaria
-          </button>
           <button className={p.botao} onClick={() => exportarCsv(lista, dia)} disabled={lista.length === 0} title="Baixa a lista como está filtrada">
             <Download size={16} /> CSV
           </button>
@@ -372,18 +368,6 @@ export function PedidosVenda({ hoje, diaInicial, podeEditar }: { hoje: string; d
         {dados && conferentes.length === 0 && <div className={e.vazio}>Nenhum item separado ainda.</div>}
       </div>
 
-      {grupos && (
-        <GruposPapelaria
-          atuais={dados?.gruposPapelaria ?? [125]}
-          podeEditar={podeEditar}
-          onFechar={() => setGrupos(false)}
-          onSalvou={() => {
-            setGrupos(false);
-            versao.current = null;
-            ler(dia);
-          }}
-        />
-      )}
     </main>
   );
 }
@@ -435,97 +419,6 @@ function ItensPedido({ pedido }: { pedido: PedidoTela }) {
         ))}
       </tbody>
     </table>
-  );
-}
-
-/** Grupos do SIG que contam como papelaria (cadastro da coleta do Compras). */
-function GruposPapelaria({ atuais, podeEditar, onFechar, onSalvou }: { atuais: number[]; podeEditar: boolean; onFechar: () => void; onSalvou: () => void }) {
-  const [lista, setLista] = useState<{ codigo: number; descricao: string; produtos: number }[] | null>(null);
-  const [marcados, setMarcados] = useState(() => new Set(atuais));
-  const [busca, setBusca] = useState('');
-  const [erro, setErro] = useState('');
-  const [salvando, setSalvando] = useState(false);
-
-  useEffect(() => {
-    fetch('/api/estoque/pedidos?grupos=1', { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((j: { grupos?: typeof lista; erro?: string }) => (j.grupos ? setLista(j.grupos) : setErro(j.erro ?? 'Erro ao ler os grupos.')))
-      .catch(() => setErro('Erro ao ler os grupos.'));
-  }, []);
-
-  const t = busca.trim().toUpperCase();
-  const visiveis = (lista ?? [])
-    .filter((g) => !t || g.descricao.toUpperCase().includes(t) || String(g.codigo) === t)
-    .sort((a, b) => Number(marcados.has(b.codigo)) - Number(marcados.has(a.codigo)) || a.codigo - b.codigo);
-
-  const salvar = async () => {
-    setErro('');
-    setSalvando(true);
-    try {
-      const r = await fetch('/api/estoque/pedidos', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gruposPapelaria: [...marcados] }) });
-      const j = (await r.json()) as { ok?: boolean; erro?: string };
-      if (!r.ok || !j.ok) throw new Error(j.erro ?? 'Erro ao salvar.');
-      onSalvou();
-    } catch (x) {
-      setErro(x instanceof Error ? x.message : 'Erro ao salvar.');
-      setSalvando(false);
-    }
-  };
-
-  return (
-    <div className={e.modalFundo} onMouseDown={(x) => x.target === x.currentTarget && !salvando && onFechar()}>
-      <div className={`${e.modal} ${e.modalLargo}`} role="dialog" aria-modal="true" aria-labelledby="titulo-grupos">
-        <h2 id="titulo-grupos">Definir papelaria</h2>
-        <p>
-          No SIG cada produto pertence a um grupo (o grupo vem do cadastro que a coleta do Compras traz). Aqui você marca quais grupos contam como
-          papelaria. É isso que decide as marcas <strong>Só papelaria</strong>, <strong>Contém papelaria</strong> e <strong>Sem papelaria</strong> de
-          cada pedido e os indicadores de papelaria da tela.
-        </p>
-        <p>
-          Hoje vale só o 125 PAPELARIA. Algumas marcas de papelaria (Pilot, BIC, Pimaco, Chamex, Compactor…) têm grupo próprio no SIG: marque-as se
-          também devem contar. Vale para todo mundo assim que salvar.
-          {podeEditar ? '' : ' Só o operador ou o administrador do Estoque altera.'}
-        </p>
-        <label>
-          <span className="rotulo">Buscar grupo</span>
-          <input value={busca} onChange={(x) => setBusca(x.target.value)} placeholder="Nome ou número do grupo" aria-label="Buscar grupo" autoFocus />
-        </label>
-        <div className={v.listaGrupos}>
-          {!lista && !erro && <p>Lendo os grupos…</p>}
-          {visiveis.map((g) => (
-            <label key={g.codigo} className={v.grupo}>
-              <input
-                type="checkbox"
-                checked={marcados.has(g.codigo)}
-                disabled={!podeEditar}
-                onChange={() =>
-                  setMarcados((atual) => {
-                    const n = new Set(atual);
-                    if (n.has(g.codigo)) n.delete(g.codigo);
-                    else n.add(g.codigo);
-                    return n;
-                  })
-                }
-              />
-              <span className={e.mono}>{g.codigo}</span>
-              <span>{g.descricao}</span>
-              <span className={v.detalhe}>{g.produtos} produtos</span>
-            </label>
-          ))}
-        </div>
-        {erro && <div className={p.erro}>{erro}</div>}
-        <div className={e.modalAcoes}>
-          <button type="button" className={p.botao} onClick={onFechar} disabled={salvando}>
-            <Close size={16} /> {podeEditar ? 'Cancelar' : 'Fechar'}
-          </button>
-          {podeEditar && (
-            <button type="button" className={p.botaoPrim} onClick={salvar} disabled={salvando || !marcados.size}>
-              <Checkmark size={16} /> {salvando ? 'Salvando…' : `Salvar (${marcados.size})`}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
   );
 }
 

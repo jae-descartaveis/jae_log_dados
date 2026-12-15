@@ -60,25 +60,6 @@
   border: 1px solid var(--borda);
 }
 
-.listaGrupos {
-  max-height: 50vh;
-  overflow: auto;
-  border: 1px solid var(--borda);
-}
-.grupo {
-  display: grid;
-  grid-template-columns: 18px 40px 1fr auto;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--borda);
-  font-size: 13px;
-}
-.grupo input {
-  width: 16px;
-  height: 16px;
-}
-
 /* Listagem maior (15/12/2026): a tela tem muitos indicadores em cima, então a lista ganha altura própria. */
 .listaMaior {
   min-height: 520px;

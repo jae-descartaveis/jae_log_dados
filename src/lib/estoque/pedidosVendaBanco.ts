@@ -78,26 +78,6 @@ export async function lerGruposPapelaria(sb: SupabaseClient): Promise<number[]> 
   return (data.grupos_papelaria as number[]) ?? [125];
 }
 
-export async function gravarGruposPapelaria(sb: SupabaseClient, grupos: number[], usuarioNome: string): Promise<void> {
-  const { error } = await sb
-    .from('est_pv_parametros')
-    .upsert({ id: 1, grupos_papelaria: grupos, atualizado_em: new Date().toISOString(), usuario_nome: usuarioNome });
-  if (error) throw new Error(/est_pv_parametros/.test(error.message) ? 'Falta rodar a migração 0072 (Pedido de venda) no banco.' : error.message);
-}
-
-/** Grupos do SIG com quantos produtos cada um tem (cp_grupos e cp_produtos do Compras), para escolher os de papelaria. */
-export async function listarGrupos(sb: SupabaseClient): Promise<{ codigo: number; descricao: string; produtos: number }[]> {
-  const [{ data: grupos, error: e1 }, { data: prods, error: e2 }] = await Promise.all([
-    sb.from('cp_grupos').select('codigo, descricao').order('codigo'),
-    sb.from('cp_produtos').select('grupo').limit(50_000),
-  ]);
-  if (e1) throw new Error(e1.message);
-  if (e2) throw new Error(e2.message);
-  const conta = new Map<number, number>();
-  for (const p of prods ?? []) conta.set(Number(p.grupo), (conta.get(Number(p.grupo)) ?? 0) + 1);
-  return (grupos ?? []).map((g) => ({ codigo: Number(g.codigo), descricao: txt(g.descricao), produtos: conta.get(Number(g.codigo)) ?? 0 })).filter((g) => g.produtos > 0);
-}
-
 /**
  * Pedidos do dia de emissão para a tela. Hoje e ontem: renova a cópia se passou de 55 s (ou se atualizar). Dia mais
  * antigo: só lê do WMS se não há cópia ou se atualizar. Se o WMS falha e existe cópia, devolve a cópia com um aviso.

@@ -15,7 +15,7 @@ export default async function PaginaPedidosVenda({ searchParams }: { searchParam
   return (
     <>
       <Topo usuario={usuario} ativo="estPedidos" sistema="estoque" />
-      <PedidosVenda hoje={hoje} diaInicial={dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) && dia <= hoje ? dia : hoje} podeEditar={usuario.papel !== 'leitor'} />
+      <PedidosVenda hoje={hoje} diaInicial={dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) && dia <= hoje ? dia : hoje} />
     </>
   );
 }
