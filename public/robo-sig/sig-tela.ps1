@@ -195,18 +195,42 @@ if (-not $janela) { Sair-ComErro 'Não achei a janela principal do SIG2000 (Clie
 $form = [SigTela]::Filho($janela, $mapa.formulario)
 if (-not $form) { Sair-ComErro 'A tela Cadastro de Clientes (1/11) não está aberta no SIG.' }
 
-$controles = [SigTela]::Controles($form)
 $tolerancia = 8
 
-# Campo do mapa → controle de digitação (classe com "Inner") na posição relativa, com tolerância.
+# O SIG (Delphi) só cria as janelas dos campos de uma aba quando ela é aberta pela primeira vez: num cadastro novo, a
+# lista de controles muda depois de cada troca de aba. Por isso a lista é relida (15/12/2026: a aba Observações "não
+# foi encontrada" no primeiro teste real, porque a lista era lida uma vez só, no começo).
+function Ler-Controles() {
+  $script:controles = [SigTela]::Controles($form)
+  $script:porHandle = @{}
+  foreach ($x in $script:controles) { $script:porHandle[$x.Handle] = $x }
+}
+Ler-Controles
+
+# Título (sem &) da aba do rodapé onde o controle está; '' = cabeçalho. Sobe pelos pais até a folha de aba; folha de
+# dentro de outra (ex.: Débitos, na Ficha Financeira) conta como a de fora.
+function Aba-Do($ctl) {
+  $t = @($mapa.abas.titulos); $p = $ctl.Pai; $achada = ''
+  for ($n = 0; $n -lt 30 -and $p; $n++) {
+    $x = $script:porHandle[$p]
+    if (-not $x) { break }
+    if ($x.Classe -eq 'TcxTabSheet') { $tit = [SigTela]::Texto($x.Handle) -replace '&', ''; if ($t -contains $tit) { $achada = $tit } }
+    $p = $x.Pai
+  }
+  return $achada
+}
+
+# Campo do mapa → controle de digitação (classe com "Inner") na posição relativa, com tolerância, DENTRO da aba do
+# mapa (campos de abas diferentes ficam quase no mesmo lugar: Tabela de Preços e Limite Crédito, a 4 px).
 function Achar-Campo($c) {
   $classe = $(if ($c.modo -eq 'caixa') { '^TcxDBCheckBox$' } else { 'Inner' })
-  $cands = $controles | Where-Object { $_.Classe -match $classe -and [math]::Abs($_.X - $c.x) -le $tolerancia -and [math]::Abs($_.Y - $c.y) -le $tolerancia }
-  $cands | Sort-Object { [math]::Abs($_.X - $c.x) + [math]::Abs($_.Y - $c.y) } | Select-Object -First 1
+  $aba = $(if ($null -eq $c.aba) { '' } else { [string]$mapa.abas.titulos[[int]$c.aba] })
+  $cands = $script:controles | Where-Object { $_.Classe -match $classe -and [math]::Abs($_.X - $c.x) -le $tolerancia -and [math]::Abs($_.Y - $c.y) -le $tolerancia }
+  $cands | Where-Object { (Aba-Do $_) -eq $aba } | Sort-Object { [math]::Abs($_.X - $c.x) + [math]::Abs($_.Y - $c.y) } | Select-Object -First 1
 }
 
 if ($Modo -eq 'listar') {
-  $controles | ForEach-Object {
+  $script:controles | ForEach-Object {
     [ordered]@{ handle = $_.Handle; pai = $_.Pai; classe = $_.Classe; x = $_.X; y = $_.Y; largura = $_.L; altura = $_.A; visivel = $_.Visivel; valor = $(if ($_.Classe -match 'Inner|TcxTabSheet|TcxButton') { [SigTela]::Texto($_.Handle) } else { '' }) }
   } | ConvertTo-Json -Depth 3
   exit 0
@@ -226,20 +250,26 @@ if ($Modo -eq 'inspecionar') {
 # Abre a aba do rodapé pelo título (mapa: abas.titulos, na ordem da barra). A barra rola e pode estar coberta pelo
 # painel Navegador, então: clica num título descoberto, vê qual aba abriu (a janela da aba fica visível), calcula onde
 # está o título certo (todos têm a mesma largura) e clica nele; fora da barra, rola com as setinhas da própria barra.
+function Folha-Da([string]$titulo) {
+  $script:controles | Where-Object { $_.Classe -eq 'TcxTabSheet' -and ([SigTela]::Texto($_.Handle) -replace '&', '') -eq $titulo } | Select-Object -First 1
+}
+function Aba-EstaAberta([string]$titulo) {
+  Ler-Controles
+  $f = Folha-Da $titulo
+  return [bool]($f -and [SigTela]::Visivel($f.Handle))
+}
 function Aba-Aberta() {
   $t = @($mapa.abas.titulos)
   for ($k = 0; $k -lt $t.Count; $k++) {
-    $f = $controles | Where-Object { $_.Classe -eq 'TcxTabSheet' -and ([SigTela]::Texto($_.Handle) -replace '&', '') -eq $t[$k] } | Select-Object -First 1
+    $f = $script:controles | Where-Object { $_.Classe -eq 'TcxTabSheet' -and ([SigTela]::Texto($_.Handle) -replace '&', '') -eq $t[$k] } | Select-Object -First 1
     if ($f -and [SigTela]::Visivel($f.Handle)) { return $k }
   }
   return -1
 }
 function Abrir-Aba([int]$indice) {
   $titulo = [string]$mapa.abas.titulos[$indice]
-  $folha = $controles | Where-Object { $_.Classe -eq 'TcxTabSheet' -and ([SigTela]::Texto($_.Handle) -replace '&', '') -eq $titulo } | Select-Object -First 1
-  if (-not $folha) { Sair-ComErro "Aba '$titulo' não existe nesta versão do SIG." }
-  if ([SigTela]::Visivel($folha.Handle)) { return }
-  $pg = $controles | Where-Object { $_.Classe -eq 'TcxPageControl' } | Sort-Object Y | Select-Object -First 1
+  if (Aba-EstaAberta $titulo) { return }
+  $pg = $script:controles | Where-Object { $_.Classe -eq 'TcxPageControl' } | Sort-Object Y | Select-Object -First 1
   $r = [SigTela]::Ret($pg.Handle)
   $y = $r.T + 10; $larg = [int]$mapa.abas.largura; $esq = $r.L + 4; $dir = $r.Rt - 40
   $livre = { param($x) $x -ge $esq -and $x -le $dir -and [SigTela]::NoPonto($x, $y) -eq $pg.Handle }
@@ -249,7 +279,7 @@ function Abrir-Aba([int]$indice) {
   if ($null -eq $x) { Sair-ComErro 'A barra de abas do SIG está coberta por outra janela.' }
   for ($tentativa = 0; $tentativa -lt 12; $tentativa++) {
     [SigTela]::Clicar($x, $y); Start-Sleep -Milliseconds 300
-    if ([SigTela]::Visivel($folha.Handle)) { return }
+    if (Aba-EstaAberta $titulo) { return }
     $v = Aba-Aberta
     if ($v -lt 0) { $x = $x - $larg; if (-not (& $livre $x)) { $x = $meio }; continue }  # aba que o SIG só cria ao abrir: anda uma
     $tx = $x + $larg * ($indice - $v)
@@ -258,7 +288,8 @@ function Abrir-Aba([int]$indice) {
     $seta = $(if ($indice -lt $v) { $r.Rt - 22 } else { $r.Rt - 9 })
     for ($n = 0; $n -lt [math]::Abs($indice - $v); $n++) { [SigTela]::Clicar($seta, $r.T + 6) }
   }
-  if (-not [SigTela]::Visivel($folha.Handle)) { Sair-ComErro "Não consegui abrir a aba '$titulo'." }
+  Start-Sleep -Milliseconds 300
+  if (-not (Aba-EstaAberta $titulo)) { Sair-ComErro "Não consegui abrir a aba '$titulo'." }
 }
 
 # Caixa de marcar do DevExpress não responde a BM_GETCHECK: lê pela imagem. Marcada = traço escuro dentro do quadrado.
@@ -376,6 +407,7 @@ foreach ($i in $itens) {
   if ($c.modo -eq 'so_leitura') { $resultado += [ordered]@{ campo = $i.campo; ok = $false; erro = 'campo só de leitura' }; continue }
   if ($null -ne $c.aba) { Abrir-Aba ([int]$c.aba) }
   $ctl = Achar-Campo $c
+  if (-not $ctl) { Start-Sleep -Milliseconds 500; Ler-Controles; $ctl = Achar-Campo $c }
   if (-not $ctl) { $resultado += [ordered]@{ campo = $i.campo; ok = $false; erro = 'campo não achado na tela' }; continue }
   if (-not [SigTela]::Visivel($ctl.Handle)) { $resultado += [ordered]@{ campo = $i.campo; ok = $false; erro = 'campo não ficou visível (aba?)' }; continue }
   if (-not [SigTela]::Habilitado($ctl.Handle)) { $resultado += [ordered]@{ campo = $i.campo; ok = $false; erro = 'campo bloqueado (o SIG está em modo de inclusão?)' }; continue }

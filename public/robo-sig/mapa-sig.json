@@ -1,5 +1,5 @@
 {
-  "_leia": "Mapa da tela Clientes 1/11 do SIG2000 (Clientes.exe, versao 26.06.03), levantado em 14/12/2026 lendo a janela (docs/clientes/ROBO_SIG.md). x/y = canto do campo de digitacao (classe 'Inner') relativo ao canto do formulario 'Cadastro de Clientes' (TfrmClientesClientes), em pixels; tolerancia de 8 px. 'aba' = indice da aba do rodape (null = cabecalho, sempre visivel). 'origem' = campo da solicitacao (cli_solicitacoes) ou regra do robo; null = o robo nao mexe. 'modo': texto (Ctrl+A e digita), mascara (so letras e numeros), data (ddmmaaaa), lista (digita o texto e confirma), so_leitura.",
+  "_leia": "Mapa da tela Clientes 1/11 do SIG2000 (Clientes.exe, versao 26.06.03), levantado em 14/12/2026 (Tarifa Bancária, Aceitar troca e Depositar Com. em 15/12) lendo a janela (docs/clientes/ROBO_SIG.md). x/y = canto do campo de digitacao (classe 'Inner') relativo ao canto do formulario 'Cadastro de Clientes' (TfrmClientesClientes), em pixels; tolerancia de 8 px. 'aba' = indice da aba do rodape (null = cabecalho, sempre visivel). 'origem' = campo da solicitacao (cli_solicitacoes) ou regra do robo; null = o robo nao mexe. 'modo': texto (Ctrl+A e digita), mascara (so letras e numeros), data (ddmmaaaa), lista (digita o texto e confirma), so_leitura. O campo e procurado so dentro da sua aba (o robo sobe pelos pais ate a folha de aba).",
   "versaoSig": "26.06.03",
   "processo": "Clientes.exe",
   "janelaPrincipal": "TfrmShellWindow",
@@ -85,7 +85,7 @@
       "x": 440,
       "y": 100,
       "modo": "lista",
-      "origem": null
+      "origem": "fixo:Normal"
     },
     {
       "campo": "doc",
@@ -112,7 +112,7 @@
       "x": 440,
       "y": 127,
       "modo": "lista",
-      "origem": null
+      "origem": "aprovacao:grau_risco"
     },
     {
       "campo": "codigo_contabil",
@@ -229,7 +229,7 @@
       "x": 119,
       "y": 291,
       "modo": "lista",
-      "origem": null
+      "origem": "fixo:Endereço Comercial"
     },
     {
       "campo": "cep",
@@ -319,7 +319,7 @@
       "x": 402,
       "y": 455,
       "modo": "texto",
-      "origem": null
+      "origem": "regra:roteiro"
     },
     {
       "campo": "pais",
@@ -328,7 +328,7 @@
       "x": 119,
       "y": 483,
       "modo": "lista",
-      "origem": null
+      "origem": "fixo:1058"
     },
     {
       "campo": "seq",
@@ -373,7 +373,7 @@
       "x": 501,
       "y": 330,
       "modo": "lista",
-      "origem": null
+      "origem": "fixo:Comercial"
     },
     {
       "campo": "fone1",
@@ -391,7 +391,7 @@
       "x": 501,
       "y": 369,
       "modo": "lista",
-      "origem": null
+      "origem": "fixo:WhatsApp"
     },
     {
       "campo": "fone2",
@@ -454,7 +454,7 @@
       "x": 155,
       "y": 466,
       "modo": "data",
-      "origem": null
+      "origem": "aprovacao:vencimento_limite"
     },
     {
       "campo": "modo_cobranca",
@@ -463,7 +463,7 @@
       "x": 155,
       "y": 492,
       "modo": "lista",
-      "origem": null
+      "origem": "sig_modo_cobranca"
     },
     {
       "campo": "prazo_pagamento",
@@ -472,7 +472,7 @@
       "x": 155,
       "y": 517,
       "modo": "lista",
-      "origem": null
+      "origem": "sig_prazo_pagamento"
     },
     {
       "campo": "flag_orcamento",
@@ -481,7 +481,7 @@
       "x": 155,
       "y": 543,
       "modo": "lista",
-      "origem": null
+      "origem": "fixo:Sem ou Com Orçamento"
     },
     {
       "campo": "tipo_contribuinte",
@@ -490,7 +490,7 @@
       "x": 401,
       "y": 364,
       "modo": "lista",
-      "origem": null
+      "origem": "aprovacao:tipo_contribuinte"
     },
     {
       "campo": "cst_cliente",
@@ -499,7 +499,7 @@
       "x": 401,
       "y": 386,
       "modo": "lista",
-      "origem": null
+      "origem": "aprovacao:cst"
     },
     {
       "campo": "banco",
@@ -544,7 +544,7 @@
       "x": 401,
       "y": 496,
       "modo": "texto",
-      "origem": null
+      "origem": "fixo:1"
     },
     {
       "campo": "fornecedor",
@@ -571,7 +571,7 @@
       "x": 340,
       "y": 335,
       "modo": "lista",
-      "origem": null
+      "origem": "aprovacao:atividade"
     },
     {
       "campo": "parametro2",
@@ -634,7 +634,7 @@
       "x": 277,
       "y": 519,
       "modo": "caixa",
-      "origem": null
+      "origem": "fixo:marcada"
     },
     {
       "campo": "tabela_precos",
@@ -643,7 +643,7 @@
       "x": 159,
       "y": 446,
       "modo": "lista",
-      "origem": null
+      "origem": "fixo:001"
     },
     {
       "campo": "caixa_tabela_precos",
@@ -688,7 +688,7 @@
       "x": 434,
       "y": 421,
       "modo": "lista",
-      "origem": null
+      "origem": "fixo:2"
     },
     {
       "campo": "conta_faturamento",
@@ -697,7 +697,7 @@
       "x": 434,
       "y": 446,
       "modo": "lista",
-      "origem": null
+      "origem": "fixo:conta padrão (planoSig.ts)"
     },
     {
       "campo": "tipo_saida",
@@ -715,7 +715,7 @@
       "x": 685,
       "y": 420,
       "modo": "lista",
-      "origem": null
+      "origem": "fixo:Sim"
     },
     {
       "campo": "isento_pis_cofins",
@@ -724,7 +724,34 @@
       "x": 685,
       "y": 465,
       "modo": "lista",
-      "origem": null
+      "origem": "aprovacao:isento_pis_cofins"
+    },
+    {
+      "campo": "tarifa_bancaria",
+      "rotulo": "Tarifa Bancária",
+      "aba": 7,
+      "x": 665,
+      "y": 397,
+      "modo": "texto",
+      "origem": "regra:FAT=1,90"
+    },
+    {
+      "campo": "aceitar_troca",
+      "rotulo": "Aceitar troca de produtos",
+      "aba": 7,
+      "x": 434,
+      "y": 520,
+      "modo": "lista",
+      "origem": "fixo:Não"
+    },
+    {
+      "campo": "depositar_comissao",
+      "rotulo": "Depositar Com. Comprador",
+      "aba": 7,
+      "x": 159,
+      "y": 545,
+      "modo": "lista",
+      "origem": "fixo:Não"
     }
   ],
   "_caixas": "modo \"caixa\": x,y do TcxDBCheckBox (o controle inteiro, sem Inner). O estado e lido pela imagem (marca escura dentro do quadrado); o robo so clica se estiver desmarcada e confere depois."

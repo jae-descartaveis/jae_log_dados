@@ -8,7 +8,22 @@ import { abrirArquivo, excluirSolicitacao, executarAcao, linkRoboSig, type TipoA
 import { CampoMoeda } from '@/components/comum/CampoMoeda';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
 import type { ClienteSig, VendedorSig } from '@/lib/clientes/consultas';
-import { MODOS_COBRANCA, PRAZOS_PAGAMENTO, TIPO_SAIDA_PADRAO, descricaoModo, descricaoPrazo, rotuloOpcao } from '@/lib/clientes/opcoesSig';
+import {
+  ATIVIDADES,
+  CSTS_CLIENTE,
+  FIXOS_SIG,
+  GRAUS_RISCO,
+  MODOS_COBRANCA,
+  PRAZOS_PAGAMENTO,
+  SIM_NAO,
+  TARIFA_FATURADO,
+  TIPOS_CONTRIBUINTE,
+  TIPO_SAIDA_PADRAO,
+  contribuintePorIE,
+  descricaoModo,
+  descricaoPrazo,
+  rotuloOpcao,
+} from '@/lib/clientes/opcoesSig';
 import { enviarArquivos } from '@/lib/clientes/enviarArquivos';
 import {
   EXTENSOES,
@@ -350,6 +365,9 @@ function FormAcao({
   cancelar: () => void;
   executar: (a: TipoAcao) => void;
 }) {
+  const fichaAtual = sol.sigFicha;
+  const sugestaoIE = contribuintePorIE(sol.inscricaoEstadual);
+
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -361,7 +379,16 @@ function FormAcao({
       if (!v('prazo')) return setErro('Escolha o prazo de pagamento do SIG.');
       const vendedor = Number(v('vendedor').trim().match(/^\d{1,5}/)?.[0] ?? '');
       if (!vendedor) return setErro('Informe o código do vendedor no SIG.');
-      return executar({ tipo: 'aprovar', limite, condicao: v('condicao'), parecer: v('parecer'), modo: v('modo'), prazo: v('prazo'), vendedor });
+      if (!v('atividade')) return setErro('Escolha a atividade do cliente (aba Parâmetros do SIG).');
+      const ficha = {
+        atividade: v('atividade'),
+        grau_risco: v('grau_risco'),
+        tipo_contribuinte: v('tipo_contribuinte'),
+        cst: v('cst'),
+        isento_pis_cofins: v('isento_pis_cofins'),
+        vencimento_limite: v('vencimento_limite'),
+      };
+      return executar({ tipo: 'aprovar', limite, condicao: v('condicao'), parecer: v('parecer'), modo: v('modo'), prazo: v('prazo'), vendedor, ficha });
     }
     if (form === 'cadastrado') return executar({ tipo: 'cadastrado', codigoSig: v('codigo') });
     if (form === 'pedir') {
@@ -439,6 +466,60 @@ function FormAcao({
                   </option>
                 ))}
               </datalist>
+            </label>
+            <label className={s.campo}>
+              Vencimento do limite
+              <input name="vencimento_limite" type="date" defaultValue={fichaAtual.vencimento_limite ?? FIXOS_SIG.vencimentoLimite} />
+            </label>
+          </div>
+          <strong className={s.sub}>Cadastro do SIG</strong>
+          <div className={s.grade2}>
+            <label className={s.campo}>
+              <span>
+                Atividade <span className={s.opc}>(aba Parâmetros{sol.ramo ? `; ramo informado: ${sol.ramo}` : ''})</span>
+              </span>
+              <select name="atividade" defaultValue={fichaAtual.atividade ?? ''}>
+                <option value="">Escolha</option>
+                {ATIVIDADES.map((o) => (
+                  <option key={o.codigo} value={o.descricao}>
+                    {o.descricao}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={s.campo}>
+              Grau de risco
+              <select name="grau_risco" defaultValue={fichaAtual.grau_risco ?? 'A'}>
+                {GRAUS_RISCO.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            </label>
+            <label className={s.campo}>
+              <span>
+                Tipo de contribuinte <span className={s.opc}>(sugerido pela inscrição estadual)</span>
+              </span>
+              <select name="tipo_contribuinte" defaultValue={fichaAtual.tipo_contribuinte ?? sugestaoIE.tipo}>
+                {TIPOS_CONTRIBUINTE.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            </label>
+            <label className={s.campo}>
+              CST do cliente
+              <select name="cst" defaultValue={fichaAtual.cst ?? sugestaoIE.cst}>
+                {CSTS_CLIENTE.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            </label>
+            <label className={s.campo}>
+              Isento PIS/COFINS
+              <select name="isento_pis_cofins" defaultValue={fichaAtual.isento_pis_cofins ?? 'Não'}>
+                {SIM_NAO.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
             </label>
           </div>
           <label className={s.campo}>
@@ -600,6 +681,7 @@ function SituacaoSig({ sig }: { sig: { existente: ClienteSig | null; erro: strin
 /** Campos na ordem da tela Clientes 1/11 do SIG2000 (cabeçalho, aba Endereços, aba Ficha Financeira). */
 function FichaSig({ sol }: { sol: Solicitacao }) {
   const pj = sol.tipo === 'PJ';
+  const fi = sol.sigFicha;
   const grupos: { titulo: string; campos: [string, string][] }[] = [
     {
       titulo: 'Cadastro',
@@ -608,6 +690,8 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
         ['Razão social', sol.razao],
         ['Nome fantasia', sol.fantasia],
         ['Pessoa', pj ? 'Jurídica' : 'Física'],
+        ['Status', FIXOS_SIG.status],
+        ['Grau de risco', fi.grau_risco ?? ''],
         [pj ? 'CNPJ' : 'CPF', fmtDoc(sol.doc)],
         ['Inscrição estadual', sol.inscricaoEstadual],
         ['Inscrição municipal', sol.inscricaoMunicipal],
@@ -619,6 +703,7 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
       titulo: 'Aba Endereços',
       campos: [
         ['CEP', fmtCep(sol.cep)],
+        ['Título do endereço', FIXOS_SIG.tituloEndereco],
         ['Logradouro', sol.logradouro],
         ['Número', sol.enderecoNumero],
         ['Complemento', sol.complemento],
@@ -636,13 +721,30 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
         ['Limite crédito', sol.limiteAprovado === null ? '' : sol.limiteAprovado.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })],
         ['Modo de cobrança', comDescricao(sol.sigModoCobranca, descricaoModo(sol.sigModoCobranca))],
         ['Prazo de pagamento', comDescricao(sol.sigPrazoPagamento, descricaoPrazo(sol.sigPrazoPagamento))],
+        ['Vencimento do limite', fi.vencimento_limite ? dataCurta(fi.vencimento_limite) : ''],
         ['Vendedor (código)', sol.sigVendedor === null ? '' : String(sol.sigVendedor)],
+        ['Flag de orçamento', FIXOS_SIG.flagOrcamento],
+        ['Tipo de contribuinte', fi.tipo_contribuinte ?? ''],
+        ['CST do cliente', fi.cst ?? ''],
+        ['Transportadora', FIXOS_SIG.transportadora],
         ['Condição aprovada', sol.condicaoAprovada],
       ],
     },
     {
+      titulo: 'Aba Parâmetros',
+      campos: [['Atividade', fi.atividade ?? '']],
+    },
+    {
       titulo: 'Aba Vendas',
-      campos: [['Tipo de saída padrão', TIPO_SAIDA_PADRAO]],
+      campos: [
+        ['Tabela de preços', FIXOS_SIG.tabelaPrecos],
+        ['Grupo de clientes', FIXOS_SIG.grupoClientes],
+        ['Conta/Faturamento', 'Conta padrão (a do cliente modelo)'],
+        ['Tipo de saída padrão', TIPO_SAIDA_PADRAO],
+        ['Tarifa bancária', sol.sigModoCobranca === TARIFA_FATURADO.modo ? TARIFA_FATURADO.valor : ''],
+        ['Pedido WEB', FIXOS_SIG.pedidoWeb],
+        ['Isento PIS/COFINS', fi.isento_pis_cofins ?? ''],
+      ],
     },
   ];
   return (

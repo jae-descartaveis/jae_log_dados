@@ -88,6 +88,8 @@ export interface Solicitacao {
   sigModoCobranca: string;
   sigPrazoPagamento: string;
   sigVendedor: number | null;
+  /** Demais escolhas da aprovação para o SIG (0069). */
+  sigFicha: FichaSig;
   motivoRecusa: string;
   decididaEm: string | null;
   decididaPor: string;
@@ -220,3 +222,14 @@ export function haQuanto(iso: string, agora = Date.now()) {
 }
 /** Em aberto e sem movimentação há `diasAlerta` dias ou mais. */
 export const parada = (s: Solicitacao, diasAlerta: number, agora = Date.now()) => emAberto(s.etapa) && diasDesde(s.atualizadaEm, agora) >= diasAlerta;
+
+/** Escolhas da aprovação para a tela do SIG além de cobrança, prazo e vendedor (migração 0069; textos das listas do SIG). */
+export interface FichaSig {
+  atividade?: string;
+  grau_risco?: string;
+  tipo_contribuinte?: string;
+  cst?: string;
+  isento_pis_cofins?: string;
+  /** aaaa-mm-dd */
+  vencimento_limite?: string;
+}

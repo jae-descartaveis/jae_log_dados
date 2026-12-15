@@ -1,4 +1,4 @@
-import { TIPO_SAIDA_PADRAO } from './opcoesSig';
+import { FIXOS_SIG, TARIFA_FATURADO, TIPO_SAIDA_PADRAO } from './opcoesSig';
 
 /**
  * Plano de preenchimento da tela Clientes 1/11 do SIG2000 (robô, docs/clientes/ROBO_SIG.md). Puro: usado pelo
@@ -96,16 +96,22 @@ export function codigosDoEndereco(tabela: EnderecoSig[], cep: string, bairro: st
 const dataSig = (d: string) => (/^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}${d.slice(5, 7)}${d.slice(0, 4)}` : '');
 /** 2000 → "2000,00". */
 const valorSig = (n: unknown) => (n === null || n === undefined || n === '' ? '' : Number(n).toFixed(2).replace('.', ','));
+/** Aba Vendas → Conta/Faturamento: a do cliente modelo (31077). Fica só no servidor (não vai para a página nem para public/). */
+const CONTA_FATURAMENTO = '0012568-7';
 const hojeSP = () => new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
 /**
- * Plano na ordem da tela: cabeçalho (Pessoa antes do CNPJ/CPF, que muda a máscara), aba Endereços, aba Ficha
- * Financeira, aba Vendas, aba Observações. Campo vazio fica de fora (o robô não apaga o que o SIG já sugere).
+ * Plano na ordem das abas: cabeçalho (Pessoa antes do CNPJ/CPF, que muda a máscara), Endereços, Ficha Financeira,
+ * Parâmetros, Observações, Vendas. Campo vazio fica de fora (o robô não apaga o que o SIG já sugere).
+ * Tudo o que o cliente modelo (31077) tem preenchido nessas abas entra (pedido de 15/12/2026): o que é igual para
+ * todo cliente vem de FIXOS_SIG; o que muda, da aprovação (sig_ficha, migração 0069).
  */
 export function montarPlano(s: Linha, parecer: string, end: CodigosEndereco): { plano: ItemPlano[]; pendentes: string[] } {
   const pj = s.tipo !== 'PF';
   const emailNfe = txt(s.email_nfe) || txt(s.email_cliente);
   const condicao = txt(s.condicao_aprovada);
+  const fi = (s.sig_ficha && typeof s.sig_ficha === 'object' ? s.sig_ficha : {}) as Record<string, string | undefined>;
+  const modo = txt(s.sig_modo_cobranca);
   // Aba Observações = o parecer escrito na aprovação (decisão de 14/12). Sem parecer, a linha de liberação no estilo
   // que o cadastro já usa no SIG ("06/1/2025- LIBERADO LIMITE DE R$ 2.000/28DD").
   const observacao = parecer.trim()
@@ -114,7 +120,9 @@ export function montarPlano(s: Linha, parecer: string, end: CodigosEndereco): { 
 
   const todos: ItemPlano[] = [
     { campo: 'pessoa', valor: pj ? 'Jurídica' : 'Física' },
+    { campo: 'status', valor: FIXOS_SIG.status },
     { campo: 'doc', valor: txt(s.doc) },
+    { campo: 'grau_risco', valor: txt(fi.grau_risco) },
     { campo: 'fundacao', valor: dataSig(txt(s.fundacao)) },
     { campo: 'razao', valor: txt(s.razao).toUpperCase() },
     { campo: 'fantasia', valor: txt(s.fantasia).toUpperCase() },
@@ -122,6 +130,8 @@ export function montarPlano(s: Linha, parecer: string, end: CodigosEndereco): { 
     { campo: 'inscricao_municipal', valor: txt(s.inscricao_municipal) },
     { campo: 'email', valor: txt(s.email_cliente) },
     { campo: 'email_nfe', valor: emailNfe },
+    // Aba Endereços.
+    { campo: 'titulo_endereco', valor: FIXOS_SIG.tituloEndereco },
     { campo: 'cep', valor: txt(s.cep) },
     { campo: 'logradouro', valor: txt(s.logradouro).toUpperCase() },
     { campo: 'numero', valor: txt(s.endereco_numero).toUpperCase() },
@@ -130,29 +140,52 @@ export function montarPlano(s: Linha, parecer: string, end: CodigosEndereco): { 
     // Cidade antes do bairro; o nome que o SIG mostra ao lado é conferido depois.
     { campo: 'cidade_codigo', valor: end.cidadeCodigo ? String(end.cidadeCodigo) : '' },
     { campo: 'bairro_codigo', valor: end.bairroCodigo ? String(end.bairroCodigo) : '' },
+    // Roteiro: o mais usado pelos clientes do SIG do mesmo CEP ou bairro.
+    { campo: 'roteiro', valor: end.roteiro },
+    { campo: 'pais', valor: FIXOS_SIG.pais },
     { campo: 'pessoa_contato', valor: txt(s.contato).toUpperCase() },
+    { campo: 'fone1_tipo', valor: FIXOS_SIG.fone1Tipo },
     { campo: 'fone1', valor: txt(s.telefone) },
+    { campo: 'fone2_tipo', valor: FIXOS_SIG.fone2Tipo },
     { campo: 'fone2', valor: txt(s.whatsapp) },
-    // Ficha Financeira: valores da aprovação (migração 0060); as caixas que o cadastro deixa marcadas, marcadas.
+    // Ficha Financeira: valores da aprovação (0060 e 0069); as caixas que o cadastro deixa marcadas, marcadas.
     { campo: 'limite_credito', valor: valorSig(s.limite_aprovado) },
     { campo: 'caixa_limite', valor: 'marcada' },
-    { campo: 'modo_cobranca', valor: txt(s.sig_modo_cobranca) },
+    { campo: 'vencimento_limite', valor: dataSig(txt(fi.vencimento_limite)) },
+    { campo: 'modo_cobranca', valor: modo },
     { campo: 'caixa_modo_cobranca', valor: 'marcada' },
     { campo: 'prazo_pagamento', valor: txt(s.sig_prazo_pagamento) },
+    { campo: 'caixa_prazo', valor: 'marcada' },
+    { campo: 'flag_orcamento', valor: FIXOS_SIG.flagOrcamento },
+    { campo: 'tipo_contribuinte', valor: txt(fi.tipo_contribuinte) },
+    { campo: 'cst_cliente', valor: txt(fi.cst) },
     { campo: 'vendedor', valor: s.sig_vendedor ? String(s.sig_vendedor) : '' },
-    // Aba Vendas: tipo de saída padrão sempre 512; caixa da tabela de preços marcada.
-    { campo: 'tipo_saida', valor: TIPO_SAIDA_PADRAO },
-    { campo: 'caixa_tabela_precos', valor: 'marcada' },
+    { campo: 'transportadora', valor: FIXOS_SIG.transportadora },
+    // Aba Parâmetros: atividade.
+    { campo: 'parametro1', valor: txt(fi.atividade) },
     { campo: 'observacoes', valor: observacao },
+    // Aba Vendas: tipo de saída padrão sempre 512; caixa da tabela de preços marcada; tarifa 1,90 só no modo FAT.
+    { campo: 'tabela_precos', valor: FIXOS_SIG.tabelaPrecos },
+    { campo: 'caixa_tabela_precos', valor: 'marcada' },
+    { campo: 'grupo_clientes', valor: FIXOS_SIG.grupoClientes },
+    { campo: 'conta_faturamento', valor: CONTA_FATURAMENTO },
+    { campo: 'tipo_saida', valor: TIPO_SAIDA_PADRAO },
+    { campo: 'tarifa_bancaria', valor: modo === TARIFA_FATURADO.modo ? TARIFA_FATURADO.valor : '' },
+    { campo: 'pedido_web', valor: FIXOS_SIG.pedidoWeb },
+    { campo: 'isento_pis_cofins', valor: txt(fi.isento_pis_cofins) },
+    { campo: 'aceitar_troca', valor: FIXOS_SIG.aceitarTroca },
+    { campo: 'depositar_comissao', valor: FIXOS_SIG.depositarComissao },
   ];
-  // O que ainda depende de definição do cadastro (docs/clientes/ROBO_SIG.md, "Campos").
+  // O que fica para a pessoa no SIG.
   const pendentes = [
     ...(end.cidadeCodigo ? [] : ['Cidade: pela lupa (código não achado no SIG)']),
     ...(end.bairroCodigo ? [] : ['Bairro: pela lupa (código não achado no SIG)']),
-    ...(txt(s.sig_modo_cobranca) ? [] : ['Modo de cobrança (aprovada antes da migração 0060)']),
+    ...(end.roteiro ? [] : ['Roteiro: pela lupa (sem vizinhos no SIG)']),
+    ...(modo ? [] : ['Modo de cobrança (aprovada antes da migração 0060)']),
     ...(txt(s.sig_prazo_pagamento) ? [] : ['Prazo de pagamento (aprovada antes da migração 0060)']),
     ...(s.sig_vendedor ? [] : ['Vendedor (código do SIG)']),
-    `Roteiro${end.roteiro ? ` (sugestão pelos vizinhos: ${end.roteiro})` : ''}, vencimento do limite, grau de risco, Parâmetros`,
+    ...(txt(fi.atividade) ? [] : ['Atividade, grau de risco, vencimento do limite, contribuinte, CST e isento PIS/COFINS (aprovada antes de 15/12/2026)']),
+    'Depois de salvar: conferir as abas Entrega e Vendedores (o SIG costuma criar a partir do endereço e do vendedor)',
   ];
   return { plano: todos.filter((i) => i.valor), pendentes };
 }

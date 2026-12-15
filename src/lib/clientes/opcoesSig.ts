@@ -284,6 +284,71 @@ export const TIPOS_CONTRIBUINTE = ['Todos/CONTRB', 'Pessoa Jurídica Ltda.', 'N�
 /** Ficha Financeira → CST do Cliente. */
 export const CSTS_CLIENTE = ['0 - Contribuinte do Imposto', '1 - Contribuinte do Imposto como Consumidor Final', '2 - Não Contribuinte do Imposto'];
 
+/** Aba Parâmetros → ATIVIDADE (lida da tela em 15/12/2026; o SIG mostra a descrição, que é o que o robô digita). */
+export const ATIVIDADES = lista(`
+13|BANCOS
+4|CLIENTES COORPORATIVOS
+8|CLINICAS E HOSPITAIS
+23|CLINICAS-LOJA
+20|CLUBES
+15|COLEGIOS/FACULD/CURSO/CRECHES
+28|COMERCIO ATACADISTA
+10|COMERCIO VAREJISTA
+6|CONCESSIONÁRIA
+18|CONDOMINIOS
+14|CONSERVADORA DE LIMPEZA
+19|CONSTRUTORAS
+1|COZINHAS INDUSTRIAIS
+2|GERAL
+27|HORTIFRUTI
+16|HOTEL/PENSAO/POUSADA/MOTEL
+21|IGREJAS
+17|INDUSTRIA
+7|LANCHONETES
+9|LOJAS DE RUA
+25|MERCADOS
+11|ORGAO PUBLICO
+5|OUTROS
+24|PADARIA/PANIFICADORA
+26|PESSOA FISICA
+12|POSTO DE GASOLINA
+3|RESTAURANTES/BARES
+22|REVENDAS
+`);
+/** Cabeçalho → Grau de Risco (lida em 15/12/2026). */
+export const GRAUS_RISCO = ['A', 'B', 'C', 'NIVEL'];
+/** Aba Vendas → Isento PIS/COFINS. */
+export const SIM_NAO = ['Não', 'Sim'];
+
+/**
+ * Valores que o robô põe em todo cadastro novo, iguais aos do cliente modelo (31077) que o cadastro enviou em
+ * 15/12/2026. Exceção de cliente (tabela de rede, outro grupo) o cadastro ajusta no SIG antes de salvar.
+ */
+export const FIXOS_SIG = {
+  status: 'Normal',
+  tituloEndereco: 'Endereço Comercial',
+  pais: '1058',
+  fone1Tipo: 'Comercial',
+  fone2Tipo: 'WhatsApp',
+  flagOrcamento: 'Sem ou Com Orçamento',
+  transportadora: '1',
+  tabelaPrecos: '001',
+  grupoClientes: '2',
+  pedidoWeb: 'Sim',
+  aceitarTroca: 'Não',
+  depositarComissao: 'Não',
+  /** Vencimento do limite sugerido na aprovação (o do cliente modelo). */
+  vencimentoLimite: '2052-05-23',
+};
+/** Tarifa Bancária (aba Vendas): 1,90 quando o modo de cobrança é FAT (pedido de 15/12/2026); senão fica como o SIG sugere. */
+export const TARIFA_FATURADO = { modo: 'FAT', valor: '1,90' };
+
+/** Sugestão de Tipo de Contribuinte e CST pela inscrição estadual: com IE, contribuinte; sem IE, não contribuinte. */
+export const contribuintePorIE = (ie: string) =>
+  /\d/.test(ie) && !/isent/i.test(ie)
+    ? { tipo: 'Todos/CONTRB', cst: '0 - Contribuinte do Imposto' }
+    : { tipo: 'CONSUMIDOR FINAL', cst: '2 - Não Contribuinte do Imposto' };
+
 /** Aba Vendas → Tipo de Saída Padrão: sempre 512 (pedido da gerência). */
 export const TIPO_SAIDA_PADRAO = '512';
 

@@ -1,6 +1,6 @@
 import 'server-only';
 import { supabaseServidor } from '@/lib/supabase/servidor';
-import type { Arquivo, DocumentoAdicional, DocumentoExigido, EstadoDocumento, Etapa, EventoHistorico, Perfil, Pessoa, Solicitacao } from './tipos';
+import type { Arquivo, DocumentoAdicional, DocumentoExigido, EstadoDocumento, Etapa, EventoHistorico, FichaSig, Perfil, Pessoa, Solicitacao } from './tipos';
 import { lerObrigatorios, type CampoObrigatorio } from './obrigatorios';
 
 /**
@@ -76,6 +76,7 @@ function montar(l: Linha, nomes: Map<string, string>): Solicitacao {
     sigModoCobranca: txt(l.sig_modo_cobranca),
     sigPrazoPagamento: txt(l.sig_prazo_pagamento),
     sigVendedor: num(l.sig_vendedor),
+    sigFicha: (l.sig_ficha && typeof l.sig_ficha === 'object' ? l.sig_ficha : {}) as FichaSig,
     motivoRecusa: txt(l.motivo_recusa),
     decididaEm: l.decidida_em ? txt(l.decidida_em) : null,
     decididaPor: nome(l.decidida_por),

@@ -27,7 +27,9 @@ O preenchimento acontece logo depois da aprovação, acionado por pessoas difere
 
 O computador da usuária não guarda chave do banco: só a senha de 15 minutos passa por ele. Os arquivos de `public/robo-sig/` são públicos (não têm segredo nem dado de cliente). A cada uso o robô se atualiza pelo portal; mudança de mapa ou correção chega sozinha (vale a partir do uso seguinte para o próprio `robo-sig-local.ps1`).
 
-Leitura da tela: o SIG é feito em Delphi com componentes DevExpress (`TcxDBTextEdit`, `TcxDBLookupComboBox`...). Cada campo tem janela própria e responde à leitura do Windows, inclusive nas abas escondidas. Na inspeção de 14/12 (cliente 31077) os **64 campos do mapa** foram achados e lidos com os valores certos.
+Leitura da tela: o SIG é feito em Delphi com componentes DevExpress (`TcxDBTextEdit`, `TcxDBLookupComboBox`...). Cada campo tem janela própria e responde à leitura do Windows, inclusive nas abas escondidas. Na inspeção de 14/12 (cliente 31077) os **64 campos do mapa** foram achados e lidos com os valores certos; em 15/12, com os novos, 75 de 75.
+
+**Campos criados ao abrir a aba (correção de 15/12):** num cadastro novo, o SIG só cria as janelas dos campos de uma aba quando ela é aberta pela primeira vez. No primeiro teste real a aba Observações "não foi encontrada" porque o robô lia a lista de campos uma vez só, no começo. Agora ele relê a lista a cada troca de aba (e mais uma vez, meio segundo depois, se o campo não aparecer) e procura cada campo **só dentro da aba do mapa**: campos de abas diferentes ficam quase no mesmo lugar (Tabela de Preços, na Vendas, fica a 4 px do Limite Crédito, na Ficha Financeira), e sem esse filtro um campo ainda não criado podia ser trocado pelo de outra aba.
 
 **Abas:** a barra de abas rola conforme o tamanho da janela e o painel Navegador do SIG pode cobri-la. O robô clica num título descoberto do meio da barra, vê qual aba abriu (a janela da aba fica visível), calcula onde está a certa (títulos com a mesma largura, `abas.largura` no mapa) e usa as setinhas da barra quando ela está fora. Ordem em `abas.titulos`.
 
@@ -42,7 +44,7 @@ Leitura da tela: o SIG é feito em Delphi com componentes DevExpress (`TcxDBText
 Passo a passo para as usuárias: página **/clientes/robo-sig** do portal (link "Instalar o robô neste computador" na solicitação aprovada).
 
 1. **Instalar**, uma vez por computador e usuário do Windows: abrir o Windows PowerShell, colar a linha da página e apertar Enter.
-2. **Testar**: SIG em Clientes 1/11 com qualquer cliente na tela, botão "Testar o robô" (só lê; deve dizer 72 de 72 campos). No primeiro clique, o navegador pergunta se pode abrir o "JAE Robo SIG": marcar para sempre permitir.
+2. **Testar**: SIG em Clientes 1/11 com qualquer cliente na tela, botão "Testar o robô" (só lê; deve dizer 75 de 75 campos com o cliente aberto e as abas já visitadas). No primeiro clique, o navegador pergunta se pode abrir o "JAE Robo SIG": marcar para sempre permitir.
 3. **Usar**: no SIG, Inserir; no portal, "Preencher no SIG" na solicitação aprovada; soltar mouse e teclado; no fim o robô **volta para a janela do portal** (a do navegador com o título "Sistemas de Dados JAE"; se não achar, a que estava na frente) e libera mouse e teclado, com um aviso do que conferir e do que falta; a pessoa vai ao SIG, confere, completa e salva. O robô **nunca salva nem finaliza** o cadastro no SIG (fase 1, mantida por decisão de 14/12): só usa Ctrl+A, Delete, Tab e digitação nos campos.
 
 Manutenção (computador de quem cuida do portal, com o `.env.local`): `npm run robo-sig -- --atualizar-enderecos` (mensal), `npm run robo-sig -- CAD-0012 --ensaio` (mostra o plano). Registro do último uso em cada computador: `%LOCALAPPDATA%\JaeRoboSig\ultimo-uso.txt`. Desinstalar: apagar essa pasta e a chave `HKCU\Software\Classes\jae-sig`.
@@ -77,14 +79,17 @@ Plano e resultado ficam em `dados-locais/clientes/robo/` (fora do git).
 | Limite Crédito | Limite aprovado | No plano |
 | Modo de Cobrança, Prazo de Pagamento | Escolhidos na **aprovação** pelo perfil Cadastro, nas listas do SIG (15 modos, 240 prazos; migração 0060) | No plano |
 | Vendedor | Código do vendedor no SIG, escolhido na aprovação (lista de vendedores do SIG, ou digitado) | No plano |
-| Caixas ao lado de Limite Crédito e Modo de Cobrança (Ficha Financeira) e de Tabela de Preços (aba Vendas) | Sempre **marcadas** (pedido de 14/12: "locais com checkbox marcada, mantenha marcando") | No plano. Prazo de Pagamento e Regra de Negócio ficam como estão (desmarcadas no cliente modelo 31077) |
+| Caixas ao lado de Limite Crédito, Modo de Cobrança e Prazo de Pagamento (Ficha Financeira) e de Tabela de Preços (aba Vendas) | Sempre **marcadas** (pedido de 14/12: "locais com checkbox marcada, mantenha marcando"; a do Prazo entrou em 15/12, marcada nas telas enviadas) | No plano. Regra de Negócio fica como está |
 | Tipo de Saída Padrão (aba Vendas) | Sempre **512** | No plano |
 | Observações | **Parecer** escrito na aprovação (decisão de 14/12). Sem parecer: "dd/mm/aaaa- LIBERADO LIMITE DE R$ X/CONDIÇÃO" | No plano. O preenchimento vai só até a aba Observações (decisão de 14/12) |
 | Bairro e Cidade | Códigos do SIG (ex.: 12282 SAMPAIO, 7043 RIO DE JANEIRO), aprendidos dos endereços dos clientes do SIG ([planoSig.ts](../../src/lib/clientes/planoSig.ts), tabela `cli_sig_enderecos`): 1º CEP exato; 2º cidade pela região do CEP (5 primeiros números) e bairro pelo nome dentro dela; só com 70% ou mais de concordância. Depois de digitar, relê o nome que o SIG mostra e compara | No plano. Sem decisão ou nome diferente = CONFERIR/lupa. Testado em 14/12: 22.079 endereços (carga de ~2 min com `npm run robo-sig -- --atualizar-enderecos`, mensal) |
-| Vencimento do Limite | Ex.: 23/05/2052 | **Em aberto** |
-| Tabela de Preços, Grupo de Clientes, Conta/Faturamento, Pedido WEB, Isento PIS/COFINS (aba Vendas) | No 31077: 001, 2, 0012568-7, Sim, Não | **Em aberto**: no mapa, fora do plano |
-| Roteiro, Grau de Risco, Status, Tipo de Contribuinte, CST, Transportadora, Parâmetros (ex.: REVENDAS), Título do Endereço, País | - | **Em aberto**: o SIG sugere ou o cadastro define? |
-| Ficha Cadastral | Caminho `\\Jae-srv-bd\SIG2000\ARQUIVOS\FICHA_CADASTRAL\<código>.htm` | Ideia: o robô gerar a ficha com os dados e documentos da solicitação |
+| Atividade (aba Parâmetros), Grau de Risco, Tipo de Contribuinte, CST do Cliente, Isento PIS/COFINS, Vencimento do Limite | Escolhidos na **aprovação** (migração 0069, coluna `sig_ficha`; pedido de 15/12 depois do primeiro teste). Atividade é obrigatória (28 opções lidas da tela); Grau de Risco vem A; Contribuinte e CST vêm sugeridos pela inscrição estadual (com IE: Todos/CONTRB e 0 - Contribuinte; sem IE: CONSUMIDOR FINAL e 2 - Não Contribuinte); Isento vem Não; Vencimento vem 23/05/2052 (o do cliente modelo) | No plano |
+| Roteiro | O mais usado pelos clientes do SIG do mesmo CEP ou bairro (`cli_sig_enderecos`) | No plano quando há vizinhos; senão, pela lupa |
+| Status, Título do Endereço, País, tipos dos telefones 1 e 2, Flag de Orçamento, Transportadora | Fixos: Normal, Endereço Comercial, 1058, Comercial e WhatsApp, Sem ou Com Orçamento, 1 (`FIXOS_SIG` em [opcoesSig.ts](../../src/lib/clientes/opcoesSig.ts)) | No plano |
+| Aba Vendas: Tabela de Preços, Grupo de Clientes, Conta/Faturamento, Pedido WEB, Aceitar troca, Depositar Com. Comprador | Fixos: 001, 2, a conta do cliente modelo (só no servidor, em planoSig.ts), Sim, Não, Não. Grupo 2 é o de 80% dos clientes cadastrados desde o 30000; tabela de rede (Sodexo, Nutrimed...) o cadastro troca no SIG | No plano |
+| Tarifa Bancária (aba Vendas) | **1,90 quando o modo de cobrança é FAT** (decisão de 15/12); nos outros modos fica como o SIG sugere | No plano |
+| Entrega, Vendedores | O cliente modelo tem uma unidade de entrega igual ao endereço e o vendedor na grade, este com usuário SYSDBA (criado pelo próprio SIG) | Fora do plano: conferir depois de salvar no primeiro teste se o SIG cria as duas sozinho; se não criar, mapear |
+| Ficha Cadastral | Caminho `\\Jae-srv-bd\SIG2000\ARQUIVOS\FICHA_CADASTRAL\<código>.htm` | Fora do plano: depende do código do cliente, que só existe depois de salvar. Ideia: o robô gerar a ficha com os dados e documentos da solicitação |
 
 O usuário está alinhando com o cadastro para onde vai cada dado em aberto. Mudança de destino = só o `mapa-sig.json` (coluna `origem`) e a função `montarPlano` do `robo-sig.ts`.
 

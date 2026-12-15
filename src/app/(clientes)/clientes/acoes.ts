@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { camposEmBranco, lerObrigatorios } from '@/lib/clientes/obrigatorios';
-import { BUCKET, type EstadoDocumento } from '@/lib/clientes/tipos';
+import { BUCKET, type EstadoDocumento, type FichaSig } from '@/lib/clientes/tipos';
 import { supabaseAdmin, supabaseServidor, usuarioArquivoClientes, usuarioClientes } from '@/lib/supabase/servidor';
 import { clienteNoSig, comLimite, consultarCep, consultarCnpj, type ClienteSig, type DadosReceita } from '@/lib/clientes/consultas';
 
@@ -98,7 +98,7 @@ export type TipoAcao =
   | { tipo: 'assumir' }
   | { tipo: 'pedir'; texto: string; novos?: string[] }
   | { tipo: 'responder'; texto: string }
-  | { tipo: 'aprovar'; limite: number; condicao: string; parecer: string; modo: string; prazo: string; vendedor: number | null }
+  | { tipo: 'aprovar'; limite: number; condicao: string; parecer: string; modo: string; prazo: string; vendedor: number | null; ficha: FichaSig }
   | { tipo: 'recusar'; texto: string }
   | { tipo: 'cadastrado'; codigoSig: string }
   | { tipo: 'reabrir'; texto: string }
@@ -128,6 +128,7 @@ export async function executarAcao(id: string, a: TipoAcao): Promise<Resposta> {
           p_modo: a.modo,
           p_prazo: a.prazo,
           p_vendedor: a.vendedor,
+          p_ficha: a.ficha,
         });
       case 'recusar':
         return await chamar('cli_recusar', { p_id, p_motivo: a.texto });
