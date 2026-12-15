@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Renew } from '@carbon/icons-react';
+import { ArrowDown, ArrowRight, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Renew } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { textoPausa, useAtualizacaoAtiva } from '@/components/agendamento/SincronizacaoWms';
@@ -28,6 +28,20 @@ import v from './pedidos.module.css';
 const INTERVALO_MS = 60_000;
 const ORDEM: SituacaoPv[] = ['em_separacao', 'nao_iniciado', 'separado'];
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+type ColunaConf = 'nome' | 'pedidos' | 'concluidos' | 'itens' | 'parte' | 'itensPapelaria' | 'itensUltimaHora' | 'porHora' | 'primeira' | 'ultima' | 'ativo';
+const COLUNAS_CONF: { id: ColunaConf; rotulo: string; num?: boolean }[] = [
+  { id: 'nome', rotulo: 'Conferente' },
+  { id: 'pedidos', rotulo: 'Pedidos', num: true },
+  { id: 'concluidos', rotulo: 'Concluídos', num: true },
+  { id: 'itens', rotulo: 'Itens', num: true },
+  { id: 'parte', rotulo: 'Parte dos itens do dia', num: true },
+  { id: 'itensPapelaria', rotulo: 'Papelaria', num: true },
+  { id: 'itensUltimaHora', rotulo: 'Última hora', num: true },
+  { id: 'porHora', rotulo: 'Itens/hora', num: true },
+  { id: 'primeira', rotulo: 'Primeira' },
+  { id: 'ultima', rotulo: 'Última' },
+  { id: 'ativo', rotulo: 'Situação' },
+];
 const pct = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 
 /**
@@ -46,9 +60,10 @@ export function PedidosVenda({ hoje, diaInicial }: { hoje: string; diaInicial: s
   const [busca, setBusca] = useState('');
   const [carga, setCarga] = useState('');
   const [situacao, setSituacao] = useState<SituacaoPv | ''>('');
-  const [papelaria, setPapelaria] = useState<PapelariaPv | 'pendente' | ''>('');
+  const [papelaria, setPapelaria] = useState<PapelariaPv | 'pendente' | 'finalizada' | ''>('');
   const [aberto, setAberto] = useState<string | null>(null);
   const [conferente, setConferente] = useState('');
+  const [ordemConf, setOrdemConf] = useState<{ col: ColunaConf; asc: boolean }>({ col: 'itens', asc: false });
   /** Versão que a tela já tem: o servidor responde sem os pedidos se nada mudou (consumo mínimo). */
   const versao = useRef<string | null>(null);
 
@@ -96,14 +111,31 @@ export function PedidosVenda({ hoje, diaInicial }: { hoje: string; diaInicial: s
   const cargas = useMemo(() => [...new Set(pedidos.map((x) => x.carga).filter(Boolean))].sort(), [pedidos]);
   const daCarga = useMemo(() => (carga ? pedidos.filter((x) => x.carga === carga) : pedidos), [pedidos, carga]);
   const ind = useMemo(() => indicadores(daCarga, dados?.lidoEm ?? null), [daCarga, dados]);
-  const conferentes = useMemo(() => porConferente(daCarga, dados?.lidoEm ?? null), [daCarga, dados]);
+  const conferentes = useMemo(() => {
+    const lista = porConferente(daCarga, dados?.lidoEm ?? null);
+    const { col, asc } = ordemConf;
+    const val = (c: (typeof lista)[number]): string | number => (col === 'ativo' ? (c.ativo ? 1 : 0) : col === 'porHora' ? (c.porHora ?? -1) : col === 'parte' ? c.itens : c[col]);
+    return lista.sort((a, b) => {
+      const x = val(a);
+      const y = val(b);
+      const r = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+      return (asc ? r : -r) || a.nome.localeCompare(b.nome);
+    });
+  }, [daCarga, dados, ordemConf]);
+  // Primeiro clique: texto de A a Z, números do maior para o menor.
+  const ordenarConf = (col: ColunaConf) =>
+    setOrdemConf((o) => ({ col, asc: o.col === col ? !o.asc : COLUNAS_CONF.find((x) => x.id === col)?.num !== true }));
   const lista = useMemo(() => {
     const t = busca.trim().toUpperCase();
     return daCarga
       .filter((x) => {
         if (situacao && x.situacao !== situacao) return false;
         if (conferente && !x.itens.some((i) => i.separadoPor === conferente)) return false;
-        if (papelaria === 'pendente' ? x.papelaria === 'sem' || x.situacao === 'separado' : papelaria && x.papelaria !== papelaria) return false;
+        if (papelaria === 'pendente') {
+          if (x.papelaria === 'sem' || x.situacao === 'separado') return false;
+        } else if (papelaria === 'finalizada') {
+          if (x.papelaria === 'sem' || x.situacao !== 'separado') return false;
+        } else if (papelaria && x.papelaria !== papelaria) return false;
         if (!t) return true;
         return x.pedido.includes(t) || x.cliente.toUpperCase().includes(t) || x.codCliente.includes(t) || x.itens.some((i) => i.sku.includes(t));
       })
@@ -190,11 +222,23 @@ export function PedidosVenda({ hoje, diaInicial }: { hoje: string; diaInicial: s
         <ArrowRight size={20} className={v.seta} aria-hidden />
         <Indicador rotulo="Separados" valor={fmtQtd(ind.separados)} tom="verde" ativo={situacao === 'separado'} onClick={() => filtro(situacao, 'separado', setSituacao)} />
       </div>
-      <div className={`${m.indicadores} ${v.indicadores4}`}>
-        <Indicador rotulo="Só papelaria" valor={fmtQtd(ind.soPapelaria)} tom="pap" ativo={papelaria === 'so'} onClick={() => filtro(papelaria, 'so', setPapelaria)} />
-        <Indicador rotulo="Contém papelaria" valor={fmtQtd(ind.contemPapelaria)} tom="pap" ativo={papelaria === 'contem'} onClick={() => filtro(papelaria, 'contem', setPapelaria)} />
-        <Indicador rotulo="Sem papelaria" valor={fmtQtd(ind.semPapelaria)} ativo={papelaria === 'sem'} onClick={() => filtro(papelaria, 'sem', setPapelaria)} />
-        <Indicador rotulo="Com papelaria a separar" valor={fmtQtd(ind.papelariaPendente)} tom="pap" ativo={papelaria === 'pendente'} onClick={() => filtro(papelaria, 'pendente', setPapelaria)} />
+      {/* Papelaria: número / total. As três primeiras sobre todos os pedidos; as duas últimas sobre os pedidos com papelaria. */}
+      <div className={`${m.indicadores} ${v.indicadores5}`}>
+        <Indicador rotulo="Só papelaria" valor={<Fracao n={ind.soPapelaria} total={ind.pedidos} />} tom="pap" ativo={papelaria === 'so'} onClick={() => filtro(papelaria, 'so', setPapelaria)}>
+          <span className={v.detalhe}>dos pedidos</span>
+        </Indicador>
+        <Indicador rotulo="Contém papelaria" valor={<Fracao n={ind.contemPapelaria} total={ind.pedidos} />} tom="pap" ativo={papelaria === 'contem'} onClick={() => filtro(papelaria, 'contem', setPapelaria)}>
+          <span className={v.detalhe}>dos pedidos (papelaria e outros itens)</span>
+        </Indicador>
+        <Indicador rotulo="Sem papelaria" valor={<Fracao n={ind.semPapelaria} total={ind.pedidos} />} ativo={papelaria === 'sem'} onClick={() => filtro(papelaria, 'sem', setPapelaria)}>
+          <span className={v.detalhe}>dos pedidos</span>
+        </Indicador>
+        <Indicador rotulo="Com papelaria finalizados" valor={<Fracao n={ind.papelariaFinalizados} total={ind.comPapelaria} />} tom="verde" ativo={papelaria === 'finalizada'} onClick={() => filtro(papelaria, 'finalizada', setPapelaria)}>
+          <span className={v.detalhe}>dos pedidos com papelaria, já separados</span>
+        </Indicador>
+        <Indicador rotulo="Com papelaria a separar" valor={<Fracao n={ind.papelariaPendente} total={ind.comPapelaria} />} tom="amarelo" ativo={papelaria === 'pendente'} onClick={() => filtro(papelaria, 'pendente', setPapelaria)}>
+          <span className={v.detalhe}>dos pedidos com papelaria, ainda abertos</span>
+        </Indicador>
       </div>
 
       <div className={e.filtros}>
@@ -318,17 +362,19 @@ export function PedidosVenda({ hoje, diaInicial }: { hoje: string; diaInicial: s
         <table className={e.tabela}>
           <thead>
             <tr>
-              <th>Conferente</th>
-              <th data-num>Pedidos</th>
-              <th data-num>Concluídos</th>
-              <th data-num>Itens</th>
-              <th className={v.colAndamento}>Parte dos itens do dia</th>
-              <th data-num>Papelaria</th>
-              <th data-num>Última hora</th>
-              <th data-num>Itens/hora</th>
-              <th>Primeira</th>
-              <th>Última</th>
-              <th>Situação</th>
+              {COLUNAS_CONF.map((x) => (
+                <th
+                  key={x.id}
+                  data-num={x.num || undefined}
+                  className={`${v.thOrdena} ${x.id === 'parte' ? v.colAndamento : ''}`}
+                  aria-sort={ordemConf.col === x.id ? (ordemConf.asc ? 'ascending' : 'descending') : undefined}
+                >
+                  <button type="button" onClick={() => ordenarConf(x.id)}>
+                    {x.rotulo}
+                    {ordemConf.col === x.id && (ordemConf.asc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
+                  </button>
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -385,7 +431,7 @@ function Indicador({
   children,
 }: {
   rotulo: string;
-  valor: string;
+  valor: React.ReactNode;
   ativo: boolean;
   tom?: string;
   grande?: boolean;
@@ -476,4 +522,14 @@ function exportarCsv(linhas: PedidoTela[], dia: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** "número / total" do indicador, com o total menor. */
+function Fracao({ n, total }: { n: number; total: number }) {
+  return (
+    <>
+      {fmtQtd(n)}
+      <span className={v.total}> / {fmtQtd(total)}</span>
+    </>
+  );
 }

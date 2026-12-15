@@ -119,7 +119,9 @@ export function indicadores(pedidos: PedidoTela[], lidoEm: string | null) {
     soPapelaria: conta((p) => p.papelaria === 'so'),
     contemPapelaria: conta((p) => p.papelaria === 'contem'),
     semPapelaria: conta((p) => p.papelaria === 'sem'),
+    comPapelaria: conta((p) => p.papelaria !== 'sem'),
     papelariaPendente: conta((p) => p.papelaria !== 'sem' && p.situacao !== 'separado'),
+    papelariaFinalizados: conta((p) => p.papelaria !== 'sem' && p.situacao === 'separado'),
   };
 }
 

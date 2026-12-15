@@ -7,9 +7,6 @@
   gap: 4px;
 }
 
-.indicadores4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
 /* Indicador que filtra a lista ao clicar. */
 .indicadorBotao {
   font: inherit;
@@ -99,4 +96,40 @@
 .seta {
   justify-self: center;
   color: var(--borda-forte);
+}
+
+/* Papelaria (15/12/2026): cinco indicadores no formato número / total. */
+.indicadores5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.total {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--texto-sec);
+}
+
+/* Cabeçalho que ordena (tabela Por conferente), no padrão da Agenda. */
+.thOrdena {
+  padding: 0 !important;
+}
+.thOrdena button {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.thOrdena[data-num] button {
+  justify-content: flex-end;
+}
+.thOrdena button:hover {
+  color: var(--texto);
 }
