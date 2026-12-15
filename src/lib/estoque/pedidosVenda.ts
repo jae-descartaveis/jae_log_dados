@@ -123,6 +123,68 @@ export function indicadores(pedidos: PedidoTela[], lidoEm: string | null) {
   };
 }
 
+/** Uma linha por conferente (quem separou no WMS, `user_separacao`). */
+export interface Conferente {
+  nome: string;
+  /** Pedidos em que separou ao menos um item. */
+  pedidos: number;
+  /** Pedidos já separados por inteiro em que ele fez a última separação. */
+  concluidos: number;
+  itens: number;
+  /** Itens de papelaria que separou. */
+  itensPapelaria: number;
+  itensUltimaHora: number;
+  primeira: string;
+  ultima: string;
+  /** Itens por hora entre a primeira e a última separação (null com menos de 15 minutos de trabalho). */
+  porHora: number | null;
+  /** Separou nos últimos 30 minutos antes da leitura. */
+  ativo: boolean;
+}
+
+/** Indicadores por conferente, do que mais separou para o que menos. */
+export function porConferente(pedidos: PedidoTela[], lidoEm: string | null): Conferente[] {
+  const ref = lidoEm ? horaSP(lidoEm) : null;
+  const d30 = ref ? menosMinutos(ref, 30) : null;
+  const d60 = ref ? menosMinutos(ref, 60) : null;
+  const mapa = new Map<string, Conferente & { _pedidos: Set<string> }>();
+  for (const p of pedidos) {
+    for (const i of p.itens) {
+      if (!i.separadoPor) continue;
+      let c = mapa.get(i.separadoPor);
+      if (!c) {
+        c = { nome: i.separadoPor, pedidos: 0, concluidos: 0, itens: 0, itensPapelaria: 0, itensUltimaHora: 0, primeira: '', ultima: '', porHora: null, ativo: false, _pedidos: new Set() };
+        mapa.set(i.separadoPor, c);
+      }
+      c._pedidos.add(p.pedido);
+      c.itens += 1;
+      if (i.papelaria) c.itensPapelaria += 1;
+      if (i.separadoEm) {
+        if (!c.primeira || i.separadoEm < c.primeira) c.primeira = i.separadoEm;
+        if (!c.ultima || i.separadoEm > c.ultima) c.ultima = i.separadoEm;
+        if (d60 && i.separadoEm >= d60) c.itensUltimaHora += 1;
+        if (d30 && i.separadoEm >= d30) c.ativo = true;
+      }
+    }
+    if (p.situacao === 'separado' && p.ultimaSeparacao) {
+      const ultimo = p.itens.find((i) => i.separadoEm === p.ultimaSeparacao && i.separadoPor);
+      const c = ultimo && mapa.get(ultimo.separadoPor!);
+      if (c) c.concluidos += 1;
+    }
+  }
+  return [...mapa.values()]
+    .map(({ _pedidos, ...c }) => {
+      const min = c.primeira && c.ultima ? minutosEntre(c.primeira, c.ultima) : 0;
+      return { ...c, pedidos: _pedidos.size, porHora: min >= 15 ? Math.round((c.itens / min) * 600) / 10 : null };
+    })
+    .sort((a, b) => b.itens - a.itens || a.nome.localeCompare(b.nome));
+}
+
+function minutosEntre(a: string, b: string): number {
+  const t = (x: string) => new Date(`${x.replace(' ', 'T')}:00Z`).getTime();
+  return (t(b) - t(a)) / 60_000;
+}
+
 /** "AAAA-MM-DD HH:MM" em São Paulo de um instante ISO. */
 export function horaSP(iso: string): string {
   const f = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });

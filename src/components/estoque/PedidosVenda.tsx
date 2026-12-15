@@ -14,6 +14,7 @@ import {
   NOME_SITUACAO,
   fmtSeparacao,
   indicadores,
+  porConferente,
   type PapelariaPv,
   type PedidoTela,
   type RespostaPedidos,
@@ -47,6 +48,7 @@ export function PedidosVenda({ hoje, diaInicial, podeEditar }: { hoje: string; d
   const [situacao, setSituacao] = useState<SituacaoPv | ''>('');
   const [papelaria, setPapelaria] = useState<PapelariaPv | 'pendente' | ''>('');
   const [aberto, setAberto] = useState<string | null>(null);
+  const [conferente, setConferente] = useState('');
   const [grupos, setGrupos] = useState(false);
   /** Versão que a tela já tem: o servidor responde sem os pedidos se nada mudou (consumo mínimo). */
   const versao = useRef<string | null>(null);
@@ -73,6 +75,7 @@ export function PedidosVenda({ hoje, diaInicial, podeEditar }: { hoje: string; d
   useEffect(() => {
     setDados(null);
     setAberto(null);
+    setConferente('');
     versao.current = null;
     ler(dia);
   }, [dia, ler]);
@@ -94,17 +97,19 @@ export function PedidosVenda({ hoje, diaInicial, podeEditar }: { hoje: string; d
   const cargas = useMemo(() => [...new Set(pedidos.map((x) => x.carga).filter(Boolean))].sort(), [pedidos]);
   const daCarga = useMemo(() => (carga ? pedidos.filter((x) => x.carga === carga) : pedidos), [pedidos, carga]);
   const ind = useMemo(() => indicadores(daCarga, dados?.lidoEm ?? null), [daCarga, dados]);
+  const conferentes = useMemo(() => porConferente(daCarga, dados?.lidoEm ?? null), [daCarga, dados]);
   const lista = useMemo(() => {
     const t = busca.trim().toUpperCase();
     return daCarga
       .filter((x) => {
         if (situacao && x.situacao !== situacao) return false;
+        if (conferente && !x.itens.some((i) => i.separadoPor === conferente)) return false;
         if (papelaria === 'pendente' ? x.papelaria === 'sem' || x.situacao === 'separado' : papelaria && x.papelaria !== papelaria) return false;
         if (!t) return true;
         return x.pedido.includes(t) || x.cliente.toUpperCase().includes(t) || x.codCliente.includes(t) || x.itens.some((i) => i.sku.includes(t));
       })
       .sort((a, b) => ORDEM.indexOf(a.situacao) - ORDEM.indexOf(b.situacao) || b.andamento - a.andamento || a.pedido.localeCompare(b.pedido));
-  }, [daCarga, busca, situacao, papelaria]);
+  }, [daCarga, busca, situacao, papelaria, conferente]);
 
   const filtro = <T extends string>(atual: T | '', valor: T, set: (x: T | '') => void) => set(atual === valor ? '' : valor);
 
@@ -224,7 +229,15 @@ export function PedidosVenda({ hoje, diaInicial, podeEditar }: { hoje: string; d
         )}
       </div>
 
-      <div className={e.tabelaCaixa}>
+      {conferente && (
+        <p className={p.dica}>
+          Mostrando os pedidos em que <strong>{conferente}</strong> separou.{' '}
+          <button type="button" className={p.botao} onClick={() => setConferente('')}>
+            Tirar filtro
+          </button>
+        </p>
+      )}
+      <div className={`${e.tabelaCaixa} ${v.listaMaior}`}>
         <table className={e.tabela}>
           <thead>
             <tr>
@@ -291,6 +304,69 @@ export function PedidosVenda({ hoje, diaInicial, podeEditar }: { hoje: string; d
         {dados && pedidos.length === 0 && <div className={e.vazio}>Nenhum pedido com emissão em {fmtData(dia)} no WMS.</div>}
         {dados && pedidos.length > 0 && lista.length === 0 && <div className={e.vazio}>Nenhum pedido com esse filtro.</div>}
         {lista.length > 1000 && <div className={e.vazio}>Mostrando 1.000 de {lista.length} pedidos: use os filtros para ver o resto.</div>}
+      </div>
+
+      <h2 className={v.tituloSecao}>
+        Por conferente
+        <span className={v.detalhe}>
+          {conferentes.length} {conferentes.length === 1 ? 'conferente' : 'conferentes'} · quem separou no WMS{carga ? ` · carga ${carga}` : ''} · clique para ver os pedidos
+        </span>
+      </h2>
+      <div className={e.tabelaCaixa}>
+        <table className={e.tabela}>
+          <thead>
+            <tr>
+              <th>Conferente</th>
+              <th data-num>Pedidos</th>
+              <th data-num>Concluídos</th>
+              <th data-num>Itens</th>
+              <th className={v.colAndamento}>Parte dos itens do dia</th>
+              <th data-num>Papelaria</th>
+              <th data-num>Última hora</th>
+              <th data-num>Itens/hora</th>
+              <th>Primeira</th>
+              <th>Última</th>
+              <th>Situação</th>
+            </tr>
+          </thead>
+          <tbody>
+            {conferentes.map((c) => {
+              const parte = ind.itensSeparados ? (c.itens / ind.itensSeparados) * 100 : 0;
+              return (
+                <tr
+                  key={c.nome}
+                  className={e.linhaClicavel}
+                  aria-selected={conferente === c.nome}
+                  onClick={() => setConferente(conferente === c.nome ? '' : c.nome)}
+                >
+                  <td>{c.nome}</td>
+                  <td className={e.mono} data-num>{fmtQtd(c.pedidos)}</td>
+                  <td className={e.mono} data-num>{fmtQtd(c.concluidos)}</td>
+                  <td className={e.mono} data-num>{fmtQtd(c.itens)}</td>
+                  <td className={v.colAndamento}>
+                    <span className={v.andamento}>
+                      <span className={m.barra} data-grossa>
+                        <span style={{ width: `${Math.min(100, parte)}%` }} />
+                      </span>
+                      <span className={e.mono}>{pct(Math.round(parte * 10) / 10)}</span>
+                    </span>
+                  </td>
+                  <td className={e.mono} data-num>{fmtQtd(c.itensPapelaria)}</td>
+                  <td className={e.mono} data-num>{fmtQtd(c.itensUltimaHora)}</td>
+                  <td className={e.mono} data-num>{c.porHora === null ? '' : c.porHora.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</td>
+                  <td className={e.mono}>{fmtSeparacao(c.primeira || null)}</td>
+                  <td className={e.mono}>{fmtSeparacao(c.ultima || null)}</td>
+                  <td>
+                    <span className={e.selo} data-pv={c.ativo ? 'separado' : 'nao_iniciado'}>
+                      {c.ativo ? 'Ativo' : 'Parado'}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {dados && conferentes.length === 0 && <div className={e.vazio}>Nenhum item separado ainda.</div>}
       </div>
 
       {grupos && (

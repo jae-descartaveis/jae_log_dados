@@ -78,3 +78,18 @@
   width: 16px;
   height: 16px;
 }
+
+/* Listagem maior (15/12/2026): a tela tem muitos indicadores em cima, então a lista ganha altura própria. */
+.listaMaior {
+  min-height: 520px;
+  max-height: calc(100vh - 160px);
+}
+
+.tituloSecao {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 28px 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
