@@ -288,6 +288,11 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
     setDesfazer((d) => ({ ...d, [x.id]: { antes: x, texto: 'Não entregue' } }));
     setOpcoesId(x.id);
   };
+  // Marcado como recebido (ou não entregue) sem querer e a carga ainda é esperada: volta a aguardando (15/12/2026).
+  // Os horários já lançados ficam (podem ser reais, ex.: o carro chegou e ainda não descarregou).
+  const voltarAguardando = async (x: Agendamento) => {
+    if (await gravar({ ...x, estado: 'agendado' })) setOpcoesId(null);
+  };
   // Desfazer: volta ao que era antes do reagendamento/cancelamento (não entregue) e reabre as opções.
   const desfazerAqui = async (id: number) => {
     const d = desfazer[id];
@@ -510,6 +515,9 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                               <button className={s.acaoLinha} data-tom="verde" onClick={() => recebido(x)} title="Corrigir: a carga foi entregue">
                                 Recebido
                               </button>
+                              <button className={s.acaoLinha} onClick={() => voltarAguardando(x)} title="Corrigir: marcado sem querer; a carga ainda é esperada">
+                                Aguardando
+                              </button>
                             </>
                           )}
                           {x.estado === 'recebido' && baixaLancada(x) && (
@@ -526,6 +534,11 @@ export function Recebimento({ agendamentoId, podeEditar }: { agendamentoId: numb
                           {podeEditar && !desf && x.estado === 'recebido' && (
                             <button className={s.acaoLinha} data-tom="vermelho" onClick={() => naoVeio(x)} title="Corrigir: foi marcado como recebido, mas a carga não veio (apaga horários e baixa; dá para desfazer)">
                               Não veio
+                            </button>
+                          )}
+                          {podeEditar && !desf && x.estado === 'recebido' && (
+                            <button className={s.acaoLinha} onClick={() => voltarAguardando(x)} title="Corrigir: marcado como recebido sem querer; a carga ainda é esperada (os horários lançados ficam)">
+                              Aguardando
                             </button>
                           )}
                         </span>
