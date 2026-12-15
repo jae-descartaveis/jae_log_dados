@@ -1,6 +1,6 @@
 'use client';
 
-import { Checkmark, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Close, Renew, Settings } from '@carbon/icons-react';
+import { Checkmark, ChevronDown, Download, ChevronLeft, ChevronRight, ChevronUp, Close, Renew, Settings } from '@carbon/icons-react';
 import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { textoPausa, useAtualizacaoAtiva } from '@/components/agendamento/SincronizacaoWms';
@@ -125,8 +125,11 @@ export function PedidosVenda({ hoje, diaInicial, podeEditar }: { hoje: string; d
           </p>
         </div>
         <div className={e.botoesCabecalho}>
-          <button className={p.botao} onClick={() => setGrupos(true)}>
-            <Settings size={16} /> Grupos de papelaria
+          <button className={p.botao} onClick={() => setGrupos(true)} title="Escolher quais grupos de produto do SIG contam como papelaria">
+            <Settings size={16} /> Definir papelaria
+          </button>
+          <button className={p.botao} onClick={() => exportarCsv(lista, dia)} disabled={lista.length === 0} title="Baixa a lista como está filtrada">
+            <Download size={16} /> CSV
           </button>
           <button className={p.botao} onClick={() => ler(dia, true)} disabled={lendo}>
             <Renew size={16} /> {lendo ? 'Lendo…' : 'Atualizar'}
@@ -472,9 +475,15 @@ function GruposPapelaria({ atuais, podeEditar, onFechar, onSalvou }: { atuais: n
   return (
     <div className={e.modalFundo} onMouseDown={(x) => x.target === x.currentTarget && !salvando && onFechar()}>
       <div className={`${e.modal} ${e.modalLargo}`} role="dialog" aria-modal="true" aria-labelledby="titulo-grupos">
-        <h2 id="titulo-grupos">Grupos de papelaria</h2>
+        <h2 id="titulo-grupos">Definir papelaria</h2>
         <p>
-          Os itens cujo produto está nestes grupos do SIG contam como papelaria. O grupo vem do cadastro que a coleta do Compras traz do SIG.
+          No SIG cada produto pertence a um grupo (o grupo vem do cadastro que a coleta do Compras traz). Aqui você marca quais grupos contam como
+          papelaria. É isso que decide as marcas <strong>Só papelaria</strong>, <strong>Contém papelaria</strong> e <strong>Sem papelaria</strong> de
+          cada pedido e os indicadores de papelaria da tela.
+        </p>
+        <p>
+          Hoje vale só o 125 PAPELARIA. Algumas marcas de papelaria (Pilot, BIC, Pimaco, Chamex, Compactor…) têm grupo próprio no SIG: marque-as se
+          também devem contar. Vale para todo mundo assim que salvar.
           {podeEditar ? '' : ' Só o operador ou o administrador do Estoque altera.'}
         </p>
         <label>
@@ -518,4 +527,40 @@ function GruposPapelaria({ atuais, podeEditar, onFechar, onSalvou }: { atuais: n
       </div>
     </div>
   );
+}
+
+/** CSV da lista filtrada, no formato da exportação do Monitoramento (BOM, ";", campos entre aspas). Uma linha por pedido. */
+function exportarCsv(linhas: PedidoTela[], dia: string) {
+  const cab = ['Emissão', 'Pedido', 'Carga', 'Cód. cliente', 'Cliente', 'Transportadora', 'Itens', 'Separados', 'Andamento (%)', 'Situação', 'Papelaria', 'Itens de papelaria', 'Conferentes', 'Última separação'];
+  const esc = (x: unknown) => `"${String(x ?? '').replace(/"/g, '""')}"`;
+  const corpo = linhas.map((x) =>
+    [
+      fmtData(x.emissao),
+      x.pedido,
+      x.carga,
+      x.codCliente,
+      x.cliente,
+      x.transportadora,
+      x.total,
+      x.separados,
+      x.andamento.toFixed(1).replace('.', ','),
+      NOME_SITUACAO[x.situacao],
+      NOME_PAPELARIA[x.papelaria],
+      x.itensPapelaria,
+      [...new Set(x.itens.map((i) => i.separadoPor).filter(Boolean))].join(', '),
+      fmtSeparacao(x.ultimaSeparacao),
+    ]
+      .map(esc)
+      .join(';'),
+  );
+  const csv = '\uFEFF' + [cab.map(esc).join(';'), ...corpo].join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `jae-pedidos-venda-${dia}.csv`;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
