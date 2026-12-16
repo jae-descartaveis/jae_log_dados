@@ -105,9 +105,11 @@ export function consultarReceita(p: Pedido): Promise<ResultadoFonte> {
 }
 
 // ---------- Sintegra / Cadastro Centralizado de Contribuintes (CNPJá, com chave) ----------
-// Os sites do Sintegra são um por estado e têm captcha; a consulta automática passa por um agregador pago.
-// Provedor escolhido em SINTEGRA_PROVEDOR. Hoje: "cnpja" (api.cnpja.com, parâmetro registrations=BR), a validar
-// com a chave contratada.
+// Os sites do Sintegra são um por estado e têm captcha; a consulta passa pelo CNPJá, que lê o CCC (cadastro
+// centralizado das Sefaz). API v2 (cnpja.com/docs/api/state-registrations): GET /v2/establishments/{cnpj}
+// ?expand=stateRegistry&stateRegistry.states=<UF>, cabeçalho Authorization com a chave. O plano Free (conta grátis)
+// dá 100 consultas em tempo real por mês; com maxAge de 30 dias, uma resposta guardada pelo CNPJá serve sem gastar
+// consulta em tempo real. Só a UF da solicitação é pedida: cada UF a mais é cobrada à parte.
 
 export const sintegraConfigurado = () => process.env.SINTEGRA_PROVEDOR === 'cnpja' && !!process.env.CNPJA_CHAVE;
 
@@ -115,25 +117,36 @@ export function consultarSintegra(p: Pedido): Promise<ResultadoFonte> {
   const semIe = p.tipo === 'PF' && !p.inscricaoEstadual;
   if (semIe) return rodar('sintegra', true, async () => ({ ok: true, naoSeAplica: true, erro: '', resumo: ['Pessoa física sem inscrição estadual.'], fatores: { 'sintegra.situacao': 'sem_ie' } }));
   return rodar('sintegra', sintegraConfigurado(), async () => {
-    const { status, dados: d } = await json(`https://api.cnpja.com/office/${p.doc}?registrations=BR`, { Authorization: process.env.CNPJA_CHAVE ?? '' });
+    const uf = /^[A-Z]{2}$/.test(p.uf.toUpperCase()) ? p.uf.toUpperCase() : 'ORIGIN';
+    const caminho = p.tipo === 'PF' ? 'individuals' : 'establishments';
+    const q = new URLSearchParams({ expand: 'stateRegistry', 'stateRegistry.states': uf === 'ORIGIN' && p.tipo === 'PF' ? 'ALL' : uf, maxAge: '30d' });
+    const { status, dados: d } = await json(`https://api.cnpja.com/v2/${caminho}/${p.doc}?${q}`, { Authorization: process.env.CNPJA_CHAVE ?? '' });
     if (status === 404) return { ok: true, erro: '', resumo: ['Sem cadastro no Sintegra.'], fatores: { 'sintegra.situacao': 'sem_ie' } };
+    if (status === 429) throw new Error('Limite de consultas do CNPJá atingido (plano Free: 100 por mês).');
     if (!d) throw new Error(`O Sintegra (CNPJá) respondeu ${status}.`);
-    const regs = (Array.isArray(d.registrations) ? d.registrations : []) as Json[];
+    const reg = (d.stateRegistry ?? {}) as Json;
+    const regs = (Array.isArray(reg.registrations) ? reg.registrations : []) as Json[];
     const daUf = regs.filter((r) => txt(r.state).toUpperCase() === p.uf.toUpperCase());
     const lista = daUf.length ? daUf : regs;
-    if (!lista.length) return { ok: true, erro: '', resumo: ['Nenhuma inscrição estadual encontrada.'], fatores: { 'sintegra.situacao': 'sem_ie', 'sintegra.ie_confere': p.inscricaoEstadual ? 'nao' : null } };
-    const habilitada = lista.find((r) => r.enabled === true);
     const ie = (x: unknown) => txt(x).replace(/\D/g, '');
     const informada = ie(p.inscricaoEstadual);
+    if (!lista.length) return { ok: true, erro: '', resumo: [`Nenhuma inscrição estadual em ${p.uf || 'UF de origem'}.`], fatores: { 'sintegra.situacao': 'sem_ie', 'sintegra.ie_confere': informada ? 'nao' : null } };
+    const habilitada = lista.some((r) => r.isEnabled === true);
+    const restricao = lista.some((r) => r.hasRestriction === true);
     const f: Fatores = {
       'sintegra.situacao': habilitada ? 'habilitada' : 'nao_habilitada',
       'sintegra.ie_confere': informada ? (lista.some((r) => ie(r.number) === informada) ? 'sim' : 'nao') : null,
+      'sintegra.restricao': restricao ? 'sim' : 'nao',
     };
+    const data = (x: unknown) => txt(x).slice(0, 10).split('-').reverse().join('/');
     return {
       ok: true,
       erro: '',
       fatores: f,
-      resumo: lista.slice(0, 4).map((r) => `IE ${txt(r.number)} (${txt(r.state)}): ${r.enabled ? 'habilitada' : 'não habilitada'}${(r.status as Json | undefined)?.text ? ` - ${txt((r.status as Json).text)}` : ''}`),
+      resumo: [
+        ...lista.slice(0, 4).map((r) => `IE ${txt(r.number)} (${txt(r.state)}): ${r.isEnabled ? 'habilitada' : 'NÃO habilitada'}${r.statusDate ? ` desde ${data(r.statusDate)}` : ''}${r.hasRestriction ? ' · com restrição como destinatário' : ''}`),
+        reg.updatedAt ? `Lido no CCC em ${data(reg.updatedAt)}` : '',
+      ].filter(Boolean),
     };
   });
 }

@@ -126,6 +126,7 @@ export const FATORES: { chave: string; nome: string; tipo: 'numero' | 'texto'; d
   { chave: 'receita.uf_confere', nome: 'Receita: UF igual à da solicitação', tipo: 'texto', dica: 'sim / nao' },
   { chave: 'sintegra.situacao', nome: 'Sintegra: situação da IE', tipo: 'texto', dica: 'habilitada, nao_habilitada, sem_ie' },
   { chave: 'sintegra.ie_confere', nome: 'Sintegra: IE igual à informada', tipo: 'texto', dica: 'sim / nao' },
+  { chave: 'sintegra.restricao', nome: 'Sintegra: restrição como destinatário na UF', tipo: 'texto', dica: 'sim / nao' },
   { chave: 'serasa.score', nome: 'Serasa: score (0 a 1000)', tipo: 'numero' },
   { chave: 'serasa.pendencias_qtd', nome: 'Serasa: pendências financeiras (quantidade)', tipo: 'numero' },
   { chave: 'serasa.pendencias_valor', nome: 'Serasa: pendências financeiras (R$)', tipo: 'numero' },
