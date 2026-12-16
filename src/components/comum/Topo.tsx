@@ -116,6 +116,8 @@ export function Topo({
   sistema?: Area;
 }) {
   const papel = sistema === 'portal' ? null : usuario.papeis[sistema];
+  // Com um só sistema liberado (e sem ser administrador) não há menu de sistemas: a tela Sistemas entra direto nele.
+  const umSo = !usuario.administrador && Object.values(usuario.papeis).filter(Boolean).length <= 1;
   // No Cadastro de Clientes o papel aparece com o nome do perfil do módulo.
   const legenda = papel && sistema === 'clientes' ? PERFIL_CLIENTES[papel] : papel ? NOME_PAPEL[papel] : usuario.administrador ? 'Administrador' : 'Usuário';
   return (
@@ -165,9 +167,9 @@ export function Topo({
             <span className={s.sub}>{legenda}</span>
           </span>
         </Link>
-        {/* Dentro de um sistema, Sair abre duas opções: voltar ao menu de sistemas ou desconectar (desde 10/12/2026 para todos,
-            porque a tela Sistemas mostra todos os sistemas e não pula mais direto para o único liberado). */}
-        {sistema !== 'portal' ? (
+        {/* Dentro de um sistema, Sair abre duas opções: voltar ao menu de sistemas ou desconectar. Desde 16/12/2026, quem tem um
+            só sistema liberado não tem menu de sistemas (a tela Sistemas entra direto nele): Sair desconecta. */}
+        {sistema !== 'portal' && !umSo ? (
           <details className={s.menuSair}>
             <summary className={s.sair}>
               <Logout size={16} /> <span className={s.sairTexto}>Sair</span>

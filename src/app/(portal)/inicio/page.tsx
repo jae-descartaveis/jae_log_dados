@@ -1,9 +1,8 @@
-import { ArrowRight, Locked } from '@carbon/icons-react';
+import { ArrowRight } from '@carbon/icons-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Topo } from '@/components/comum/Topo';
 import { usuarioPortal, type Papel, type Sistema } from '@/lib/supabase/servidor';
-import { CartaoBloqueado } from './CartaoBloqueado';
 import s from './inicio.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -64,13 +63,16 @@ const SISTEMAS: { id: Sistema; nome: string; descricao: string; href: string; ca
 ];
 
 /**
- * Tela logo depois do login. Desde 10/12/2026 mostra todos os sistemas para todo mundo: os liberados abrem; os outros
- * têm cadeado no botão Acessar e, ao clicar, avisam que o perfil não tem acesso (o acesso é dado na tela Usuários).
+ * Tela logo depois do login. Desde 16/12/2026 mostra só os sistemas liberados para o usuário (os sem acesso nem
+ * aparecem) e, se houver um só, entra direto nele. O administrador sempre vê esta tela, porque é dela que vai para
+ * Usuários.
  */
 export default async function PaginaInicio() {
   const usuario = await usuarioPortal();
   if (!usuario) redirect('/sem-acesso');
-  const algum = SISTEMAS.some((x) => usuario.papeis[x.id]);
+  const liberados = SISTEMAS.filter((x) => usuario.papeis[x.id]);
+  if (liberados.length === 1 && !usuario.administrador) redirect(liberados[0].href);
+  const algum = liberados.length > 0;
 
   return (
     <>
@@ -80,8 +82,8 @@ export default async function PaginaInicio() {
         <p className={s.sub}>Escolha o sistema que deseja acessar.</p>
         {!algum && <div className={s.vazio}>Nenhum sistema liberado para o seu usuário. Peça ao administrador para liberar o acesso.</div>}
         <div className={s.grade}>
-          {SISTEMAS.map((x) => {
-            const papel = usuario.papeis[x.id];
+          {liberados.map((x) => {
+            const papel = usuario.papeis[x.id]!;
             const conteudo = (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -89,29 +91,19 @@ export default async function PaginaInicio() {
                 <div className={s.corpo}>
                   <div className={s.nomeLinha}>
                     <h2 className={s.nome}>{x.nome}</h2>
-                    <span className={s.papel}>{papel ? NOME_PAPEL[papel] : 'Sem acesso'}</span>
+                    <span className={s.papel}>{NOME_PAPEL[papel]}</span>
                   </div>
                   <p className={s.descricao}>{x.descricao}</p>
-                  {papel ? (
-                    <span className={s.acessar}>
-                      Acessar <ArrowRight size={16} />
-                    </span>
-                  ) : (
-                    <span className={s.acessar}>
-                      <Locked size={16} /> Acessar
-                    </span>
-                  )}
+                  <span className={s.acessar}>
+                    Acessar <ArrowRight size={16} />
+                  </span>
                 </div>
               </>
             );
-            return papel ? (
+            return (
               <Link key={x.id} href={x.href} className={s.cartao}>
                 {conteudo}
               </Link>
-            ) : (
-              <CartaoBloqueado key={x.id} nome={x.nome}>
-                {conteudo}
-              </CartaoBloqueado>
             );
           })}
         </div>
