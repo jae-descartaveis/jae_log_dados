@@ -131,22 +131,35 @@ ${memoria}
 Registre o parecer com a ferramenta registrar_parecer.`;
 }
 
-export async function parecerIa(e: EntradaIa): Promise<ParecerIa & { modelo: string; decisivos: string[] }> {
-  const r = await fetch(API, {
+async function chamar(e: EntradaIa, lembrete: boolean) {
+  // O claude-sonnet-5-5 não aceita tool_choice "tool"/"any" (400 em 16/12/2026): pede a ferramenta em "auto" e,
+  // se a IA responder só em texto, insiste uma vez.
+  const conteudo = montarMensagem(e) + (lembrete ? '\n\nIMPORTANTE: responda chamando a ferramenta registrar_parecer, não em texto.' : '');
+  return fetch(API, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': chave(), 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({
       model: MODELO,
-      max_tokens: 2000,
+      max_tokens: 4000,
       system: SISTEMA,
       tools: [FERRAMENTA],
-      tool_choice: { type: 'tool', name: FERRAMENTA.name },
-      messages: [{ role: 'user', content: montarMensagem(e) }],
+      tool_choice: { type: 'auto' },
+      messages: [{ role: 'user', content: conteudo }],
     }),
     signal: AbortSignal.timeout(90_000),
     cache: 'no-store',
   });
-  const corpo = (await r.json().catch(() => null)) as { content?: { type: string; input?: Record<string, unknown> }[]; error?: { message?: string }; model?: string } | null;
+}
+
+type CorpoIa = { content?: { type: string; input?: Record<string, unknown> }[]; error?: { message?: string }; model?: string } | null;
+
+export async function parecerIa(e: EntradaIa): Promise<ParecerIa & { modelo: string; decisivos: string[] }> {
+  let r = await chamar(e, false);
+  let corpo = (await r.json().catch(() => null)) as CorpoIa;
+  if (r.ok && !corpo?.content?.some((c) => c.type === 'tool_use')) {
+    r = await chamar(e, true);
+    corpo = (await r.json().catch(() => null)) as CorpoIa;
+  }
   if (!r.ok) throw new Error(`IA respondeu ${r.status}: ${corpo?.error?.message ?? ''}`.trim());
   const ent = corpo?.content?.find((c) => c.type === 'tool_use')?.input;
   if (!ent) throw new Error('A IA não devolveu o parecer.');
