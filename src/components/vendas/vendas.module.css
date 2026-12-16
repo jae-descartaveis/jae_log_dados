@@ -226,6 +226,33 @@
   flex-wrap: wrap;
   align-self: flex-start;
 }
+/* Gerência da supervisora, ao lado do nome no botão (16/12/2026). */
+.tagGer {
+  margin-left: 8px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+}
+/* Ao vivo: cabeçalho que ordena a tabela. */
+.ordenavel {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.ordenavel:hover {
+  color: var(--texto);
+}
+.seta {
+  display: inline-block;
+  width: 10px;
+  margin-left: 2px;
+  font-size: 8px;
+}
 .grafico {
   position: relative;
   min-height: 220px;

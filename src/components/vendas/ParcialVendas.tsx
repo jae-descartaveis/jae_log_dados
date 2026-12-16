@@ -175,6 +175,39 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
   const [abaSel, setAba] = useState<Aba>(abas[0]);
   const aba = abas.includes(abaSel) ? abaSel : abas[0];
   const [supSel, setSup] = useState('');
+  // Ordenação pelo cabeçalho (16/12/2026): coluna 0 = nome, 1 a 8 = valores; clicar de novo inverte; o total fica embaixo.
+  const [ord, setOrd] = useState<{ c: number; desc: boolean } | null>(null);
+  const chaveOrd = (nome: string, ls: Linha[]): string | number | null => {
+    if (!ord) return null;
+    if (ord.c === 0) return nome;
+    const x = vals(ls, K);
+    return [x.md, x.h, x.fd, x.pd, x.m, x.f, x.fm, x.pr][ord.c - 1];
+  };
+  const ordenar = <T,>(itens: T[], nome: (t: T) => string, ls: (t: T) => Linha[]) => {
+    if (!ord) return itens;
+    const k = new Map(itens.map((t) => [t, chaveOrd(nome(t), ls(t))]));
+    return [...itens].sort((a, b) => {
+      const va = k.get(a),
+        vb = k.get(b);
+      if (va == null || vb == null) return va == null ? (vb == null ? 0 : 1) : -1;
+      const r = typeof va === 'string' ? va.localeCompare(String(vb), 'pt-BR') : va - Number(vb);
+      return ord.desc ? -r : r;
+    });
+  };
+  const clicarOrd = (c: number) => setOrd((o) => (o?.c === c ? { c, desc: !o.desc } : { c, desc: c !== 0 }));
+  const th = (c: number, rotulo: React.ReactNode, extra: { num?: boolean; ini?: boolean; title?: string } = {}) => (
+    <th
+      data-num={extra.num === false ? undefined : 'true'}
+      data-ini={extra.ini ? 'true' : undefined}
+      title={extra.title}
+      className={s.ordenavel}
+      aria-sort={ord?.c === c ? (ord.desc ? 'descending' : 'ascending') : 'none'}
+      onClick={() => clicarOrd(c)}
+    >
+      {rotulo}
+      <span className={s.seta}>{ord?.c === c ? (ord.desc ? '▼' : '▲') : ''}</span>
+    </th>
+  );
   const supX = supLista.find((x) => x.chave === supSel) ?? supLista[0];
 
   // Quadros: total da aba (empresa, gerência ou supervisão escolhida).
@@ -226,21 +259,15 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         </th>
       </tr>
       <tr>
-        <th>
-          {c1} · {NOME_RECORTE[K]} · R$
-        </th>
-        <th data-num="true" data-ini="true" title="Meta do dia reajustada: falta para a meta do mês ÷ dias úteis restantes, contando hoje">
-          Meta dia
-        </th>
-        <th data-num="true">Pedidos</th>
-        <th data-num="true">Falta</th>
-        <th data-num="true">% Dia</th>
-        <th data-num="true" data-ini="true">Meta mês</th>
-        <th data-num="true" title={ate ? `Notas de ${inicioMes} a ${dataBR(ate).slice(0, 5)}` : 'Sem notas antes de hoje'}>
-          Faturado
-        </th>
-        <th data-num="true">Falta</th>
-        <th data-num="true">% Realizado</th>
+        {th(0, `${c1} · ${NOME_RECORTE[K]} · R$`, { num: false })}
+        {th(1, 'Meta dia', { ini: true, title: 'Meta do dia reajustada: falta para a meta do mês ÷ dias úteis restantes, contando hoje' })}
+        {th(2, 'Pedidos')}
+        {th(3, 'Falta')}
+        {th(4, '% Dia')}
+        {th(5, 'Meta mês', { ini: true })}
+        {th(6, 'Faturado', { title: ate ? `Notas de ${inicioMes} a ${dataBR(ate).slice(0, 5)}` : 'Sem notas antes de hoje' })}
+        {th(7, 'Falta')}
+        {th(8, '% Realizado')}
       </tr>
     </thead>
   );
@@ -251,7 +278,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
       <>
         {cabecalho('Gerência')}
         <tbody>
-          {gerencias.map((g) => linha(g.nome, nomeGerencia(g.nome), daGerencia(g.nome), ''))}
+          {ordenar(gerencias, (g) => nomeGerencia(g.nome), (g) => daGerencia(g.nome)).map((g) => linha(g.nome, nomeGerencia(g.nome), daGerencia(g.nome), ''))}
           {linha('tot', 'Total geral', linhas, 'total')}
         </tbody>
       </>
@@ -261,7 +288,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
       <>
         {cabecalho(`Vendedora · ${supX.rot} (${nomeGerencia(supX.g)})`)}
         <tbody>
-          {supX.sup.membros.map((v) => linha(v.n, v.n, [v], ''))}
+          {ordenar(supX.sup.membros, (v) => v.n, (v) => [v]).map((v) => linha(v.n, v.n, [v], ''))}
           {linha('tot', `Total ${supX.rot}`, supX.sup.membros, 'total')}
         </tbody>
       </>
@@ -272,7 +299,10 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
       <>
         {cabecalho('Supervisão / vendedora')}
         <tbody>
-          {g?.sups.flatMap((sp) => [linha(`s-${sp.nome}`, sp.nome, sp.membros, 'grupo'), ...sp.membros.map((v) => linha(`v-${v.n}`, v.n, [v], 'recuo'))])}
+          {ordenar(g?.sups ?? [], (sp) => sp.nome, (sp) => sp.membros).flatMap((sp) => [
+            linha(`s-${sp.nome}`, sp.nome, sp.membros, 'grupo'),
+            ...ordenar(sp.membros, (v) => v.n, (v) => [v]).map((v) => linha(`v-${v.n}`, v.n, [v], 'recuo')),
+          ])}
           {linha('tot', `Total ${nomeGerencia(aba.slice(2))}`, daGerencia(aba.slice(2)), 'total')}
         </tbody>
       </>
@@ -369,6 +399,18 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         </div>
       )}
       <main className={d.conteudo}>
+        {aba === 'sup' && supLista.length > 1 && (
+          <div className={`${d.segmentado} ${s.botoesSup}`} role="group" aria-label="Supervisora">
+            {supLista.map((x) => (
+              <button key={x.chave} type="button" aria-pressed={x.chave === supX?.chave} onClick={() => setSup(x.chave)}>
+                {x.rot}
+                <span className={s.tagGer} title={`Gerência ${nomeGerencia(x.g)}`}>
+                  {nomeGerencia(x.g)}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         {lendo && !ped && (
           <div className={s.progresso}>
             Lendo os pedidos de hoje no SIG2000 e os itens de cada um para separar Papel e Padrão. A primeira leitura do dia pode levar alguns minutos; as seguintes só leem os pedidos novos.
@@ -416,18 +458,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
           })}
         </Kpis>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center' }}>
-          {aba === 'sup' && supLista.length > 1 ? (
-            <div className={d.segmentado} role="group">
-              {supLista.map((x) => (
-                <button key={x.chave} type="button" aria-pressed={x.chave === supX?.chave} onClick={() => setSup(x.chave)}>
-                  {x.rot}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <span />
-          )}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
           <SeletorRecorte valor={K} onChange={setK} />
         </div>
         <div className={d.tabelaCaixa} style={{ maxHeight: 'none' }}>

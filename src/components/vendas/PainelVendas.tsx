@@ -173,6 +173,9 @@ export function PainelVendas({ base, meses }: { base: BaseVendas; meses: string[
             {supAbas.map((x, i) => (
               <button key={x[1]} type="button" aria-pressed={i === supI} onClick={() => setSupI(i)}>
                 {x[2]}
+                <span className={s.tagGer} title={`Gerência ${nomeGerencia(x[0])}`}>
+                  {nomeGerencia(x[0])}
+                </span>
               </button>
             ))}
           </div>
