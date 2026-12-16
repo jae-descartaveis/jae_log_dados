@@ -22,6 +22,7 @@ param(
   [string]$Campo = '',
   [string]$Saida = '',
   [int]$Paginas = 1,
+  [int]$Altura = 0,
   [string]$ArquivoMapa = (Join-Path $PSScriptRoot 'mapa-sig.json')
 )
 $ErrorActionPreference = 'Stop'
@@ -116,6 +117,30 @@ public class SigTela {
     return r;
   }
 
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr d, int x, int y, int cx, int cy, uint f);
+  /// Lista suspensa aberta do SIG (janela "Popup" visível do processo), ou 0.
+  public static long ListaAberta(long janela) {
+    long achada = 0; uint pid; GetWindowThreadProcessId(new IntPtr(janela), out pid);
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p == pid && IsWindowVisible(h) && Classe(h).Contains("Popup")) { achada = h.ToInt64(); return false; }
+      return true;
+    }, IntPtr.Zero);
+    return achada;
+  }
+  /// Estica a lista suspensa (só a janela da lista; não mexe em dado) para caber mais linhas por foto.
+  /// Arrasta a alça do canto inferior direito (o DevExpress ignora SetWindowPos).
+  public static void Esticar(long h, int altura, int largura) {
+    Conferir();
+    R r = Ret(h);
+    int x0 = r.Rt - 4, y0 = r.B - 4;
+    int x1 = largura > 0 ? r.L + largura : x0, y1 = r.T + altura;
+    SetCursorPos(x0, y0); Thread.Sleep(150);
+    var d = new INPUT[1]; d[0].type = 0; d[0].u.m.flags = 2; Enviar(d); Thread.Sleep(150);
+    for (int n = 1; n <= 10; n++) { SetCursorPos(x0 + (x1 - x0) * n / 10, y0 + (y1 - y0) * n / 10); Thread.Sleep(40); }
+    var u = new INPUT[1]; u[0].type = 0; u[0].u.m.flags = 4; Enviar(u); Thread.Sleep(300);
+  }
+
   /// Fecha uma janela por cima sem mouse nem teclado: aperta o botão de recusar/fechar (BM_CLICK); sem botão
   /// conhecido, pede para fechar (WM_CLOSE). Devolve o que fez.
   public static string FecharPopup(long popup) {
@@ -199,14 +224,16 @@ public class SigTela {
   }
 
   /// Digita o texto como teclado (Unicode), um caractere por vez.
-  public static void Digitar(string t) {
+  public static void Digitar(string t) { Digitar(t, 15); }
+  /// Idem, com pausa entre os caracteres (ms): mais devagar na segunda tentativa, quando o SIG perdeu tecla.
+  public static void Digitar(string t, int pausa) {
     Conferir();
     foreach (char c in t) {
       var i = new INPUT[2];
       i[0].type = 1; i[0].u.k.scan = c; i[0].u.k.flags = 4;
       i[1].type = 1; i[1].u.k.scan = c; i[1].u.k.flags = 4 | 2;
       Enviar(i);
-      Thread.Sleep(15);
+      Thread.Sleep(pausa);
     }
     Thread.Sleep(80);
   }
@@ -407,8 +434,12 @@ if ($Modo -eq 'foto-lista') {
   $fora = [SigTela]::Ret($ctl.Pai)
   [SigTela]::Clicar($fora.Rt - 8, [int](($fora.T + $fora.B) / 2))
   Start-Sleep -Milliseconds 700
+  # -Altura: estica a lista aberta (ex.: 900 px) para ler muitas linhas por foto.
+  $listaAberta = [SigTela]::ListaAberta($janela)
+  if (-not $listaAberta) { Sair-ComErro 'A lista suspensa não abriu; nada foi feito.' }
+  if ($Altura -gt 0) { [SigTela]::Esticar($listaAberta, $Altura, 460); Start-Sleep -Milliseconds 500 }
   # Volta ao topo da lista (Esc no fim desfaz qualquer seleção).
-  if ($Paginas -gt 1) { for ($n = 0; $n -lt 8; $n++) { [SigTela]::Tecla(0x21, $false, $false) }; Start-Sleep -Milliseconds 400 }
+  if ($Paginas -gt 1) { for ($n = 0; $n -lt 40; $n++) { [SigTela]::Tecla(0x21, $false, $false) }; Start-Sleep -Milliseconds 400 }
   $jr = [SigTela]::Ret($janela)
   $fotos = @()
   for ($n = 1; $n -le $Paginas; $n++) {
@@ -421,7 +452,8 @@ if ($Modo -eq 'foto-lista') {
     $fotos += $arq
     if ($n -lt $Paginas) { [SigTela]::Tecla(0x22, $false, $false); Start-Sleep -Milliseconds 400 }
   }
-  [SigTela]::Tecla(0x1B, $false, $false)  # Esc: fecha a lista sem escolher
+  # Esc só com a lista ainda aberta: com o cadastro em inclusão, Esc fora da lista poderia cancelar a inclusão.
+  if ([SigTela]::ListaAberta($janela)) { [SigTela]::Tecla(0x1B, $false, $false) }  # Esc: fecha a lista sem escolher
   Start-Sleep -Milliseconds 300
   $depois = [SigTela]::Texto($ctl.Handle)
   [ordered]@{ campo = $Campo; antes = $antes; depois = $depois; igual = ($antes -eq $depois); fotos = $fotos } | ConvertTo-Json -Compress
@@ -499,20 +531,31 @@ foreach ($i in $itens) {
     continue
   }
 
-  [SigTela]::ClicarNo($ctl.Handle)
-  [SigTela]::Tecla(0x41, $true, $false)   # Ctrl+A
-  [SigTela]::Tecla(0x2E, $false, $false)  # Delete
   $valor = [string]$i.valor
   if ($c.modo -in @('mascara', 'data')) { $valor = $valor -replace '[^0-9A-Za-z]', '' }
-  [SigTela]::Digitar($valor)
-  [SigTela]::Tecla(0x09, $false, $false)  # Tab: o SIG valida o campo ao sair
-  Start-Sleep -Milliseconds 300
-  # CNPJ/CPF e CEP chamam consultas que abrem janela por cima: espera um pouco por elas e fecha.
-  $popups += @(Fechar-Popups $(if ($c.campo -in @('doc', 'cep')) { 3000 } else { 0 }))
-
-  # Se o SIG abriu uma mensagem (janela da frente mudou), para tudo: a pessoa resolve.
-  $lido = [SigTela]::Texto($ctl.Handle)
-  $resultado += [ordered]@{ campo = $i.campo; ok = $true; enviado = [string]$i.valor; lido = $lido }
+  # Relê depois do Tab; se o SIG perdeu tecla (16/12: limite 3000,00 entrou 300,00), apaga e digita de novo mais
+  # devagar, até 2 vezes. Número, data e máscara comparam só os dígitos (o SIG formata: 3.000,00, 23/05/2052);
+  # texto compara letras e números. Lista não é conferida aqui (a tela mostra a descrição, não o que se digitou).
+  $tentativas = 0
+  do {
+    [SigTela]::ClicarNo($ctl.Handle)
+    [SigTela]::Tecla(0x41, $true, $false)   # Ctrl+A
+    [SigTela]::Tecla(0x2E, $false, $false)  # Delete
+    if ($tentativas -gt 0) { [SigTela]::Tecla(0x24, $false, $false); [SigTela]::Tecla(0x23, $false, $true); [SigTela]::Tecla(0x2E, $false, $false) }  # Home, Shift+End, Delete
+    [SigTela]::Digitar($valor, $(if ($tentativas -eq 0) { 15 } else { 90 }))
+    [SigTela]::Tecla(0x09, $false, $false)  # Tab: o SIG valida o campo ao sair
+    Start-Sleep -Milliseconds 300
+    # CNPJ/CPF e CEP chamam consultas que abrem janela por cima: espera um pouco por elas e fecha.
+    $popups += @(Fechar-Popups $(if ($c.campo -in @('doc', 'cep') -and $tentativas -eq 0) { 3000 } else { 0 }))
+    $lido = [SigTela]::Texto($ctl.Handle)
+    $confere = $true
+    if ($c.modo -ne 'lista') {
+      if ($valor -match '^[\d.,/ -]+$') { $confere = (($lido -replace '\D', '') -eq ($valor -replace '\D', '')) }
+      else { $confere = (($lido -replace '[^0-9A-Za-z]', '').ToUpper() -eq ($valor -replace '[^0-9A-Za-z]', '').ToUpper()) }
+    }
+    $tentativas++
+  } while (-not $confere -and $tentativas -lt 3)
+  $resultado += [ordered]@{ campo = $i.campo; ok = $confere; enviado = [string]$i.valor; lido = $lido; tentativas = $tentativas }
 }
 } catch {
   # O SIG saiu da frente (ou outra falha): para no meio e devolve o que já foi feito.

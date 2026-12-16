@@ -13,6 +13,7 @@ import {
   CSTS_CLIENTE,
   FIXOS_SIG,
   GRAUS_RISCO,
+  GRUPOS_CLIENTES,
   MODOS_COBRANCA,
   PRAZOS_PAGAMENTO,
   SIM_NAO,
@@ -20,6 +21,7 @@ import {
   TIPOS_CONTRIBUINTE,
   TIPO_SAIDA_PADRAO,
   contribuintePorIE,
+  descricaoGrupo,
   descricaoModo,
   descricaoPrazo,
   rotuloOpcao,
@@ -402,7 +404,7 @@ function FormAcao({
         cst: v('cst'),
         isento_pis_cofins: v('isento_pis_cofins'),
         vencimento_limite: v('vencimento_limite'),
-        grupo_clientes: v('grupo_clientes').trim(),
+        grupo_clientes: v('grupo_clientes').trim().match(/^\d{1,5}/)?.[0] ?? v('grupo_clientes').trim(),
       };
       if (ficha.grupo_clientes && !/^[1-9]\d{0,4}$/.test(ficha.grupo_clientes)) return setErro('Grupo de clientes: informe o código do SIG (2 = VAGO, sem grupo).');
       return executar({ tipo: 'aprovar', limite, condicao: v('condicao'), parecer: v('parecer'), modo: v('modo'), prazo: v('prazo'), vendedor, ficha });
@@ -493,7 +495,7 @@ function FormAcao({
           {grupoRaiz && (
             <div className={s.aviso}>
               Este CNPJ é da mesma empresa (raiz {sol.doc.replace(/\D/g, '').slice(0, 8)}) de cliente(s) do SIG que estão num grupo:{' '}
-              {grupoRaiz.clientes.map((x) => `código ${x.cliente} no grupo ${x.grupo}`).join('; ')}. O grupo {grupoRaiz.grupo} já veio sugerido abaixo; confira no SIG.
+              {grupoRaiz.clientes.map((x) => `código ${x.cliente} no grupo ${rotuloOpcao(String(x.grupo), descricaoGrupo(String(x.grupo)))}`).join('; ')}. O grupo {grupoRaiz.grupo} já veio sugerido abaixo; confira no SIG.
             </div>
           )}
           <div className={s.grade2}>
@@ -542,11 +544,19 @@ function FormAcao({
               </span>
               <input
                 name="grupo_clientes"
-                inputMode="numeric"
-                maxLength={5}
+                list="grupos-sig"
+                maxLength={40}
                 className="mono"
                 defaultValue={fichaAtual.grupo_clientes ?? String(grupoRaiz?.grupo ?? FIXOS_SIG.grupoClientes)}
+                placeholder="Digite o código ou o nome"
               />
+              <datalist id="grupos-sig">
+                {GRUPOS_CLIENTES.map((o) => (
+                  <option key={o.codigo} value={o.codigo}>
+                    {o.descricao}
+                  </option>
+                ))}
+              </datalist>
             </label>
             <label className={s.campo}>
               Isento PIS/COFINS
@@ -773,7 +783,7 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
       titulo: 'Aba Vendas',
       campos: [
         ['Tabela de preços', FIXOS_SIG.tabelaPrecos],
-        ['Grupo de clientes', fi.grupo_clientes ?? FIXOS_SIG.grupoClientes],
+        ['Grupo de clientes', comDescricao(fi.grupo_clientes ?? FIXOS_SIG.grupoClientes, descricaoGrupo(fi.grupo_clientes ?? FIXOS_SIG.grupoClientes))],
         ['Conta/Faturamento', 'Conta padrão (a do cliente modelo)'],
         ['Tipo de saída padrão', TIPO_SAIDA_PADRAO],
         ['Tarifa bancária', sol.sigModoCobranca === TARIFA_FATURADO.modo ? TARIFA_FATURADO.valor : ''],
