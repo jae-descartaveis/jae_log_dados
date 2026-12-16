@@ -87,12 +87,12 @@ recorte: "—" / "sem meta".
 
 ## Parcial do dia
 
-- **Venda hoje** (16/12/2026) = **pedidos a faturar + faturados**, como o Gerencial do SIG (menu 516, colunas "pedidos a
-  faturar" e "faturados"). Faturados = notas emitidas hoje (gerencial de vendas). Pedidos a faturar = pedidos com
-  emissão hoje ainda sem nota; fora: faturado/faturado parcial (5, 6), no crédito (99), reprovados (7, 8, 9),
-  bonificação, transferência, cliente JAE e pedidos de dias anteriores (o SIG regrava a emissão para hoje quando o
-  pedido é mexido; corte = maior número de pedido do último dia com pedidos). Crédito fora: conferido contra o menu
-  516 da Viviane em 16/12 (≈ R$ 27 mil; nossa conta R$ 27.345,95 às 14:00).
+- **Venda hoje** (16/12/2026) = **Pedidos a Faturar + Vendas** do Gerencial do SIG (menu 516). Vendas = notas emitidas
+  hoje (gerencial de vendas). Pedidos a faturar = pedidos com emissão hoje ainda sem nota, em qualquer status
+  (inclusive no crédito e os de dias anteriores regravados com a data de hoje), somando item a item quantidade
+  liberada × (unitário − desconto em valor); bloqueado sem liberação = zero. Fora: faturado/faturado parcial (5, 6),
+  reprovados (7, 8, 9), bonificação, transferência, cliente JAE. Conferido contra o print do 516 da supervisão Viviane
+  em 16/12 às 14h: 27 pedidos, R$ 36.924,28 no 516, R$ 36.925,00 aqui (centavos de arredondamento).
 
 - **Faturado** = notas do mês **antes de hoje** (as de hoje já estão nos pedidos de hoje).
 - **Dias úteis restantes** = dias úteis do mês − dias úteis antes de hoje (hoje conta; mínimo 1).

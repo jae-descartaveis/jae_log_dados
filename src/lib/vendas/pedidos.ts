@@ -1,22 +1,21 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { emLotes, sessaoSig, type LinhaSig } from '@/lib/comum/sig2000';
-import { hojeSP, somarDiasIso } from '@/lib/compras/coleta';
+import { hojeSP } from '@/lib/compras/coleta';
 
 /**
- * Parcial de Vendas: o dia de hoje, lido ao vivo no SIG2000. Desde 16/12/2026 segue o Gerencial do SIG (menu 516),
- * colunas "pedidos a faturar" + "faturados":
- *  - Faturados = notas emitidas hoje (gerencial de vendas, a mesma fonte do faturado do Painel), por vendedora,
- *    separadas em Papel e Padrão pelos itens.
- *  - Pedidos a faturar = pedidos de venda com emissão hoje ainda sem nota. Ficam fora: faturados e faturados parciais
- *    (PED_OK 5, 6: já estão nas notas), no crédito (99, ainda sem liberação; conferido contra o menu 516 em 16/12),
- *    reprovados (7, 8, 9), bonificação (PED_TIPO B), transferências (vendedora com TRANSFER no nome), pedidos para a
- *    própria JAE e pedidos feitos em dias anteriores: o SIG regrava a emissão para hoje quando o pedido é mexido, então
- *    pedido com número até o último pedido do dia anterior não conta como pedido de hoje.
- *  - Papel e Padrão vêm dos itens de cada pedido (código Chamex = Papel); se os itens não vêm, o pedido inteiro vai
- *    para Padrão (e a tela mostra quantos foram assim).
- * Os itens de cada pedido ficam guardados no banco (vd_pedidos_itens, chave pedido + total) e servem a todos os
- * usuários: uma atualização só lê os itens dos pedidos novos ou alterados.
+ * Parcial de Vendas: o dia de hoje, lido ao vivo no SIG2000. Desde 16/12/2026 reproduz o Gerencial do SIG (menu 516),
+ * colunas "Pedidos a Faturar" + "Vendas" (conferido pedido a pedido contra o print da supervisão Viviane às 14h:
+ * 27 pedidos, R$ 36.924,28 no 516 contra R$ 36.925,00 aqui):
+ *  - Vendas (faturados) = notas emitidas hoje (gerencial de vendas, a mesma fonte do faturado do Painel), por
+ *    vendedora, separadas em Papel e Padrão pelos itens.
+ *  - Pedidos a faturar = pedidos de venda com emissão hoje ainda sem nota, em qualquer status (inclusive no crédito e
+ *    os feitos em dias anteriores que o SIG regravou com a data de hoje), somando item a item a quantidade LIBERADA ×
+ *    (preço unitário − desconto em valor). Pedido bloqueado sem nada liberado conta na quantidade com valor zero.
+ *    Ficam fora: faturados e faturados parciais (PED_OK 5, 6: já estão nas notas), reprovados (7, 8, 9), bonificação
+ *    (PED_TIPO B), transferências (vendedora com TRANSFER no nome) e pedidos para a própria JAE.
+ * Os valores de cada pedido ficam guardados no banco (vd_pedidos_lib, chave pedido + valor liberado) e servem a todos:
+ * uma atualização só lê os itens dos pedidos novos ou com liberação alterada.
  */
 
 export interface PedidosHoje {
@@ -26,30 +25,14 @@ export interface PedidosHoje {
   pedidos: number;
   notas: number;
   semItens: number;
-  /** Pedidos com emissão hoje no SIG mas feitos em dias anteriores (fora da conta). */
-  antigos: number;
   /** Pedidos a faturar, por vendedora (nome do SIG): [Padrão, Papel, nº de pedidos]. */
   porVendedora: Record<string, [number, number, number]>;
   /** Faturados (notas de hoje), por vendedora: [Padrão, Papel, nº de notas]. */
   faturados: Record<string, [number, number, number]>;
 }
 
-const EXCLUIDOS_OK = new Set([5, 6, 7, 8, 9, 99]);
+const EXCLUIDOS_OK = new Set([5, 6, 7, 8, 9]);
 
-/** Maior número de pedido do último dia com pedidos antes de hoje (até 10 dias para trás). */
-async function corteDeOntem(sig: Awaited<ReturnType<typeof sessaoSig>>, dia: string) {
-  for (let i = 1; i <= 10; i++) {
-    const d = somarDiasIso(dia, -i).split('-').reverse().join('-');
-    let max = 0;
-    for (let p = 1; p <= 10; p++) {
-      const r = await sig.pagina('vendas_pedidos_consulta', { dataInicio: d, dataFim: d, qtde: '2000', pagina: String(p) });
-      for (const l of r.linhas) max = Math.max(max, Number(l.PED_NUM) || 0);
-      if (r.brutas < 2000) break;
-    }
-    if (max) return max;
-  }
-  return 0;
-}
 
 export async function lerPedidosHoje(sb: SupabaseClient): Promise<PedidosHoje> {
   const dia = hojeSP();
@@ -61,11 +44,8 @@ export async function lerPedidosHoje(sb: SupabaseClient): Promise<PedidosHoje> {
     cab.push(...r.linhas);
     if (r.brutas < 2000) break;
   }
-  const corte = await corteDeOntem(sig, dia);
-  const antigos = cab.filter((p) => (Number(p.PED_NUM) || 0) <= corte).length;
   const validos = cab.filter(
     (p) =>
-      (Number(p.PED_NUM) || 0) > corte &&
       p.PED_TIPO !== 'B' &&
       !EXCLUIDOS_OK.has(Number(p.PED_OK)) &&
       !/TRANSFER/i.test(String(p.VEN_NOME ?? '')) &&
@@ -74,19 +54,21 @@ export async function lerPedidosHoje(sb: SupabaseClient): Promise<PedidosHoje> {
 
   const [{ data: chamex, error: e1 }, { data: guardados, error: e2 }] = await Promise.all([
     sb.from('vd_chamex').select('codigo'),
-    sb.from('vd_pedidos_itens').select('pedido, total, padrao, papel').eq('data', dia),
+    sb.from('vd_pedidos_lib').select('pedido, liberado, padrao, papel').eq('data', dia),
   ]);
   if (e1) throw new Error(`vd_chamex: ${e1.message}`);
-  if (e2) throw new Error(`vd_pedidos_itens: ${e2.message}`);
+  if (e2) throw new Error(`vd_pedidos_lib: ${e2.message}`);
   const papel = new Set((chamex ?? []).map((c) => String(c.codigo).trim()));
   const chave = (ped: unknown, total: unknown) => `${Number(ped)}|${Number(total).toFixed(2)}`;
-  const cache = new Map((guardados ?? []).map((g) => [chave(g.pedido, g.total), [Number(g.padrao), Number(g.papel)] as [number, number]]));
+  const cache = new Map((guardados ?? []).map((g) => [chave(g.pedido, g.liberado), [Number(g.padrao), Number(g.papel)] as [number, number]]));
 
-  const novos: { pedido: number; total: number; data: string; padrao: number; papel: number }[] = [];
+  const novos: { pedido: number; liberado: number; data: string; padrao: number; papel: number }[] = [];
   let semItens = 0;
   const divisao = await emLotes(validos, 8, async (p): Promise<[number, number]> => {
-    const total = Number(p.PED_TOTAL) || 0;
-    const k = chave(p.PED_NUM, total);
+    const liberado = Number(p.PED_VALLIB) || 0;
+    // Nada liberado (bloqueado): entra com zero, sem ler os itens.
+    if (liberado <= 0) return [0, 0];
+    const k = chave(p.PED_NUM, liberado);
     const ja = cache.get(k);
     if (ja) return ja;
     try {
@@ -95,20 +77,21 @@ export async function lerPedidosHoje(sb: SupabaseClient): Promise<PedidosHoje> {
       let S = 0,
         P = 0;
       for (const i of itens) {
-        const v = Number(i.PED_TOTAL) || 0;
+        // Como no menu 516: quantidade liberada × (unitário − desconto em valor).
+        const v = (Number(i.PED_QTDLIB) || 0) * ((Number(i.PED_UNITARIO) || 0) - (Number(i.DESCONTO_VALOR) || 0));
         if (papel.has(String(i.PRO_OUTRO ?? '').trim())) P += v;
         else S += v;
       }
-      novos.push({ pedido: Number(p.PED_NUM), total: Number(total.toFixed(2)), data: dia, padrao: S, papel: P });
+      novos.push({ pedido: Number(p.PED_NUM), liberado: Number(liberado.toFixed(2)), data: dia, padrao: S, papel: P });
       return [S, P];
     } catch {
       semItens++;
-      return [total, 0];
+      return [liberado, 0];
     }
   });
   if (novos.length) {
-    const { error } = await sb.from('vd_pedidos_itens').upsert(novos, { onConflict: 'pedido,total' });
-    if (error) throw new Error(`vd_pedidos_itens: ${error.message}`);
+    const { error } = await sb.from('vd_pedidos_lib').upsert(novos, { onConflict: 'pedido,liberado' });
+    if (error) throw new Error(`vd_pedidos_lib: ${error.message}`);
   }
 
   const porVendedora: PedidosHoje['porVendedora'] = {};
@@ -140,5 +123,5 @@ export async function lerPedidosHoje(sb: SupabaseClient): Promise<PedidosHoje> {
     }
     if (r.brutas < 400) break;
   }
-  return { dia, lidoEm: new Date().toISOString(), pedidos: validos.length, notas: notas.size, semItens, antigos, porVendedora, faturados };
+  return { dia, lidoEm: new Date().toISOString(), pedidos: validos.length, notas: notas.size, semItens, porVendedora, faturados };
 }

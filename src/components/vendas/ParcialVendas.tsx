@@ -35,7 +35,6 @@ interface Pedidos {
   pedidos: number;
   notas: number;
   semItens: number;
-  antigos: number;
   /** Pedidos a faturar: [Padrão, Papel, nº]. */
   porVendedora: Record<string, [number, number, number]>;
   /** Faturados (notas de hoje): [Padrão, Papel, nº de notas]. */
@@ -432,7 +431,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         )}
         {lendo && !ped && (
           <div className={s.progresso}>
-            Lendo no SIG2000 os pedidos a faturar e as notas de hoje, e os itens de cada pedido para separar Papel e Padrão. A primeira leitura do dia pode levar alguns minutos; as seguintes só leem os pedidos novos.
+            Lendo no SIG2000 os pedidos a faturar e as notas de hoje, e os itens de cada pedido (valor liberado, Papel e Padrão). A primeira leitura do dia pode levar alguns minutos; as seguintes só leem os pedidos novos.
             <i />
           </div>
         )}
@@ -491,10 +490,10 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
 
         <div className={s.nota}>
           <b>Venda hoje</b> = pedidos a faturar + faturados, como no Gerencial do SIG2000 (menu 516), lidos ao abrir a página ou ao clicar em Atualizar.{' '}
-          <b>Faturados</b> = notas emitidas hoje (gerencial de vendas, a mesma fonte do Painel). <b>Pedidos a faturar</b> = pedidos de venda de hoje ainda sem nota
-          (digitado, bloqueado, bloqueado no financeiro, expedição, montagem de carga); ficam fora os pedidos no crédito, os reprovados, as bonificações, as
-          transferências, os pedidos para a própria JAE e os pedidos feitos em dias anteriores que o SIG regravou com a data de hoje
-          {ped?.antigos ? ` (${ped.antigos} agora)` : ''}. Valor do pedido = total dos itens; Papel e Padrão vêm dos itens.
+          <b>Faturados</b> = notas emitidas hoje (gerencial de vendas, a mesma fonte do Painel). <b>Pedidos a faturar</b> = pedidos de venda de hoje ainda sem nota,
+          em qualquer status (bloqueado, no crédito, expedição, montagem de carga…), pelo valor liberado: item a item, quantidade liberada × (preço − desconto
+          em valor); pedido bloqueado sem nada liberado entra com zero. Ficam fora os reprovados, as bonificações, as transferências e os pedidos para a própria
+          JAE. Papel e Padrão vêm dos itens.
           <br />
           <b>Faturado.</b> Notas faturadas de {nomeMes(base.mes)} antes de hoje{ate ? ` (até ${dataBR(ate)})` : ''}, as mesmas do Painel de Vendas. As notas de hoje não
           entram aqui: elas estão na Venda hoje.

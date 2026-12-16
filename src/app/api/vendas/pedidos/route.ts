@@ -40,7 +40,7 @@ export async function GET(req: Request) {
     const porVendedora = recorte(p.porVendedora);
     const faturados = recorte(p.faturados);
     const conta = (m: PedidosHoje['porVendedora']) => Object.values(m).reduce((a, v) => a + v[2], 0);
-    return NextResponse.json({ ...p, pedidos: conta(porVendedora), notas: conta(faturados), semItens: 0, antigos: 0, porVendedora, faturados });
+    return NextResponse.json({ ...p, pedidos: conta(porVendedora), notas: conta(faturados), semItens: 0, porVendedora, faturados });
   } catch (e) {
     return NextResponse.json({ erro: e instanceof Error ? e.message : String(e) }, { status: 502 });
   }
