@@ -1,5 +1,5 @@
 {
-  "_leia": "Mapa da tela Clientes 1/11 do SIG2000 (Clientes.exe, versao 26.06.03), levantado em 14/12/2026 (Tarifa Bancária, Aceitar troca e Depositar Com. em 15/12) lendo a janela (docs/clientes/ROBO_SIG.md). x/y = canto do campo de digitacao (classe 'Inner') relativo ao canto do formulario 'Cadastro de Clientes' (TfrmClientesClientes), em pixels; tolerancia de 8 px. 'aba' = indice da aba do rodape (null = cabecalho, sempre visivel). 'origem' = campo da solicitacao (cli_solicitacoes) ou regra do robo; null = o robo nao mexe. 'modo': texto (Ctrl+A e digita), mascara (so letras e numeros), data (ddmmaaaa), lista (digita o texto e confirma), so_leitura. O campo e procurado so dentro da sua aba (o robo sobe pelos pais ate a folha de aba).",
+  "_leia": "Mapa da tela Clientes 1/11 do SIG2000 (Clientes.exe, versao 26.06.03), levantado em 14/12/2026 (Tarifa Bancária, Aceitar troca e Depositar Com. em 15/12) lendo a janela (docs/clientes/ROBO_SIG.md). x/y = canto do campo de digitacao (classe 'Inner') relativo ao canto do formulario 'Cadastro de Clientes' (TfrmClientesClientes), em pixels; tolerancia de 8 px. 'aba' = indice da aba do rodape (null = cabecalho, sempre visivel). 'origem' = campo da solicitacao (cli_solicitacoes) ou regra do robo; null = o robo nao mexe. 'modo': moeda (Limite Crédito: campo de moeda com máscara fixa), texto (Ctrl+A e digita), mascara (so letras e numeros), data (ddmmaaaa), lista (digita o texto e confirma), so_leitura. O campo e procurado so dentro da sua aba (o robo sobe pelos pais ate a folha de aba).",
   "versaoSig": "26.06.03",
   "processo": "Clientes.exe",
   "janelaPrincipal": "TfrmShellWindow",
@@ -444,7 +444,7 @@
       "aba": 1,
       "x": 155,
       "y": 442,
-      "modo": "texto",
+      "modo": "moeda",
       "origem": "limite_aprovado"
     },
     {

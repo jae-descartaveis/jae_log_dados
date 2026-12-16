@@ -141,6 +141,16 @@ public class SigTela {
     var u = new INPUT[1]; u[0].type = 0; u[0].u.m.flags = 4; Enviar(u); Thread.Sleep(300);
   }
 
+  /// Aperta um botão sem mover o mouse. Botão do Windows responde a BM_CLICK; o do DevExpress (TcxButton, o OK das
+  /// mensagens do SIG) não: recebe o clique como mensagem de mouse no meio dele (16/12/2026).
+  public static void ApertarBotao(IntPtr b) {
+    if (Classe(b) == "Button" || Classe(b) == "TButton") { PostMessage(b, 0x00F5, IntPtr.Zero, IntPtr.Zero); return; }
+    R r; GetWindowRect(b, out r);
+    IntPtr pos = new IntPtr((((r.B - r.T) / 2) << 16) | ((r.Rt - r.L) / 2));
+    PostMessage(b, 0x0201, new IntPtr(1), pos); Thread.Sleep(60);
+    PostMessage(b, 0x0202, IntPtr.Zero, pos);
+  }
+
   /// Fecha uma janela por cima sem mouse nem teclado: aperta o botão de recusar/fechar (BM_CLICK); sem botão
   /// conhecido, pede para fechar (WM_CLOSE). Devolve o que fez.
   public static string FecharPopup(long popup) {
@@ -156,7 +166,7 @@ public class SigTela {
       foreach (IntPtr b in botoes) {
         string tx = Titulo(b).Replace("&", "").Trim().ToLowerInvariant();
         if (tx.Length == 0) tx = Texto(b.ToInt64()).Replace("&", "").Trim().ToLowerInvariant();
-        if (tx == o || tx.StartsWith(o + " ")) { PostMessage(b, 0x00F5, IntPtr.Zero, IntPtr.Zero); return "botão " + tx; }
+        if (tx == o || tx.StartsWith(o + " ")) { ApertarBotao(b); return "botão " + tx; }
       }
     }
     PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
@@ -197,6 +207,9 @@ public class SigTela {
       if (IsIconic(h)) ShowWindow(h, 9);
       for (int n = 0; n < 20 && !IsWindowVisible(h); n++) Thread.Sleep(100);
     }
+    // Já na frente: nada a fazer. O Alt abaixo, com o SIG na frente, abre o menu Arquivo e as teclas seguintes vão
+    // para o menu (16/12/2026: logradouro sem espaços e "3000" na Conta Corrente depois de fechar uma mensagem).
+    if (GetForegroundWindow() == h && IsWindowVisible(h) && !IsIconic(h)) return true;
     // Truque do Alt: o Windows só deixa trocar a janela da frente logo depois de uma tecla.
     Teclas(new ushort[] { 0x12 }, true); Teclas(new ushort[] { 0x12 }, false);
     SetForegroundWindow(h);
@@ -206,9 +219,16 @@ public class SigTela {
 
   static void Enviar(INPUT[] i) { SendInput((uint)i.Length, i, Marshal.SizeOf(typeof(INPUT))); }
 
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint t);
+  /// Delete, Home, End, setas, PageUp/Down e Insert são teclas "estendidas": sem a marca, com o NumLock ligado o Windows
+  /// as trata como o teclado numérico (16/12/2026: Delete virava vírgula e o limite 3000,00 entrava 300,00).
+  static bool Estendida(ushort vk) { return (vk >= 0x21 && vk <= 0x28) || vk == 0x2D || vk == 0x2E; }
   static void Teclas(ushort[] vks, bool descer) {
     var i = new INPUT[vks.Length];
-    for (int n = 0; n < vks.Length; n++) { i[n].type = 1; i[n].u.k.vk = vks[n]; i[n].u.k.flags = descer ? 0u : 2u; }
+    for (int n = 0; n < vks.Length; n++) {
+      i[n].type = 1; i[n].u.k.vk = vks[n]; i[n].u.k.scan = (ushort)MapVirtualKey(vks[n], 0);
+      i[n].u.k.flags = (descer ? 0u : 2u) | (Estendida(vks[n]) ? 1u : 0u);
+    }
     Enviar(i);
   }
 
@@ -228,7 +248,13 @@ public class SigTela {
   /// Idem, com pausa entre os caracteres (ms): mais devagar na segunda tentativa, quando o SIG perdeu tecla.
   public static void Digitar(string t, int pausa) {
     Conferir();
+    char antes = '\0';
     foreach (char c in t) {
+      // Quebra de linha: um Enter só ("\r\n" virava duas linhas). Espaço: a tecla de verdade; no Logradouro o SIG
+      // ignora o espaço mandado como caractere (16/12/2026: "RUADOENGENHONOVO").
+      if (c == '\n' && antes == '\r') { antes = c; continue; }
+      antes = c;
+      if (c == ' ') { Teclas(new ushort[] { 0x20 }, true); Teclas(new ushort[] { 0x20 }, false); Thread.Sleep(pausa); continue; }
       var i = new INPUT[2];
       i[0].type = 1; i[0].u.k.scan = c; i[0].u.k.flags = 4;
       i[1].type = 1; i[1].u.k.scan = c; i[1].u.k.flags = 4 | 2;
@@ -541,8 +567,25 @@ foreach ($i in $itens) {
     [SigTela]::ClicarNo($ctl.Handle)
     [SigTela]::Tecla(0x41, $true, $false)   # Ctrl+A
     [SigTela]::Tecla(0x2E, $false, $false)  # Delete
-    if ($tentativas -gt 0) { [SigTela]::Tecla(0x24, $false, $false); [SigTela]::Tecla(0x23, $false, $true); [SigTela]::Tecla(0x2E, $false, $false) }  # Home, Shift+End, Delete
-    [SigTela]::Digitar($valor, $(if ($tentativas -eq 0) { 15 } else { 90 }))
+    $pausa = $(if ($tentativas -eq 0) { 15 } else { 90 })
+    # Ctrl+A não seleciona nos campos de texto do SIG (16/12/2026: o texto novo entrava junto do antigo). Ctrl+Home,
+    # Ctrl+Shift+End e Delete apagam tudo, inclusive no campo de várias linhas (Observações). Lista fica de fora:
+    # nela Ctrl+Home pode trocar a opção.
+    if ($c.modo -in @('texto', 'mascara', 'data')) {
+      [SigTela]::Tecla(0x24, $true, $false); [SigTela]::Tecla(0x23, $true, $true); [SigTela]::Tecla(0x2E, $false, $false)
+    }
+    if ($c.modo -eq 'moeda') {
+      # Campo de moeda do SIG (Limite Crédito): depois do Delete fica "0,00" com o cursor no começo e cada dígito entra
+      # antes do zero (3000 virava 30.000,00; com a vírgula, 300,00). Segundo Delete tira o zero (",00"), digita a parte
+      # inteira; centavos: seta para a direita (passa a vírgula), Shift+End e os centavos. Testado em 16/12/2026.
+      [SigTela]::Tecla(0x2E, $false, $false)
+      $partes = ($valor -replace '\.', '') -split ','
+      [SigTela]::Digitar(($partes[0] -replace '\D', ''), $pausa)
+      $cent = $(if ($partes.Count -gt 1) { ($partes[1] -replace '\D', '').PadRight(2, '0').Substring(0, 2) } else { '00' })
+      if ($cent -ne '00') { [SigTela]::Tecla(0x27, $false, $false); [SigTela]::Tecla(0x23, $false, $true); [SigTela]::Digitar($cent, $pausa) }
+    } else {
+      [SigTela]::Digitar($valor, $pausa)
+    }
     [SigTela]::Tecla(0x09, $false, $false)  # Tab: o SIG valida o campo ao sair
     Start-Sleep -Milliseconds 300
     # CNPJ/CPF e CEP chamam consultas que abrem janela por cima: espera um pouco por elas e fecha.
@@ -551,7 +594,12 @@ foreach ($i in $itens) {
     $confere = $true
     if ($c.modo -ne 'lista') {
       if ($valor -match '^[\d.,/ -]+$') { $confere = (($lido -replace '\D', '') -eq ($valor -replace '\D', '')) }
-      else { $confere = (($lido -replace '[^0-9A-Za-z]', '').ToUpper() -eq ($valor -replace '[^0-9A-Za-z]', '').ToUpper()) }
+      else {
+        # Letras, números e espaços (espaço sumido também é erro: "RUADOENGENHONOVO").
+        $n1 = (($lido -replace '[^0-9A-Za-z ]', '') -replace '\s+', ' ').Trim().ToUpper()
+        $n2 = (($valor -replace '[^0-9A-Za-z ]', '') -replace '\s+', ' ').Trim().ToUpper()
+        $confere = ($n1 -eq $n2)
+      }
     }
     $tentativas++
   } while (-not $confere -and $tentativas -lt 3)
