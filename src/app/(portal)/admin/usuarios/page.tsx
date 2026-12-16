@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Topo } from '@/components/comum/Topo';
 import { supabaseAdmin, usuarioPortal, type Papel } from '@/lib/supabase/servidor';
+import { lerSetor } from '@/lib/comum/setores';
 import { opcoesVisaoVendas } from '@/lib/vendas/visao';
 import { GestaoUsuarios, type LinhaUsuario } from './GestaoUsuarios';
 import s from '@/components/comum/pagina.module.css';
@@ -40,6 +41,7 @@ export default async function PaginaUsuarios() {
         clientes: (p?.papel_clientes as Papel | null | undefined) ?? null,
         vendas: (p?.papel_vendas as Papel | null | undefined) ?? null,
         visaoVendas: (p?.vendas_visao as string | null | undefined) ?? null,
+        setor: lerSetor(p?.setor),
         administrador: p?.administrador === true,
         ativo: p ? (p.ativo as boolean) : null,
         ultimoAcesso: u.last_sign_in_at ?? null,
@@ -51,7 +53,7 @@ export default async function PaginaUsuarios() {
   return (
     <>
       <Topo usuario={usuario} ativo="usuarios" sistema="portal" />
-      <main className={s.pagina}>
+      <main className={s.pagina} style={{ maxWidth: 'none' }}>
         <h1 className={s.titulo}>Usuários</h1>
         <p className={s.sub}>
           Quem acessa cada sistema e com qual papel. <strong>Leitor</strong> consulta; <strong>Operador</strong> também lança e importa dados; <strong>Operador + Fiscal</strong> (Agendamento) também assina o Relatório de movimentação; no <strong>Cadastro de Clientes</strong> os papéis são Cadastro (administrador), Vendedor (operador) e Consulta (leitor); no <strong>Vendas</strong> a coluna Visão Vendas define a tela de cada pessoa (gerência, supervisão ou todas);{' '}

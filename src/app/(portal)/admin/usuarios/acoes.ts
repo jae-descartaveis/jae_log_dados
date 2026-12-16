@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { lerSetor } from '@/lib/comum/setores';
 import { exigirAdmin, supabaseAdmin, type Papel } from '@/lib/supabase/servidor';
 
 export type Resposta = { ok: true; mensagem: string } | { ok: false; erro: string };
@@ -55,6 +56,7 @@ function lerAcessos(form: FormData) {
     papel_clientes: clientes,
     papel_vendas: vendas,
     vendas_visao: lerVisao(form.get('vendas_visao')),
+    setor: lerSetor(form.get('setor')),
     administrador: form.get('administrador') === 'on',
   };
 }
@@ -157,6 +159,22 @@ export async function alterarVisaoVendas(id: string, visao: string | null): Prom
     if (error) return { ok: false, erro: error.message };
     revalidatePath('/admin/usuarios');
     return { ok: true, mensagem: 'Visão alterada.' };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+/** Setor de origem da conta, trocado na própria linha da lista (16/12/2026). */
+export async function alterarSetor(id: string, setor: string | null): Promise<Resposta> {
+  try {
+    await exigirAdmin();
+    if (!id) return { ok: false, erro: 'Usuário não informado.' };
+    const v = setor === null ? null : lerSetor(setor);
+    if (setor !== null && v === null) return { ok: false, erro: 'Setor inválido.' };
+    const { error } = await supabaseAdmin().from('perfis').update({ setor: v }).eq('id', id);
+    if (error) return { ok: false, erro: error.message };
+    revalidatePath('/admin/usuarios');
+    return { ok: true, mensagem: 'Setor alterado.' };
   } catch (e) {
     return falha(e);
   }

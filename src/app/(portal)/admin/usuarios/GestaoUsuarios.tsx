@@ -3,9 +3,10 @@
 import { Add, Close, Edit, Password, UserFollow, WarningAlt } from '@carbon/icons-react';
 import { useActionState, useEffect, useMemo, useState } from 'react';
 import m from '@/components/comum/painel.module.css';
+import { NOME_SETOR, SETORES, type Setor } from '@/lib/comum/setores';
 import type { Papel } from '@/lib/supabase/servidor';
 import type { OpcaoVisao } from '@/lib/vendas/visao';
-import { alterarPapel, alterarVisaoVendas, atualizarUsuario, criarUsuario, definirSenha, type PapelAgendamento, type Resposta } from './acoes';
+import { alterarPapel, alterarSetor, alterarVisaoVendas, atualizarUsuario, criarUsuario, definirSenha, type PapelAgendamento, type Resposta } from './acoes';
 import s from './usuarios.module.css';
 
 export interface LinhaUsuario {
@@ -24,6 +25,8 @@ export interface LinhaUsuario {
   vendas: Papel | null;
   /** Vendas: 'todas', 'gerencia:<nome>' ou 'supervisao:<nome>'; null = nenhuma tela. */
   visaoVendas: string | null;
+  /** Setor de origem da conta (só informativo). */
+  setor: Setor | null;
   /** Gerencia usuários. */
   administrador: boolean;
   ativo: boolean | null; // null = conta sem perfil
@@ -58,10 +61,10 @@ function Situacao({ u }: { u: LinhaUsuario }) {
   return u.ativo ? <span className={s.situacao} data-tipo="ativo">ATIVO</span> : <span className={s.situacao} data-tipo="inativo">INATIVO</span>;
 }
 
-type ColunaId = 'nome' | 'email' | 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas' | 'visaoVendas' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
+type ColunaId = 'nome' | 'setor' | 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas' | 'visaoVendas' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
 const COLUNAS: { id: ColunaId; rotulo: string }[] = [
-  { id: 'nome', rotulo: 'Nome' },
-  { id: 'email', rotulo: 'E-mail' },
+  { id: 'nome', rotulo: 'Nome · e-mail' },
+  { id: 'setor', rotulo: 'Setor' },
   { id: 'monitoramento', rotulo: 'Monitoramento' },
   { id: 'agendamento', rotulo: 'Agendamento' },
   { id: 'compras', rotulo: 'Compras' },
@@ -82,8 +85,8 @@ function valorColuna(u: LinhaUsuario, c: ColunaId): string | number {
   switch (c) {
     case 'nome':
       return u.nome ?? u.email;
-    case 'email':
-      return u.email;
+    case 'setor':
+      return u.setor ? NOME_SETOR[u.setor] : '';
     case 'monitoramento':
     case 'agendamento':
     case 'compras':
@@ -115,8 +118,26 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId, opcoesVisao }: { usu
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const semPerfil = usuarios.filter((u) => u.ativo === null).length;
 
+  // Filtros de busca (16/12/2026): texto (nome ou e-mail), setor, sistema com acesso e situação.
+  const [busca, setBusca] = useState('');
+  const [fSetor, setFSetor] = useState('');
+  const [fSistema, setFSistema] = useState('');
+  const [fSituacao, setFSituacao] = useState('');
+  const semAcento = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const filtradas = useMemo(() => {
+    const q = semAcento(busca.trim());
+    return usuarios.filter(
+      (u) =>
+        (!q || semAcento(`${u.nome ?? ''} ${u.email}`).includes(q)) &&
+        (!fSetor || (fSetor === '-' ? !u.setor : u.setor === fSetor)) &&
+        (!fSistema || (fSistema === 'usuarios' ? u.administrador : !!u[fSistema as SistemaTela])) &&
+        (!fSituacao || (fSituacao === 'ativo' ? u.ativo === true : fSituacao === 'inativo' ? u.ativo === false : u.ativo === null)),
+    );
+  }, [usuarios, busca, fSetor, fSistema, fSituacao]);
+  const filtrando = !!(busca || fSetor || fSistema || fSituacao);
+
   const ordenadas = useMemo(() => {
-    const r = [...usuarios].sort((a, b) => {
+    const r = [...filtradas].sort((a, b) => {
       const va = valorColuna(a, ordem.col);
       const vb = valorColuna(b, ordem.col);
       const cmp = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), 'pt-BR');
@@ -124,7 +145,7 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId, opcoesVisao }: { usu
       return cmp || (a.nome ?? a.email).localeCompare(b.nome ?? b.email, 'pt-BR');
     });
     return ordem.desc ? r.reverse() : r;
-  }, [usuarios, ordem]);
+  }, [filtradas, ordem]);
 
   const trocarPapel = async (u: LinhaUsuario, sis: SistemaTela, papel: PapelAgendamento | null) => {
     const antes = u[sis];
@@ -136,6 +157,19 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId, opcoesVisao }: { usu
     if (r.ok) setMsg({ ok: true, texto: `${u.nome ?? u.email}: ${sistema} agora é ${papel ? nomePapel(sis, papel) : '- (sem acesso)'}.` });
     else {
       setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, [sis]: antes } : x)));
+      setMsg({ ok: false, texto: `Não foi possível alterar: ${r.erro}` });
+    }
+  };
+
+  const trocarSetor = async (u: LinhaUsuario, setor: Setor | null) => {
+    const antes = u.setor;
+    setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, setor } : x)));
+    setSalvando(`${u.id}|setor`);
+    const r = await alterarSetor(u.id, setor);
+    setSalvando(null);
+    if (r.ok) setMsg({ ok: true, texto: `${u.nome ?? u.email}: setor agora é ${setor ? NOME_SETOR[setor] : '-'}.` });
+    else {
+      setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, setor: antes } : x)));
       setMsg({ ok: false, texto: `Não foi possível alterar: ${r.erro}` });
     }
   };
@@ -157,6 +191,7 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId, opcoesVisao }: { usu
     <>
       <div className={s.barra}>
         <span className={s.contagem}>
+          {filtrando ? `${filtradas.length} de ` : ''}
           {usuarios.length} conta(s) · {usuarios.filter((u) => u.ativo).length} ativa(s)
           {semPerfil > 0 && ` · ${semPerfil} sem perfil`}
         </span>
@@ -177,6 +212,60 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId, opcoesVisao }: { usu
         </div>
       )}
 
+      <div className={s.filtros}>
+        <label>
+          <span className="rotulo">Buscar</span>
+          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome ou e-mail" />
+        </label>
+        <label>
+          <span className="rotulo">Setor</span>
+          <select value={fSetor} onChange={(e) => setFSetor(e.target.value)}>
+            <option value="">Todos</option>
+            {SETORES.map((x) => (
+              <option key={x} value={x}>
+                {NOME_SETOR[x]}
+              </option>
+            ))}
+            <option value="-">Sem setor</option>
+          </select>
+        </label>
+        <label>
+          <span className="rotulo">Com acesso a</span>
+          <select value={fSistema} onChange={(e) => setFSistema(e.target.value)}>
+            <option value="">Qualquer sistema</option>
+            {SISTEMAS_TELA.map((x) => (
+              <option key={x} value={x}>
+                {NOME_SISTEMA[x]}
+              </option>
+            ))}
+            <option value="usuarios">Tela Usuários</option>
+          </select>
+        </label>
+        <label>
+          <span className="rotulo">Situação</span>
+          <select value={fSituacao} onChange={(e) => setFSituacao(e.target.value)}>
+            <option value="">Todas</option>
+            <option value="ativo">Ativo</option>
+            <option value="inativo">Inativo</option>
+            <option value="sem">Sem perfil</option>
+          </select>
+        </label>
+        {filtrando && (
+          <button
+            type="button"
+            className={s.acao}
+            onClick={() => {
+              setBusca('');
+              setFSetor('');
+              setFSistema('');
+              setFSituacao('');
+            }}
+          >
+            Limpar filtros
+          </button>
+        )}
+      </div>
+
       <div className={s.tabelaCaixa}>
         <table className={s.tabela}>
           <thead>
@@ -196,13 +285,44 @@ export function GestaoUsuarios({ usuarios: iniciais, meuId, opcoesVisao }: { usu
             </tr>
           </thead>
           <tbody>
+            {!ordenadas.length && (
+              <tr>
+                <td colSpan={COLUNAS.length + 1} className={s.vazio}>
+                  Nenhum usuário com esses filtros.
+                </td>
+              </tr>
+            )}
             {ordenadas.map((u) => (
               <tr key={u.id} data-inativo={u.ativo === false}>
-                <td>
-                  {u.nome ?? '-'}
-                  {u.id === meuId && <span className={s.voce}>você</span>}
+                <td className={s.quem}>
+                  <span>
+                    {u.nome ?? '-'}
+                    {u.id === meuId && <span className={s.voce}>você</span>}
+                  </span>
+                  <span className={`mono ${s.email}`} title={u.email}>
+                    {u.email}
+                  </span>
                 </td>
-                <td className="mono">{u.email}</td>
+                <td>
+                  {u.ativo === null ? (
+                    '-'
+                  ) : (
+                    <select
+                      className={s.papelLinha}
+                      value={u.setor ?? ''}
+                      disabled={salvando === `${u.id}|setor`}
+                      onChange={(e) => trocarSetor(u, (e.target.value || null) as Setor | null)}
+                      aria-label={`Setor de ${u.nome ?? u.email}`}
+                    >
+                      <option value="">-</option>
+                      {SETORES.map((x) => (
+                        <option key={x} value={x}>
+                          {NOME_SETOR[x]}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </td>
                 {SISTEMAS_TELA.map((sis) => (
                   <td key={sis}>
                     {u.ativo === null ? (
@@ -382,6 +502,18 @@ function CamposAcesso({ u, eu, opcoesVisao }: { u?: LinhaUsuario; eu?: boolean; 
   return (
     <fieldset className={s.acessos}>
       <legend className="rotulo">Acesso aos sistemas</legend>
+      <label>
+        <span className="rotulo">Setor</span>
+        <select name="setor" defaultValue={u?.setor ?? ''}>
+          <option value="">- (sem setor)</option>
+          {SETORES.map((x) => (
+            <option key={x} value={x}>
+              {NOME_SETOR[x]}
+            </option>
+          ))}
+        </select>
+        <span className={m.dica}>Setor de origem da conta. Só informativo: não muda o acesso.</span>
+      </label>
       {SISTEMAS_TELA.map((sis) => (
         <label key={sis}>
           <span className="rotulo">{NOME_SISTEMA[sis]}</span>
