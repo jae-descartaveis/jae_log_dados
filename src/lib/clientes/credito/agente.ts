@@ -6,6 +6,7 @@ import { consultarReceita, consultarSerasa, consultarSig, consultarSintegra, typ
 import { iaConfigurada, parecerIa, parecerSemIa, type EntradaIa } from './ia';
 import { avaliarRegras, casosSemelhantes, decidir, fatoresHistorico, perfilHistorico, type CasoBase, type Config } from './regras';
 import type { ClienteHistorico } from './tipos';
+import CARGA_SIG from './historico-sig-2026-12.json';
 import { NOME_RECOMENDACAO, type Fatores, type Regra, type ResultadoFonte } from './tipos';
 
 /**
@@ -115,23 +116,27 @@ async function historicoSig(sb: ReturnType<typeof supabaseAdmin>): Promise<Clien
     .select('sig_cod, cnpj, razao, porte, capital_social, abertura, cnae, cnae_descricao, mei, limite, modo_cobranca, prazo, cadastrado_em')
     .order('cadastrado_em', { ascending: false })
     .limit(3000);
-  const hoje = Date.now();
-  return (data ?? []).map((c) => ({
+  const idade = (abertura: string | null, cadastro: string) =>
+    abertura ? Math.max(0, Math.floor((Date.parse(cadastro) - Date.parse(abertura)) / (30.44 * 86_400_000))) : null;
+  const daTabela: ClienteHistorico[] = (data ?? []).map((c) => ({
     sigCod: Number(c.sig_cod),
     cnpj: txt(c.cnpj),
     razao: txt(c.razao),
     porte: txt(c.porte).toUpperCase(),
     capitalSocial: Number(c.capital_social) || 0,
     // Idade na data do cadastro no SIG (é o que o setor via na hora).
-    idadeMeses: c.abertura ? Math.max(0, Math.floor((Date.parse(txt(c.cadastrado_em)) - Date.parse(txt(c.abertura))) / (30.44 * 86_400_000))) : null,
+    idadeMeses: idade(c.abertura ? txt(c.abertura) : null, txt(c.cadastrado_em)),
     cnae: txt(c.cnae),
     cnaeDescricao: txt(c.cnae_descricao),
     mei: c.mei === true,
     limite: Number(c.limite) || 0,
     modoCobranca: txt(c.modo_cobranca),
     prazo: txt(c.prazo),
-    cadastradoEm: txt(c.cadastrado_em) || new Date(hoje).toISOString().slice(0, 10),
+    cadastradoEm: txt(c.cadastrado_em),
   }));
+  const naTabela = new Set(daTabela.map((c) => c.sigCod));
+  const daCarga: ClienteHistorico[] = CARGA_SIG.filter((c) => !naTabela.has(c.sigCod)).map(({ abertura, ...c }) => ({ ...c, idadeMeses: idade(abertura, c.cadastradoEm) }));
+  return [...daTabela, ...daCarga];
 }
 
 /** Código do vendedor no SIG: o que o setor usou na última aprovação de outra solicitação do mesmo vendedor. */
