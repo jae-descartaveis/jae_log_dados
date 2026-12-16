@@ -1,5 +1,5 @@
 import 'server-only';
-import type { CasoSemelhante, Fatores, RegraAvaliada, ResultadoFonte } from './tipos';
+import type { CasoSemelhante, Fatores, PerfilHistorico, RegraAvaliada, ResultadoFonte } from './tipos';
 import { NOME_FATOR, NOME_FONTE } from './tipos';
 import type { ParecerIa } from './regras';
 import { ATIVIDADES } from '../opcoesSig';
@@ -35,6 +35,8 @@ export interface EntradaIa {
   consultas: ResultadoFonte[];
   regras: RegraAvaliada[];
   casos: CasoSemelhante[];
+  /** Como a JAE cadastrou clientes parecidos no SIG (null = sem base ou pessoa física). */
+  memoria?: PerfilHistorico | null;
   alcada: number;
 }
 
@@ -47,6 +49,15 @@ Como decidir:
 - Use só os dados fornecidos. Dado ausente ou consulta que falhou: diga que faltou e reduza a confiança; nunca invente.
 - Não use, nem mencione, características pessoais sensíveis (raça, religião, gênero, saúde, opinião política etc.). A análise é só financeira e comercial.
 - Prefira aprovar um limite MENOR que o pedido a recusar, quando os dados permitirem. Limite 0 significa venda só à vista.
+- Use a MEMÓRIA DO SIG (clientes parecidos já cadastrados) para calibrar limite e condição: fique normalmente entre o limite usual e o limite alto usual do recorte. Acima do limite alto usual, só com justificativa nos dados (capital social alto, empresa antiga, primeiro pedido informado, outra unidade da mesma rede com limite maior) e diga qual.
+
+Padrões observados no SIG (176 clientes cadastrados de 13/11 a 16/12/2026):
+- O limite padrão de cliente novo é R$ 1.000 (38% dos casos); depois R$ 2.000 (16%). Só ~6% passaram de R$ 5.000, sempre por motivo específico.
+- 40% entram à vista (depósito, prazo 001). Ficam à vista com mais frequência: MEI/empresário individual (80%), clínicas e serviços de saúde (70%), serviços de escritório (83%). Ficam a prazo com mais frequência: capital acima de R$ 1 milhão (81%), filial de empresa (80%), cliente de grupo/rede do SIG (96%), varejo (76%).
+- A prazo, o padrão é boleto 28 dias (metade dos casos). Prazo de 7 dias aparece para empresa muito nova ou limite pequeno.
+- Empresa com menos de 1 ano a prazo: limite mediano R$ 1.000. Limites de R$ 300 a 500 aparecem em empresa recém-aberta ou risco incerto.
+- Quando o primeiro pedido é conhecido, o setor costuma dar um limite que cobre esse pedido arredondado para cima (ex.: pedido R$ 2.597 → limite R$ 2.600).
+- Unidades da mesma rede (mesma raiz de CNPJ) recebem a mesma condição entre si; siga a rede quando houver.
 - Confiança: 0,9 ou mais só quando todas as consultas responderam, nenhuma regra pediu análise e os casos parecidos apontam na mesma direção.
 
 O parecer é texto interno do setor de cadastro (o vendedor não vê): em português, direto, no máximo 12 linhas, citando os números que pesaram.`;
@@ -87,6 +98,14 @@ function montarMensagem(e: EntradaIa): string {
         .map((c) => `- CAD-${String(c.numero).padStart(4, '0')} (semelhança ${Math.round(c.semelhanca * 100)}%): ${c.tipo}, ${c.uf}, CNAE ${c.cnae || '-'}, pediu ${moeda(c.limiteSolicitado)} → ${c.decisao === 'aprovada' ? `APROVADO ${moeda(c.limiteAprovado)}${c.condicao ? ` (${c.condicao})` : ''}` : `RECUSADO: ${c.motivo}`}${c.parecer ? `\n    Parecer: ${c.parecer.replace(/\s+/g, ' ')}` : ''}`)
         .join('\n')
     : '(nenhuma decisão anterior registrada ainda)';
+  const m = e.memoria;
+  const linhaHist = (c: PerfilHistorico['exemplos'][number]) =>
+    `- SIG ${c.sigCod} ${c.razao.slice(0, 40)}: ${c.porte || '-'}, CNAE ${c.cnae} ${c.cnaeDescricao.slice(0, 40)}, ${c.idadeMeses === null ? 'idade -' : `${c.idadeMeses} meses`}, capital ${moeda(c.capitalSocial)} → ${moeda(c.limite)} ${c.modoCobranca} ${c.prazo}`;
+  const memoria = m
+    ? `Recorte: ${m.segmento} (${m.n} clientes). Limite: usual (mediana) ${moeda(m.mediana)}, faixa comum ${moeda(m.p25)} a ${moeda(m.p75)} (limite alto usual). A prazo: ${m.pctPrazo}%${m.prazoComum ? ` (mais comum ${m.prazoComum})` : ''}.
+${m.rede.length ? `Mesma raiz de CNPJ (rede) já no SIG:\n${m.rede.map(linhaHist).join('\n')}\n` : ''}Mais parecidos:
+${m.exemplos.map(linhaHist).join('\n')}`
+    : '(sem base histórica para este cliente)';
   return `Solicitação ${e.codigo}
 Cliente: ${e.razao} (${e.tipo === 'PJ' ? 'empresa' : 'pessoa física'}, ${e.uf})
 Limite pedido: ${moeda(e.limiteSolicitado)} · Condição pedida: ${e.condicaoSolicitada || '-'} · Compra mensal prevista: ${moeda(e.compraMensal)}
@@ -105,6 +124,9 @@ ${regras || '(nenhuma ativa)'}
 
 DECISÕES ANTERIORES PARECIDAS
 ${casos}
+
+MEMÓRIA DO SIG (como a JAE cadastrou clientes parecidos)
+${memoria}
 
 Registre o parecer com a ferramenta registrar_parecer.`;
 }
@@ -150,6 +172,9 @@ export function parecerSemIa(e: EntradaIa, motivo: string): ParecerIa & { modelo
     `Parecer gerado só pelas regras (${motivo}).`,
     acionadas.length ? `Regras acionadas: ${acionadas.map((r) => r.nome).join('; ')}.` : 'Nenhuma regra acionada.',
     ...e.consultas.filter((c) => !c.ok).map((c) => `${NOME_FONTE[c.fonte]}: ${c.configurada ? c.erro : 'não configurada'}.`),
+    ...(e.memoria
+      ? [`Memória do SIG (${e.memoria.segmento}, ${e.memoria.n} clientes): limite usual ${moeda(e.memoria.mediana)}, faixa ${moeda(e.memoria.p25)} a ${moeda(e.memoria.p75)}, ${e.memoria.pctPrazo}% a prazo.`]
+      : []),
   ];
   return { recomendacao: 'analista', limite: e.limiteSolicitado, condicao: '', confianca: 0.3, parecer: linhas.join('\n'), atividade: '', modelo: 'regras' };
 }

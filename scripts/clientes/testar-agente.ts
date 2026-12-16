@@ -2,8 +2,8 @@
 //   npx tsx scripts/clientes/testar-agente.ts
 // As regras são as iniciais da migração 0071.
 
-import { avaliarRegras, casosSemelhantes, decidir, semelhanca, type CasoBase, type Config, type ParecerIa } from '../../src/lib/clientes/credito/regras';
-import type { Fatores, Regra } from '../../src/lib/clientes/credito/tipos';
+import { avaliarRegras, casosSemelhantes, decidir, fatoresHistorico, perfilHistorico, semelhanca, type CasoBase, type Config, type ParecerIa } from '../../src/lib/clientes/credito/regras';
+import type { ClienteHistorico, Fatores, Regra } from '../../src/lib/clientes/credito/tipos';
 
 let total = 0;
 const falhas: string[] = [];
@@ -100,6 +100,30 @@ const escolhidos = casosSemelhantes(alvo, base, 2);
 igual(escolhidos[0].numero, 4, 'mais parecido primeiro (empate: mais recente)');
 ok(escolhidos.some((c) => c.decisao === 'recusada'), 'sempre leva ao menos uma recusa para comparação');
 igual(casosSemelhantes(alvo, [], 8).length, 0, 'sem histórico, sem casos');
+
+// ---------- Memória do SIG ----------
+let sc = 39000;
+const h = (o: Partial<ClienteHistorico>): ClienteHistorico => ({
+  sigCod: ++sc, cnpj: String(10000000000100 + sc), razao: 'X', porte: 'MICRO EMPRESA', capitalSocial: 10000, idadeMeses: 30,
+  cnae: '5611201', cnaeDescricao: 'Restaurantes', mei: false, limite: 1000, modoCobranca: 'BLT', prazo: '028', cadastradoEm: '2026-12-01', ...o,
+});
+const HIST = [
+  h({ limite: 1000 }), h({ limite: 1000 }), h({ limite: 2000 }), h({ limite: 1500, modoCobranca: 'DEP', prazo: '001' }), h({ limite: 3000 }),
+  h({ cnae: '8630501', porte: 'DEMAIS', limite: 5000 }), h({ cnae: '8630502', porte: 'DEMAIS', limite: 1000, modoCobranca: 'DEP', prazo: '001' }),
+  h({ cnpj: '05255141000250', cnae: '4742300', porte: 'DEMAIS', limite: 1500, prazo: '054' }),
+  h({ mei: true, cnae: '4781400', limite: 1000, modoCobranca: 'DEP', prazo: '001' }),
+];
+const alvoH = { cnpj: '12345678000199', cnae: '5611203', porte: 'MICRO EMPRESA', idadeMeses: 20, capitalSocial: 20000, mei: false, limiteSolicitado: 8000 };
+const ph = perfilHistorico(alvoH, HIST)!;
+igual([ph.segmento, ph.n, ph.mediana, ph.p75, ph.pctPrazo, ph.prazoComum], ['CNAE 56 + MICRO EMPRESA', 5, 1500, 2000, 80, 'BLT 028'], 'recorte mais específico com 5 ou mais');
+igual(fatoresHistorico(ph, 8000)['historico.acima_do_usual'], 'sim', 'pedido acima de 2x o limite alto usual');
+igual(fatoresHistorico(ph, 3000)['historico.acima_do_usual'], 'nao', 'pedido dentro do usual');
+igual(perfilHistorico({ ...alvoH, cnae: '8630503', porte: 'DEMAIS' }, HIST)!.segmento, 'todos os clientes novos', 'poucos parecidos: cai para recorte geral');
+const pr = perfilHistorico({ ...alvoH, cnpj: '05255141000330', cnae: '4742300', porte: 'DEMAIS' }, HIST)!;
+igual([pr.rede.length, fatoresHistorico(pr, 1000)['historico.rede_limite']], [1, 1500], 'mesma raiz de CNPJ aparece como rede');
+igual(perfilHistorico(alvoH, [])?.n ?? null, null, 'sem base, sem perfil');
+igual(fatoresHistorico(null, 1000), {}, 'sem perfil, sem fatores');
+ok(perfilHistorico(alvoH, HIST)!.exemplos[0].cnae.startsWith('56'), 'exemplo mais parecido é do mesmo ramo');
 
 console.log(`Testes do agente: ${total - falhas.length} de ${total} passaram.` + (falhas.length ? '\nFALHAS:\n- ' + falhas.join('\n- ') : ''));
 process.exit(falhas.length ? 1 : 0);

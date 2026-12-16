@@ -4,7 +4,8 @@ import { contribuintePorIE, FIXOS_SIG } from '../opcoesSig';
 import { grupoPorRaiz } from '../roboSig';
 import { consultarReceita, consultarSerasa, consultarSig, consultarSintegra, type Pedido } from './fontes';
 import { iaConfigurada, parecerIa, parecerSemIa, type EntradaIa } from './ia';
-import { avaliarRegras, casosSemelhantes, decidir, type CasoBase, type Config } from './regras';
+import { avaliarRegras, casosSemelhantes, decidir, fatoresHistorico, perfilHistorico, type CasoBase, type Config } from './regras';
+import type { ClienteHistorico } from './tipos';
 import { NOME_RECOMENDACAO, type Fatores, type Regra, type ResultadoFonte } from './tipos';
 
 /**
@@ -107,6 +108,32 @@ async function baseDeCasos(sb: ReturnType<typeof supabaseAdmin>, menos: string):
   }));
 }
 
+/** Memória do SIG: clientes já cadastrados com a condição que o setor deu (cli_credito_historico, 0076). */
+async function historicoSig(sb: ReturnType<typeof supabaseAdmin>): Promise<ClienteHistorico[]> {
+  const { data } = await sb
+    .from('cli_credito_historico')
+    .select('sig_cod, cnpj, razao, porte, capital_social, abertura, cnae, cnae_descricao, mei, limite, modo_cobranca, prazo, cadastrado_em')
+    .order('cadastrado_em', { ascending: false })
+    .limit(3000);
+  const hoje = Date.now();
+  return (data ?? []).map((c) => ({
+    sigCod: Number(c.sig_cod),
+    cnpj: txt(c.cnpj),
+    razao: txt(c.razao),
+    porte: txt(c.porte).toUpperCase(),
+    capitalSocial: Number(c.capital_social) || 0,
+    // Idade na data do cadastro no SIG (é o que o setor via na hora).
+    idadeMeses: c.abertura ? Math.max(0, Math.floor((Date.parse(txt(c.cadastrado_em)) - Date.parse(txt(c.abertura))) / (30.44 * 86_400_000))) : null,
+    cnae: txt(c.cnae),
+    cnaeDescricao: txt(c.cnae_descricao),
+    mei: c.mei === true,
+    limite: Number(c.limite) || 0,
+    modoCobranca: txt(c.modo_cobranca),
+    prazo: txt(c.prazo),
+    cadastradoEm: txt(c.cadastrado_em) || new Date(hoje).toISOString().slice(0, 10),
+  }));
+}
+
 /** Código do vendedor no SIG: o que o setor usou na última aprovação de outra solicitação do mesmo vendedor. */
 async function vendedorSig(sb: ReturnType<typeof supabaseAdmin>, vendedorId: string): Promise<number | null> {
   const { data } = await sb
@@ -141,19 +168,32 @@ export async function analisarCredito(solicitacaoId: string, origem: 'automatica
     const limiteSolicitado = Number(s.limite_solicitado) || 0;
     const compraMensal = num(s.compra_mensal);
 
-    const [consultas, docs, regrasL, casosBase, vendSig, rede] = await Promise.all([
+    const [consultas, docs, regrasL, casosBase, vendSig, rede, historico] = await Promise.all([
       Promise.all([consultarReceita(pedido), consultarSintegra(pedido), consultarSerasa(pedido), consultarSig(pedido)]),
       fatoresDocumentos(sb, solicitacaoId, tipo),
       sb.from('cli_credito_regras').select('*'),
       baseDeCasos(sb, solicitacaoId),
       vendedorSig(sb, txt(s.vendedor_id)),
       tipo === 'PJ' ? grupoPorRaiz(sb, pedido.doc).catch(() => null) : Promise.resolve(null),
+      historicoSig(sb).catch(() => [] as ClienteHistorico[]),
     ]);
     const fatores: Fatores = Object.assign(
       { 'pedido.limite_solicitado': limiteSolicitado, 'pedido.compra_mensal': compraMensal },
       docs,
       ...consultas.map((c: ResultadoFonte) => c.fatores),
     );
+    const memoria = tipo === 'PJ'
+      ? perfilHistorico({
+          cnpj: pedido.doc,
+          cnae: txt(fatores['receita.cnae'] ?? s.cnae),
+          porte: txt(fatores['receita.porte']).toUpperCase(),
+          idadeMeses: num(fatores['receita.idade_meses']),
+          capitalSocial: num(fatores['receita.capital_social']),
+          mei: fatores['receita.mei'] === 'sim',
+          limiteSolicitado,
+        }, historico)
+      : null;
+    Object.assign(fatores, fatoresHistorico(memoria, limiteSolicitado));
     const regras = avaliarRegras((regrasL.data ?? []).map(regraDe), fatores, tipo);
     const cnae = txt(fatores['receita.cnae'] ?? s.cnae);
     const casos = casosSemelhantes({ tipo, uf: pedido.uf, cnae, ramo: txt(s.ramo), limiteSolicitado, compraMensal }, casosBase);
@@ -172,6 +212,7 @@ export async function analisarCredito(solicitacaoId: string, origem: 'automatica
       consultas,
       regras,
       casos,
+      memoria,
       alcada: cfg.alcada,
     };
     let ia: Awaited<ReturnType<typeof parecerIa>> | ReturnType<typeof parecerSemIa>;

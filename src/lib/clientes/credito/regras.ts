@@ -1,4 +1,4 @@
-import type { CasoSemelhante, Decisao, Fatores, Recomendacao, Regra, RegraAvaliada, ValorFator } from './tipos';
+import type { CasoSemelhante, ClienteHistorico, PerfilHistorico, Decisao, Fatores, Recomendacao, Regra, RegraAvaliada, ValorFator } from './tipos';
 
 /**
  * Agente de crédito: partes determinísticas (sem banco e sem IA, testadas em scripts/clientes/testar-agente.ts).
@@ -105,6 +105,100 @@ export function casosSemelhantes(alvo: Parameters<typeof semelhanca>[0], base: C
     decididaEm: c.decididaEm,
     semelhanca: s,
   }));
+}
+
+// ---------- Memória do SIG (clientes já cadastrados) ----------
+
+export interface AlvoHistorico {
+  cnpj: string;
+  cnae: string;
+  porte: string;
+  idadeMeses: number | null;
+  capitalSocial: number | null;
+  mei: boolean;
+  limiteSolicitado: number;
+}
+
+const aVista = (c: ClienteHistorico) => c.modoCobranca === 'DEP' && /^0*1$/.test(c.prazo.trim());
+const faixaIdade = (m: number | null) => (m === null ? '?' : m < 12 ? '<1' : m < 36 ? '1-3' : m < 120 ? '3-10' : '10+');
+const quartil = (v: number[], q: number) => {
+  if (!v.length) return 0;
+  const o = [...v].sort((a, b) => a - b);
+  const pos = (o.length - 1) * q;
+  const i = Math.floor(pos);
+  return Math.round(o[i] + (o[Math.min(i + 1, o.length - 1)] - o[i]) * (pos - i));
+};
+/** Nota de 0 a 1 entre o alvo e um cliente do SIG: CNAE (exato 1 / divisão 0,6), porte, faixa de idade, capital. */
+function parecido(a: AlvoHistorico, c: ClienteHistorico): number {
+  const ca = a.cnae.replace(/\D/g, '');
+  const cc = c.cnae.replace(/\D/g, '');
+  let s = 0;
+  s += 0.4 * (ca && ca === cc ? 1 : ca.slice(0, 2) && ca.slice(0, 2) === cc.slice(0, 2) ? 0.6 : 0);
+  s += 0.2 * (a.porte && a.porte === c.porte ? 1 : 0);
+  s += 0.2 * (faixaIdade(a.idadeMeses) === faixaIdade(c.idadeMeses) ? 1 : 0);
+  s += 0.2 * (proximidade(a.capitalSocial, c.capitalSocial) ?? 0);
+  return Math.round(s * 100) / 100;
+}
+
+/**
+ * Perfil dos clientes parecidos já cadastrados no SIG. Recorte do mais específico ao mais geral, o primeiro com pelo
+ * menos `minimo` clientes: CNAE (divisão) + porte → CNAE → porte + idade → porte → todos. Clientes da mesma raiz de
+ * CNPJ (rede) vêm à parte. Base vazia = null.
+ */
+export function perfilHistorico(a: AlvoHistorico, base: ClienteHistorico[], minimo = 5): PerfilHistorico | null {
+  const raiz = a.cnpj.replace(/\D/g, '').slice(0, 8);
+  const outros = base.filter((c) => c.cnpj.replace(/\D/g, '') !== a.cnpj.replace(/\D/g, ''));
+  if (!outros.length) return null;
+  const div = a.cnae.replace(/\D/g, '').slice(0, 2);
+  const recortes: [string, (c: ClienteHistorico) => boolean][] = [
+    [`CNAE ${div} + ${a.porte}`, (c) => !!div && !!a.porte && c.cnae.startsWith(div) && c.porte === a.porte],
+    [`CNAE ${div}`, (c) => !!div && c.cnae.startsWith(div)],
+    [`${a.porte} + idade ${faixaIdade(a.idadeMeses)} anos`, (c) => !!a.porte && c.porte === a.porte && faixaIdade(c.idadeMeses) === faixaIdade(a.idadeMeses)],
+    [a.porte, (c) => !!a.porte && c.porte === a.porte],
+    ['todos os clientes novos', () => true],
+  ];
+  if (a.mei) recortes.unshift(['MEI', (c) => c.mei]);
+  let segmento = recortes[recortes.length - 1][0];
+  let grupo = outros;
+  for (const [nome, f] of recortes) {
+    const g = outros.filter(f);
+    if (g.length >= minimo) {
+      segmento = nome;
+      grupo = g;
+      break;
+    }
+  }
+  const limites = grupo.map((c) => c.limite);
+  const prazos = new Map<string, number>();
+  for (const c of grupo) if (!aVista(c)) prazos.set(`${c.modoCobranca} ${c.prazo}`, (prazos.get(`${c.modoCobranca} ${c.prazo}`) ?? 0) + 1);
+  const prazoComum = [...prazos.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? '';
+  return {
+    segmento,
+    n: grupo.length,
+    p25: quartil(limites, 0.25),
+    mediana: quartil(limites, 0.5),
+    p75: quartil(limites, 0.75),
+    pctPrazo: Math.round((grupo.filter((c) => !aVista(c)).length / grupo.length) * 100),
+    prazoComum,
+    rede: raiz.length === 8 ? outros.filter((c) => c.cnpj.replace(/\D/g, '').startsWith(raiz)).slice(0, 10) : [],
+    exemplos: outros
+      .map((c) => ({ c, s: parecido(a, c) }))
+      .sort((x, y) => y.s - x.s || y.c.cadastradoEm.localeCompare(x.c.cadastradoEm))
+      .slice(0, 6)
+      .map((x) => x.c),
+  };
+}
+
+/** Fatores historico.* para as regras (regra 18: pedido acima de 2x o limite alto usual). */
+export function fatoresHistorico(p: PerfilHistorico | null, limiteSolicitado: number): Fatores {
+  if (!p) return {};
+  return {
+    'historico.limite_usual': p.mediana,
+    'historico.limite_alto_usual': p.p75,
+    'historico.pct_a_prazo': p.pctPrazo,
+    'historico.acima_do_usual': p.n >= 5 && p.p75 > 0 ? (limiteSolicitado > 2 * p.p75 ? 'sim' : 'nao') : null,
+    'historico.rede_limite': p.rede.length ? Math.max(...p.rede.map((c) => c.limite)) : null,
+  };
 }
 
 // ---------- Decisão final ----------

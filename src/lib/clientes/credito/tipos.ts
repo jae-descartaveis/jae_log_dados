@@ -148,7 +148,45 @@ export const FATORES: { chave: string; nome: string; tipo: 'numero' | 'texto'; d
   { chave: 'documentos.nao_conferidos', nome: 'Documentos ainda não conferidos', tipo: 'numero' },
   { chave: 'pedido.limite_solicitado', nome: 'Limite solicitado (R$)', tipo: 'numero' },
   { chave: 'pedido.compra_mensal', nome: 'Compra mensal prevista (R$)', tipo: 'numero' },
+  { chave: 'historico.limite_usual', nome: 'Memória SIG: limite mediano de clientes parecidos (R$)', tipo: 'numero' },
+  { chave: 'historico.limite_alto_usual', nome: 'Memória SIG: limite alto usual (3º quartil) de clientes parecidos (R$)', tipo: 'numero' },
+  { chave: 'historico.pct_a_prazo', nome: 'Memória SIG: clientes parecidos cadastrados a prazo (%)', tipo: 'numero' },
+  { chave: 'historico.acima_do_usual', nome: 'Memória SIG: pedido acima de 2x o limite alto usual', tipo: 'texto', dica: 'sim / nao' },
+  { chave: 'historico.rede_limite', nome: 'Memória SIG: maior limite de outra unidade da mesma raiz de CNPJ (R$)', tipo: 'numero' },
 ];
+
+/** Cliente já cadastrado no SIG (tabela cli_credito_historico, migração 0076): a condição que o setor deu. */
+export interface ClienteHistorico {
+  sigCod: number;
+  cnpj: string;
+  razao: string;
+  porte: string;
+  capitalSocial: number;
+  idadeMeses: number | null;
+  cnae: string;
+  cnaeDescricao: string;
+  mei: boolean;
+  limite: number;
+  modoCobranca: string;
+  prazo: string;
+  cadastradoEm: string;
+}
+
+/** Como a JAE costuma cadastrar clientes parecidos (perfilHistorico, regras.ts). */
+export interface PerfilHistorico {
+  /** Qual recorte foi usado, ex.: "CNAE 56 + MICRO EMPRESA". */
+  segmento: string;
+  n: number;
+  p25: number;
+  mediana: number;
+  p75: number;
+  pctPrazo: number;
+  prazoComum: string;
+  /** Outras unidades da mesma raiz de CNPJ já cadastradas. */
+  rede: ClienteHistorico[];
+  /** Os mais parecidos, para a IA citar. */
+  exemplos: ClienteHistorico[];
+}
 
 export const NOME_FATOR = new Map(FATORES.map((f) => [f.chave, f.nome]));
 
