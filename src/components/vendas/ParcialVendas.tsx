@@ -33,14 +33,22 @@ interface Pedidos {
   dia: string;
   lidoEm: string;
   pedidos: number;
+  notas: number;
   semItens: number;
+  antigos: number;
+  /** Pedidos a faturar: [Padrão, Papel, nº]. */
   porVendedora: Record<string, [number, number, number]>;
+  /** Faturados (notas de hoje): [Padrão, Papel, nº de notas]. */
+  faturados: Record<string, [number, number, number]>;
 }
 type Equipes = Record<string, { s: string; g: string }>;
 
 interface Linha extends MembroEquipe {
+  /** Hoje = pedidos a faturar + faturados; aS/aP = só os pedidos a faturar. */
   hS: number;
   hP: number;
+  aS: number;
+  aP: number;
   fS: number;
   fP: number;
 }
@@ -52,6 +60,8 @@ interface Vals {
   m: number | null;
   f: number;
   h: number;
+  /** Parte de h que são pedidos a faturar (o resto são notas de hoje). */
+  a: number;
   pr: number | null;
   md: number | null;
   pd: number | null;
@@ -101,20 +111,28 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
 
   // Vendedoras: as do painel (com venda ou meta) + as que só têm pedido hoje.
   const linhas = useMemo(() => {
-    const L: Linha[] = base.vend.map((v) => ({ n: v.n, s: v.s, g: v.g, hS: 0, hP: 0, fS: 0, fP: 0 }));
+    const L: Linha[] = base.vend.map((v) => ({ n: v.n, s: v.s, g: v.g, hS: 0, hP: 0, aS: 0, aP: 0, fS: 0, fP: 0 }));
     const por = new Map(L.map((l, i) => [l.n, i]));
     for (const [i, cat, v] of base.fh) L[i][cat === 'P' ? 'fP' : 'fS'] += v;
-    for (const [nomeSig, [S, P]] of Object.entries(ped?.porVendedora ?? {})) {
-      const k = chaveEquipe(nomeSig, eq) ?? nomeSig;
-      let i = por.get(k);
-      if (i === undefined) {
-        const t = eq[k];
-        i = L.push({ n: k, s: t?.s ?? 'SEM SUPERVISÃO', g: t?.g ?? NAO_CADASTRADA, hS: 0, hP: 0, fS: 0, fP: 0 }) - 1;
-        por.set(k, i);
+    const somar = (m: Record<string, [number, number, number]> | undefined, aFaturar: boolean) => {
+      for (const [nomeSig, [S, P]] of Object.entries(m ?? {})) {
+        const k = chaveEquipe(nomeSig, eq) ?? nomeSig;
+        let i = por.get(k);
+        if (i === undefined) {
+          const t = eq[k];
+          i = L.push({ n: k, s: t?.s ?? 'SEM SUPERVISÃO', g: t?.g ?? NAO_CADASTRADA, hS: 0, hP: 0, aS: 0, aP: 0, fS: 0, fP: 0 }) - 1;
+          por.set(k, i);
+        }
+        L[i].hS += S;
+        L[i].hP += P;
+        if (aFaturar) {
+          L[i].aS += S;
+          L[i].aP += P;
+        }
       }
-      L[i].hS += S;
-      L[i].hP += P;
-    }
+    };
+    somar(ped?.porVendedora, true);
+    somar(ped?.faturados, false);
     return L;
   }, [base, ped, eq]);
 
@@ -127,10 +145,11 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         KK,
       );
       const h = ls.reduce((x, l) => x + (KK === 'T' ? l.hS + l.hP : KK === 'P' ? l.hP : l.hS), 0);
+      const a = ls.reduce((x, l) => x + (KK === 'T' ? l.aS + l.aP : KK === 'P' ? l.aP : l.aS), 0);
       const f = ls.reduce((x, l) => x + (KK === 'T' ? l.fS + l.fP : KK === 'P' ? l.fP : l.fS), 0);
       const m = meta?.m ?? null;
       const md = m == null ? null : Math.max(0, (m - f) / rest);
-      return { m, f, h, pr: m ? f / m : null, md, pd: md ? h / md : m != null && md === 0 ? 1 : null, fd: md == null ? null : falta(md, h), fm: m == null ? null : falta(m, f) };
+      return { m, f, h, a, pr: m ? f / m : null, md, pd: md ? h / md : m != null && md === 0 ? 1 : null, fd: md == null ? null : falta(md, h), fm: m == null ? null : falta(m, f) };
     },
     [linhas, base.metas, rest],
   );
@@ -261,7 +280,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
       <tr>
         {th(0, `${c1} · ${NOME_RECORTE[K]} · R$`, { num: false })}
         {th(1, 'Meta dia', { ini: true, title: 'Meta do dia reajustada: falta para a meta do mês ÷ dias úteis restantes, contando hoje' })}
-        {th(2, 'Pedidos')}
+        {th(2, 'Venda hoje', { title: 'Pedidos a faturar + faturados (notas de hoje), como no Gerencial do SIG, menu 516' })}
         {th(3, 'Falta')}
         {th(4, '% Dia')}
         {th(5, 'Meta mês', { ini: true })}
@@ -314,12 +333,12 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
     const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
     const CATS: Recorte[] = ['S', 'P', 'T'];
-    const SUB = ['Meta dia', 'Pedidos hoje', 'Falta hoje', '% Dia', 'Meta mês', 'Faturado', 'Falta mês', '% Realizado'];
+    const SUB = ['Meta dia', 'Venda hoje', 'Falta hoje', '% Dia', 'Meta mês', 'Faturado', 'Falta mês', '% Realizado'];
     const hora = hhmm(ped.lidoEm);
     const folha = (titulo: string, c1: string, L: { nome: string; ls: Linha[] }[]) => {
       const aoa: (string | number)[][] = [
         [titulo],
-        [`Posição: ${dataBR(ped.dia)} às ${hora}  ·  Hoje = pedidos no SIG2000  ·  Faturado = notas até ${ate ? dataBR(ate) : '—'}  ·  Meta do dia (reajustada) = (meta − faturado) ÷ ${rest} dias úteis restantes  ·  Falta = meta − realizado`],
+        [`Posição: ${dataBR(ped.dia)} às ${hora}  ·  Hoje = pedidos a faturar + faturados (Gerencial do SIG, menu 516)  ·  Faturado = notas até ${ate ? dataBR(ate) : '—'}  ·  Meta do dia (reajustada) = (meta − faturado) ÷ ${rest} dias úteis restantes  ·  Falta = meta − realizado`],
         [],
         [c1, ...CATS.flatMap((k) => [k === 'P' ? 'Papel (Chamex)' : NOME_RECORTE[k], ...Array(SUB.length - 1).fill('')])],
         ['', ...CATS.flatMap(() => SUB)],
@@ -377,7 +396,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
       <div className={d.filtros}>
         <span className={d.painelSub} style={{ lineHeight: '34px' }}>
           {ped
-            ? `Hoje ${dataBR(ped.dia)}, posição às ${hhmm(ped.lidoEm)} · ${ped.pedidos} pedidos · faturado até ${ate ? dataBR(ate) : '—'} · ${rest} dias úteis restantes (contando hoje) de ${base.du.tot}`
+            ? `Hoje ${dataBR(ped.dia)}, posição às ${hhmm(ped.lidoEm)} · ${ped.pedidos} pedidos a faturar e ${ped.notas} notas · faturado até ${ate ? dataBR(ate) : '—'} · ${rest} dias úteis restantes (contando hoje) de ${base.du.tot}`
             : `${nomeMes(base.mes)} · ${rest} dias úteis restantes (contando hoje) de ${base.du.tot}`}
         </span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
@@ -413,7 +432,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         )}
         {lendo && !ped && (
           <div className={s.progresso}>
-            Lendo os pedidos de hoje no SIG2000 e os itens de cada um para separar Papel e Padrão. A primeira leitura do dia pode levar alguns minutos; as seguintes só leem os pedidos novos.
+            Lendo no SIG2000 os pedidos a faturar e as notas de hoje, e os itens de cada pedido para separar Papel e Padrão. A primeira leitura do dia pode levar alguns minutos; as seguintes só leem os pedidos novos.
             <i />
           </div>
         )}
@@ -438,13 +457,18 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         )}
 
         <Secao>
-          Hoje · pedidos{ped ? ` às ${hhmm(ped.lidoEm)}` : ''} · {nomeQuadro}
+          Hoje · pedidos a faturar + faturados{ped ? ` às ${hhmm(ped.lidoEm)}` : ''} · {nomeQuadro}
         </Secao>
         <Kpis colunas={3}>
           {(['T', 'P', 'S'] as Recorte[]).map((k) => {
             const x = vals(quadro, k);
             return (
               <Kpi key={k} rotulo={`${k === 'P' ? 'Papel (Chamex)' : NOME_RECORTE[k]} · hoje`} valor={ped ? fmtR2(x.h) : '—'} cor={k === 'T' ? undefined : COR_VENDAS[k]}>
+                {ped && (
+                  <div className={s.kpiSub}>
+                    A faturar <b>{fmtR2(x.a)}</b> · Faturados <b>{fmtR2(x.h - x.a)}</b>
+                  </div>
+                )}
                 <div className={s.kpiSub}>
                   {x.md == null ? 'sem meta do dia' : x.fd ? <>Faltam <b>{fmtR2(x.fd)}</b> para a meta do dia ({fmtR2(x.md)})</> : <>Meta do dia ({fmtR2(x.md)}) batida</>}
                 </div>
@@ -466,18 +490,20 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         </div>
 
         <div className={s.nota}>
-          <b>Hoje.</b> Pedidos de venda com emissão hoje no SIG2000, lidos ao abrir a página ou ao clicar em Atualizar, em qualquer status (digitado, bloqueado,
-          expedição, montagem de carga, faturado), exceto bonificações, transferências internas para a própria JAE e pedidos reprovados no financeiro, crédito ou
-          estoque. Valor = total dos itens do pedido; Papel e Padrão vêm dos itens de cada pedido.
+          <b>Venda hoje</b> = pedidos a faturar + faturados, como no Gerencial do SIG2000 (menu 516), lidos ao abrir a página ou ao clicar em Atualizar.{' '}
+          <b>Faturados</b> = notas emitidas hoje (gerencial de vendas, a mesma fonte do Painel). <b>Pedidos a faturar</b> = pedidos de venda de hoje ainda sem nota
+          (digitado, bloqueado, bloqueado no financeiro, expedição, montagem de carga); ficam fora os pedidos no crédito, os reprovados, as bonificações, as
+          transferências, os pedidos para a própria JAE e os pedidos feitos em dias anteriores que o SIG regravou com a data de hoje
+          {ped?.antigos ? ` (${ped.antigos} agora)` : ''}. Valor do pedido = total dos itens; Papel e Padrão vêm dos itens.
           <br />
           <b>Faturado.</b> Notas faturadas de {nomeMes(base.mes)} antes de hoje{ate ? ` (até ${dataBR(ate)})` : ''}, as mesmas do Painel de Vendas. As notas de hoje não
-          entram aqui: elas já estão nos pedidos de hoje.
+          entram aqui: elas estão na Venda hoje.
           <br />
           <b>Metas.</b> As mesmas do Painel de Vendas (Vendas → Parâmetros): meta da gerência quando a linha é a gerência inteira, da supervisão quando é a supervisão
           inteira, senão a soma das metas das vendedoras; sem meta aparece “—”. Meta Total = Padrão + Papel.
           <br />
           <b>% Realizado</b> = faturado ÷ meta do mês. <b>Meta do dia (reajustada)</b> = (meta do mês − faturado) ÷ {rest} dias úteis restantes ({base.du.tot} dias úteis no mês, menos{' '}
-          {base.du.antesDeHoje} antes de hoje; hoje conta como restante). Se o faturado já passou da meta, a meta do dia é zero. <b>% Dia</b> = pedidos de hoje ÷ meta do dia. <b>Falta</b> (hoje) = meta do dia − pedidos de hoje; <b>Falta</b> (mês) = meta do mês − faturado; zero quando já bateu.
+          {base.du.antesDeHoje} antes de hoje; hoje conta como restante). Se o faturado já passou da meta, a meta do dia é zero. <b>% Dia</b> = venda hoje ÷ meta do dia. <b>Falta</b> (hoje) = meta do dia − venda hoje; <b>Falta</b> (mês) = meta do mês − faturado; zero quando já bateu.
           <br />
           <b>Papel</b> = códigos Chamex; <b>Padrão</b> = os demais itens. Vendedoras fora da tabela de equipes aparecem em “Não cadastradas”. O Excel traz Padrão, Papel e
           Total lado a lado em cada aba.

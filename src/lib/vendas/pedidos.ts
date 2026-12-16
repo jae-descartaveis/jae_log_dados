@@ -1,14 +1,18 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { emLotes, sessaoSig, type LinhaSig } from '@/lib/comum/sig2000';
-import { hojeSP } from '@/lib/compras/coleta';
+import { hojeSP, somarDiasIso } from '@/lib/compras/coleta';
 
 /**
- * Parcial de Vendas (11/12/2026): pedidos de venda emitidos hoje no SIG2000, lidos ao vivo pelo servidor (antes era o
- * conector na conta de quem abria o artefato). Regras do artefato:
- *  - ficam fora bonificação (PED_TIPO B), reprovados no financeiro, crédito ou estoque (PED_OK 7, 8, 9), transferências
- *    (vendedora com TRANSFER no nome) e pedidos para a própria JAE (cliente começando com JAE ILHA DESCARTAVEIS);
- *    todos os outros status entram (digitado, bloqueado, expedição, montagem de carga, faturado);
+ * Parcial de Vendas: o dia de hoje, lido ao vivo no SIG2000. Desde 16/12/2026 segue o Gerencial do SIG (menu 516),
+ * colunas "pedidos a faturar" + "faturados":
+ *  - Faturados = notas emitidas hoje (gerencial de vendas, a mesma fonte do faturado do Painel), por vendedora,
+ *    separadas em Papel e Padrão pelos itens.
+ *  - Pedidos a faturar = pedidos de venda com emissão hoje ainda sem nota. Ficam fora: faturados e faturados parciais
+ *    (PED_OK 5, 6: já estão nas notas), no crédito (99, ainda sem liberação; conferido contra o menu 516 em 16/12),
+ *    reprovados (7, 8, 9), bonificação (PED_TIPO B), transferências (vendedora com TRANSFER no nome), pedidos para a
+ *    própria JAE e pedidos feitos em dias anteriores: o SIG regrava a emissão para hoje quando o pedido é mexido, então
+ *    pedido com número até o último pedido do dia anterior não conta como pedido de hoje.
  *  - Papel e Padrão vêm dos itens de cada pedido (código Chamex = Papel); se os itens não vêm, o pedido inteiro vai
  *    para Padrão (e a tela mostra quantos foram assim).
  * Os itens de cada pedido ficam guardados no banco (vd_pedidos_itens, chave pedido + total) e servem a todos os
@@ -18,13 +22,34 @@ import { hojeSP } from '@/lib/compras/coleta';
 export interface PedidosHoje {
   dia: string;
   lidoEm: string;
+  /** Pedidos a faturar e notas de hoje (contagem). */
   pedidos: number;
+  notas: number;
   semItens: number;
-  /** Por vendedora (nome do SIG): [Padrão, Papel, nº de pedidos]. */
+  /** Pedidos com emissão hoje no SIG mas feitos em dias anteriores (fora da conta). */
+  antigos: number;
+  /** Pedidos a faturar, por vendedora (nome do SIG): [Padrão, Papel, nº de pedidos]. */
   porVendedora: Record<string, [number, number, number]>;
+  /** Faturados (notas de hoje), por vendedora: [Padrão, Papel, nº de notas]. */
+  faturados: Record<string, [number, number, number]>;
 }
 
-const EXCLUIDOS_OK = new Set([7, 8, 9]);
+const EXCLUIDOS_OK = new Set([5, 6, 7, 8, 9, 99]);
+
+/** Maior número de pedido do último dia com pedidos antes de hoje (até 10 dias para trás). */
+async function corteDeOntem(sig: Awaited<ReturnType<typeof sessaoSig>>, dia: string) {
+  for (let i = 1; i <= 10; i++) {
+    const d = somarDiasIso(dia, -i).split('-').reverse().join('-');
+    let max = 0;
+    for (let p = 1; p <= 10; p++) {
+      const r = await sig.pagina('vendas_pedidos_consulta', { dataInicio: d, dataFim: d, qtde: '2000', pagina: String(p) });
+      for (const l of r.linhas) max = Math.max(max, Number(l.PED_NUM) || 0);
+      if (r.brutas < 2000) break;
+    }
+    if (max) return max;
+  }
+  return 0;
+}
 
 export async function lerPedidosHoje(sb: SupabaseClient): Promise<PedidosHoje> {
   const dia = hojeSP();
@@ -36,8 +61,11 @@ export async function lerPedidosHoje(sb: SupabaseClient): Promise<PedidosHoje> {
     cab.push(...r.linhas);
     if (r.brutas < 2000) break;
   }
+  const corte = await corteDeOntem(sig, dia);
+  const antigos = cab.filter((p) => (Number(p.PED_NUM) || 0) <= corte).length;
   const validos = cab.filter(
     (p) =>
+      (Number(p.PED_NUM) || 0) > corte &&
       p.PED_TIPO !== 'B' &&
       !EXCLUIDOS_OK.has(Number(p.PED_OK)) &&
       !/TRANSFER/i.test(String(p.VEN_NOME ?? '')) &&
@@ -91,5 +119,26 @@ export async function lerPedidosHoje(sb: SupabaseClient): Promise<PedidosHoje> {
     o[1] += divisao[i][1];
     o[2]++;
   });
-  return { dia, lidoEm: new Date().toISOString(), pedidos: validos.length, semItens, porVendedora };
+
+  // Faturados: notas de hoje no gerencial de vendas (mesma regra do robô do faturado).
+  const faturados: PedidosHoje['faturados'] = {};
+  const notas = new Set<string>();
+  for (let p = 1; p <= 100; p++) {
+    const r = await sig.pagina('gerencial_vendas', { dataInicio: diaSig, dataFim: diaSig, tipoData: 'emissao', qtde: '400', pagina: String(p) });
+    for (const l of r.linhas) {
+      const n = String(l.VEN_NOME ?? '').trim();
+      if (!n || l.CLI_COD == null) continue;
+      const o = (faturados[n] ??= [0, 0, 0]);
+      const v = Number(l.SUM_VENDA) || 0;
+      if (papel.has(String(l.PRO_OUTRO ?? '').trim())) o[1] += v;
+      else o[0] += v;
+      const doc = `${n}|${l.NFS_DOC}`;
+      if (!notas.has(doc)) {
+        notas.add(doc);
+        o[2]++;
+      }
+    }
+    if (r.brutas < 400) break;
+  }
+  return { dia, lidoEm: new Date().toISOString(), pedidos: validos.length, notas: notas.size, semItens, antigos, porVendedora, faturados };
 }

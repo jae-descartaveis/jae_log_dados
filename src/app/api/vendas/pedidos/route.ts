@@ -6,7 +6,7 @@ import { chaveEquipe, NAO_CADASTRADA } from '@/lib/vendas/regras';
 import { visaoDe } from '@/lib/vendas/visao';
 
 export const dynamic = 'force-dynamic';
-// Primeira leitura do dia: centenas de pedidos, 8 consultas de itens ao mesmo tempo.
+// Primeira leitura do dia: centenas de pedidos, 8 consultas de itens ao mesmo tempo, mais as notas do dia (gerencial).
 export const maxDuration = 300;
 
 /**
@@ -31,16 +31,16 @@ export async function GET(req: Request) {
     const p = await ultima.dados;
     if (visao.tipo === 'todas') return NextResponse.json(p);
     const eq = await equipes(sb);
-    const porVendedora: PedidosHoje['porVendedora'] = {};
-    let pedidos = 0;
-    for (const [n, v] of Object.entries(p.porVendedora)) {
+    const ve = (n: string) => {
       const k = chaveEquipe(n, eq);
       const t = k ? eq[k] : null;
-      if (!naVisao({ n: k ?? n, s: t?.s ?? NAO_CADASTRADA, g: t?.g ?? NAO_CADASTRADA, acompanha: t?.acompanha ?? undefined }, visao)) continue;
-      porVendedora[n] = v;
-      pedidos += v[2];
-    }
-    return NextResponse.json({ ...p, pedidos, semItens: 0, porVendedora });
+      return naVisao({ n: k ?? n, s: t?.s ?? NAO_CADASTRADA, g: t?.g ?? NAO_CADASTRADA, acompanha: t?.acompanha ?? undefined }, visao);
+    };
+    const recorte = (m: PedidosHoje['porVendedora']) => Object.fromEntries(Object.entries(m).filter(([n]) => ve(n)));
+    const porVendedora = recorte(p.porVendedora);
+    const faturados = recorte(p.faturados);
+    const conta = (m: PedidosHoje['porVendedora']) => Object.values(m).reduce((a, v) => a + v[2], 0);
+    return NextResponse.json({ ...p, pedidos: conta(porVendedora), notas: conta(faturados), semItens: 0, antigos: 0, porVendedora, faturados });
   } catch (e) {
     return NextResponse.json({ erro: e instanceof Error ? e.message : String(e) }, { status: 502 });
   }

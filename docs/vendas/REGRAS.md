@@ -87,6 +87,13 @@ recorte: "—" / "sem meta".
 
 ## Parcial do dia
 
+- **Venda hoje** (16/12/2026) = **pedidos a faturar + faturados**, como o Gerencial do SIG (menu 516, colunas "pedidos a
+  faturar" e "faturados"). Faturados = notas emitidas hoje (gerencial de vendas). Pedidos a faturar = pedidos com
+  emissão hoje ainda sem nota; fora: faturado/faturado parcial (5, 6), no crédito (99), reprovados (7, 8, 9),
+  bonificação, transferência, cliente JAE e pedidos de dias anteriores (o SIG regrava a emissão para hoje quando o
+  pedido é mexido; corte = maior número de pedido do último dia com pedidos). Crédito fora: conferido contra o menu
+  516 da Viviane em 16/12 (≈ R$ 27 mil; nossa conta R$ 27.345,95 às 14:00).
+
 - **Faturado** = notas do mês **antes de hoje** (as de hoje já estão nos pedidos de hoje).
 - **Dias úteis restantes** = dias úteis do mês − dias úteis antes de hoje (hoje conta; mínimo 1).
 - **Meta do dia (reajustada)** = max(0, meta do mês − faturado) ÷ dias úteis restantes (contando hoje). Vem logo
