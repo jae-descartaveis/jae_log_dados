@@ -21,6 +21,9 @@ import {
   nomeMes,
   OBS_GERENCIA,
   ORDEM_GERENCIAS,
+  diasRestantes,
+  falta,
+  metaDia,
   projecao,
   rotuloSupervisao,
   somarMeses,
@@ -227,13 +230,32 @@ function KpisVenda({ base, t, meta }: { base: BaseVendas; t: Trio; meta: Resulta
     );
   };
   const piores = (['S', 'P'] as const).map((K) => (t[K].mk != null && base.metas.markup[K] ? t[K].mk! / base.metas.markup[K] : null)).filter((x): x is number => x != null);
-  // 4 colunas, 2 linhas: realizado em cima da venda projetada e o % de atingimento em cima da projeção do atingimento.
+  const m = meta?.m ?? null;
+  const fal = m == null ? null : falta(m, o.v);
+  const md = metaDia(m, o.v, base.du);
+  const rest = diasRestantes(base.du);
+  const bater = m == null ? '' : ` para bater ${fmtR(m)}`;
+  // 5 colunas, 2 linhas: em cima o que falta (meta do dia reajustada, falta no mês) e o mês; embaixo projeção, clientes e rentabilidade.
   return (
-    <Kpis colunas={4}>
+    <Kpis colunas={5}>
+      <Kpi
+        rotulo="Meta do dia (reajustada)"
+        valor={md == null ? '—' : fmtR(md)}
+        sub={m == null ? 'sem meta' : !rest ? 'mês encerrado' : `faltam ${fmtR(fal!)} ÷ ${rest} dias úteis (com hoje)`}
+      />
+      <Kpi rotulo="Falta para a meta" valor={fal == null ? '—' : fmtR(fal)} sub={m == null ? 'sem meta' : fal ? `para bater ${fmtR(m)}` : `meta de ${fmtR(m)} batida`} />
       <Kpi rotulo="Meta" valor={meta ? fmtR(meta.m) : '—'} sub={meta?.m ? `Papel ${fmtP(meta.mP / meta.m)} · Padrão ${fmtP(meta.mS / meta.m)}` : 'sem meta'} />
-      <Kpi rotulo="Realizado" valor={fmtR(o.v)} sub={o.v ? `Papel ${fmtP(t.P.v / o.v)} · Padrão ${fmtP(t.S.v / o.v)}` : '—'} />
+      <Kpi rotulo="Realizado" valor={fmtR(o.v)} sub={fal ? `faltam ${fmtR(fal)}${bater}` : o.v ? `Papel ${fmtP(t.P.v / o.v)} · Padrão ${fmtP(t.S.v / o.v)}` : '—'} />
       <Kpi rotulo="% de atingimento da meta" valor={fmtP(at)} cor={at == null ? 'var(--borda)' : undefined}>
         <Termometro p={at} grande escala />
+      </Kpi>
+      <Kpi
+        rotulo="Venda projetada"
+        valor={proj == null ? '—' : fmtR(proj)}
+        sub={proj == null || m == null ? `realizado ÷ ${base.du.pas} dias úteis × ${base.du.tot}` : proj < m ? `faltariam ${fmtR(m - proj)}${bater}` : `passa ${fmtR(proj - m)} da meta`}
+      />
+      <Kpi rotulo="Projeção do atingimento" valor={fmtP(pat)} cor={pat == null ? 'var(--borda)' : undefined}>
+        <Termometro p={pat} grande escala />
       </Kpi>
       <Kpi
         rotulo="Clientes atendidos"
@@ -245,10 +267,6 @@ function KpisVenda({ base, t, meta }: { base: BaseVendas; t: Trio; meta: Resulta
         }
       />
       <Kpi rotulo="Margem %" valor={fmtP(o.mg)} sub="1 − custo ÷ venda" />
-      <Kpi rotulo="Venda projetada" valor={proj == null ? '—' : fmtR(proj)} sub={`realizado ÷ ${base.du.pas} dias úteis × ${base.du.tot}`} />
-      <Kpi rotulo="Projeção do atingimento" valor={fmtP(pat)} cor={pat == null ? 'var(--borda)' : undefined}>
-        <Termometro p={pat} grande escala />
-      </Kpi>
       <Kpi rotulo="Markup total" valor={fmtP(o.mk)} cor={piores.length ? undefined : 'var(--borda)'}>
         {mkCat('S')}
         {mkCat('P')}
@@ -294,8 +312,17 @@ function colunasVenda(base: BaseVendas, primeiras: string[], K: Recorte, ticket:
   const prj = 'Projeção · R$';
   return [
     ...primeiras.map((r, i): Coluna<LinhaNivel> => ({ rotulo: r, valor: (l) => l.extra[i] ?? '' })),
+    {
+      rotulo: 'Meta do dia',
+      grupo: 'Reajustada · R$',
+      valor: (l) => {
+        const x = metaDia(l.meta(K)?.m, o(l).v, base.du);
+        return x == null ? null : Math.round(x);
+      },
+    },
     { rotulo: 'Meta', grupo: mes, valor: (l) => l.meta(K)?.m ?? null, mostrar: (l) => (l.meta(K) ? fmtN(l.meta(K)!.m) : '—') },
     { rotulo: 'Realizado', grupo: mes, valor: (l) => Math.round(o(l).v) },
+    { rotulo: 'Falta', grupo: mes, valor: (l) => (l.meta(K) ? Math.round(falta(l.meta(K)!.m, o(l).v)) : null) },
     { ...pct('% ating.', at), grupo: mes },
     { rotulo: 'Venda', grupo: prj, valor: (l) => (projecao(o(l).v, base.du) == null ? null : Math.round(projecao(o(l).v, base.du)!)) },
     { ...pct('% ating.', pat), grupo: prj },
@@ -890,14 +917,18 @@ function Notas({ base }: { base: BaseVendas }) {
   return (
     <div className={s.nota}>
       <b>Fonte.</b> SIG2000, gerencial de vendas (notas faturadas da empresa 1), {nomeMes(base.mes)}
-      {base.ate ? ` até ${dataBR(base.ate)}` : ''}, gravado pelo robô às 06:30, 09:30, 12:30, 15:30 e 19:00. Devoluções entram com valor negativo. Gerência e supervisão vêm da tabela
+      {base.ate ? ` até ${dataBR(base.ate)}` : ''}, gravado pelo robô às 06:30, 09:30, 12:30, 15:30 e 19:00. O painel fecha sempre no dia anterior: as notas de hoje não
+      entram no realizado, nos clientes nem na projeção (o dia em andamento fica no Ao vivo). Devoluções entram com valor negativo. Gerência e supervisão vêm da tabela
       de equipes (Vendas → Parâmetros); vendedoras fora dela aparecem como “{NAO_CADASTRADA}”
       {base.naoCadastradas.length ? `: ${base.naoCadastradas.join(', ')}` : ''}.
       <br />
       <b>Metas.</b> A meta da gerência vale quando o recorte tem a gerência inteira; a da supervisão, quando tem a supervisão inteira; nos demais recortes, a soma das
-      metas das vendedoras. Meta total = Padrão + Papel. % de atingimento = realizado do recorte ÷ meta do recorte.
+      metas das vendedoras. Meta total = Padrão + Papel. % de atingimento = realizado do recorte ÷ meta do recorte. Falta = meta − realizado (zero quando a meta já foi batida).
       <br />
-      <b>Projeção.</b> Venda projetada = realizado ÷ {base.du.pas} dias úteis passados (até a última nota) × {base.du.tot} dias úteis do mês (calendário em Parâmetros).
+      <b>Meta do dia (reajustada).</b> = falta para a meta do mês ÷ {diasRestantes(base.du)} dias úteis restantes ({base.du.tot} no mês, menos {base.du.antesDeHoje} antes de hoje;
+      hoje conta como restante). Muda todo dia com o progresso: vender acima da meta do dia baixa a de amanhã, vender abaixo sobe. É a mesma do Ao vivo.
+      <br />
+      <b>Projeção.</b> Venda projetada = realizado ÷ {base.du.pas} dias úteis fechados (até ontem) × {base.du.tot} dias úteis do mês (calendário em Parâmetros).
       <br />
       <b>Markup e margem.</b> Markup = venda ÷ custo − 1; margem = 1 − custo ÷ venda. Metas de markup: Padrão {fmtP(base.metas.markup.S)}, Papel {fmtP(base.metas.markup.P)}.
       Papel = códigos Chamex (Parâmetros); Padrão = os demais itens.

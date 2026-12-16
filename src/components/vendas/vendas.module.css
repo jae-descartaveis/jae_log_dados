@@ -314,7 +314,17 @@
 /* Parcial (14/12/2026): colunas de valor com a mesma largura; o nome fica com o resto. */
 .tabelaParcial th:not(:first-child),
 .tabelaParcial td:not(:first-child) {
-  width: 12.5%;
+  width: 10%;
+}
+/* Parcial (16/12/2026): grupos Hoje e Mês no cabeçalho, com divisória entre eles. */
+.tabelaParcial [data-ini] {
+  border-left: 1px solid var(--borda);
+}
+.linhaGrupoParcial th {
+  position: static;
+  text-align: left;
+  font-weight: 600;
+  border-bottom: 1px solid var(--borda);
 }
 .tabelaParcial th:first-child,
 .tabelaParcial td:first-child {

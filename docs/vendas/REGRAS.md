@@ -59,8 +59,16 @@ recorte: "—" / "sem meta".
 
 ## Painel de Vendas
 
+- **Fecha sempre em D-1** (16/12/2026, migração 0073): realizado, clientes e projeção usam só notas até ontem; as notas
+  de hoje ficam no Ao vivo (Parcial).
+- **Meta do dia (reajustada)** = max(0, meta do mês − realizado até ontem) ÷ dias úteis restantes contando hoje; a
+  mesma do Ao vivo. É o primeiro indicador e a primeira coluna das tabelas. **Falta** = max(0, meta − realizado).
+  As descrições dos indicadores dizem quanto falta para bater a meta, não "X de Y".
+- **Gráficos de barra**: o valor fica escrito na barra (ponta da barra; em empilhadas, cada parte por dentro e o total
+  na ponta).
+
 - **% de atingimento** = realizado ÷ meta do recorte.
-- **Venda projetada** = realizado ÷ dias úteis até a última nota × dias úteis do mês. **Projeção do atingimento** =
+- **Venda projetada** = realizado ÷ dias úteis até ontem × dias úteis do mês. **Projeção do atingimento** =
   projetada ÷ meta.
 - **Markup** = venda ÷ custo − 1 (metas por mês em Parâmetros; padrão 65% Padrão, 30% Papel). **Margem** = 1 − custo ÷
   venda.
@@ -80,7 +88,9 @@ recorte: "—" / "sem meta".
 
 - **Faturado** = notas do mês **antes de hoje** (as de hoje já estão nos pedidos de hoje).
 - **Dias úteis restantes** = dias úteis do mês − dias úteis antes de hoje (hoje conta; mínimo 1).
-- **Meta do dia** = max(0, meta do mês − faturado) ÷ dias úteis restantes.
+- **Meta do dia (reajustada)** = max(0, meta do mês − faturado) ÷ dias úteis restantes (contando hoje). Vem logo
+  depois do nome, no grupo Hoje: Meta dia, Pedidos, **Falta** (meta do dia − pedidos), % Dia; depois o grupo Mês: Meta
+  mês, Faturado, **Falta** (meta − faturado), % Realizado.
 - **% Dia** = pedidos de hoje ÷ meta do dia (100% quando a meta do dia é zero porque o mês já foi batido).
 - **% Realizado** = faturado ÷ meta do mês.
 - Aviso de faturado desatualizado: última nota antes de hoje é anterior ao último dia de semana antes de hoje.

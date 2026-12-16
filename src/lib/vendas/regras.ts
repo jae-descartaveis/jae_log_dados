@@ -126,6 +126,19 @@ export interface DiasUteis {
   antesDeHoje: number;
 }
 export const projecao = (v: number, du: DiasUteis) => (du.pas ? (v / du.pas) * du.tot : null);
+/** Dias úteis que faltam no mês, contando hoje (0 quando o mês já acabou). */
+export const diasRestantes = (du: DiasUteis) => Math.max(0, du.tot - du.antesDeHoje);
+/** Quanto falta para bater a meta (0 quando já bateu). */
+export const falta = (meta: number, feito: number) => Math.max(0, meta - feito);
+/**
+ * Meta do dia reajustada (16/12/2026): o que falta para a meta do mês dividido pelos dias úteis que restam, contando
+ * hoje. Muda todo dia conforme o progresso: quem vende acima da meta do dia baixa a de amanhã, e vice-versa.
+ * null sem meta ou com o mês encerrado.
+ */
+export const metaDia = (meta: number | null | undefined, feito: number, du: DiasUteis) => {
+  const r = diasRestantes(du);
+  return meta == null || !r ? null : falta(meta, feito) / r;
+};
 
 // ---------------------------------------------------------------- clientes
 /** Situação do cliente com a vendedora numa categoria: 0 sem compra, 1 novo, 2 recuperado, 3 frequente. */

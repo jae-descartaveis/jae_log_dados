@@ -6,6 +6,7 @@ import type { BaseVendas } from '@/lib/vendas/dados';
 import {
   chaveEquipe,
   dataBR,
+  falta,
   fmtP,
   fmtR2,
   GERENCIAS_COM_ABA,
@@ -54,6 +55,9 @@ interface Vals {
   pr: number | null;
   md: number | null;
   pd: number | null;
+  /** Falta para a meta do dia (pedidos de hoje) e para a meta do mês (faturado). */
+  fd: number | null;
+  fm: number | null;
 }
 
 const ordemGer = (a: string, b: string) => {
@@ -126,7 +130,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
       const f = ls.reduce((x, l) => x + (KK === 'T' ? l.fS + l.fP : KK === 'P' ? l.fP : l.fS), 0);
       const m = meta?.m ?? null;
       const md = m == null ? null : Math.max(0, (m - f) / rest);
-      return { m, f, h, pr: m ? f / m : null, md, pd: md ? h / md : m != null && md === 0 ? 1 : null };
+      return { m, f, h, pr: m ? f / m : null, md, pd: md ? h / md : m != null && md === 0 ? 1 : null, fd: md == null ? null : falta(md, h), fm: m == null ? null : falta(m, f) };
     },
     [linhas, base.metas, rest],
   );
@@ -189,8 +193,8 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
     return !ate || ate < ult;
   })();
 
-  const cel = (v: number | null, forte?: boolean) => (
-    <td data-num="true" style={{ fontWeight: forte ? 600 : undefined, color: v == null || v === 0 ? 'var(--texto-sec)' : v < 0 ? 'var(--vermelho)' : undefined }}>
+  const cel = (v: number | null, forte?: boolean, ini?: boolean) => (
+    <td data-num="true" data-ini={ini ? 'true' : undefined} style={{ fontWeight: forte ? 600 : undefined, color: v == null || v === 0 ? 'var(--texto-sec)' : v < 0 ? 'var(--vermelho)' : undefined }}>
       {v == null ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
     </td>
   );
@@ -199,29 +203,44 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
     return (
       <tr key={chave} className={tipo === 'total' ? s.total : undefined}>
         <td className={tipo === 'grupo' ? s.grupo : tipo === 'recuo' ? s.recuo : undefined}>{nome}</td>
-        {cel(x.m)}
-        {cel(x.f, true)}
-        <td>{x.pr == null ? '—' : <Termometro p={x.pr} />}</td>
-        {cel(x.md)}
+        {cel(x.md, true, true)}
         {cel(x.h, true)}
+        {cel(x.fd)}
         <td>{x.pd == null ? '—' : <Termometro p={x.pd} />}</td>
+        {cel(x.m, false, true)}
+        {cel(x.f)}
+        {cel(x.fm)}
+        <td>{x.pr == null ? '—' : <Termometro p={x.pr} />}</td>
       </tr>
     );
   };
   const cabecalho = (c1: string) => (
     <thead>
+      <tr className={s.linhaGrupoParcial}>
+        <th />
+        <th colSpan={4} data-ini="true">
+          Hoje
+        </th>
+        <th colSpan={4} data-ini="true">
+          Mês
+        </th>
+      </tr>
       <tr>
         <th>
           {c1} · {NOME_RECORTE[K]} · R$
         </th>
-        <th data-num="true">Meta mês</th>
+        <th data-num="true" data-ini="true" title="Meta do dia reajustada: falta para a meta do mês ÷ dias úteis restantes, contando hoje">
+          Meta dia
+        </th>
+        <th data-num="true">Pedidos</th>
+        <th data-num="true">Falta</th>
+        <th data-num="true">% Dia</th>
+        <th data-num="true" data-ini="true">Meta mês</th>
         <th data-num="true" title={ate ? `Notas de ${inicioMes} a ${dataBR(ate).slice(0, 5)}` : 'Sem notas antes de hoje'}>
           Faturado
         </th>
+        <th data-num="true">Falta</th>
         <th data-num="true">% Realizado</th>
-        <th data-num="true">Meta dia</th>
-        <th data-num="true">Pedidos hoje</th>
-        <th data-num="true">% Dia</th>
       </tr>
     </thead>
   );
@@ -265,12 +284,12 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
     const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
     const CATS: Recorte[] = ['S', 'P', 'T'];
-    const SUB = ['Meta mês', 'Faturado', '% Realizado', 'Meta dia', 'Pedidos hoje', '% Dia'];
+    const SUB = ['Meta dia', 'Pedidos hoje', 'Falta hoje', '% Dia', 'Meta mês', 'Faturado', 'Falta mês', '% Realizado'];
     const hora = hhmm(ped.lidoEm);
     const folha = (titulo: string, c1: string, L: { nome: string; ls: Linha[] }[]) => {
       const aoa: (string | number)[][] = [
         [titulo],
-        [`Posição: ${dataBR(ped.dia)} às ${hora}  ·  Hoje = pedidos no SIG2000  ·  Faturado = notas até ${ate ? dataBR(ate) : '—'}  ·  Meta do dia = (meta − faturado) ÷ ${rest} dias úteis restantes`],
+        [`Posição: ${dataBR(ped.dia)} às ${hora}  ·  Hoje = pedidos no SIG2000  ·  Faturado = notas até ${ate ? dataBR(ate) : '—'}  ·  Meta do dia (reajustada) = (meta − faturado) ÷ ${rest} dias úteis restantes  ·  Falta = meta − realizado`],
         [],
         [c1, ...CATS.flatMap((k) => [k === 'P' ? 'Papel (Chamex)' : NOME_RECORTE[k], ...Array(SUB.length - 1).fill('')])],
         ['', ...CATS.flatMap(() => SUB)],
@@ -279,7 +298,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         const r: (string | number)[] = [l.nome];
         for (const k of CATS) {
           const x = vals(l.ls, k);
-          r.push(x.m ?? '—', x.f, x.pr ?? '—', x.md ?? '—', x.h, x.pd ?? '—');
+          r.push(x.md ?? '—', x.h, x.fd ?? '—', x.pd ?? '—', x.m ?? '—', x.f, x.fm ?? '—', x.pr ?? '—');
         }
         aoa.push(r);
       }
@@ -289,7 +308,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         for (let c = 1; c <= CATS.length * SUB.length; c++) {
           const cell = ws[XLSX.utils.encode_cell({ r: 5 + i, c })];
           if (!cell || typeof cell.v !== 'number') continue;
-          cell.z = [2, 5].includes((c - 1) % SUB.length) ? '0.0%' : '"R$" #,##0.00;[Red]-"R$" #,##0.00';
+          cell.z = [3, 7].includes((c - 1) % SUB.length) ? '0.0%' : '"R$" #,##0.00;[Red]-"R$" #,##0.00';
         }
       const N = 1 + CATS.length * SUB.length;
       ws['!merges'] = [
@@ -298,7 +317,7 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
         { s: { r: 3, c: 0 }, e: { r: 4, c: 0 } },
         ...CATS.map((_, i) => ({ s: { r: 3, c: 1 + i * SUB.length }, e: { r: 3, c: SUB.length * (i + 1) } })),
       ];
-      ws['!cols'] = [{ wch: 34 }, ...CATS.flatMap(() => [{ wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 15 }, { wch: 15 }, { wch: 10 }])];
+      ws['!cols'] = [{ wch: 34 }, ...CATS.flatMap(() => [{ wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 12 }])];
       return ws;
     };
     if (abas.includes('geral'))
@@ -384,10 +403,12 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
             const x = vals(quadro, k);
             return (
               <Kpi key={k} rotulo={`${k === 'P' ? 'Papel (Chamex)' : NOME_RECORTE[k]} · hoje`} valor={ped ? fmtR2(x.h) : '—'} cor={k === 'T' ? undefined : COR_VENDAS[k]}>
-                <div className={s.kpiSub}>Meta do dia {x.md == null ? '—' : fmtR2(x.md)}</div>
+                <div className={s.kpiSub}>
+                  {x.md == null ? 'sem meta do dia' : x.fd ? <>Faltam <b>{fmtR2(x.fd)}</b> para a meta do dia ({fmtR2(x.md)})</> : <>Meta do dia ({fmtR2(x.md)}) batida</>}
+                </div>
                 {x.md != null && ped && <Termometro p={x.pd} />}
                 <div className={s.kpiSub} style={{ marginTop: 8 }}>
-                  Faturado {fmtR2(x.f)} · meta mês {x.m == null ? '—' : fmtR2(x.m)}
+                  {x.m == null ? 'sem meta do mês' : x.fm ? <>Faltam <b>{fmtR2(x.fm)}</b> para a meta do mês ({fmtR2(x.m)})</> : <>Meta do mês ({fmtR2(x.m)}) batida</>}
                 </div>
                 {x.m != null && <Termometro p={x.pr} />}
               </Kpi>
@@ -424,8 +445,8 @@ export function ParcialVendas({ base, eq }: { base: BaseVendas; eq: Equipes }) {
           <b>Metas.</b> As mesmas do Painel de Vendas (Vendas → Parâmetros): meta da gerência quando a linha é a gerência inteira, da supervisão quando é a supervisão
           inteira, senão a soma das metas das vendedoras; sem meta aparece “—”. Meta Total = Padrão + Papel.
           <br />
-          <b>% Realizado</b> = faturado ÷ meta do mês. <b>Meta do dia</b> = (meta do mês − faturado) ÷ {rest} dias úteis restantes ({base.du.tot} dias úteis no mês, menos{' '}
-          {base.du.antesDeHoje} antes de hoje; hoje conta como restante). Se o faturado já passou da meta, a meta do dia é zero. <b>% Dia</b> = pedidos de hoje ÷ meta do dia.
+          <b>% Realizado</b> = faturado ÷ meta do mês. <b>Meta do dia (reajustada)</b> = (meta do mês − faturado) ÷ {rest} dias úteis restantes ({base.du.tot} dias úteis no mês, menos{' '}
+          {base.du.antesDeHoje} antes de hoje; hoje conta como restante). Se o faturado já passou da meta, a meta do dia é zero. <b>% Dia</b> = pedidos de hoje ÷ meta do dia. <b>Falta</b> (hoje) = meta do dia − pedidos de hoje; <b>Falta</b> (mês) = meta do mês − faturado; zero quando já bateu.
           <br />
           <b>Papel</b> = códigos Chamex; <b>Padrão</b> = os demais itens. Vendedoras fora da tabela de equipes aparecem em “Não cadastradas”. O Excel traz Padrão, Papel e
           Total lado a lado em cada aba.

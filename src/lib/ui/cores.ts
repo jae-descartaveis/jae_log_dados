@@ -8,6 +8,7 @@ export const COR = {
   cinza: '#8C8B88',
   teal700: '#0B7366',
   teal900: '#0A3D37',
+  superficie: '#FFFFFF',
   borda: '#E2E0D9',
   texto: '#1E2422',
   textoSec: '#5C5B57',

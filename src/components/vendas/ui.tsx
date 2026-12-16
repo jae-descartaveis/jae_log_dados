@@ -103,6 +103,15 @@ export function Painel({ titulo, sub, children, acoes }: { titulo: string; sub?:
 
 const dinheiroCurto = (v: number) => (Math.abs(v) >= 1e6 ? 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi' : Math.abs(v) >= 1e3 ? 'R$ ' + fmtN(v / 1e3) + ' mil' : 'R$ ' + fmtN(v));
 
+/** Cor do texto escrito sobre uma barra: branco nas cores escuras, texto escuro nas claras e nas esmaecidas. */
+function corSobre(cor: string) {
+  const h = cor.replace('#', '');
+  if (h.length === 8 && h.slice(6) !== 'ff') return COR.texto;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  if ([r, g, b].some((x) => Number.isNaN(x))) return COR.texto;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? COR.texto : COR.superficie;
+}
+
 export interface Serie {
   rotulo: string;
   valores: (number | null)[];
@@ -158,12 +167,64 @@ export function Barras({
       }
     },
   };
+  // Valor escrito em cada barra (16/12/2026, pedido da equipe: ler o gráfico sem passar o mouse). Barra solta ou lado
+  // a lado: o número na ponta, por fora (por dentro, em contraste, se não couber). Empilhada: cada parte por dentro,
+  // quando cabe, e o total na ponta da pilha.
+  const plugValores: Plugin<'bar'> = {
+    id: 'valores',
+    afterDatasetsDraw(c) {
+      const g = c.ctx;
+      const a = c.chartArea;
+      const fam = ChartJS.defaults.font.family;
+      g.save();
+      g.textBaseline = 'middle';
+      const escrever = (txt: string, x: number, y: number, alinhar: CanvasTextAlign, cor: string, peso = 600) => {
+        g.font = `${peso} 10px ${fam}`;
+        g.textAlign = alinhar;
+        g.fillStyle = cor;
+        g.fillText(txt, x, y);
+      };
+      const totais = new Map<number, { soma: number; y: number }>();
+      c.data.datasets.forEach((ds, di) => {
+        const meta = c.getDatasetMeta(di);
+        if (meta.type !== 'bar' || meta.hidden) return;
+        meta.data.forEach((el, i) => {
+          const v = ds.data[i] as number | null;
+          if (v == null || !Number.isFinite(v)) return;
+          const { x, y, base } = el.getProps(['x', 'y', 'base'], true) as unknown as { x: number; y: number; base: number };
+          const txt = fmt(v);
+          g.font = `600 10px ${fam}`;
+          const tw = g.measureText(txt).width;
+          const larg = Math.abs(x - base);
+          const bg = Array.isArray(ds.backgroundColor) ? String(ds.backgroundColor[i]) : String(ds.backgroundColor);
+          const dentro = corSobre(bg);
+          if (empilhado) {
+            const t = totais.get(i) ?? { soma: 0, y };
+            t.soma += v;
+            totais.set(i, t);
+            if (v && tw + 8 <= larg) escrever(txt, (x + base) / 2, y, 'center', dentro);
+            return;
+          }
+          if (v >= 0) {
+            if (x + 4 + tw <= a.right + 52) escrever(txt, x + 4, y, 'left', COR.texto);
+            else escrever(txt, x - 4, y, 'right', dentro);
+          } else escrever(txt, x - 4, y, 'right', COR.texto);
+        });
+      });
+      if (empilhado && series.length > 1)
+        for (const { soma, y } of totais.values()) {
+          const x = c.scales.x.getPixelForValue(soma);
+          escrever(fmt(soma), soma >= 0 ? x + 4 : x - 4, y, soma >= 0 ? 'left' : 'right', COR.texto, 700);
+        }
+      g.restore();
+    },
+  };
   const opcoes: ChartOptions<'bar'> = {
     indexAxis: 'y',
     responsive: true,
     maintainAspectRatio: false,
     animation: false,
-    layout: { padding: { top: marcas.length ? 14 : 0, right: 8 } },
+    layout: { padding: { top: marcas.length ? 14 : 0, right: 56 } },
     plugins: {
       legend: { position: 'top', align: 'start', display: series.length + (pontos ? 1 : 0) > 1, labels: { boxWidth: 12, boxHeight: 12 } },
       tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${c.raw == null ? '—' : fmt(Number(c.raw))}` } },
@@ -180,7 +241,7 @@ export function Barras({
     <div className={s.grafico} style={{ height: Math.max(200, rotulos.length * 26 + 70) }}>
       <Bar
         options={opcoes}
-        plugins={[plugMarcas]}
+        plugins={[plugMarcas, plugValores]}
         data={{
           labels: rotulos,
           datasets: [
