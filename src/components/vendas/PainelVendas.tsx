@@ -235,20 +235,20 @@ function KpisVenda({ base, t, meta }: { base: BaseVendas; t: Trio; meta: Resulta
   const md = metaDia(m, o.v, base.du);
   const rest = diasRestantes(base.du);
   const bater = m == null ? '' : ` para bater ${fmtR(m)}`;
-  // 5 colunas, 2 linhas: em cima o que falta (meta do dia reajustada, falta no mês) e o mês; embaixo projeção, clientes e rentabilidade.
+  // 5 colunas, 2 linhas: em cima meta, realizado, atingimento, falta para a meta e meta do dia; embaixo projeção, clientes e rentabilidade.
   return (
     <Kpis colunas={5}>
-      <Kpi
-        rotulo="Meta do dia (reajustada)"
-        valor={md == null ? '—' : fmtR(md)}
-        sub={m == null ? 'sem meta' : !rest ? 'mês encerrado' : `faltam ${fmtR(fal!)} ÷ ${rest} dias úteis (com hoje)`}
-      />
-      <Kpi rotulo="Falta para a meta" valor={fal == null ? '—' : fmtR(fal)} sub={m == null ? 'sem meta' : fal ? `para bater ${fmtR(m)}` : `meta de ${fmtR(m)} batida`} />
       <Kpi rotulo="Meta" valor={meta ? fmtR(meta.m) : '—'} sub={meta?.m ? `Papel ${fmtP(meta.mP / meta.m)} · Padrão ${fmtP(meta.mS / meta.m)}` : 'sem meta'} />
       <Kpi rotulo="Realizado" valor={fmtR(o.v)} sub={fal ? `faltam ${fmtR(fal)}${bater}` : o.v ? `Papel ${fmtP(t.P.v / o.v)} · Padrão ${fmtP(t.S.v / o.v)}` : '—'} />
       <Kpi rotulo="% de atingimento da meta" valor={fmtP(at)} cor={at == null ? 'var(--borda)' : undefined}>
         <Termometro p={at} grande escala />
       </Kpi>
+      <Kpi rotulo="Falta para a meta" valor={fal == null ? '—' : fmtR(fal)} sub={m == null ? 'sem meta' : fal ? `para bater ${fmtR(m)}` : `meta de ${fmtR(m)} batida`} />
+      <Kpi
+        rotulo="Meta do dia (reajustada)"
+        valor={md == null ? '—' : fmtR(md)}
+        sub={m == null ? 'sem meta' : !rest ? 'mês encerrado' : `faltam ${fmtR(fal!)} ÷ ${rest} dias úteis (com hoje)`}
+      />
       <Kpi
         rotulo="Venda projetada"
         valor={proj == null ? '—' : fmtR(proj)}

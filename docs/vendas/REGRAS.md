@@ -62,7 +62,8 @@ recorte: "—" / "sem meta".
 - **Fecha sempre em D-1** (16/12/2026, migração 0073): realizado, clientes e projeção usam só notas até ontem; as notas
   de hoje ficam no Ao vivo (Parcial).
 - **Meta do dia (reajustada)** = max(0, meta do mês − realizado até ontem) ÷ dias úteis restantes contando hoje; a
-  mesma do Ao vivo. É o primeiro indicador e a primeira coluna das tabelas. **Falta** = max(0, meta − realizado).
+  mesma do Ao vivo. Primeira coluna das tabelas; nos indicadores, a linha de cima é Meta, Realizado, % de atingimento,
+  Falta para a meta e Meta do dia. **Falta** = max(0, meta − realizado).
   As descrições dos indicadores dizem quanto falta para bater a meta, não "X de Y".
 - **Gráficos de barra**: o valor fica escrito na barra (ponta da barra; em empilhadas, cada parte por dentro e o total
   na ponta).
