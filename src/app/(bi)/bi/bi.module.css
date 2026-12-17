@@ -1,0 +1,12 @@
+.tela {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+.quadro {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+}

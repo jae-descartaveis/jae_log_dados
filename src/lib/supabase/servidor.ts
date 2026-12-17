@@ -40,7 +40,7 @@ export async function exigirAdmin(): Promise<UsuarioPortal> {
 }
 
 export type Papel = 'admin' | 'operador' | 'leitor';
-export type Sistema = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas';
+export type Sistema = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas' | 'bi';
 
 /** Usuário logado com perfil ativo, independente do sistema. */
 export interface UsuarioPortal {
@@ -73,7 +73,9 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
   if (!auth.user) return null;
   const colunas = 'nome, papel, ativo, administrador, acesso_monitoramento, papel_agendamento';
   const ler = (cols: string) => sb.from('perfis').select(cols).eq('id', auth.user!.id).maybeSingle();
-  let { data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal, papel_clientes, papel_vendas, vendas_visao`);
+  let { data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal, papel_clientes, papel_vendas, vendas_visao, papel_bi`);
+  // Banco ainda sem a migração 0079 (BI Vendas): segue sem a coluna.
+  if (error && /papel_bi/.test(error.message)) ({ data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal, papel_clientes, papel_vendas, vendas_visao`));
   // Banco ainda sem a migração 0057 (Vendas): segue sem as colunas.
   if (error && /papel_vendas|vendas_visao/.test(error.message)) ({ data, error } = await ler(`${colunas}, fiscal_agendamento, papel_compras, papel_estoque, papel_fiscal, papel_clientes`));
   // Banco ainda sem a migração 0054 (Cadastro de Clientes): segue sem a coluna.
@@ -98,6 +100,7 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
     papel_clientes?: string | null;
     papel_vendas?: string | null;
     vendas_visao?: string | null;
+    papel_bi?: string | null;
   } | null;
   if (!perfil || !perfil.ativo) return null;
   return {
@@ -114,6 +117,7 @@ export async function usuarioPortal(): Promise<UsuarioPortal | null> {
       fiscal: (perfil.papel_fiscal as Papel | null | undefined) ?? null,
       clientes: (perfil.papel_clientes as Papel | null | undefined) ?? null,
       vendas: (perfil.papel_vendas as Papel | null | undefined) ?? null,
+      bi: (perfil.papel_bi as Papel | null | undefined) ?? null,
     },
     visaoVendas: perfil.vendas_visao ?? null,
   };
@@ -176,6 +180,13 @@ export async function usuarioVendas(): Promise<Usuario | null> {
   const u = await usuarioPortal();
   if (!u || !u.papeis.vendas) return null;
   return { ...u, papel: u.papeis.vendas };
+}
+
+/** Usuário com acesso ao BI Vendas (17/12/2026). Só consulta: o único papel é leitor. */
+export async function usuarioBi(): Promise<Usuario | null> {
+  const u = await usuarioPortal();
+  if (!u || !u.papeis.bi) return null;
+  return { ...u, papel: u.papeis.bi };
 }
 
 /**

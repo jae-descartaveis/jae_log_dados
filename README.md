@@ -89,7 +89,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
 │   └── vendas/                    regras do Vendas (REGRAS.md)
 ├── public/
 │   ├── marca/                     logo (provisória + referências)
-│   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp, compras.webp, estoque.webp, fiscal.webp, clientes.webp, vendas.webp)
+│   └── sistemas/                  capas da tela Sistemas (monitoramento.webp, agendamento.webp, compras.webp, estoque.webp, fiscal.webp, clientes.webp, vendas.webp, bi.webp)
 ├── scripts/
 │   ├── monitoramento/             cargas e robôs pelo terminal (npm run ...)
 │   ├── agendamento/               robôs do WMS e da NF-e
@@ -110,6 +110,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (fiscal)/              fiscal (devoluções, movimentação + /gerar, /historico, cadastro de cliente /clientes), com componentes e APIs do Agendamento
     │   ├── (clientes)/            clientes (solicitações, /nova, /<id>, /painel, /arquivo, /parametros, /robo-sig) e acoes.ts
     │   ├── (vendas)/              vendas (painel, /parcial, /parametros e acoes.ts)
+    │   ├── (bi)/                  bi (BI Vendas: barra do portal + public/bi/index.html)
     │   └── api/
     │       ├── monitoramento/     alertas, ao-vivo, notificacoes, relatorio/pdf, romaneios
     │       └── vendas/            pedidos (pedidos de hoje no SIG2000 para a Parcial)
@@ -128,7 +129,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
         └── vendas/                regras, visao, dados (base recortada), agregacao, pedidos, coleta (robô), parametros
 ```
 
-As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)`, `(compras)`, `(estoque)`, `(fiscal)`, `(clientes)` e `(vendas)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
+As pastas `(auth)`, `(portal)`, `(monitoramento)`, `(agendamento)`, `(compras)`, `(estoque)`, `(fiscal)`, `(clientes)`, `(vendas)` e `(bi)` são *route groups* do Next.js: organizam os arquivos **sem mudar o endereço** (ex.: `src/app/(monitoramento)/dashboard` continua sendo `/dashboard`). Já `api/monitoramento/` faz parte do endereço (`/api/monitoramento/...`).
 
 ---
 
@@ -297,7 +298,7 @@ Ao criar arquivos novos do Cadastro de Clientes: telas em `src/app/(clientes)/cl
 | Parâmetros (`/vendas/parametros`): metas, markup, dias úteis, equipes, Chamex, coletas | [components/vendas/ParametrosVendas.tsx](src/components/vendas/ParametrosVendas.tsx) · [app/(vendas)/vendas/parametros/acoes.ts](src/app/(vendas)/vendas/parametros/acoes.ts) · [lib/vendas/parametros.ts](src/lib/vendas/parametros.ts) |
 | Regras (meta do recorte, projeção, situação do cliente, formatos) e visão | [lib/vendas/regras.ts](src/lib/vendas/regras.ts) · [lib/vendas/visao.ts](src/lib/vendas/visao.ts) · [lib/vendas/dados.ts](src/lib/vendas/dados.ts) |
 | Robô do SIG2000 (faturado, carteira, calendário, compactação) | [lib/vendas/coleta.ts](src/lib/vendas/coleta.ts) · [scripts/vendas/coletar-sig.ts](scripts/vendas/coletar-sig.ts) · [.github/workflows/vendas-sig.yml](.github/workflows/vendas-sig.yml) |
-| BI de Vendas (`/bi/index.html`, substitui o Qlik): acesso por e-mail em `bi.acessos`, dados no schema `bi` (pg_cron 06:30 e 06:50) e nas Edge Functions `bi-sig-sync` e `bi-dados`, criados direto no Supabase (fora de `supabase/migrations`) | [public/bi/index.html](public/bi/index.html) · [api/bi/route.ts](src/app/api/bi/route.ts) |
+| BI Vendas (`/bi`, substitui o Qlik): módulo do portal com a página pronta dentro; acesso em Usuários (`perfis.papel_bi`, 0079), que mantém `bi.acessos` em dia; dados no schema `bi` (pg_cron 06:30 e 06:50) e nas Edge Functions `bi-sig-sync` e `bi-dados`, criados direto no Supabase (fora de `supabase/migrations`) | [app/(bi)/bi/page.tsx](src/app/(bi)/bi/page.tsx) · [public/bi/index.html](public/bi/index.html) · [api/bi/route.ts](src/app/api/bi/route.ts) |
 | Carga dos parâmetros por arquivo (JSON em `dados-locais/vendas/`, fora do Git) | [scripts/vendas/importar-parametros.ts](scripts/vendas/importar-parametros.ts) |
 | Banco: tabelas `vd_`, funções `vd_base_mes`, `vd_compactar`, `vd_recalcular_cliente_mes`, `vd_meses`, RLS | [supabase/migrations/0057_vendas.sql](supabase/migrations/0057_vendas.sql) |
 | Capa da tela Sistemas | [public/sistemas/vendas.webp](public/sistemas/vendas.webp) |

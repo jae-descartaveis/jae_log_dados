@@ -23,6 +23,8 @@ export interface LinhaUsuario {
   /** Cadastro de Clientes: admin = Cadastro, operador = Vendedor, leitor = Consulta. */
   clientes: Papel | null;
   vendas: Papel | null;
+  /** BI Vendas: só leitor (consulta) ou sem acesso. */
+  bi: Papel | null;
   /** Vendas: 'todas', 'gerencia:<nome>' ou 'supervisao:<nome>'; null = nenhuma tela. */
   visaoVendas: string | null;
   /** Setor de origem da conta (só informativo). */
@@ -39,9 +41,9 @@ const NOME_PAPEL: Record<PapelAgendamento, string> = { admin: 'Administrador', o
 const PERFIL_CLIENTES: Partial<Record<PapelAgendamento, string>> = { admin: 'Cadastro', operador: 'Vendedor', leitor: 'Consulta' };
 const nomePapel = (sis: SistemaTela, p: PapelAgendamento) => (sis === 'clientes' ? (PERFIL_CLIENTES[p] ?? NOME_PAPEL[p]) : NOME_PAPEL[p]);
 /** Opções de cada sistema: o Agendamento tem também Operador + Fiscal (04/12/2026). */
-type SistemaTela = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas';
-const SISTEMAS_TELA: SistemaTela[] = ['monitoramento', 'agendamento', 'compras', 'estoque', 'fiscal', 'clientes', 'vendas'];
-const NOME_SISTEMA: Record<SistemaTela, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes', vendas: 'Vendas' };
+type SistemaTela = 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas' | 'bi';
+const SISTEMAS_TELA: SistemaTela[] = ['monitoramento', 'agendamento', 'compras', 'estoque', 'fiscal', 'clientes', 'vendas', 'bi'];
+const NOME_SISTEMA: Record<SistemaTela, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes', vendas: 'Vendas', bi: 'BI Vendas' };
 
 const rotuloVisao = (v: string | null, opcoes: OpcaoVisao[]) =>
   !v ? '-' : (opcoes.find((o) => o.valor === v)?.rotulo ?? v.replace(/^gerencia:/, 'Gerência ').replace(/^supervisao:/, 'Supervisão '));
@@ -52,6 +54,7 @@ const OPCOES: Record<SistemaTela, PapelAgendamento[]> = {
   fiscal: ['leitor', 'operador', 'admin'],
   clientes: ['leitor', 'operador', 'admin'],
   vendas: ['leitor', 'operador', 'admin'],
+  bi: ['leitor'],
   agendamento: ['leitor', 'operador', 'fiscal', 'admin'],
 };
 const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca');
@@ -61,7 +64,7 @@ function Situacao({ u }: { u: LinhaUsuario }) {
   return u.ativo ? <span className={s.situacao} data-tipo="ativo">ATIVO</span> : <span className={s.situacao} data-tipo="inativo">INATIVO</span>;
 }
 
-type ColunaId = 'nome' | 'setor' | 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas' | 'visaoVendas' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
+type ColunaId = 'nome' | 'setor' | 'monitoramento' | 'agendamento' | 'compras' | 'estoque' | 'fiscal' | 'clientes' | 'vendas' | 'bi' | 'visaoVendas' | 'administrador' | 'situacao' | 'ultimoAcesso' | 'criadoEm';
 const COLUNAS: { id: ColunaId; rotulo: string }[] = [
   { id: 'nome', rotulo: 'Nome · e-mail' },
   { id: 'setor', rotulo: 'Setor' },
@@ -72,6 +75,7 @@ const COLUNAS: { id: ColunaId; rotulo: string }[] = [
   { id: 'fiscal', rotulo: 'Fiscal' },
   { id: 'clientes', rotulo: 'Clientes' },
   { id: 'vendas', rotulo: 'Vendas' },
+  { id: 'bi', rotulo: 'BI Vendas' },
   { id: 'visaoVendas', rotulo: 'Visão Vendas' },
   { id: 'administrador', rotulo: 'Usuários' },
   { id: 'situacao', rotulo: 'Situação' },
@@ -94,6 +98,7 @@ function valorColuna(u: LinhaUsuario, c: ColunaId): string | number {
     case 'fiscal':
     case 'clientes':
     case 'vendas':
+    case 'bi':
       return PESO_PAPEL(u.ativo === null ? null : u[c]);
     case 'visaoVendas':
       return u.visaoVendas ?? '';
@@ -469,6 +474,9 @@ const DESCRICAO: Record<SistemaTela, Partial<Record<PapelAgendamento, string>>> 
     leitor: 'Leitor: consulta os painéis da sua visão',
     operador: 'Operador: também ajusta as metas',
     admin: 'Administrador: vê tudo e gerencia equipes, metas, Chamex e dias úteis',
+  },
+  bi: {
+    leitor: 'Leitor: consulta o BI com as vendas da empresa inteira',
   },
 };
 
