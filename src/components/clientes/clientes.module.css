@@ -903,3 +903,79 @@ textarea.texto {
   color: var(--vermelho);
   margin-left: 6px;
 }
+
+/* ---------- Ficha de 17/12/2026 (0078): telefones, referências, entrega, aviso de cliente no SIG ---------- */
+.linhaFicha {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.linhaFicha:has(> input:first-child) {
+  grid-template-columns: minmax(0, 1fr) 180px auto;
+}
+.blocoEntrega {
+  border-left: 3px solid var(--jae-teal);
+  background: var(--superficie-alt);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cabEntrega {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.campo input[readonly] {
+  background: var(--superficie-alt);
+  color: var(--texto-sec);
+}
+.tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  color: var(--teal-700);
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.etapa[data-etapa='fiscal'] {
+  color: var(--texto-sec);
+  background: var(--superficie-alt);
+}
+.modalFundo {
+  position: fixed;
+  inset: 0;
+  background: rgb(30 36 34 / 0.35);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.modal {
+  width: 480px;
+  max-width: calc(100% - 32px);
+  background: var(--superficie);
+  border: 1px solid var(--borda-forte);
+  border-top: 3px solid var(--amarelo);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+.modal h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.codigoSig {
+  font-family: var(--fonte-mono, monospace);
+  font-size: 15px;
+  font-weight: 600;
+}

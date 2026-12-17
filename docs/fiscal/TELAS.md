@@ -54,6 +54,10 @@ relatório" até alguém assinar o relatório dele.
 - No Fiscal, o botão **Abrir o dia** leva ao relatório daquele dia.
 - Não há notificação para esses dias.
 
+## Cadastro de cliente (`/fiscal/clientes`, 17/12/2026)
+
+Logo depois da solicitação da vendedora no Cadastro de Clientes, a ficha cai aqui (e no sino do Fiscal). O Fiscal responde dois campos do SIG, **Pessoa** (Jurídica, Física, CEI, Jurídica não contribuinte) e **Tipo de contribuinte** (aba Ficha Financeira), e clica em **Liberar**: a solicitação segue para o setor de cadastro. A lista mostra as que esperam e as liberadas nos últimos 60 dias. Libera quem é administrador ou operador do Fiscal (mesma regra das devoluções); leitor só consulta. Regras em [docs/clientes/ESPECIFICACAO.md §2a](../clientes/ESPECIFICACAO.md). Banco: `cli_fiscal_solicitacoes()` e `cli_fiscal_liberar()` (migração 0078).
+
 ## Arquivos
 
 | O quê | Onde |

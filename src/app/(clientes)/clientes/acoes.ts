@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { camposEmBranco, lerObrigatorios } from '@/lib/clientes/obrigatorios';
-import { BUCKET, type EstadoDocumento, type FichaSig } from '@/lib/clientes/tipos';
+import { BUCKET, type Entrega, type EstadoDocumento, type FichaSig, type Motivo, type Referencia, type Telefone } from '@/lib/clientes/tipos';
 import { supabaseAdmin, supabaseServidor, usuarioArquivoClientes, usuarioClientes } from '@/lib/supabase/servidor';
 import { clienteNoSig, comLimite, consultarCep, consultarCnpj, type ClienteSig, type DadosReceita } from '@/lib/clientes/consultas';
 
@@ -57,7 +57,22 @@ export interface DadosNova {
   whatsapp: string;
   cnae: string;
   situacao_receita: string;
+  // Ficha de 17/12/2026 (0078).
+  telefones: Telefone[];
+  referencias: Referencia[];
+  entrega: Entrega | null;
+  modo_solicitado: string;
+  prazo_solicitado: string;
+  /** novo; atualizacao/recriacao quando o CNPJ/CPF já é cliente no SIG (a vendedora escolheu no aviso). */
+  motivo: Motivo;
+  codigo_sig_anterior: string;
+  vendedor_sig_anterior: string;
+  /** Os dados principais vieram da busca na Receita (travados na tela). */
+  dados_receita: boolean;
 }
+
+/** Resposta da criação: `sig` vem quando o cliente já está no SIG e a vendedora ainda não escolheu atualizar ou recriar. */
+export type RespostaCriar = Resposta | { ok: false; erro: string; sig: ClienteSig };
 
 /**
  * Nova solicitação, botão "Buscar na Receita": dados públicos do CNPJ e se ele já é cliente no SIG2000.
@@ -77,13 +92,43 @@ export async function buscarCpfNoSig(cpf: string): Promise<ClienteSig | null> {
   return comLimite(clienteNoSig(cpf), 8_000).catch(() => null);
 }
 
+/**
+ * Conferir a inscrição estadual no Sintegra (CCC das Sefaz, pelo CNPJá; a mesma consulta do agente de crédito, com
+ * resposta guardada por 30 dias para não gastar consulta do plano). Só para empresa (CNPJ).
+ */
+export async function conferirIE(cnpj: string, uf: string, ie: string): Promise<{ tom: 'ok' | 'aviso' | 'erro'; texto: string }> {
+  if (!(await usuarioClientes())) return { tom: 'erro', texto: 'Seu usuário não tem acesso ao Cadastro de Clientes.' };
+  const doc = cnpj.replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+  if (doc.length !== 14) return { tom: 'erro', texto: 'Digite o CNPJ completo antes de conferir a inscrição.' };
+  const { consultarSintegra, sintegraConfigurado } = await import('@/lib/clientes/credito/fontes');
+  if (!sintegraConfigurado()) return { tom: 'erro', texto: 'A consulta ao Sintegra não está configurada no servidor.' };
+  const isento = /isent/i.test(ie);
+  const r = await consultarSintegra({ tipo: 'PJ', doc, razao: '', uf: uf.trim().toUpperCase(), inscricaoEstadual: isento ? '' : ie });
+  if (!r.ok) return { tom: 'erro', texto: `O Sintegra não respondeu agora: ${r.erro}` };
+  const confere = r.fatores['sintegra.ie_confere'];
+  const situacao = r.fatores['sintegra.situacao'];
+  const resumo = r.resumo.join(' · ');
+  if (situacao === 'sem_ie')
+    return { tom: isento ? 'ok' : 'aviso', texto: `Sem inscrição estadual no Sintegra${uf ? ` em ${uf.toUpperCase()}` : ''}. ${isento ? 'Confere com ISENTO.' : 'Confira a inscrição digitada.'}` };
+  if (isento) return { tom: 'aviso', texto: `O Sintegra tem inscrição para este CNPJ; não é ISENTO. ${resumo}` };
+  if (confere === 'sim') return { tom: situacao === 'habilitada' ? 'ok' : 'aviso', texto: `Inscrição confere com o Sintegra. ${resumo}` };
+  if (confere === 'nao') return { tom: 'aviso', texto: `A inscrição digitada não bate com o Sintegra. ${resumo}` };
+  return { tom: 'aviso', texto: `Digite a inscrição para conferir. No Sintegra: ${resumo}` };
+}
+
 export async function buscarCep(cep: string) {
   if (!(await usuarioClientes())) return { ok: false as const, erro: 'Seu usuário não tem acesso ao Cadastro de Clientes.' };
   return consultarCep(cep);
 }
 
-export async function criarSolicitacao(dados: DadosNova): Promise<Resposta> {
+export async function criarSolicitacao(dados: DadosNova): Promise<RespostaCriar> {
   try {
+    // Já é cliente no SIG (pedido de 17/12/2026): a vendedora escolhe atualizar ou recriar antes de enviar. Se o SIG não
+    // responder, segue (a busca na tela já avisa quando acha).
+    if (dados.motivo === 'novo' && (await usuarioClientes())) {
+      const sig = await comLimite(clienteNoSig(dados.doc), 8_000).catch(() => null);
+      if (sig) return { ok: false, erro: 'Este cliente já está no SIG.', sig };
+    }
     // Campos marcados como obrigatórios nos Parâmetros (0068): confere aqui também, não só na tela.
     const { data: cfg } = await (await supabaseServidor()).from('cli_config').select('valor').eq('chave', 'campos_obrigatorios').maybeSingle();
     const faltam = camposEmBranco(lerObrigatorios(cfg ? (cfg.valor as string) : undefined), dados);
@@ -117,7 +162,8 @@ export type TipoAcao =
   | { tipo: 'comentar'; texto: string }
   | { tipo: 'documento'; nome: string; estado: EstadoDocumento }
   | { tipo: 'incluirDoc'; nome: string }
-  | { tipo: 'removerDoc'; nome: string };
+  | { tipo: 'removerDoc'; nome: string }
+  | { tipo: 'editar'; dados: Partial<DadosNova> };
 
 export async function executarAcao(id: string, a: TipoAcao): Promise<Resposta> {
   try {
@@ -156,6 +202,8 @@ export async function executarAcao(id: string, a: TipoAcao): Promise<Resposta> {
         return await chamar('cli_incluir_documento', { p_id, p_nome: a.nome });
       case 'removerDoc':
         return await chamar('cli_remover_documento', { p_id, p_nome: a.nome });
+      case 'editar':
+        return await chamar('cli_editar_dados', { p_id, p: a.dados });
     }
   } catch (e) {
     return falha(e);

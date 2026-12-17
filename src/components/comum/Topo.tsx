@@ -12,7 +12,7 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 const PERFIL_CLIENTES: Record<Papel, string> = { admin: 'Cadastro', operador: 'Vendedor', leitor: 'Consulta' };
 
-type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'estPedidos' | 'fsDevolucoes' | 'fsMovimentacao' | 'cliSolicitacoes' | 'cliNova' | 'cliPainel' | 'cliParametros' | 'cliArquivo' | 'vdPainel' | 'vdParcial' | 'vdParametros';
+type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'estPedidos' | 'fsDevolucoes' | 'fsMovimentacao' | 'fsClientes' | 'cliSolicitacoes' | 'cliNova' | 'cliPainel' | 'cliParametros' | 'cliArquivo' | 'vdPainel' | 'vdParcial' | 'vdParametros';
 type Area = Sistema | 'portal';
 
 const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes', vendas: 'Vendas', portal: 'Sistemas de Dados JAE' };
@@ -76,6 +76,8 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
     return [
       { id: 'fsDevolucoes', href: '/fiscal/devolucoes', rotulo: 'Devoluções', Icone: Return, visivel: true },
       { id: 'fsMovimentacao', href: '/fiscal/movimentacao', rotulo: 'Movimentação', titulo: 'Relatório de movimentação', Icone: DocumentSigned, visivel: true },
+      // Cadastro de cliente (17/12/2026): Pessoa e Tipo de contribuinte do SIG antes do setor de cadastro.
+      { id: 'fsClientes', href: '/fiscal/clientes', rotulo: 'Cadastro de cliente', Icone: UserAvatar, visivel: true },
     ];
   // Cadastro de Clientes (11/12/2026): admin = Cadastro, operador = Vendedor, leitor = Consulta.
   if (area === 'clientes')

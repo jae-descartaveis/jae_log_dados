@@ -745,7 +745,8 @@ export const SIM_NAO = ['Não', 'Sim'];
  * 15/12/2026. Exceção de cliente (tabela de rede, outro grupo) o cadastro ajusta no SIG antes de salvar.
  */
 export const FIXOS_SIG = {
-  status: 'Normal',
+  // Cliente novo entra Bloqueado (17/12/2026); o cadastro desbloqueia no SIG quando liberar.
+  status: 'Bloqueado',
   tituloEndereco: 'Endereço Comercial',
   pais: '1058',
   fone1Tipo: 'Comercial',
@@ -760,8 +761,16 @@ export const FIXOS_SIG = {
   /** Vencimento do limite sugerido na aprovação (o do cliente modelo). */
   vencimentoLimite: '2052-05-23',
 };
-/** Tarifa Bancária (aba Vendas): 1,90 quando o modo de cobrança é FAT (pedido de 15/12/2026); senão fica como o SIG sugere. */
-export const TARIFA_FATURADO = { modo: 'FAT', valor: '1,90' };
+/**
+ * Tarifa Bancária (aba Vendas): 1,90 para quem paga no boleto (17/12/2026: BLT, BLO e BOLETO JAE) e no faturado (FAT,
+ * 15/12/2026). Nos outros modos fica como o SIG sugere.
+ */
+export const TARIFA_BOLETO = { modos: ['BLT', 'BLO', '[/:', 'FAT'], valor: '1,90' };
+export const tarifaBancaria = (modo: string) => (TARIFA_BOLETO.modos.includes(modo) ? TARIFA_BOLETO.valor : '');
+/** Formas de pagamento que a vendedora escolhe (sem PER, perda por inadimplência, que não é forma de pagamento). */
+export const FORMAS_PAGAMENTO = MODOS_COBRANCA.filter((o) => o.codigo !== 'PER');
+/** Etiqueta do telefone como o SIG escreve na lista (Residencial tem acento lá). */
+export const TIPO_TELEFONE_SIG: Record<string, string> = { Comercial: 'Comercial', Assistente: 'Assistente', WhatsApp: 'WhatsApp', Residencial: 'Residêncial' };
 
 /** Sugestão de Tipo de Contribuinte e CST pela inscrição estadual: com IE, contribuinte; sem IE, não contribuinte. */
 export const contribuintePorIE = (ie: string) =>

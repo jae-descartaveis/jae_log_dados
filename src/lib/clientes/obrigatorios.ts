@@ -25,7 +25,7 @@ export type CampoObrigatorio =
   | 'observacoes';
 
 /** Sempre obrigatórios (o banco exige): aparecem marcados e travados nos Parâmetros. */
-export const SEMPRE_OBRIGATORIOS = ['Tipo de cliente', 'CNPJ / CPF', 'Razão social / nome completo', 'Cidade', 'Limite de crédito solicitado'];
+export const SEMPRE_OBRIGATORIOS = ['Tipo de cliente', 'CNPJ / CPF', 'Razão social / nome completo', 'Cidade', 'Limite de crédito solicitado', 'Inscrição estadual (empresa; pessoa física em branco = ISENTO)', 'Duas referências comerciais (empresa)'];
 
 export const CAMPOS_NOVA: { grupo: string; campos: { id: CampoObrigatorio; rotulo: string }[] }[] = [
   {
@@ -54,10 +54,10 @@ export const CAMPOS_NOVA: { grupo: string; campos: { id: CampoObrigatorio; rotul
     campos: [
       { id: 'contato', rotulo: 'Nome do contato' },
       { id: 'telefone', rotulo: 'Telefone' },
-      { id: 'whatsapp', rotulo: 'WhatsApp' },
+      { id: 'whatsapp', rotulo: 'Telefone com etiqueta WhatsApp' },
       { id: 'email_cliente', rotulo: 'E-mail do cliente' },
       { id: 'email_nfe', rotulo: 'E-mail para envio da NF-e' },
-      { id: 'condicao_solicitada', rotulo: 'Condição de pagamento desejada' },
+      { id: 'condicao_solicitada', rotulo: 'Forma e prazo de pagamento' },
       { id: 'compra_mensal', rotulo: 'Compra mensal prevista' },
       { id: 'observacoes', rotulo: 'Observações para o cadastro' },
     ],

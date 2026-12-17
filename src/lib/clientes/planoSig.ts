@@ -1,4 +1,4 @@
-import { FIXOS_SIG, TARIFA_FATURADO, TIPO_SAIDA_PADRAO } from './opcoesSig';
+import { FIXOS_SIG, TIPO_SAIDA_PADRAO, TIPO_TELEFONE_SIG, tarifaBancaria } from './opcoesSig';
 
 /**
  * Plano de preenchimento da tela Clientes 1/11 do SIG2000 (robô, docs/clientes/ROBO_SIG.md). Puro: usado pelo
@@ -118,11 +118,28 @@ export function montarPlano(s: Linha, parecer: string, end: CodigosEndereco): { 
     ? parecer.trim().replace(/\r?\n/g, '\r\n')
     : `${hojeSP()}- LIBERADO LIMITE DE R$ ${Number(s.limite_aprovado ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}${condicao ? `/${condicao.toUpperCase()}` : ''}`;
 
+  // Telefones com etiqueta (0078): até 6 linhas, na ordem da solicitação. Solicitação antiga: telefone e WhatsApp.
+  const lista = (Array.isArray(s.telefones) ? (s.telefones as { numero?: string; tipo?: string }[]) : []).filter((x) => txt(x.numero));
+  const tels = lista.length
+    ? lista.slice(0, 6).map((x) => ({ numero: txt(x.numero), tipo: TIPO_TELEFONE_SIG[txt(x.tipo)] ?? 'Comercial' }))
+    : [
+        { numero: txt(s.telefone), tipo: FIXOS_SIG.fone1Tipo },
+        { numero: txt(s.whatsapp), tipo: FIXOS_SIG.fone2Tipo },
+      ].filter((x) => x.numero);
+  const fones: ItemPlano[] = tels.flatMap((x, i) => [
+    { campo: `fone${i + 1}_tipo`, valor: x.tipo },
+    { campo: `fone${i + 1}`, valor: x.numero },
+  ]);
+  // Pessoa e Tipo de contribuinte: o que o Fiscal respondeu (0078). O CST o SIG preenche sozinho pelo tipo de
+  // contribuinte; o grau de risco também fica como o SIG põe (pedido de 17/12/2026).
+  const pessoa = txt(s.fiscal_pessoa) || (pj ? 'Jurídica' : 'Física');
+  const contribuinte = txt(s.fiscal_contribuinte) || txt(fi.tipo_contribuinte);
+  const ent = s.entrega && typeof s.entrega === 'object' ? (s.entrega as Record<string, string>) : null;
+
   const todos: ItemPlano[] = [
-    { campo: 'pessoa', valor: pj ? 'Jurídica' : 'Física' },
+    { campo: 'pessoa', valor: pessoa },
     { campo: 'status', valor: FIXOS_SIG.status },
     { campo: 'doc', valor: txt(s.doc) },
-    { campo: 'grau_risco', valor: txt(fi.grau_risco) },
     { campo: 'fundacao', valor: dataSig(txt(s.fundacao)) },
     { campo: 'razao', valor: txt(s.razao).toUpperCase() },
     { campo: 'fantasia', valor: txt(s.fantasia).toUpperCase() },
@@ -144,10 +161,7 @@ export function montarPlano(s: Linha, parecer: string, end: CodigosEndereco): { 
     { campo: 'roteiro', valor: end.roteiro },
     { campo: 'pais', valor: FIXOS_SIG.pais },
     { campo: 'pessoa_contato', valor: txt(s.contato).toUpperCase() },
-    { campo: 'fone1_tipo', valor: FIXOS_SIG.fone1Tipo },
-    { campo: 'fone1', valor: txt(s.telefone) },
-    { campo: 'fone2_tipo', valor: FIXOS_SIG.fone2Tipo },
-    { campo: 'fone2', valor: txt(s.whatsapp) },
+    ...fones,
     // Ficha Financeira: valores da aprovação (0060 e 0069); as caixas que o cadastro deixa marcadas, marcadas.
     { campo: 'limite_credito', valor: valorSig(s.limite_aprovado) },
     { campo: 'caixa_limite', valor: 'marcada' },
@@ -157,20 +171,19 @@ export function montarPlano(s: Linha, parecer: string, end: CodigosEndereco): { 
     { campo: 'prazo_pagamento', valor: txt(s.sig_prazo_pagamento) },
     { campo: 'caixa_prazo', valor: 'marcada' },
     { campo: 'flag_orcamento', valor: FIXOS_SIG.flagOrcamento },
-    { campo: 'tipo_contribuinte', valor: txt(fi.tipo_contribuinte) },
-    { campo: 'cst_cliente', valor: txt(fi.cst) },
+    { campo: 'tipo_contribuinte', valor: contribuinte },
     { campo: 'vendedor', valor: s.sig_vendedor ? String(s.sig_vendedor) : '' },
     { campo: 'transportadora', valor: FIXOS_SIG.transportadora },
     // Aba Parâmetros: atividade.
     { campo: 'parametro1', valor: txt(fi.atividade) },
     { campo: 'observacoes', valor: observacao },
-    // Aba Vendas: tipo de saída padrão sempre 512; caixa da tabela de preços marcada; tarifa 1,90 só no modo FAT.
+    // Aba Vendas: tipo de saída padrão sempre 512; caixa da tabela de preços marcada; tarifa 1,90 no boleto e no FAT.
     { campo: 'tabela_precos', valor: FIXOS_SIG.tabelaPrecos },
     { campo: 'caixa_tabela_precos', valor: 'marcada' },
     { campo: 'grupo_clientes', valor: txt(fi.grupo_clientes) || FIXOS_SIG.grupoClientes },
     { campo: 'conta_faturamento', valor: CONTA_FATURAMENTO },
     { campo: 'tipo_saida', valor: TIPO_SAIDA_PADRAO },
-    { campo: 'tarifa_bancaria', valor: modo === TARIFA_FATURADO.modo ? TARIFA_FATURADO.valor : '' },
+    { campo: 'tarifa_bancaria', valor: tarifaBancaria(modo) },
     { campo: 'pedido_web', valor: FIXOS_SIG.pedidoWeb },
     { campo: 'isento_pis_cofins', valor: txt(fi.isento_pis_cofins) },
     { campo: 'aceitar_troca', valor: FIXOS_SIG.aceitarTroca },
@@ -184,8 +197,14 @@ export function montarPlano(s: Linha, parecer: string, end: CodigosEndereco): { 
     ...(modo ? [] : ['Modo de cobrança (aprovada antes da migração 0060)']),
     ...(txt(s.sig_prazo_pagamento) ? [] : ['Prazo de pagamento (aprovada antes da migração 0060)']),
     ...(s.sig_vendedor ? [] : ['Vendedor (código do SIG)']),
-    ...(txt(fi.atividade) ? [] : ['Atividade, grau de risco, vencimento do limite, contribuinte, CST e isento PIS/COFINS (aprovada antes de 15/12/2026)']),
-    'Depois de salvar: conferir as abas Entrega e Vendedores (o SIG costuma criar a partir do endereço e do vendedor)',
+    ...(txt(fi.atividade) ? [] : ['Atividade, vencimento do limite e isento PIS/COFINS (aprovada antes de 15/12/2026)']),
+    ...(contribuinte ? [] : ['Tipo de contribuinte (o Fiscal não respondeu)']),
+    ...(lista.length > 6 ? ['Telefones além do 6º: o SIG só tem 6 linhas'] : []),
+    // Aba Entrega: o + da grade grava o cadastro no SIG (teste de 16/12), por isso o robô ainda não cria a linha.
+    ...(ent
+      ? [`Aba Entrega: clicar no + da barra de baixo e preencher o endereço de entrega: ${[[ent.logradouro, ent.numero].filter(Boolean).join(', '), ent.complemento, ent.bairro, ent.cidade && ent.uf ? `${ent.cidade}/${ent.uf}` : ent.cidade, ent.cep ? `CEP ${ent.cep}` : ''].filter(Boolean).join(' · ')}`]
+      : ['Aba Entrega: sem endereço de entrega; o SIG usa o endereço principal ao salvar']),
+    `Aba Vendedores: conferir o vendedor ${s.sig_vendedor ? String(s.sig_vendedor) : '(código do SIG)'} depois de salvar`,
   ];
   return { plano: todos.filter((i) => i.valor), pendentes };
 }

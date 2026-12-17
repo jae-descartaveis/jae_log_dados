@@ -8,20 +8,22 @@ import type { Papel } from '@/lib/supabase/servidor';
 /** Perfil dentro do módulo. No portal é o papel no sistema: admin = Cadastro, operador = Vendedor, leitor = Consulta. */
 export type Perfil = 'vendedor' | 'cadastro' | 'consulta';
 export const perfilDe = (p: Papel): Perfil => (p === 'admin' ? 'cadastro' : p === 'operador' ? 'vendedor' : 'consulta');
-export const NOME_PERFIL: Record<Perfil, string> = { vendedor: 'Vendedor', cadastro: 'Cadastro', consulta: 'Consulta' };
+export const NOME_PERFIL: Record<Perfil | 'fiscal', string> = { vendedor: 'Vendedor', cadastro: 'Cadastro', consulta: 'Consulta', fiscal: 'Fiscal' };
 
-export type Etapa = 'recebida' | 'em_analise' | 'aguardando_documentos' | 'aprovada' | 'cadastrada_sig' | 'recusada';
-export const ETAPAS: Etapa[] = ['recebida', 'em_analise', 'aguardando_documentos', 'aprovada', 'cadastrada_sig', 'recusada'];
+export type Etapa = 'fiscal' | 'recebida' | 'em_analise' | 'aguardando_documentos' | 'aprovada' | 'cadastrada_sig' | 'recusada';
+export const ETAPAS: Etapa[] = ['fiscal', 'recebida', 'em_analise', 'aguardando_documentos', 'aprovada', 'cadastrada_sig', 'recusada'];
 export const NOME_ETAPA: Record<Etapa, string> = {
+  // 0078: a solicitação nasce no Fiscal; devolvida à vendedora aparece como Retornada.
+  fiscal: 'No Fiscal',
   recebida: 'Recebida',
   em_analise: 'Em análise',
-  aguardando_documentos: 'Aguardando documentos',
+  aguardando_documentos: 'Retornada',
   aprovada: 'Aprovada',
   cadastrada_sig: 'Cadastrada no SIG',
   recusada: 'Recusada',
 };
 /** "Em aberto" = ninguém decidiu ainda. */
-export const ABERTAS: Etapa[] = ['recebida', 'em_analise', 'aguardando_documentos'];
+export const ABERTAS: Etapa[] = ['fiscal', 'recebida', 'em_analise', 'aguardando_documentos'];
 export const emAberto = (e: Etapa) => ABERTAS.includes(e);
 
 export type EstadoDocumento = 'falta' | 'recebido' | 'ok' | 'na';
@@ -112,6 +114,25 @@ export interface Solicitacao {
   cnae: string;
   situacaoReceita: string;
   cadastroAutomatico: boolean;
+  // Ficha de 17/12/2026 (0078).
+  /** novo; atualizacao ou recriacao = o CNPJ/CPF já era cliente no SIG (código e vendedor de lá). */
+  motivo: Motivo;
+  codigoSigAnterior: string;
+  vendedorSigAnterior: string;
+  telefones: Telefone[];
+  referencias: Referencia[];
+  /** Endereço de entrega (linha da aba Entrega do SIG); null = entrega no endereço principal. */
+  entrega: Entrega | null;
+  /** Forma (modo de cobrança) e prazo que a vendedora pediu, nas listas do SIG. */
+  modoSolicitado: string;
+  prazoSolicitado: string;
+  /** Endereço e dados principais vieram da Receita (a tela trava a edição). */
+  dadosReceita: boolean;
+  /** Respostas do Fiscal (Pessoa e Tipo de contribuinte do SIG). */
+  fiscalPessoa: string;
+  fiscalContribuinte: string;
+  fiscalEm: string | null;
+  fiscalPor: string;
   /** Compilada (0062; prazo da 0065): 180 dias depois da conclusão arquivos e detalhes viram o resumo abaixo. */
   compiladaEm: string | null;
   resumo: string;
@@ -156,7 +177,7 @@ export interface Arquivo {
 export interface EventoHistorico {
   id: number;
   autor: string;
-  perfil: Perfil;
+  perfil: Perfil | 'fiscal';
   evento: string;
   detalhe: string;
   em: string;
@@ -181,7 +202,7 @@ export interface DocumentoAdicional {
 /** O vendedor anexa ao abrir (até 1 hora depois, para refazer envio que falhou) e quando o cadastro devolve. Mesma regra do banco. */
 export const JANELA_ANEXO_VENDEDOR_MIN = 60;
 export const vendedorPodeAnexar = (sol: Pick<Solicitacao, 'etapa' | 'criadaEm'>, agora = Date.now()) =>
-  sol.etapa === 'aguardando_documentos' || (sol.etapa === 'recebida' && agora - new Date(sol.criadaEm).getTime() < JANELA_ANEXO_VENDEDOR_MIN * 60_000);
+  sol.etapa === 'aguardando_documentos' || ((sol.etapa === 'fiscal' || sol.etapa === 'recebida') && agora - new Date(sol.criadaEm).getTime() < JANELA_ANEXO_VENDEDOR_MIN * 60_000);
 
 /** Título de documento como o banco grava (espaços juntados); "" se inválido. */
 export function tituloDocumento(t: string) {
@@ -235,6 +256,37 @@ export interface FichaSig {
   /** Grupo de Clientes do SIG (aba Vendas); 2 = VAGO. Desde 0070. */
   grupo_clientes?: string;
 }
+
+export type Motivo = 'novo' | 'atualizacao' | 'recriacao';
+export const NOME_MOTIVO: Record<Motivo, string> = { novo: 'Cadastro novo', atualizacao: 'Atualização de cadastro', recriacao: 'Recriação de cadastro' };
+
+/** Etiquetas de telefone da aba Endereços do SIG (pedido de 17/12/2026); até 6 linhas, como no SIG. */
+export const TIPOS_TELEFONE = ['Comercial', 'Assistente', 'WhatsApp', 'Residencial'] as const;
+export type TipoTelefone = (typeof TIPOS_TELEFONE)[number];
+export const MAX_TELEFONES = 6;
+export interface Telefone {
+  numero: string;
+  tipo: TipoTelefone;
+}
+export interface Referencia {
+  empresa: string;
+  telefone: string;
+}
+export interface Entrega {
+  cep: string;
+  logradouro: string;
+  numero: string;
+  complemento: string;
+  bairro: string;
+  cidade: string;
+  uf: string;
+}
+/** Campo Pessoa do SIG, respondido pelo Fiscal. */
+export const PESSOAS_SIG = ['Jurídica', 'Física', 'CEI', 'Jurídica não contribuinte'] as const;
+
+/** Endereço numa linha. */
+export const enderecoTexto = (e: { logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string; cep: string }) =>
+  [[e.logradouro, e.numero].filter(Boolean).join(', '), e.complemento, e.bairro, e.uf && e.cidade ? `${e.cidade}/${e.uf}` : e.cidade, fmtCep(e.cep)].filter(Boolean).join(' · ');
 
 /** Clientes do SIG com a mesma raiz de CNPJ que estão num grupo (0070): sinal para a aprovação. */
 export interface GrupoPorRaiz {

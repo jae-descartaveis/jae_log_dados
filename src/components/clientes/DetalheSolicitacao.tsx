@@ -10,27 +10,27 @@ import { chamarAcao } from '@/lib/comum/acaoServidor';
 import type { ClienteSig, VendedorSig } from '@/lib/clientes/consultas';
 import {
   ATIVIDADES,
-  CSTS_CLIENTE,
   FIXOS_SIG,
-  GRAUS_RISCO,
   GRUPOS_CLIENTES,
   MODOS_COBRANCA,
   PRAZOS_PAGAMENTO,
   SIM_NAO,
-  TARIFA_FATURADO,
-  TIPOS_CONTRIBUINTE,
   TIPO_SAIDA_PADRAO,
   contribuintePorIE,
   descricaoGrupo,
   descricaoModo,
   descricaoPrazo,
   rotuloOpcao,
+  tarifaBancaria,
 } from '@/lib/clientes/opcoesSig';
+import { textoCondicao } from './CamposFicha';
+import { EditarFicha } from './EditarFicha';
 import { enviarArquivos } from '@/lib/clientes/enviarArquivos';
 import {
   EXTENSOES,
   NOME_ESTADO_DOC,
   NOME_ETAPA,
+  NOME_MOTIVO,
   NOME_PERFIL,
   OUTROS,
   cidadeUf,
@@ -38,6 +38,7 @@ import {
   concluida,
   dataCurta,
   dataHora,
+  enderecoTexto,
   fmtCep,
   emAberto,
   fmtDoc,
@@ -63,7 +64,10 @@ const comDescricao = (rot: string, desc: string) => (desc ? `${rot} (${desc})` :
 const ACEITOS = EXTENSOES.map((e) => `.${e}`).join(',');
 const ESTADOS: EstadoDocumento[] = ['falta', 'recebido', 'ok', 'na'];
 
-type Form = 'aprovar' | 'pedir' | 'recusar' | 'cadastrado' | 'reabrir' | 'responder' | null;
+type Form = 'aprovar' | 'pedir' | 'recusar' | 'cadastrado' | 'reabrir' | 'responder' | 'editar' | null;
+
+/** Etapas em que o cadastro edita a ficha (cli_editar_dados, 0078). */
+const EDITAVEL = ['fiscal', 'recebida', 'em_analise', 'aguardando_documentos', 'aprovada'];
 
 /** Executa uma ação do fluxo e recarrega a página; devolve o erro (vazio se deu certo). */
 function useAcao(id: string) {
@@ -148,19 +152,37 @@ export function DetalheSolicitacao({
             <div className={s.codigo}>
               {codigo(sol.numero)} · {sol.tipo === 'PF' ? 'Pessoa física' : 'Empresa'}
             </div>
-            <h1 className={s.nomeCliente}>{sol.razao}</h1>
+            <h1 className={s.nomeCliente}>
+              {sol.razao}
+              {sol.motivo !== 'novo' && (
+                <span className={s.tag} title={sol.vendedorSigAnterior ? `No SIG com a vendedora ${sol.vendedorSigAnterior}` : undefined}>
+                  {NOME_MOTIVO[sol.motivo]} {sol.codigoSigAnterior}
+                </span>
+              )}
+            </h1>
             <div className={s.sub}>
               <span className="mono">{fmtDoc(sol.doc)}</span>
               {sol.fantasia ? ` · ${sol.fantasia}` : ''} · {cidadeUf(sol)}
             </div>
+            {sol.codigoSig && (
+              <div style={{ marginTop: 6 }}>
+                Código do cliente no SIG: <span className={s.codigoSig}>{sol.codigoSig}</span>
+              </div>
+            )}
           </div>
           <span className={s.etapa} data-etapa={sol.etapa}>
             {NOME_ETAPA[sol.etapa]}
           </span>
         </div>
+        {sol.etapa === 'fiscal' && (
+          <div className={s.faixa}>
+            <b>No Fiscal</b>
+            O Fiscal confere a Pessoa e o Tipo de contribuinte do SIG e libera. Depois a solicitação vai para o setor de cadastro.
+          </div>
+        )}
         {sol.etapa === 'aguardando_documentos' && (
           <div className={s.faixa} data-tom="amarelo">
-            <b>O cadastro pediu:</b>
+            <b>Retornada. O cadastro pediu:</b>
             {sol.pendencia}
           </div>
         )}
@@ -189,7 +211,7 @@ export function DetalheSolicitacao({
         <div className={s.pilha}>
           {sol.etapa === 'aprovada' && sig && !vend && <SituacaoSig sig={sig} />}
           {!vend && (aberta || analise) && <PainelAgente solicitacaoId={sol.id} analise={analise} podeRodar={cad && aberta} />}
-          <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta} euId={euId} naoConferidos={naoConferidos} codigoSugerido={sig?.existente?.codigo ?? ''} vendedores={vendedores} grupoRaiz={grupoRaiz} />
+          <Acoes sol={sol} cad={cad} vend={vend} aberta={aberta && sol.etapa !== 'fiscal'} euId={euId} naoConferidos={naoConferidos} codigoSugerido={sig?.existente?.codigo ?? ''} vendedores={vendedores} grupoRaiz={grupoRaiz} />
           {cad && sol.etapa === 'aprovada' && <RoboSig id={sol.id} />}
           {cad && sol.etapa !== 'recusada' && <FichaSig sol={sol} />}
           <Documentos sol={sol} cad={cad} vend={vend} aberta={aberta} podeAbrir={!vend && (podeArquivo || !concluida(sol.etapa))} nomes={nomes} adicionais={adicionais} estados={estados} arquivos={arquivos} />
@@ -204,18 +226,23 @@ export function DetalheSolicitacao({
               <Dado rot="Aberta em" val={dataHora(sol.criadaEm)} />
               <Dado rot="Responsável no cadastro" val={sol.responsavel || 'Ainda sem responsável'} />
               <Dado rot="Limite solicitado" val={moeda(sol.limiteSolicitado)} />
-              <Dado rot="Condição de pagamento solicitada" val={sol.condicaoSolicitada} />
+              <Dado rot="Motivo" val={sol.motivo === 'novo' ? '' : `${NOME_MOTIVO[sol.motivo]} do código ${sol.codigoSigAnterior} do SIG${sol.vendedorSigAnterior ? ` (vendedora no SIG: ${sol.vendedorSigAnterior})` : ''}`} cheio />
+              <Dado rot="Pagamento solicitado" val={sol.modoSolicitado || sol.prazoSolicitado ? textoCondicao(sol.modoSolicitado, sol.prazoSolicitado) : sol.condicaoSolicitada} />
               <Dado rot="Compra mensal prevista" val={sol.compraMensal === null ? '' : moeda(sol.compraMensal)} />
               <Dado rot="Ramo de atividade" val={sol.ramo} />
               <Dado rot="Contato" val={sol.contato} />
-              <Dado rot="Telefone" val={sol.telefone} />
+              <Dado rot="Telefones" val={sol.telefones.length ? sol.telefones.map((t) => `${t.numero} (${t.tipo})`).join(' · ') : [sol.telefone, sol.whatsapp && `${sol.whatsapp} (WhatsApp)`].filter(Boolean).join(' · ')} cheio />
               <Dado rot="E-mail do cliente" val={sol.emailCliente} />
               <Dado rot="E-mail para a NF-e" val={sol.emailNfe} />
-              <Dado rot="WhatsApp" val={sol.whatsapp} />
               <Dado rot={sol.tipo === 'PF' ? 'Nascimento' : 'Fundação'} val={dataCurta(sol.fundacao)} />
               <Dado rot="Inscrição estadual" val={sol.inscricaoEstadual} />
               <Dado rot="Inscrição municipal" val={sol.inscricaoMunicipal} />
-              <Dado rot="Endereço" val={[[sol.logradouro, sol.enderecoNumero].filter(Boolean).join(', '), sol.complemento, sol.bairro, cidadeUf(sol), fmtCep(sol.cep)].filter(Boolean).join(' · ')} cheio />
+              <Dado rot={sol.dadosReceita ? 'Endereço (da Receita)' : 'Endereço'} val={[[sol.logradouro, sol.enderecoNumero].filter(Boolean).join(', '), sol.complemento, sol.bairro, cidadeUf(sol), fmtCep(sol.cep)].filter(Boolean).join(' · ')} cheio />
+              <Dado rot="Endereço de entrega" val={sol.entrega ? enderecoTexto(sol.entrega) : ''} cheio />
+              <Dado rot="Referências comerciais" val={sol.referencias.map((r) => `${r.empresa} (${r.telefone})`).join(' · ')} cheio />
+              <Dado rot="Fiscal: Pessoa" val={sol.fiscalPessoa} />
+              <Dado rot="Fiscal: Tipo de contribuinte" val={sol.fiscalContribuinte} />
+              <Dado rot="Liberada pelo Fiscal em" val={sol.fiscalEm ? `${dataHora(sol.fiscalEm)}${sol.fiscalPor ? ` por ${sol.fiscalPor}` : ''}` : ''} />
               <Dado rot="Atividade (Receita)" val={sol.cnae} cheio />
               <Dado rot="Situação na Receita" val={sol.situacaoReceita} />
               <Dado rot="Decidida em" val={sol.decididaEm ? `${dataHora(sol.decididaEm)} por ${sol.decididaPor}` : ''} />
@@ -226,7 +253,8 @@ export function DetalheSolicitacao({
           </section>
           {cad && <Excluir sol={sol} />}
         </div>
-        <Historico sol={sol} historico={historico} />
+        {/* A vendedora só acompanha (17/12/2026): responde quando a solicitação volta para ela, não comenta. */}
+        <Historico sol={sol} historico={historico} podeComentar={!vend} />
       </div>
     </div>
   );
@@ -321,15 +349,28 @@ function Acoes({
           Reabrir análise
         </button>,
       );
+    // Editar a ficha (pedido de 17/12/2026): o cadastro corrige o que a vendedora mandou, inclusive o que veio da Receita.
+    if (EDITAVEL.includes(sol.etapa))
+      botoes.push(
+        <button key="edi" type="button" className={s.botao} onClick={() => abrir('editar')}>
+          Editar ficha
+        </button>,
+      );
   }
   if (!botoes.length) return null;
 
   return (
     <section className={s.bloco}>
       <h2 className={s.blocoTitulo}>{vend ? 'Responder a pendência' : 'Ações do cadastro'}</h2>
+      {cad && sol.etapa === 'fiscal' && (
+        <p className={s.sub} style={{ marginBottom: 10 }}>
+          Aguardando o Fiscal liberar. A análise começa depois; a ficha já pode ser editada.
+        </p>
+      )}
       {vend && <p className={s.sub} style={{ marginBottom: 10 }}>Anexe o que falta em Documentos, logo abaixo, e depois avise o cadastro por aqui.</p>}
       <div className={s.acoes}>{botoes}</div>
-      {form && (
+      {form === 'editar' && <EditarFicha sol={sol} fechar={() => abrir(null)} />}
+      {form && form !== 'editar' && (
         <FormAcao
           key={form}
           form={form}
@@ -350,7 +391,7 @@ function Acoes({
   );
 }
 
-const TEXTOS: Record<Exclude<Form, null | 'aprovar' | 'cadastrado'>, { titulo: string; dica: string; botao: string }> = {
+const TEXTOS: Record<Exclude<Form, null | 'aprovar' | 'cadastrado' | 'editar'>, { titulo: string; dica: string; botao: string }> = {
   pedir: { titulo: 'O que o vendedor precisa enviar ou corrigir?', dica: 'Ex.: Falta a última alteração do contrato social. O comprovante de endereço está ilegível.', botao: 'Devolver ao vendedor' },
   responder: { titulo: 'O que foi enviado ou corrigido?', dica: 'Ex.: Anexei o contrato social atualizado e o comprovante de endereço.', botao: 'Enviar resposta' },
   recusar: { titulo: 'Motivo da recusa', dica: 'O vendedor vai ver este motivo.', botao: 'Recusar cadastro' },
@@ -370,7 +411,7 @@ function FormAcao({
   cancelar,
   executar,
 }: {
-  form: Exclude<Form, null>;
+  form: Exclude<Form, null | 'editar'>;
   sol: Solicitacao;
   naoConferidos: number;
   codigoSugerido: string;
@@ -383,7 +424,9 @@ function FormAcao({
   executar: (a: TipoAcao) => void;
 }) {
   const fichaAtual = sol.sigFicha;
-  const sugestaoIE = contribuintePorIE(sol.inscricaoEstadual);
+  // Tipo de contribuinte: o Fiscal responde (0078); solicitação de antes, a sugestão pela inscrição estadual.
+  const contribuinte = sol.fiscalContribuinte || fichaAtual.tipo_contribuinte || contribuintePorIE(sol.inscricaoEstadual).tipo;
+  const [texto, setTexto] = useState('');
 
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -397,11 +440,9 @@ function FormAcao({
       const vendedor = Number(v('vendedor').trim().match(/^\d{1,5}/)?.[0] ?? '');
       if (!vendedor) return setErro('Informe o código do vendedor no SIG.');
       if (!v('atividade')) return setErro('Escolha a atividade do cliente (aba Parâmetros do SIG).');
+      // Grau de risco e CST o SIG preenche sozinho; Pessoa e Tipo de contribuinte vêm do Fiscal (17/12/2026).
       const ficha = {
         atividade: v('atividade'),
-        grau_risco: v('grau_risco'),
-        tipo_contribuinte: v('tipo_contribuinte'),
-        cst: v('cst'),
         isento_pis_cofins: v('isento_pis_cofins'),
         vencimento_limite: v('vencimento_limite'),
         grupo_clientes: v('grupo_clientes').trim().match(/^\d{1,5}/)?.[0] ?? v('grupo_clientes').trim(),
@@ -436,15 +477,19 @@ function FormAcao({
               <CampoMoeda name="limite" valor={sol.limiteSolicitado} autoFocus />
             </label>
             <label className={s.campo}>
-              Condição de pagamento aprovada
-              <input name="condicao" defaultValue={sol.condicaoSolicitada} maxLength={80} placeholder="Ex.: 28 dias, boleto" />
+              <span>
+                Condição de pagamento aprovada <span className={s.opc}>(texto para a vendedora)</span>
+              </span>
+              <input name="condicao" defaultValue={sol.condicaoAprovada || sol.condicaoSolicitada} maxLength={80} placeholder="Ex.: 28 dias, boleto" />
             </label>
           </div>
           <strong className={s.sub}>Ficha Financeira do SIG</strong>
           <div className={s.grade2}>
             <label className={s.campo}>
-              Modo de cobrança
-              <select name="modo" defaultValue={sol.sigModoCobranca}>
+              <span>
+                Modo de cobrança {sol.modoSolicitado && !sol.sigModoCobranca ? <span className={s.opc}>(o que a vendedora pediu)</span> : null}
+              </span>
+              <select name="modo" defaultValue={sol.sigModoCobranca || sol.modoSolicitado}>
                 <option value="">Escolha</option>
                 {MODOS_COBRANCA.map((o) => (
                   <option key={o.codigo} value={o.codigo}>
@@ -454,8 +499,10 @@ function FormAcao({
               </select>
             </label>
             <label className={s.campo}>
-              Prazo de pagamento
-              <select name="prazo" defaultValue={sol.sigPrazoPagamento}>
+              <span>
+                Prazo de pagamento {sol.prazoSolicitado && !sol.sigPrazoPagamento ? <span className={s.opc}>(o que a vendedora pediu)</span> : null}
+              </span>
+              <select name="prazo" defaultValue={sol.sigPrazoPagamento || sol.prazoSolicitado}>
                 <option value="">Escolha</option>
                 {PRAZOS_PAGAMENTO.map((o, i) => (
                   <option key={o.codigo + i} value={o.codigo}>
@@ -492,6 +539,10 @@ function FormAcao({
             </label>
           </div>
           <strong className={s.sub}>Cadastro do SIG</strong>
+          <p className={s.sub}>
+            Pessoa: <b>{sol.fiscalPessoa || (sol.tipo === 'PJ' ? 'Jurídica' : 'Física')}</b> · Tipo de contribuinte: <b>{contribuinte || '-'}</b>
+            {sol.fiscalEm ? ' (respondidos pelo Fiscal)' : ' (o Fiscal não respondeu; sugestão pela inscrição estadual)'}. O CST e o grau de risco o SIG preenche sozinho.
+          </p>
           {grupoRaiz && (
             <div className={s.aviso}>
               Este CNPJ é da mesma empresa (raiz {sol.doc.replace(/\D/g, '').slice(0, 8)}) de cliente(s) do SIG que estão num grupo:{' '}
@@ -513,50 +564,16 @@ function FormAcao({
               </select>
             </label>
             <label className={s.campo}>
-              Grau de risco
-              <select name="grau_risco" defaultValue={fichaAtual.grau_risco ?? 'A'}>
-                {GRAUS_RISCO.map((o) => (
-                  <option key={o}>{o}</option>
-                ))}
-              </select>
-            </label>
-            <label className={s.campo}>
               <span>
-                Tipo de contribuinte <span className={s.opc}>(sugerido pela inscrição estadual)</span>
+                Grupo de clientes <span className={s.opc}>(aba Vendas; sem grupo = 2 VAGO)</span>
               </span>
-              <select name="tipo_contribuinte" defaultValue={fichaAtual.tipo_contribuinte ?? sugestaoIE.tipo}>
-                {TIPOS_CONTRIBUINTE.map((o) => (
-                  <option key={o}>{o}</option>
-                ))}
-              </select>
-            </label>
-            <label className={s.campo}>
-              CST do cliente
-              <select name="cst" defaultValue={fichaAtual.cst ?? sugestaoIE.cst}>
-                {CSTS_CLIENTE.map((o) => (
-                  <option key={o}>{o}</option>
-                ))}
-              </select>
-            </label>
-            <label className={s.campo}>
-              <span>
-                Grupo de clientes <span className={s.opc}>(aba Vendas; 2 = VAGO, sem grupo)</span>
-              </span>
-              <input
-                name="grupo_clientes"
-                list="grupos-sig"
-                maxLength={40}
-                className="mono"
-                defaultValue={fichaAtual.grupo_clientes ?? String(grupoRaiz?.grupo ?? FIXOS_SIG.grupoClientes)}
-                placeholder="Digite o código ou o nome"
-              />
-              <datalist id="grupos-sig">
+              <select name="grupo_clientes" defaultValue={fichaAtual.grupo_clientes ?? String(grupoRaiz?.grupo ?? FIXOS_SIG.grupoClientes)}>
                 {GRUPOS_CLIENTES.map((o) => (
                   <option key={o.codigo} value={o.codigo}>
-                    {o.descricao}
+                    {o.codigo} - {o.descricao}
                   </option>
                 ))}
-              </datalist>
+              </select>
             </label>
             <label className={s.campo}>
               Isento PIS/COFINS
@@ -582,7 +599,14 @@ function FormAcao({
       ) : (
         <label className={s.campo}>
           {TEXTOS[form].titulo}
-          <textarea name="texto" maxLength={1500} placeholder={TEXTOS[form].dica} autoFocus />
+          <textarea name="texto" maxLength={1500} placeholder={TEXTOS[form].dica} autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} />
+          {form === 'pedir' && (
+            <span>
+              <button type="button" className={`${s.botao} ${s.mini}`} onClick={() => setTexto((t) => [t.trim(), 'Referências comerciais sem retorno. Envie outras duas referências (empresa e telefone).'].filter(Boolean).join('\n'))}>
+                Referências sem retorno
+              </button>
+            </span>
+          )}
         </label>
       )}
       {form === 'pedir' && (
@@ -734,9 +758,9 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
         [pj ? 'Fundação' : 'Nascimento', dataCurta(sol.fundacao)],
         ['Razão social', sol.razao],
         ['Nome fantasia', sol.fantasia],
-        ['Pessoa', pj ? 'Jurídica' : 'Física'],
+        ['Pessoa', sol.fiscalPessoa || (pj ? 'Jurídica' : 'Física')],
         ['Status', FIXOS_SIG.status],
-        ['Grau de risco', fi.grau_risco ?? ''],
+        ['Grau de risco', 'o SIG preenche'],
         [pj ? 'CNPJ' : 'CPF', fmtDoc(sol.doc)],
         ['Inscrição estadual', sol.inscricaoEstadual],
         ['Inscrição municipal', sol.inscricaoMunicipal],
@@ -756,8 +780,12 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
         ['Cidade', sol.uf ? sol.cidade : ''],
         ['Estado', sol.uf],
         ['Pessoa contato', sol.contato],
-        ['Telefone comercial', sol.telefone],
-        ['WhatsApp', sol.whatsapp],
+        ...(sol.telefones.length
+          ? sol.telefones.slice(0, 6).map((t, i): [string, string] => [`Telefone ${i + 1} (${t.tipo})`, t.numero])
+          : ([
+              ['Telefone 1 (Comercial)', sol.telefone],
+              ['Telefone 2 (WhatsApp)', sol.whatsapp],
+            ] as [string, string][])),
       ],
     },
     {
@@ -769,8 +797,8 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
         ['Vencimento do limite', fi.vencimento_limite ? dataCurta(fi.vencimento_limite) : ''],
         ['Vendedor (código)', sol.sigVendedor === null ? '' : String(sol.sigVendedor)],
         ['Flag de orçamento', FIXOS_SIG.flagOrcamento],
-        ['Tipo de contribuinte', fi.tipo_contribuinte ?? ''],
-        ['CST do cliente', fi.cst ?? ''],
+        ['Tipo de contribuinte', sol.fiscalContribuinte || fi.tipo_contribuinte || ''],
+        ['CST do cliente', 'o SIG preenche pelo tipo de contribuinte'],
         ['Transportadora', FIXOS_SIG.transportadora],
         ['Condição aprovada', sol.condicaoAprovada],
       ],
@@ -786,10 +814,14 @@ function FichaSig({ sol }: { sol: Solicitacao }) {
         ['Grupo de clientes', comDescricao(fi.grupo_clientes ?? FIXOS_SIG.grupoClientes, descricaoGrupo(fi.grupo_clientes ?? FIXOS_SIG.grupoClientes))],
         ['Conta/Faturamento', 'Conta padrão (a do cliente modelo)'],
         ['Tipo de saída padrão', TIPO_SAIDA_PADRAO],
-        ['Tarifa bancária', sol.sigModoCobranca === TARIFA_FATURADO.modo ? TARIFA_FATURADO.valor : ''],
+        ['Tarifa bancária', tarifaBancaria(sol.sigModoCobranca)],
         ['Pedido WEB', FIXOS_SIG.pedidoWeb],
         ['Isento PIS/COFINS', fi.isento_pis_cofins ?? ''],
       ],
+    },
+    {
+      titulo: 'Aba Entrega (depois de salvar, pelo + da barra de baixo)',
+      campos: [['Endereço de entrega', sol.entrega ? enderecoTexto(sol.entrega) : 'Sem endereço de entrega: o SIG usa o principal']],
     },
   ];
   return (
@@ -974,7 +1006,7 @@ function Documentos({
   );
 }
 
-function Historico({ sol, historico }: { sol: Solicitacao; historico: EventoHistorico[] }) {
+function Historico({ sol, historico, podeComentar }: { sol: Solicitacao; historico: EventoHistorico[]; podeComentar: boolean }) {
   const { rodar, ocupado } = useAcao(sol.id);
   const [texto, setTexto] = useState('');
   const [erro, setErro] = useState('');
@@ -999,6 +1031,7 @@ function Historico({ sol, historico }: { sol: Solicitacao; historico: EventoHist
           </li>
         ))}
       </ul>
+      {podeComentar && (
       <form onSubmit={comentar} className={s.form} style={{ gap: 8 }}>
         <textarea
           className={s.texto}
@@ -1015,6 +1048,7 @@ function Historico({ sol, historico }: { sol: Solicitacao; historico: EventoHist
           </button>
         </div>
       </form>
+      )}
     </section>
   );
 }

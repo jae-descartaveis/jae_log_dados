@@ -32,9 +32,10 @@ export function ListaSolicitacoes({
   const vend = perfil === 'vendedor';
   const FILTROS: { id: Filtro; rotulo: string; f: (x: Solicitacao) => boolean }[] = [
     { id: 'abertas', rotulo: 'Em aberto', f: (x) => ABERTAS.includes(x.etapa) },
+    { id: 'fiscal', rotulo: 'No Fiscal', f: (x) => x.etapa === 'fiscal' },
     { id: 'recebida', rotulo: 'Recebidas', f: (x) => x.etapa === 'recebida' },
     { id: 'em_analise', rotulo: 'Em análise', f: (x) => x.etapa === 'em_analise' },
-    { id: 'aguardando_documentos', rotulo: 'Aguardando documentos', f: (x) => x.etapa === 'aguardando_documentos' },
+    { id: 'aguardando_documentos', rotulo: 'Retornadas', f: (x) => x.etapa === 'aguardando_documentos' },
     { id: 'aprovada', rotulo: vend ? 'Aprovadas' : 'Aprovadas, a lançar no SIG', f: (x) => x.etapa === 'aprovada' },
     { id: 'cadastrada_sig', rotulo: 'Cadastradas no SIG', f: (x) => x.etapa === 'cadastrada_sig' },
     { id: 'recusada', rotulo: 'Recusadas', f: (x) => x.etapa === 'recusada' },

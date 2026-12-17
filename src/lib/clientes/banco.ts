@@ -1,6 +1,6 @@
 import 'server-only';
 import { supabaseServidor } from '@/lib/supabase/servidor';
-import type { Arquivo, DocumentoAdicional, DocumentoExigido, EstadoDocumento, Etapa, EventoHistorico, FichaSig, Perfil, Pessoa, Solicitacao } from './tipos';
+import type { Arquivo, DocumentoAdicional, DocumentoExigido, Entrega, EstadoDocumento, Etapa, EventoHistorico, FichaSig, Motivo, Perfil, Pessoa, Referencia, Solicitacao, Telefone } from './tipos';
 import { lerObrigatorios, type CampoObrigatorio } from './obrigatorios';
 
 /**
@@ -47,7 +47,7 @@ export async function carregarBase(): Promise<Base> {
   };
 }
 
-function montar(l: Linha, nomes: Map<string, string>): Solicitacao {
+export function montar(l: Linha, nomes: Map<string, string>): Solicitacao {
   const nome = (id: unknown) => (id ? (nomes.get(String(id)) ?? 'Usuário sem acesso') : '');
   return {
     id: txt(l.id),
@@ -98,6 +98,19 @@ function montar(l: Linha, nomes: Map<string, string>): Solicitacao {
     cnae: txt(l.cnae),
     situacaoReceita: txt(l.situacao_receita),
     cadastroAutomatico: l.cadastro_automatico === true,
+    motivo: (l.motivo as Motivo) || 'novo',
+    codigoSigAnterior: txt(l.codigo_sig_anterior),
+    vendedorSigAnterior: txt(l.vendedor_sig_anterior),
+    telefones: Array.isArray(l.telefones) ? (l.telefones as Telefone[]) : [],
+    referencias: Array.isArray(l.referencias) ? (l.referencias as Referencia[]) : [],
+    entrega: l.entrega && typeof l.entrega === 'object' ? (l.entrega as Entrega) : null,
+    modoSolicitado: txt(l.modo_solicitado),
+    prazoSolicitado: txt(l.prazo_solicitado),
+    dadosReceita: l.dados_receita === true,
+    fiscalPessoa: txt(l.fiscal_pessoa),
+    fiscalContribuinte: txt(l.fiscal_contribuinte),
+    fiscalEm: l.fiscal_em ? txt(l.fiscal_em) : null,
+    fiscalPor: l.fiscal_por ? (nomes.get(String(l.fiscal_por)) ?? '') : '',
     compiladaEm: l.compilada_em ? txt(l.compilada_em) : null,
     resumo: txt(l.resumo),
   };
@@ -165,7 +178,7 @@ export async function carregarDetalhe(id: string, pessoas: Pessoa[]): Promise<De
     historico: ((h.data ?? []) as Linha[]).map((l) => ({
       id: Number(l.id),
       autor: txt(l.autor_nome),
-      perfil: l.perfil as Perfil,
+      perfil: l.perfil as Perfil | 'fiscal',
       evento: txt(l.evento),
       detalhe: txt(l.detalhe),
       em: txt(l.em),

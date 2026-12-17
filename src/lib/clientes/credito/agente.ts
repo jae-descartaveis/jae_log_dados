@@ -158,7 +158,8 @@ export async function analisarCredito(solicitacaoId: string, origem: 'automatica
 
   const { data: s, error } = await sb.from('cli_solicitacoes').select('*').eq('id', solicitacaoId).maybeSingle();
   if (error || !s) return { ok: false, mensagem: 'Solicitação não encontrada.' };
-  if (!['recebida', 'em_analise', 'aguardando_documentos'].includes(txt(s.etapa))) return { ok: false, mensagem: 'Só solicitação em aberto é analisada.' };
+  // No Fiscal (0078) a análise já roda; aprovar sozinho só depois que o Fiscal liberar (etapa recebida).
+  if (!['fiscal', 'recebida', 'em_analise', 'aguardando_documentos'].includes(txt(s.etapa))) return { ok: false, mensagem: 'Só solicitação em aberto é analisada.' };
 
   // Análise presa (servidor caiu no meio) há mais de 5 minutos vira erro, para não travar a próxima.
   await sb.from('cli_credito_analises').update({ situacao: 'erro', erro: 'Interrompida.', concluida_em: new Date().toISOString() })
@@ -229,7 +230,8 @@ export async function analisarCredito(solicitacaoId: string, origem: 'automatica
 
     const fontesOk = consultas.filter((c) => c.ok).map((c) => c.fonte as string);
     const final = decidir({ regras, ia, limiteSolicitado, cfg, fontesOk, etapa: txt(s.etapa), vendedorSig: vendSig, grupoRede: !!rede });
-    const contrib = contribuintePorIE(pedido.inscricaoEstadual);
+    // Tipo de contribuinte: o que o Fiscal respondeu (0078); sem resposta, a sugestão pela inscrição estadual.
+    const contrib = txt(s.fiscal_contribuinte) ? { tipo: txt(s.fiscal_contribuinte), cst: '' } : contribuintePorIE(pedido.inscricaoEstadual);
     const parecer = ia.atividade ? `${ia.parecer}\n\nAtividade sugerida para o SIG: ${ia.atividade}.` : ia.parecer;
     const encaminhamento = final.automatica ? 'Aprovada automaticamente.' : final.motivos.join(' · ');
 

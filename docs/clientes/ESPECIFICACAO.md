@@ -36,7 +36,7 @@ O acesso é dado na tela **Usuários**, como nos outros sistemas, pela coluna "C
 ## 2. Etapas
 
 ```
-recebida ──► em_analise ──► aprovada ──► cadastrada_sig
+fiscal ──► recebida ──► em_analise ──► aprovada ──► cadastrada_sig
     │            │  ▲           │
     │            ▼  │           └──► (reabrir) ──► em_analise
     │   aguardando_documentos
@@ -46,14 +46,30 @@ recebida ──► em_analise ──► aprovada ──► cadastrada_sig
 
 | Etapa (banco) | Nome na tela | Significado |
 |---|---|---|
-| `recebida` | Recebida | Vendedor abriu; ninguém do cadastro pegou ainda |
+| `fiscal` | No Fiscal | Vendedor abriu; o Fiscal responde Pessoa e Tipo de contribuinte do SIG e libera (0078; chave `etapa_fiscal` em `cli_config` liga e desliga) |
+| `recebida` | Recebida | O Fiscal liberou (ou a etapa do Fiscal está desligada); ninguém do cadastro pegou ainda |
 | `em_analise` | Em análise | Tem responsável no cadastro |
-| `aguardando_documentos` | Aguardando documentos | O cadastro pediu algo; a bola está com o vendedor |
+| `aguardando_documentos` | Retornada | O cadastro pediu algo; a bola está com o vendedor (no sino: "Retornada: ...") |
 | `aprovada` | Aprovada | Limite definido; falta lançar o cliente no SIG |
 | `cadastrada_sig` | Cadastrada no SIG | Cliente no SIG, liberado para pedido. Etapa final |
 | `recusada` | Recusada | Com motivo visível ao vendedor |
 
-"Em aberto" = `recebida`, `em_analise` e `aguardando_documentos`.
+"Em aberto" = `fiscal`, `recebida`, `em_analise` e `aguardando_documentos`.
+
+### 2a. Bateria de testes de 17/12/2026 (migrações 0077 e 0078)
+
+- **Etapa do Fiscal**: a solicitação nasce em `fiscal`. Aba **Cadastro de cliente** no módulo Fiscal (`/fiscal/clientes`, sino do Fiscal): Pessoa (Jurídica, Física, CEI, Jurídica não contribuinte) e Tipo de contribuinte (lista da Ficha Financeira do SIG), botão **Liberar** (`cli_fiscal_liberar`). Só então o cadastro recebe a "Nova solicitação". O CST o SIG preenche sozinho pelo tipo de contribuinte; o cadastro não responde mais contribuinte, CST nem grau de risco (o grau o SIG põe sozinho).
+- **Cliente que já está no SIG**: ao buscar o CNPJ/CPF (e de novo ao enviar), janela "Este cliente já está no SIG" com o código e a vendedora de lá; a vendedora escolhe **Atualizar** ou **Recriar** (colunas `motivo`, `codigo_sig_anterior`, `vendedor_sig_anterior`).
+- **Dados da Receita travados** para a vendedora (só os que vieram com valor); "Trocar CNPJ" destrava. O cadastro corrige pelo **Editar ficha** (`cli_editar_dados`, de No Fiscal até Aprovada; o histórico lista os campos mudados).
+- **Inscrição estadual** obrigatória e digitada (empresa; pessoa física em branco = ISENTO), botão **Conferir no Sintegra** (mesma consulta do agente, CNPJá). Sai o anexo "Inscrição estadual (Sintegra)".
+- **Forma e prazo de pagamento** nas listas do SIG (`modo_solicitado`, `prazo_solicitado`); a aprovação já vem com eles.
+- **Telefones** com etiqueta do SIG (Comercial, Assistente, WhatsApp, Residencial), até 6, botão Adicionar telefone; o robô leva para as 6 linhas da aba Endereços.
+- **Referências comerciais** digitadas (empresa e telefone), duas obrigatórias para empresa; sai o anexo. Devolver tem o atalho "Referências sem retorno".
+- **Endereço de entrega** opcional (botão abaixo do endereço; coluna `entrega`), para a linha da aba Entrega do SIG.
+- **Vendedora só acompanha**: não comenta (`cli_comentar` só cadastro e consulta); responde quando a solicitação volta.
+- **Status** do cliente novo no SIG: Bloqueado. **Tarifa bancária** 1,90 no boleto (BLT, BLO, BOLETO JAE) e no FAT.
+- **Grupo de clientes** na aprovação: lista com código e nome (2 - VAGO quando não tem grupo).
+- **Código do SIG**: a baixa automática (ao abrir a lista ou a solicitação) grava o código; o sino de "Cliente liberado" traz o código no título e a ficha mostra o código no topo.
 
 ## 3. Ações
 

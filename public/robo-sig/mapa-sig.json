@@ -76,7 +76,7 @@
       "x": 291,
       "y": 99,
       "modo": "lista",
-      "origem": "tipo:Jurídica|Física"
+      "origem": "fiscal:pessoa (Jurídica|Física|CEI|Jurídica não contribuinte)"
     },
     {
       "campo": "status",
@@ -85,7 +85,7 @@
       "x": 440,
       "y": 100,
       "modo": "lista",
-      "origem": "fixo:Normal"
+      "origem": "fixo:Bloqueado"
     },
     {
       "campo": "doc",
@@ -112,7 +112,7 @@
       "x": 440,
       "y": 127,
       "modo": "lista",
-      "origem": "aprovacao:grau_risco"
+      "origem": null
     },
     {
       "campo": "codigo_contabil",
@@ -373,7 +373,7 @@
       "x": 501,
       "y": 330,
       "modo": "lista",
-      "origem": "fixo:Comercial"
+      "origem": "telefones[0].tipo"
     },
     {
       "campo": "fone1",
@@ -382,7 +382,7 @@
       "x": 656,
       "y": 330,
       "modo": "mascara",
-      "origem": "telefone"
+      "origem": "telefones[0]"
     },
     {
       "campo": "fone2_tipo",
@@ -391,7 +391,7 @@
       "x": 501,
       "y": 369,
       "modo": "lista",
-      "origem": "fixo:WhatsApp"
+      "origem": "telefones[1].tipo"
     },
     {
       "campo": "fone2",
@@ -400,7 +400,16 @@
       "x": 656,
       "y": 369,
       "modo": "mascara",
-      "origem": "whatsapp"
+      "origem": "telefones[1]"
+    },
+    {
+      "campo": "fone3_tipo",
+      "rotulo": "Telefone 3 (tipo)",
+      "aba": 0,
+      "x": 501,
+      "y": 408,
+      "modo": "lista",
+      "origem": "telefones[2].tipo"
     },
     {
       "campo": "fone3",
@@ -409,7 +418,16 @@
       "x": 656,
       "y": 408,
       "modo": "mascara",
-      "origem": null
+      "origem": "telefones[2]"
+    },
+    {
+      "campo": "fone4_tipo",
+      "rotulo": "Telefone 4 (tipo)",
+      "aba": 0,
+      "x": 501,
+      "y": 448,
+      "modo": "lista",
+      "origem": "telefones[3].tipo"
     },
     {
       "campo": "fone4",
@@ -418,7 +436,16 @@
       "x": 656,
       "y": 448,
       "modo": "mascara",
-      "origem": null
+      "origem": "telefones[3]"
+    },
+    {
+      "campo": "fone5_tipo",
+      "rotulo": "Telefone 5 (tipo)",
+      "aba": 0,
+      "x": 501,
+      "y": 487,
+      "modo": "lista",
+      "origem": "telefones[4].tipo"
     },
     {
       "campo": "fone5",
@@ -427,7 +454,16 @@
       "x": 656,
       "y": 487,
       "modo": "mascara",
-      "origem": null
+      "origem": "telefones[4]"
+    },
+    {
+      "campo": "fone6_tipo",
+      "rotulo": "Telefone 6 (tipo)",
+      "aba": 0,
+      "x": 501,
+      "y": 527,
+      "modo": "lista",
+      "origem": "telefones[5].tipo"
     },
     {
       "campo": "fone6",
@@ -436,7 +472,7 @@
       "x": 656,
       "y": 527,
       "modo": "mascara",
-      "origem": null
+      "origem": "telefones[5]"
     },
     {
       "campo": "limite_credito",
@@ -490,7 +526,7 @@
       "x": 401,
       "y": 364,
       "modo": "lista",
-      "origem": "aprovacao:tipo_contribuinte"
+      "origem": "fiscal:tipo_contribuinte"
     },
     {
       "campo": "cst_cliente",
@@ -499,7 +535,7 @@
       "x": 401,
       "y": 386,
       "modo": "lista",
-      "origem": "aprovacao:cst"
+      "origem": null
     },
     {
       "campo": "banco",
@@ -733,7 +769,7 @@
       "x": 665,
       "y": 397,
       "modo": "texto",
-      "origem": "regra:FAT=1,90"
+      "origem": "regra:boleto e FAT=1,90"
     },
     {
       "campo": "aceitar_troca",

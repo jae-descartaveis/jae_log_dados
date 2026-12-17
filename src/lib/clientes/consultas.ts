@@ -105,6 +105,8 @@ export interface ClienteSig {
   cadastro: string;
   /** 0 = normal (como o SIG devolve). */
   status: number;
+  /** Vendedor do cliente no SIG: código e, quando a lista do SIG responde, o nome ("242 - REGIANEK"). */
+  vendedor: string;
 }
 
 const soLetrasNumeros = (d: string) => d.replace(/[^0-9A-Za-z]/g, '').toUpperCase();
@@ -123,10 +125,16 @@ export async function clienteNoSig(doc: string, sessao?: SessaoSig): Promise<Cli
   const linhas = await sig.consultar('clientes_buscar', { cliCgccpf: alvo });
   const achados = linhas
     .filter((l) => soLetrasNumeros(txt(l.CLI_CGCCPF)) === alvo)
-    .map((l) => ({ codigo: txt(l.CLI_COD), razao: txt(l.CLI_RAZ), cadastro: dataSig(txt(l.DAT_CAD)), status: Number(l.CLI_STATUS) || 0 }))
+    .map((l) => ({ codigo: txt(l.CLI_COD), razao: txt(l.CLI_RAZ), cadastro: dataSig(txt(l.DAT_CAD)), status: Number(l.CLI_STATUS) || 0, vendedor: txt(l.VEN_COD) }))
     // Mais de um cadastro com o mesmo documento: vale o mais recente.
     .sort((a, b) => b.cadastro.localeCompare(a.cadastro));
-  return achados[0] ?? null;
+  const achado = achados[0] ?? null;
+  // Nome do vendedor pela lista do SIG (guardada 6 h); sem resposta fica só o código.
+  if (achado?.vendedor) {
+    const nome = (await vendedoresSig(4000)).find((v) => String(v.codigo) === achado.vendedor)?.nome;
+    if (nome) achado.vendedor = `${achado.vendedor} - ${nome}`;
+  }
+  return achado;
 }
 
 /** Rejeita se `p` demorar mais que `ms` (consulta externa não pode travar a tela). */

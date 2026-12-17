@@ -107,7 +107,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     │   ├── (agendamento)/         layout (dados), agendamento (agenda), /dashboard, /ao-vivo, /recebimento, /relatorio, /movimentacao (só o histórico), /devolucoes, /parametros
     │   ├── (compras)/             compras (painel e cadastro)
     │   ├── (estoque)/             estoque (picking, aéreo, pallets, alertas, consulta, divergências)
-    │   ├── (fiscal)/              fiscal (devoluções, movimentação + /gerar, /historico), com componentes e APIs do Agendamento
+    │   ├── (fiscal)/              fiscal (devoluções, movimentação + /gerar, /historico, cadastro de cliente /clientes), com componentes e APIs do Agendamento
     │   ├── (clientes)/            clientes (solicitações, /nova, /<id>, /painel, /arquivo, /parametros, /robo-sig) e acoes.ts
     │   ├── (vendas)/              vendas (painel, /parcial, /parametros e acoes.ts)
     │   └── api/
@@ -116,7 +116,7 @@ Regra geral: **tudo que é de um sistema fica numa pasta com o nome dele** (`mon
     ├── components/
     │   ├── comum/                 Topo, SessaoDaAba, SelecaoPeriodo (período dos dois dashboards), CampoMoeda (valor em R$ formatado ao digitar), CampoData (data sempre em DD/MM/AAAA, com calendário), notificacoes.module.css (sino dos dois sistemas), pagina.module.css, painel.module.css, selecao.module.css
     │   ├── monitoramento/         Notificacoes, dashboard/, comparativo/, ao-vivo/, transportadoras/
-    │   ├── clientes/              ListaSolicitacoes, NovaSolicitacao, DetalheSolicitacao, PainelClientes, ArquivoClientes, ParametrosClientes
+    │   ├── clientes/              ListaSolicitacoes, NovaSolicitacao, DetalheSolicitacao, CamposFicha (telefones, referências, entrega), EditarFicha, FiscalClientes (aba do Fiscal), PainelClientes, ArquivoClientes, ParametrosClientes
     │   ├── vendas/                PainelVendas, ParcialVendas, ParametrosVendas, SemVisao, ui (termômetro, quadros, barras), vendas.module.css
     │   └── agendamento/           Agenda, FormAgendamento, DetalheAgendamento, Recebimento, Reagendar, AoVivo, PainelAgendamento, RelatorioDiario, Parametros, DadosAgendamento, NotificacoesAgendamento (sino), movimentacao/ (Relatório de movimentação), devolucoes/ (Devoluções de item)
     └── lib/
@@ -274,6 +274,7 @@ Ao criar arquivos novos do Estoque: telas em `src/app/(estoque)/estoque/`, APIs 
 | Painel (`/clientes/painel`) | [components/clientes/PainelClientes.tsx](src/components/clientes/PainelClientes.tsx) · [lib/clientes/painel.ts](src/lib/clientes/painel.ts) |
 | Parâmetros: documentos exigidos e avisos (`/clientes/parametros`) | [components/clientes/ParametrosClientes.tsx](src/components/clientes/ParametrosClientes.tsx) |
 | Ações (chamam as funções do banco) | [app/(clientes)/clientes/acoes.ts](src/app/(clientes)/clientes/acoes.ts) |
+| Etapa do Fiscal: Pessoa e Tipo de contribuinte (`/fiscal/clientes`, 0078) | [app/(fiscal)/fiscal/clientes/](src/app/(fiscal)/fiscal/clientes/) · [components/clientes/FiscalClientes.tsx](src/components/clientes/FiscalClientes.tsx) · [lib/clientes/fiscal.ts](src/lib/clientes/fiscal.ts) |
 | Leitura, tipos e upload | [lib/clientes/banco.ts](src/lib/clientes/banco.ts) · [lib/clientes/tipos.ts](src/lib/clientes/tipos.ts) · [lib/clientes/enviarArquivos.ts](src/lib/clientes/enviarArquivos.ts) |
 | Banco: tabelas `cli_`, funções do fluxo, RLS e bucket `clientes-documentos` | [supabase/migrations/0054_clientes.sql](supabase/migrations/0054_clientes.sql) |
 | Banco: documentos incluídos na solicitação e anexo do vendedor só ao abrir e na devolução | [supabase/migrations/0058_clientes_documentos_adicionais.sql](supabase/migrations/0058_clientes_documentos_adicionais.sql) |

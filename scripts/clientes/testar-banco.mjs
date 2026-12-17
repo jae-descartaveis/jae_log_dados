@@ -54,6 +54,10 @@ await db.exec(migracao('0068_clientes_campos_obrigatorios.sql'));
 await db.exec(migracao('0069_clientes_ficha_sig.sql'));
 await db.exec(migracao('0070_clientes_grupo_sig.sql'));
 await db.exec(migracao('0071_clientes_agente_credito.sql'));
+await db.exec(migracao('0077_clientes_etapa_fiscal.sql'));
+await db.exec(migracao('0078_clientes_fluxo_fiscal.sql'));
+// Os testes antigos rodam sem a etapa do Fiscal (0078); ela é testada no fim.
+await db.exec("update cli_config set valor = 'nao' where chave = 'etapa_fiscal'");
 const FICHA = JSON.stringify({ atividade: 'revendas', grau_risco: 'a', tipo_contribuinte: 'Todos/CONTRB', cst: '0 - Contribuinte do Imposto', isento_pis_cofins: 'Não', vencimento_limite: '2052-05-23', grupo_clientes: '177' });
 
 const ANA = '00000000-0000-4000-8000-00000000000a', BIA = '00000000-0000-4000-8000-00000000000b';
@@ -99,7 +103,8 @@ ok(!(await valido('PF', '52998224724')), 'CPF com dígito errado');
 igual((await admin('select public.cli_moeda(1234567.5) m'))[0].m, 'R$ 1.234.567,50', 'formato de moeda');
 
 // --- criação
-const base = { tipo: 'PJ', doc: '11.222.333/0001-81', razao: 'Mercado Boa Vista Ltda', cidade: 'Rio de Janeiro/RJ', limite_solicitado: 5000, condicao_solicitada: '28 dias' };
+const base = { tipo: 'PJ', doc: '11.222.333/0001-81', razao: 'Mercado Boa Vista Ltda', cidade: 'Rio de Janeiro/RJ', limite_solicitado: 5000, condicao_solicitada: '28 dias',
+  inscricao_estadual: '12.345.678', referencias: [{ empresa: 'Atacado Um', telefone: '21 2222-3333' }, { empresa: 'Distribuidora Dois', telefone: '21 3333-4444' }] };
 const criar = (uid, p) => como(uid, 'select public.cli_criar_solicitacao($1::jsonb) id', [JSON.stringify(p)]);
 igual((await criar(null, base)).ok, false, 'visitante sem login não cria');
 igual((await criar(EX, base)).ok, false, 'usuário inativo não cria');
@@ -278,7 +283,7 @@ igual(s.pendencia, 'Enviar: Balanço 2025, Certidão negativa', 'pendência list
 igual(await estadoDoc(S7, 'Balanço 2025'), undefined, 'documento novo fica como falta');
 igual((await arq(ANA, S7, 'Balanço 2025', 'balanco.pdf', `${S7}/m.pdf`)).ok, true, 'vendedor anexa o documento novo');
 igual(await estadoDoc(S7, 'Balanço 2025'), 'recebido', 'documento novo fica como enviado');
-igual((await rpc(ANA, 'comentar', S7, 'Certidão sai amanhã.')).ok, true, 'vendedor comenta');
+igual((await rpc(ANA, 'comentar', S7, 'Certidão sai amanhã.')).ok, false, 'vendedora não comenta, só responde (0078)');
 igual((await rpc(ANA, 'responder_pendencia', S7, 'Anexei o balanço.')).ok, true, 'vendedor responde');
 igual((await pedir3(CARLA, S7, 'Balanço sem assinatura.', [])).ok, true, 'pedir só com texto continua valendo');
 igual((await sol(CARLA, S7)).pendencia, 'Balanço sem assinatura.', 'pendência só com o texto');
@@ -469,7 +474,7 @@ ok(dx && dx.por_nome === 'Carla Cadastro' && dx.qtd_arquivos === 1, 'exclusão a
 igual(await criar(BIA, { ...base, doc: cnpj('776543230001') }).then((r) => r.ok), true, 'CNPJ fica livre para nova solicitação');
 
 // --- Campos e documentos obrigatórios (0068)
-igual((await admin("select valor from cli_config where chave = 'campos_obrigatorios'"))[0]?.valor, 'logradouro,endereco_numero,bairro,uf', 'padrão: o que o formulário já exigia');
+igual((await admin("select valor from cli_config where chave = 'campos_obrigatorios'"))[0]?.valor, 'logradouro,endereco_numero,bairro,uf,inscricao_estadual', 'padrão: o que o formulário já exigia, mais a inscrição estadual (0078)');
 igual((await admin('select count(*)::int n from cli_documentos_exigidos where obrigatorio'))[0].n, 0, 'nenhum documento começa obrigatório');
 igual((await como(CARLA, "update cli_config set valor = 'cep' where chave = 'campos_obrigatorios' returning chave")).linhas.length, 1, 'cadastro altera os campos obrigatórios');
 igual((await como(BIA, "update cli_config set valor = '' where chave = 'campos_obrigatorios' returning chave")).linhas?.length ?? 0, 0, 'vendedor não altera os campos obrigatórios');
@@ -534,6 +539,70 @@ if (SB) {
   igual((await aprovarAg(1000, 'BLT', '029', 242, SB, await analise(SB))).r, false, 'solicitação que uma pessoa já pegou fica com ela');
 }
 igual((await db.query('select public._cli_agente_registrar($1, $2) r', [SA, 'Análise concluída'])).rows[0].r, true, 'agente registra no histórico');
+
+// --- Fluxo do Fiscal, ficha nova e edição (0077/0078)
+await admin("update cli_config set valor = 'sim' where chave = 'etapa_fiscal'");
+const FISC = '00000000-0000-4000-8000-0000000000f1';
+await db.exec(`insert into auth.users values ('${FISC}', 'fiscal@jae.com'); insert into perfis (id, nome, papel_fiscal, ativo) values ('${FISC}', 'Fiscal Fê', 'operador', true)`);
+await db.exec('delete from ag_notificacoes');
+const fic = { ...base, doc: cnpj('881122330001'), inscricao_estadual: '' };
+ok(/inscrição estadual/.test((await criar(BIA, fic)).erro), 'empresa sem inscrição estadual barra');
+ok(/duas referências/.test((await criar(BIA, { ...fic, inscricao_estadual: 'ISENTO', referencias: [{ empresa: 'Só uma', telefone: '2122223333' }] })).erro), 'empresa com uma referência só barra');
+ok(/empresa e o telefone/.test((await criar(BIA, { ...fic, inscricao_estadual: 'ISENTO', referencias: [{ empresa: 'A', telefone: '' }, { empresa: 'B', telefone: '2122223333' }] })).erro), 'referência sem telefone barra');
+ok(/Tipo de telefone/.test((await criar(BIA, { ...fic, inscricao_estadual: 'ISENTO', telefones: [{ numero: '21 99999-0000', tipo: 'Fax' }] })).erro), 'etiqueta de telefone fora do SIG barra');
+ok(/entrega/.test((await criar(BIA, { ...fic, inscricao_estadual: 'ISENTO', entrega: { cep: '20961100', logradouro: 'Rua A' } })).erro), 'endereço de entrega incompleto barra');
+const tels = [{ numero: '21 2555-1000', tipo: 'Comercial' }, { numero: '21 99325-8419', tipo: 'WhatsApp' }, { numero: '21 3333-0000', tipo: 'Assistente' }];
+const ent = { cep: '20961-100', logradouro: 'Rua do Engenho Novo', numero: '480', complemento: 'fundos', bairro: 'Sampaio', cidade: 'Rio de Janeiro', uf: 'rj' };
+const rF = await criar(BIA, { ...fic, inscricao_estadual: '87.225.57-7', telefones: tels, entrega: ent, modo_solicitado: 'blt', prazo_solicitado: '024', motivo: 'atualizacao', codigo_sig_anterior: '24607', vendedor_sig_anterior: '242 - REGIANEK', dados_receita: true });
+igual(rF.ok, true, 'cria com telefones, entrega, forma e prazo');
+const SF = rF.linhas?.[0]?.id;
+let sf = await sol(BIA, SF);
+igual(sf.etapa, 'fiscal', 'solicitação nasce no Fiscal');
+ok(sf.telefone === '21 2555-1000' && sf.whatsapp === '21 99325-8419' && sf.telefones.length === 3, 'telefones gravados e colunas antigas preenchidas');
+ok(sf.entrega?.cep === '20961100' && sf.entrega.uf === 'RJ' && sf.entrega.logradouro === 'RUA DO ENGENHO NOVO', 'endereço de entrega limpo');
+ok(sf.referencias.length === 2 && sf.referencias[0].empresa === 'ATACADO UM', 'referências gravadas');
+ok(sf.modo_solicitado === 'BLT' && sf.prazo_solicitado === '024', 'forma e prazo da vendedora');
+ok(sf.motivo === 'atualizacao' && sf.codigo_sig_anterior === '24607' && sf.dados_receita === true, 'motivo e código do SIG anterior');
+igual((await sino(CARLA)).length, 0, 'cadastro ainda não é avisado (está no Fiscal)');
+const sinoF = async (uid) => (await como(uid, "select tipo, titulo, link from ag_notificacoes where sistema = 'fiscal' order by id")).linhas;
+ok((await sinoF(FISC)).some((n) => n.link === '/fiscal/clientes/' + SF), 'Fiscal recebe no sino');
+igual((await como(FISC, 'select count(*)::int n from cli_solicitacoes')).linhas?.[0].n ?? 0, 0, 'Fiscal não lê a tabela direto');
+ok(((await como(FISC, 'select * from cli_fiscal_solicitacoes() x')).linhas ?? []).some((l) => l.x.id === SF && l.x.vendedor_nome === 'Bia Vendedora'), 'Fiscal lista as solicitações dele');
+igual(((await como(CARLA, 'select * from cli_fiscal_solicitacoes()')).linhas ?? []).length, 0, 'cadastro não usa a lista do Fiscal');
+igual((await rpc(CARLA, 'iniciar_analise', SF)).ok, false, 'cadastro não inicia antes do Fiscal');
+igual((await como(CARLA, 'select public.cli_fiscal_liberar($1, $2, $3)', [SF, 'Jurídica', 'Todos/CONTRB'])).ok, false, 'cadastro não libera pelo Fiscal');
+ok(/Pessoa/.test((await como(FISC, 'select public.cli_fiscal_liberar($1, $2, $3)', [SF, 'Empresa', 'Todos/CONTRB'])).erro), 'pessoa fora da lista barra');
+ok(/contribuinte/.test((await como(FISC, 'select public.cli_fiscal_liberar($1, $2, $3)', [SF, 'Jurídica', 'x'])).erro), 'contribuinte fora da lista barra');
+igual((await como(FISC, 'select public.cli_fiscal_liberar($1, $2, $3)', [SF, 'Jurídica não contribuinte', 'Não Contrib PJ S/A'])).ok, true, 'Fiscal libera');
+sf = await sol(CARLA, SF);
+ok(sf.etapa === 'recebida' && sf.fiscal_pessoa === 'Jurídica não contribuinte' && sf.fiscal_contribuinte === 'Não Contrib PJ S/A' && sf.fiscal_por === FISC, 'liberada vai para o cadastro com as respostas');
+ok((await sino(CARLA)).some((n) => n.tipo === 'nova' && n.link === '/clientes/' + SF), 'cadastro recebe a solicitação nova ao liberar');
+ok((await sino(BIA)).some((n) => /Liberada pelo Fiscal/.test(n.titulo)), 'vendedora vê que o Fiscal liberou');
+ok((await admin("select perfil from cli_historico where solicitacao_id = $1 and evento = 'Liberada pelo Fiscal'", [SF]))[0]?.perfil === 'fiscal', 'histórico em nome do Fiscal');
+ok(/já foi liberada/.test((await como(FISC, 'select public.cli_fiscal_liberar($1, $2, $3)', [SF, 'Jurídica', 'Todos/CONTRB'])).erro), 'não libera duas vezes');
+// Edição da ficha pelo cadastro
+const editar = (uid, p) => como(uid, 'select public.cli_editar_dados($1, $2::jsonb)', [SF, JSON.stringify(p)]);
+igual((await editar(BIA, { razao: 'Outra Razão' })).ok, false, 'vendedora não edita');
+igual((await editar(DIR, { razao: 'Outra Razão' })).ok, false, 'consulta não edita');
+igual((await editar(CARLA, { razao: 'Mercado Novo Ltda', entrega: null, telefones: [{ numero: '21 2555-1000', tipo: 'Residencial' }] })).ok, true, 'cadastro edita');
+sf = await sol(CARLA, SF);
+ok(sf.razao === 'Mercado Novo Ltda' && sf.entrega === null && sf.telefones.length === 1 && sf.whatsapp === '' && sf.inscricao_estadual === '87.225.57-7', 'edição muda só o que veio');
+ok(/razao/.test((await admin("select detalhe from cli_historico where solicitacao_id = $1 and evento = 'Ficha editada pelo cadastro'", [SF]))[0]?.detalhe), 'histórico lista os campos editados');
+ok(/CEP/.test((await editar(CARLA, { cep: '1' })).erro), 'edição valida como a criação');
+// Retornada e código do SIG no sino
+await rpc(CARLA, 'iniciar_analise', SF);
+await como(CARLA, 'select public.cli_pedir_documentos($1, $2)', [SF, 'Referências sem retorno.']);
+ok((await sino(BIA)).some((n) => n.tipo === 'pendencia' && n.titulo.startsWith('Retornada:')), 'devolvida chega como Retornada');
+await rpc(BIA, 'responder_pendencia', SF, 'Troquei as referências.');
+await rpc(CARLA, 'aprovar', SF, 2000, '28 dias', '', 'BLT', '024', 242, FICHA);
+await rpc(CARLA, 'marcar_cadastrado', SF, '39999');
+ok((await sino(BIA)).some((n) => n.tipo === 'liberado' && /código SIG 39999/.test(n.titulo)), 'aviso de liberado traz o código no título');
+// Pessoa física sem inscrição vira ISENTO; sem referências vale
+const rPF = await criar(BIA, { tipo: 'PF', doc: '111.444.777-35', razao: 'Maria Souza', cidade: 'Niterói', limite_solicitado: 0 });
+igual(rPF.ok, true, 'pessoa física sem inscrição e sem referência abre');
+igual((await sol(BIA, rPF.linhas?.[0]?.id))?.inscricao_estadual, 'ISENTO', 'pessoa física sem inscrição vira ISENTO');
+igual((await arq(BIA, rPF.linhas?.[0]?.id, 'RG e CPF', 'rg.pdf', `${rPF.linhas?.[0]?.id}/rg.pdf`)).ok, true, 'vendedora anexa enquanto está no Fiscal (1 hora)');
+igual((await admin("select count(*)::int n from cli_documentos_exigidos where ativo and nome in ('Inscrição estadual (Sintegra)', 'Referências comerciais')"))[0].n, 0, 'saem os anexos de inscrição e referências');
 
 console.log(`Testes: ${total - falhas.length} de ${total} passaram.` + (falhas.length ? '\nFALHAS:\n- ' + falhas.join('\n- ') : ''));
 process.exit(falhas.length ? 1 : 0);
