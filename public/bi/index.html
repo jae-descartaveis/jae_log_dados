@@ -2,10 +2,9 @@
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BI de Vendas · JAE</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#1b2430;--mut:#667085;--line:#e4e7ec;--a:#2a6fdb;--b:#e8892b;--g:#1f9d6b;--r:#d64545;--hi:#eef3fd}
-@media(prefers-color-scheme:dark){:root{--bg:#0f141b;--card:#171e28;--ink:#e6eaf0;--mut:#98a2b3;--line:#2a3441;--a:#6ea3ff;--b:#f0a45a;--g:#4cc596;--r:#f07a7a;--hi:#1d2a40}}
+:root{--bg:#f7f6f2;--card:#fff;--ink:#1e2422;--mut:#5c5b57;--line:#e2e0d9;--a:#0b7366;--b:#acd72f;--g:#3f7a12;--r:#b42318;--hi:#e5f5f2}
 *{box-sizing:border-box}body{margin:0;font:14px/1.4 -apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 18px}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);border-top:3px solid #18bdaa;padding:10px 18px}
 h1{font-size:17px;margin:0 0 8px}h1 small{color:var(--mut);font-weight:400;font-size:12px;margin-left:8px}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}.tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 14px;border-radius:7px;cursor:pointer;font-size:13px}
 .tabs button.on{background:var(--a);color:#fff;border-color:var(--a)}
@@ -22,7 +21,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:5px 8px;b
 th{cursor:pointer;color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--card);user-select:none}th.s::after{content:" ▾"}th.s.asc::after{content:" ▴"}
 tr:hover td{background:var(--hi)}.tw{max-height:560px;overflow:auto}
 .note{color:var(--mut);font-size:11px;margin:6px 0}.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;padding:3px 9px;font-size:11px;cursor:pointer}
-.abc{display:inline-block;width:18px;text-align:center;border-radius:4px;font-weight:700;font-size:11px}.A{background:#cfeee0;color:#116a47}.B{background:#fdeccc;color:#8a5a00}.C{background:#fbd9d9;color:#8a2323}
+.abc{display:inline-block;width:18px;text-align:center;border-radius:4px;font-weight:700;font-size:11px}.A{background:#eef5e3;color:#3f7a12}.B{background:#fbf1dc;color:#9a6200}.C{background:#fbe6e4;color:#b42318}
 svg text{fill:var(--mut);font-size:10px}.leg{display:flex;gap:12px;font-size:11px;color:var(--mut);margin-top:4px;flex-wrap:wrap}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
 .nodl [data-xl],.nodl #xlall{display:none}
 </style>
@@ -99,7 +98,7 @@ function bars(cats,series,o={}){const W=700,Ht=o.h||220,pl=48,pb=22,pt=8,n=cats.
   if(n<=16||i%Math.ceil(n/16)==0)s+=`<text x="${pl+i*bw+bw/2}" y="${Ht-6}" text-anchor="middle">${c}</text>`});
  return s+'</svg>'+(series.length>1?'<div class="leg">'+series.map(x=>`<span><i style="background:${x.c}"></i>${x.n}</span>`).join('')+'</div>':'')}
 function hbars(items,fm){const mx=Math.max(1,...items.map(i=>i.v));return items.map(i=>`<div style="display:grid;grid-template-columns:150px 1fr 90px;gap:8px;align-items:center;margin:3px 0;font-size:12px"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(i.n)}">${esc(i.n)}</div><div style="background:var(--hi);border-radius:3px"><div style="height:12px;width:${100*i.v/mx}%;background:var(--a);border-radius:3px"></div></div><div style="text-align:right">${fm(i.v)}</div></div>`).join('')}
-function lines(){const Wd=700,Ht=230,pl=48,pb=22,pt=8,cols={2023:'#8a94a6',2024:'#e8892b',2025:'#1f9d6b',2026:'#2a6fdb'};const ys=Object.keys(H);const mx=Math.max(...ys.flatMap(y=>H[y].map(m=>m[0])))*1.05;
+function lines(){const Wd=700,Ht=230,pl=48,pb=22,pt=8,cols={2023:'#8c8b88',2024:'#acd72f',2025:'#18bdaa',2026:'#0b7366'};const ys=Object.keys(H);const mx=Math.max(...ys.flatMap(y=>H[y].map(m=>m[0])))*1.05;
  let s=`<svg viewBox="0 0 ${Wd} ${Ht}" width="100%">`;for(let k=0;k<=4;k++){const y=pt+(Ht-pt-pb)*(1-k/4);s+=`<line x1="${pl}" x2="${Wd}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${pl-4}" y="${y+3}" text-anchor="end">${nf0.format(mx*k/4/1e6)} mi</text>`}
  for(let i=0;i<12;i++)s+=`<text x="${pl+(Wd-pl)*(i+.5)/12}" y="${Ht-6}" text-anchor="middle">${MN[i]}</text>`;
  for(const y of ys){const pts=H[y].map((m,i)=>[pl+(Wd-pl)*(i+.5)/12,pt+(Ht-pt-pb)*(1-m[0]/mx),m[0],i]);s+=`<polyline fill="none" stroke="${cols[y]}" stroke-width="2" points="${pts.map(p=>p[0]+','+p[1]).join(' ')}"/>`;pts.forEach(p=>s+=`<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="${cols[y]}"><title>${MN[p[3]]}/${y}: ${R$(p[2])}</title></circle>`)}
@@ -116,10 +115,10 @@ function vGeral(){const ms=S.meses,ok=vok();const A=agg(ms,0,ok);let prev=null;
  if(prev&&[...ms][0]==lastM)h+=`<div class="note">Mês parcial: comparado com o mesmo número de dias (1 a ${lastDay}) do mês anterior.</div>`;
   const byL=l=>M.map((_,m)=>{let v=0;for(const x of D.t1)if(dm[x[0]]==m&&ok[x[1]]&&x[2]==l)v+=x[3];return v});
  const pp=byL(1),pd=byL(0);
- h+='<div class="g2"><div class="card"><h2>Venda por mês <small>Papel × Padrão (filtros de gerência/supervisor/vendedor aplicados)</small></h2>'+bars(M.map((_,i)=>ml(i)),[{n:'Padrão',c:'#2a6fdb',v:pd},{n:'Papel',c:'#e8892b',v:pp}])+'</div>';
+ h+='<div class="g2"><div class="card"><h2>Venda por mês <small>Papel × Padrão (filtros de gerência/supervisor/vendedor aplicados)</small></h2>'+bars(M.map((_,i)=>ml(i)),[{n:'Padrão',c:'#0b7366',v:pd},{n:'Papel',c:'#acd72f',v:pp}])+'</div>';
  const ds=[],dl2=[],dpad=[],dpap=[];D.meta.dias.forEach((d,i)=>{if(ms.has(dm[i])){ds.push(d.slice(8)+'/'+d.slice(5,7));dpad.push(0);dpap.push(0)}});const ix={};let j=0;D.meta.dias.forEach((d,i)=>{if(ms.has(dm[i]))ix[i]=j++});
  for(const x of D.t1)if(ix[x[0]]!==undefined&&ok[x[1]])(x[2]?dpap:dpad)[ix[x[0]]]+=x[3];
- h+='<div class="card"><h2>Venda por dia <small>dias úteis com nota</small></h2>'+bars(ds,[{n:'Padrão',c:'#2a6fdb',v:dpad},{n:'Papel',c:'#e8892b',v:dpap}],{fm:v=>nf0.format(v/1000)+' mil'})+'</div></div>';
+ h+='<div class="card"><h2>Venda por dia <small>dias úteis com nota</small></h2>'+bars(ds,[{n:'Padrão',c:'#0b7366',v:dpad},{n:'Papel',c:'#acd72f',v:dpap}],{fm:v=>nf0.format(v/1000)+' mil'})+'</div></div>';
  const rows=[...M.keys()].map(m=>{const a=agg(new Set([m]),0,ok),pv=m?agg(new Set([m-1]),0,ok):null;const p=posG(new Set([m]),ok,()=>0,lok);const po=[...p.values()][0]?.n||0;return{mes:ml(m)+(m==lastM?' (parcial até '+lastDay+')':''),venda:a.venda,var:pv&&m<lastM?100*(a.venda/pv.venda-1):NaN,custo:a.custo,mk:mk(a),mg:mg(a),notas:a.notas,tk:dv(a.venda,a.notas),pos:po,dev:a.dev,prazo:dv(a.pxv,a.venda)}});
  const C=[{k:'mes',t:'Mês'},{k:'venda',t:'Venda',f:R$},{k:'var',t:'Var. vs mês ant.',f:v=>isFinite(v)?`<span class="${v>=0?'up':'dn'}">${(v>=0?'▲ ':'▼ ')+nf1.format(Math.abs(v))}%</span>`:'–'},{k:'custo',t:'Custo',f:R$},{k:'mk',t:'% Markup',f:P1},{k:'mg',t:'% Margem',f:P1},{k:'notas',t:'Notas',f:N0},{k:'tk',t:'Ticket',f:R$},{k:'pos',t:'Positivados',f:N0},{k:'dev',t:'Devolução',f:R$},{k:'prazo',t:'Prazo médio',f:D1}];
  S.sort.meses={k:'mes',asc:true};h+='<div class="card"><h2>Evolução mensal <small>substitui as telas 06 e 07.1 para o período recente</small> <button class="btn" data-xl="meses">Baixar Excel</button> <button class="btn" data-csv="meses">Copiar tabela</button></h2>'+table('meses',C,rows,{lim:12})+'</div>';
@@ -138,7 +137,7 @@ function vPosit(){const ms=S.meses,ok=vok();const T=posG(ms,ok,()=>0),t=[...T.va
  h+='<div class="kp">'+[['Carteira ativa',N0(ca),'clientes com compra em 12 meses'],['Positivados',N0(t.n),'cobertura '+P1(Math.min(100,pc(t.n,ca)))],['Papel',N0(t.np),P1(pc(t.np,t.n))+' dos positivados'],['Padrão',N0(t.nd),P1(pc(t.nd,t.n))+' dos positivados'],['Clientes novos',N0(t.nn),''],['Clientes reativados',N0(t.nr),'sem compra ≥ '+S.gap+' dias']].map(k=>kpi(...k)).join('')+'</div>';
  const rows=[...ms].sort((a,b)=>a-b).map(m=>{const g=[...posG(new Set([m]),ok,()=>0).values()][0]||{n:0,np:0,nd:0,nn:0,nr:0};return{mes:ml(m)+(m==lastM?' (parcial)':''),n:g.n,np:g.np,nd:g.nd,nn:g.nn,nr:g.nr,cob:Math.min(100,pc(g.n,ca))}});
  const C=[{k:'mes',t:'Mês'},{k:'n',t:'Positivados',f:N0},{k:'np',t:'Papel',f:N0},{k:'nd',t:'Padrão',f:N0},{k:'nn',t:'Novos',f:N0},{k:'nr',t:'Reativados',f:N0},{k:'cob',t:'% Cobertura',f:P1}];S.sort.pm={k:'mes',asc:true};
- h+='<div class="g2"><div class="card"><h2>Positivação por mês</h2>'+table('pm',C,rows)+'</div><div class="card"><h2>Papel × Padrão × Novos × Reativados</h2>'+bars(rows.map(r=>r.mes.slice(0,6)),[{n:'Padrão',c:'#2a6fdb',v:rows.map(r=>r.nd)},{n:'Papel',c:'#e8892b',v:rows.map(r=>r.np)}],{fm:v=>N0(v)}).replace(/R\$ /g,'')+'<div class="note">Barras empilhadas contam o cliente em cada linha em que comprou (um cliente de Papel e Padrão aparece nas duas).</div></div></div>';
+ h+='<div class="g2"><div class="card"><h2>Positivação por mês</h2>'+table('pm',C,rows)+'</div><div class="card"><h2>Papel × Padrão × Novos × Reativados</h2>'+bars(rows.map(r=>r.mes.slice(0,6)),[{n:'Padrão',c:'#0b7366',v:rows.map(r=>r.nd)},{n:'Papel',c:'#acd72f',v:rows.map(r=>r.np)}],{fm:v=>N0(v)}).replace(/R\$ /g,'')+'<div class="note">Barras empilhadas contam o cliente em cada linha em que comprou (um cliente de Papel e Padrão aparece nas duas).</div></div></div>';
  const mk=(id,kf,lab)=>{const G=posG(ms,ok,kf);const rr=[...G.entries()].map(([k,g])=>({n:lab(k),carteira:id=='pv'?D.vend[k][4]:NaN,n1:g.n,np:g.np,nd:g.nd,nn:g.nn,nr:g.nr,venda:g.v[0],cob:id=='pv'?Math.min(100,pc(g.n,D.vend[k][4])):NaN}));return rr};
  const cV=[{k:'n',t:'Vendedor'},{k:'carteira',t:'Carteira',f:N0},{k:'n1',t:'Positivados',f:N0},{k:'cob',t:'% Cobertura',f:P1},{k:'np',t:'Papel',f:N0},{k:'nd',t:'Padrão',f:N0},{k:'nn',t:'Novos',f:N0},{k:'nr',t:'Reativados',f:N0},{k:'venda',t:'Venda',f:R$}];
  h+='<div class="card"><h2>Positivação por vendedor <button class="btn" data-xl="pv">Baixar Excel</button> <button class="btn" data-csv="pv">Copiar tabela</button></h2>'+table('pv',cV,mk('pv',x=>x[1],k=>D.vend[k][1]),{sk:'n1',busca:1,lim:60})+'</div>';
