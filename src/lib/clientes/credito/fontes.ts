@@ -373,13 +373,13 @@ const diaSig = (d: unknown) => {
   const m = txt(d).match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
   return m ? Date.UTC(+m[3], +m[2] - 1, +m[1], 12) : null;
 };
-const fmtSig = (ms: number) => {
+export const fmtSig = (ms: number) => {
   const d = new Date(ms);
   return `${String(d.getUTCDate()).padStart(2, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${d.getUTCFullYear()}`;
 };
-const DIA = 86_400_000;
+export const DIA = 86_400_000;
 /** Pago até 3 dias depois do vencimento conta como em dia (compensação de boleto, fim de semana). */
-const TOLERANCIA_DIAS = 3;
+export const TOLERANCIA_DIAS = 3;
 
 /** Títulos de um cliente no SIG (abertos e pagos) com vencimento nos últimos 24 meses e nos próximos 24. */
 export function consultarSig(p: Pedido): Promise<ResultadoFonte> {

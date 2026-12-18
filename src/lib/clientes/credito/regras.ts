@@ -171,6 +171,7 @@ export function perfilHistorico(a: AlvoHistorico, base: ClienteHistorico[], mini
   const limites = grupo.map((c) => c.limite);
   const prazos = new Map<string, number>();
   for (const c of grupo) if (!aVista(c)) prazos.set(`${c.modoCobranca} ${c.prazo}`, (prazos.get(`${c.modoCobranca} ${c.prazo}`) ?? 0) + 1);
+  const comHist = grupo.filter((c) => c.maiorAtrasoDias !== null && c.maiorAtrasoDias !== undefined);
   const prazoComum = [...prazos.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? '';
   return {
     segmento,
@@ -180,6 +181,8 @@ export function perfilHistorico(a: AlvoHistorico, base: ClienteHistorico[], mini
     p75: quartil(limites, 0.75),
     pctPrazo: Math.round((grupo.filter((c) => !aVista(c)).length / grupo.length) * 100),
     prazoComum,
+    comHistorico: comHist.length,
+    pctAtraso: comHist.length >= 5 ? Math.round((comHist.filter((c) => (c.maiorAtrasoDias as number) > 15).length / comHist.length) * 100) : null,
     rede: raiz.length === 8 ? outros.filter((c) => c.cnpj.replace(/\D/g, '').startsWith(raiz)).slice(0, 10) : [],
     exemplos: outros
       .map((c) => ({ c, s: parecido(a, c) }))
@@ -197,6 +200,7 @@ export function fatoresHistorico(p: PerfilHistorico | null, limiteSolicitado: nu
     'historico.limite_alto_usual': p.p75,
     'historico.pct_a_prazo': p.pctPrazo,
     'historico.acima_do_usual': p.n >= 5 && p.p75 > 0 ? (limiteSolicitado > 2 * p.p75 ? 'sim' : 'nao') : null,
+    'historico.pct_atraso': p.pctAtraso,
     'historico.rede_limite': p.rede.length ? Math.max(...p.rede.map((c) => c.limite)) : null,
   };
 }

@@ -159,6 +159,7 @@ export const FATORES: { chave: string; nome: string; tipo: 'numero' | 'texto'; d
   { chave: 'historico.limite_alto_usual', nome: 'Memória SIG: limite alto usual (3º quartil) de clientes parecidos (R$)', tipo: 'numero' },
   { chave: 'historico.pct_a_prazo', nome: 'Memória SIG: clientes parecidos cadastrados a prazo (%)', tipo: 'numero' },
   { chave: 'historico.acima_do_usual', nome: 'Memória SIG: pedido acima de 2x o limite alto usual', tipo: 'texto', dica: 'sim / nao' },
+  { chave: 'historico.pct_atraso', nome: 'Memória SIG: clientes parecidos com atraso acima de 15 dias (%)', tipo: 'numero' },
   { chave: 'historico.rede_limite', nome: 'Memória SIG: maior limite de outra unidade da mesma raiz de CNPJ (R$)', tipo: 'numero' },
 ];
 
@@ -177,6 +178,8 @@ export interface ClienteHistorico {
   modoCobranca: string;
   prazo: string;
   cadastradoEm: string;
+  /** Como está pagando (rotina diária, 35+ dias de cadastro): maior atraso em dias; null = ainda sem histórico. */
+  maiorAtrasoDias?: number | null;
 }
 
 /** Como a JAE costuma cadastrar clientes parecidos (perfilHistorico, regras.ts). */
@@ -189,6 +192,9 @@ export interface PerfilHistorico {
   p75: number;
   pctPrazo: number;
   prazoComum: string;
+  /** Dos parecidos que já têm histórico de pagamento: quantos são e % com atraso acima de 15 dias. */
+  comHistorico: number;
+  pctAtraso: number | null;
   /** Outras unidades da mesma raiz de CNPJ já cadastradas. */
   rede: ClienteHistorico[];
   /** Os mais parecidos, para a IA citar. */

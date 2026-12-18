@@ -58,6 +58,7 @@ Padrões observados no SIG (176 clientes cadastrados de 13/11 a 16/12/2026):
 - Empresa com menos de 1 ano a prazo: limite mediano R$ 1.000. Limites de R$ 300 a 500 aparecem em empresa recém-aberta ou risco incerto.
 - Quando o primeiro pedido é conhecido, o setor costuma dar um limite que cobre esse pedido arredondado para cima (ex.: pedido R$ 2.597 → limite R$ 2.600).
 - Unidades da mesma rede (mesma raiz de CNPJ) recebem a mesma condição entre si; siga a rede quando houver.
+- Quando a memória mostrar como os parecidos estão pagando, isso pesa mais que o limite que eles receberam: atraso frequente entre parecidos pede limite menor ou prazo mais curto; parecidos pagando em dia sustentam o limite usual.
 - Confiança: 0,9 ou mais só quando todas as consultas responderam, nenhuma regra pediu análise e os casos parecidos apontam na mesma direção.
 
 O parecer é texto interno do setor de cadastro (o vendedor não vê): em português, direto, no máximo 12 linhas, citando os números que pesaram.`;
@@ -100,9 +101,9 @@ function montarMensagem(e: EntradaIa): string {
     : '(nenhuma decisão anterior registrada ainda)';
   const m = e.memoria;
   const linhaHist = (c: PerfilHistorico['exemplos'][number]) =>
-    `- SIG ${c.sigCod} ${c.razao.slice(0, 40)}: ${c.porte || '-'}, CNAE ${c.cnae} ${c.cnaeDescricao.slice(0, 40)}, ${c.idadeMeses === null ? 'idade -' : `${c.idadeMeses} meses`}, capital ${moeda(c.capitalSocial)} → ${moeda(c.limite)} ${c.modoCobranca} ${c.prazo}`;
+    `- SIG ${c.sigCod} ${c.razao.slice(0, 40)}: ${c.porte || '-'}, CNAE ${c.cnae} ${c.cnaeDescricao.slice(0, 40)}, ${c.idadeMeses === null ? 'idade -' : `${c.idadeMeses} meses`}, capital ${moeda(c.capitalSocial)} → ${moeda(c.limite)} ${c.modoCobranca} ${c.prazo}${c.maiorAtrasoDias === null || c.maiorAtrasoDias === undefined ? '' : c.maiorAtrasoDias > 15 ? `, ATRASOU ${c.maiorAtrasoDias} dias` : ', paga em dia'}`;
   const memoria = m
-    ? `Recorte: ${m.segmento} (${m.n} clientes). Limite: usual (mediana) ${moeda(m.mediana)}, faixa comum ${moeda(m.p25)} a ${moeda(m.p75)} (limite alto usual). A prazo: ${m.pctPrazo}%${m.prazoComum ? ` (mais comum ${m.prazoComum})` : ''}.
+    ? `Recorte: ${m.segmento} (${m.n} clientes). Limite: usual (mediana) ${moeda(m.mediana)}, faixa comum ${moeda(m.p25)} a ${moeda(m.p75)} (limite alto usual). A prazo: ${m.pctPrazo}%${m.prazoComum ? ` (mais comum ${m.prazoComum})` : ''}.${m.pctAtraso !== null ? ` Pagamento: dos ${m.comHistorico} parecidos com histórico, ${m.pctAtraso}% atrasaram mais de 15 dias.` : ''}
 ${m.rede.length ? `Mesma raiz de CNPJ (rede) já no SIG:\n${m.rede.map(linhaHist).join('\n')}\n` : ''}Mais parecidos:
 ${m.exemplos.map(linhaHist).join('\n')}`
     : '(sem base histórica para este cliente)';

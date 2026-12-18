@@ -147,7 +147,8 @@ async function serasaComReuso(sb: ReturnType<typeof supabaseAdmin>, pedido: Pedi
 async function historicoSig(sb: ReturnType<typeof supabaseAdmin>): Promise<ClienteHistorico[]> {
   const { data } = await sb
     .from('cli_credito_historico')
-    .select('sig_cod, cnpj, razao, porte, capital_social, abertura, cnae, cnae_descricao, mei, limite, modo_cobranca, prazo, cadastrado_em')
+    .select('sig_cod, cnpj, razao, porte, capital_social, abertura, cnae, cnae_descricao, mei, limite, modo_cobranca, prazo, cadastrado_em, maior_atraso_dias')
+    .neq('origem', 'sig_ignorado')
     .order('cadastrado_em', { ascending: false })
     .limit(3000);
   const idade = (abertura: string | null, cadastro: string) =>
@@ -167,6 +168,7 @@ async function historicoSig(sb: ReturnType<typeof supabaseAdmin>): Promise<Clien
     modoCobranca: txt(c.modo_cobranca),
     prazo: txt(c.prazo),
     cadastradoEm: txt(c.cadastrado_em),
+    maiorAtrasoDias: num(c.maior_atraso_dias),
   }));
   const naTabela = new Set(daTabela.map((c) => c.sigCod));
   const daCarga: ClienteHistorico[] = CARGA_SIG.filter((c) => !naTabela.has(c.sigCod)).map(({ abertura, ...c }) => ({ ...c, idadeMeses: idade(abertura, c.cadastradoEm) }));

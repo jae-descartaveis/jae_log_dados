@@ -97,7 +97,32 @@ export function resumir(linhas: LinhaComparativo[], desde: string): Comparativo 
   };
 }
 
-export async function carregarPainelAgente(): Promise<{ cfg: ConfigAdmin; regras: Regra[]; usuarios: UsuarioCadastro[]; comparativo: Comparativo }> {
+export interface Memoria {
+  clientes: number;
+  comPagamento: number;
+  atrasaram: number;
+  ultimoCodigo: number;
+  ultimaImportacao: string;
+}
+
+async function lerMemoria(sb: ReturnType<typeof supabaseAdmin>): Promise<Memoria> {
+  const base = () => sb.from('cli_credito_historico').select('sig_cod', { count: 'exact', head: true }).neq('origem', 'sig_ignorado');
+  const [t, p, a, u] = await Promise.all([
+    base(),
+    base().not('comportamento_em', 'is', null),
+    base().gt('maior_atraso_dias', 15),
+    sb.from('cli_credito_historico').select('sig_cod, importado_em').order('sig_cod', { ascending: false }).limit(1),
+  ]);
+  return {
+    clientes: t.count ?? 0,
+    comPagamento: p.count ?? 0,
+    atrasaram: a.count ?? 0,
+    ultimoCodigo: Number(u.data?.[0]?.sig_cod) || 0,
+    ultimaImportacao: txt(u.data?.[0]?.importado_em),
+  };
+}
+
+export async function carregarPainelAgente(): Promise<{ cfg: ConfigAdmin; regras: Regra[]; usuarios: UsuarioCadastro[]; comparativo: Comparativo; memoria: Memoria }> {
   const sb = supabaseAdmin();
   const [r, c, u] = await Promise.all([
     sb.from('cli_credito_regras').select('*').order('ordem').order('id'),
@@ -134,7 +159,8 @@ export async function carregarPainelAgente(): Promise<{ cfg: ConfigAdmin; regras
   const usuarios = (u.data ?? []).map((x) => ({ id: txt(x.id), nome: txt(x.nome) }));
   // Comparativo: desde o início do piloto; sem piloto, os últimos 30 dias.
   const desde = cfg.pilotoInicio || new Date(Date.now() - 30 * 86_400_000).toISOString();
-  return { cfg, regras, usuarios, comparativo: await montarComparativo(sb, desde) };
+  const [comparativo, memoria] = await Promise.all([montarComparativo(sb, desde), lerMemoria(sb)]);
+  return { cfg, regras, usuarios, comparativo, memoria };
 }
 
 async function montarComparativo(sb: ReturnType<typeof supabaseAdmin>, desde: string): Promise<Comparativo> {

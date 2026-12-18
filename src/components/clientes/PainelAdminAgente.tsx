@@ -5,7 +5,7 @@ import { useState, useTransition } from 'react';
 import type { DadosRegra, Resposta } from '@/app/(clientes)/clientes/acoes';
 import { mudarModo, salvarFuncionamento, salvarRegra } from '@/app/(clientes)/clientes/agente/acoes';
 import { chamarAcao } from '@/lib/comum/acaoServidor';
-import type { Comparacao, Comparativo, ConfigAdmin, UsuarioCadastro } from '@/lib/clientes/credito/painel';
+import type { Comparacao, Comparativo, ConfigAdmin, Memoria, UsuarioCadastro } from '@/lib/clientes/credito/painel';
 import { FATORES, NOME_EFEITO, NOME_FATOR, NOME_FONTE, NOME_OPERADOR, NOME_RECOMENDACAO, type Efeito, type Operador, type Regra } from '@/lib/clientes/credito/tipos';
 import { MODOS_COBRANCA, PRAZOS_PAGAMENTO, rotuloOpcao } from '@/lib/clientes/opcoesSig';
 import { moeda } from '@/lib/clientes/tipos';
@@ -30,6 +30,7 @@ export function PainelAdminAgente({
   cfg,
   usuarios,
   comparativo,
+  memoria,
   fontesConfiguradas,
   serasaAmbiente,
 }: {
@@ -37,6 +38,7 @@ export function PainelAdminAgente({
   cfg: ConfigAdmin;
   usuarios: UsuarioCadastro[];
   comparativo: Comparativo;
+  memoria: Memoria;
   fontesConfiguradas: Record<string, boolean>;
   serasaAmbiente: string;
 }) {
@@ -66,6 +68,16 @@ export function PainelAdminAgente({
       {msg && <div className={msg.ok ? s.ok : s.erro}>{msg.texto}</div>}
       <Modo cfg={cfg} comparativo={comparativo} ocupado={ocupado} executar={executar} />
       <Comparacoes c={comparativo} />
+      <section className={s.bloco}>
+        <h2 className={s.blocoTitulo}>Memória do agente</h2>
+        <p style={{ margin: 0 }}>
+          {memoria.clientes} clientes do SIG como referência (até o código {memoria.ultimoCodigo}, última importação em {data(memoria.ultimaImportacao)}).{' '}
+          {memoria.comPagamento
+            ? `${memoria.comPagamento} já têm histórico de pagamento; ${memoria.atrasaram} atrasaram mais de 15 dias.`
+            : 'O histórico de pagamento começa a entrar 35 dias depois de cada cadastro.'}
+        </p>
+        <p className={s.sub} style={{ margin: '6px 0 0' }}>Atualizada todo dia de madrugada: clientes novos do SIG e como os antigos estão pagando.</p>
+      </section>
       <Config cfg={cfg} usuarios={usuarios} fontesConfiguradas={fontesConfiguradas} serasaAmbiente={serasaAmbiente} ocupado={ocupado} executar={executar} />
       <Regras regras={regras} ocupado={ocupado} executar={executar} />
     </>

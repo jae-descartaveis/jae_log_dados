@@ -59,7 +59,7 @@ function lerRpc(texto: string): { result?: { isError?: boolean; content?: { type
 }
 
 /** Abre uma sessão no SIG2000. Uma sessão serve para várias consultas seguidas (ex.: todos os itens de uma nota). */
-export async function sessaoSig(): Promise<SessaoSig> {
+export async function sessaoSig(opcoes: { todasEmpresas?: boolean } = {}): Promise<SessaoSig> {
   const url = process.env.SIG2000_MCP_URL;
   if (!url) throw new Error('SIG2000 não configurado (SIG2000_MCP_URL).');
   const ini = await postar(url, {
@@ -90,7 +90,7 @@ export async function sessaoSig(): Promise<SessaoSig> {
       return { linhas: [], brutas: 0 };
     }
     if (!Array.isArray(linhas)) return { linhas: [], brutas: 0 };
-    return { linhas: (linhas as LinhaSig[]).filter((l) => l.EMP_COD === undefined || Number(l.EMP_COD) === EMPRESA_SIG), brutas: linhas.length };
+    return { linhas: (linhas as LinhaSig[]).filter((l) => opcoes.todasEmpresas || l.EMP_COD === undefined || Number(l.EMP_COD) === EMPRESA_SIG), brutas: linhas.length };
   };
   return { pagina, consultar: async (ferramenta, args) => (await pagina(ferramenta, args)).linhas };
 }
