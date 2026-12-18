@@ -1,4 +1,4 @@
-import { Add, Apps, Archive, ChartLine, Box, Compare, DataTable, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Layers, Logout, Printer, Return, Search, Settings, Upload, UserAdmin, UserAvatar, WarningAlt } from '@carbon/icons-react';
+import { Add, Apps, Archive, Email, ChartLine, Box, Compare, DataTable, Dashboard, DeliveryTruck, DocumentSigned, EventSchedule, Layers, Logout, Printer, Return, Search, Settings, Upload, UserAdmin, UserAvatar, WarningAlt } from '@carbon/icons-react';
 import Link from 'next/link';
 import { sair } from '@/app/(auth)/acoes';
 import { fmtData } from '@/lib/monitoramento/dados/agregacoes';
@@ -12,7 +12,7 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 const PERFIL_CLIENTES: Record<Papel, string> = { admin: 'Cadastro', operador: 'Vendedor', leitor: 'Consulta' };
 
-type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'estPedidos' | 'fsDevolucoes' | 'fsMovimentacao' | 'fsClientes' | 'cliSolicitacoes' | 'cliNova' | 'cliPainel' | 'cliParametros' | 'cliAgente' | 'cliArquivo' | 'vdPainel' | 'vdParcial' | 'vdParametros' | 'biPainel';
+type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'estPedidos' | 'fsDevolucoes' | 'fsMovimentacao' | 'fsClientes' | 'cliSolicitacoes' | 'cliNova' | 'cliPainel' | 'cliParametros' | 'cliAgente' | 'cliBoletos' | 'cliArquivo' | 'vdPainel' | 'vdParcial' | 'vdParametros' | 'biPainel';
 type Area = Sistema | 'portal';
 
 const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes', vendas: 'Vendas', bi: 'BI Vendas', portal: 'Sistemas de Dados JAE' };
@@ -86,6 +86,8 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       { id: 'cliNova', href: '/clientes/nova', rotulo: 'Nova solicitação', Icone: Add, visivel: papel === 'admin' || papel === 'operador' },
       { id: 'cliPainel', href: '/clientes/painel', rotulo: 'Painel', Icone: Dashboard, visivel: papel === 'admin' || papel === 'leitor' },
       // Arquivo (0062): só quem aprova (Cadastro) e administradores do portal.
+      // Boletos (0082): cadastro e consulta mandam os boletos em aberto ao e-mail do cliente; vendedor não vê.
+      { id: 'cliBoletos', href: '/clientes/boletos', rotulo: 'Boletos', Icone: Email, visivel: papel === 'admin' || papel === 'leitor' || usuario.administrador },
       { id: 'cliArquivo', href: '/clientes/arquivo', rotulo: 'Arquivo', Icone: Archive, visivel: papel === 'admin' || usuario.administrador },
       { id: 'cliParametros', href: '/clientes/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' },
       // Agente de crédito (18/12/2026): piloto, comparativo com as analistas e configuração, só administrador do portal.

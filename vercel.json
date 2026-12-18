@@ -1,6 +1,16 @@
 {
   "crons": [
-    { "path": "/api/clientes/descarte", "schedule": "0 6 * * *" },
-    { "path": "/api/clientes/agente-aprendizado", "schedule": "30 7 * * *" }
+    {
+      "path": "/api/clientes/descarte",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/clientes/agente-aprendizado",
+      "schedule": "30 7 * * *"
+    },
+    {
+      "path": "/api/clientes/boletos-carteira",
+      "schedule": "40 9 * * *"
+    }
   ]
 }
