@@ -107,3 +107,22 @@ O usuário está alinhando com o cadastro para onde vai cada dado em aberto. Mud
 - **Abas Entrega e Vendedores: só depois de salvar.** No teste, o + da grade da Entrega fez o SIG tentar gravar o cliente no banco antes de criar a linha (erro "FK_CLICLIENTESEND3_SETTI ... TIT_COD = 0", abortado). Ou seja, criar linha nessas grades grava o cadastro, o que a fase 1 não pode fazer. A linha de entrega (endereço) e o vendedor ficam para a fase 2, depois de salvar, ou para a pessoa fazer à mão; o plano avisa em "Depois de salvar".
 - **Bateria de testes de 17/12 (0078):** Pessoa e Tipo de contribuinte vêm do Fiscal; o robô não mexe no Grau de risco nem no CST do cliente (o SIG preenche sozinho); Status entra **Bloqueado**; até 6 telefones com a etiqueta (Comercial, Assistente, WhatsApp, Residêncial, como o SIG escreve), nas linhas 1 a 6 da aba Endereços (tipos das linhas 3 a 6 mapeados pela mesma distância das linhas 1 e 2: conferir no primeiro uso); tarifa 1,90 no boleto (BLT, BLO, BOLETO JAE) e no FAT.
 - **Ainda à mão (aparecem em "Pendentes"):** a linha da aba Entrega com o endereço de entrega (o + grava o cadastro, ver acima), o vendedor da aba Vendedores e bairro/cidade/roteiro quando o CEP não tem cliente vizinho na base do SIG (ex.: cliente de fora do RJ). Para o robô fazer essas três, falta mapear no SIG com ele livre: a lupa de bairro, cidade e roteiro, e as grades Entrega e Vendedores.
+
+## Fase 2: máquina virtual, de ponta a ponta (plano de 18/12/2026)
+
+Objetivo: aprovação (do agente ou do setor) vira cadastro salvo no SIG sem ninguém na frente da tela. O robô liga a VM
+se precisar, entra no Windows e no SIG, preenche, salva, confere e devolve o código.
+
+| Peça | Como |
+|---|---|
+| Fila | Tabela de tarefas do robô (solicitação, situação, tentativas, erro, código do SIG). Aprovação entra na fila; o portal mostra a situação na solicitação |
+| Ligar a VM | Se a VM estiver desligada quando entra tarefa, o portal manda ligar pela API do provedor da VM (depende de onde ela roda: Azure, AWS, Hyper-V ou servidor da JAE) |
+| Windows | Usuário só do robô, entrada automática, sem bloqueio de tela, sem suspensão, atualização de madrugada. Sessão nunca é fechada no X da Área de Trabalho Remota: um atalho manda a sessão para o console (`tscon`) para a tela continuar desenhada |
+| Serviço do robô | Tarefa agendada ao entrar no Windows: consulta a fila a cada 30 s, avisa o portal a cada minuto (sinal de vida na aba Agente) e se reinicia se travar |
+| SIG por tarefa | Abre `Clientes.exe`, faz login (usuário do robô no SIG; senha guardada no cofre do Windows da VM, nunca no portal), Inserir, preenche com as mãos atuais (`sig-tela.ps1` + `mapa-sig.json`), salva, lê o código gerado e fecha o SIG |
+| Depois de salvar | Abas Entrega e Vendedores (só existem depois de salvar), baixa automática da solicitação como Cadastrada no SIG |
+| Erros conhecidos | Cada mensagem do SIG (CNPJ já cadastrado, campo obrigatório...) vira regra: para, fecha sem salvar e devolve o erro para a solicitação |
+
+Falta para começar: acesso à VM (Claude no computador da VM, ou sessão de mapeamento com alguém), onde ela roda (para
+ligar sozinha) e um usuário do SIG só para o robô. A tela de login do SIG, o botão Salvar, a leitura do código novo e as
+grades Entrega e Vendedores precisam ser mapeados com o SIG aberto na própria VM.
