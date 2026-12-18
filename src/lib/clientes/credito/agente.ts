@@ -4,7 +4,7 @@ import { contribuintePorIE, FIXOS_SIG } from '../opcoesSig';
 import { grupoPorRaiz } from '../roboSig';
 import { consultarReceita, consultarSerasa, consultarSig, consultarSintegra, serasaAmbiente, type Pedido } from './fontes';
 import { iaConfigurada, parecerIa, parecerSemIa, type EntradaIa } from './ia';
-import { avaliarRegras, casosSemelhantes, decidir, fatoresHistorico, perfilHistorico, type CasoBase, type Config } from './regras';
+import { avaliarRegras, casosSemelhantes, decidir, fatoresHistorico, perfilHistorico, tetoSemelhantes, type CasoBase, type Config } from './regras';
 import type { ClienteHistorico } from './tipos';
 import CARGA_SIG from './historico-sig-2026-12.json';
 import { NOME_RECOMENDACAO, type Fatores, type Regra, type ResultadoFonte } from './tipos';
@@ -263,6 +263,11 @@ export async function analisarCredito(solicitacaoId: string, origem: 'automatica
     } catch (e) {
       ia = parecerSemIa(entrada, `a IA falhou: ${e instanceof Error ? e.message : String(e)}`);
     }
+
+    // Primeira liberação: o limite não passa do usual dos semelhantes (nem a IA nem o pedido puxam para cima).
+    const teto = tetoSemelhantes(memoria, fatores['sig.ja_cliente']);
+    if (teto !== null && ia.limite > teto)
+      ia = { ...ia, limite: teto, parecer: `${ia.parecer}\n\nPrimeira liberação: limite ajustado para ${moeda(teto)}, o limite alto usual de clientes semelhantes.` };
 
     const fontesOk = consultas.filter((c) => c.ok).map((c) => c.fonte as string);
     const final = decidir({ regras, ia, limiteSolicitado, cfg, fontesOk, etapa: txt(s.etapa), vendedorSig: vendSig, grupoRede: !!rede });

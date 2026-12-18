@@ -192,6 +192,16 @@ export function perfilHistorico(a: AlvoHistorico, base: ClienteHistorico[], mini
   };
 }
 
+/**
+ * Primeira liberação (cliente novo na JAE): o limite segue os semelhantes (combinado em 18/12/2026). Teto = limite alto
+ * usual (3º quartil) dos parecidos, ou o maior limite de outra unidade da mesma rede, o que for maior. Sem base (menos
+ * de 5 parecidos) ou cliente antigo: sem teto.
+ */
+export function tetoSemelhantes(p: PerfilHistorico | null, jaCliente: unknown): number | null {
+  if (!p || jaCliente !== 'nao' || p.n < 5 || p.p75 <= 0) return null;
+  return Math.max(p.p75, ...p.rede.map((c) => c.limite));
+}
+
 /** Fatores historico.* para as regras (regra 18: pedido acima de 2x o limite alto usual). */
 export function fatoresHistorico(p: PerfilHistorico | null, limiteSolicitado: number): Fatores {
   if (!p) return {};

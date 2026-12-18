@@ -2,7 +2,7 @@
 //   npx tsx scripts/clientes/testar-agente.ts
 // As regras são as iniciais da migração 0071.
 
-import { avaliarRegras, casosSemelhantes, decidir, fatoresHistorico, perfilHistorico, semelhanca, type CasoBase, type Config, type ParecerIa } from '../../src/lib/clientes/credito/regras';
+import { avaliarRegras, casosSemelhantes, decidir, fatoresHistorico, perfilHistorico, semelhanca, tetoSemelhantes, type CasoBase, type Config, type ParecerIa } from '../../src/lib/clientes/credito/regras';
 import type { ClienteHistorico, Fatores, Regra } from '../../src/lib/clientes/credito/tipos';
 
 let total = 0;
@@ -125,6 +125,9 @@ igual([pr.rede.length, fatoresHistorico(pr, 1000)['historico.rede_limite']], [1,
 igual(perfilHistorico(alvoH, [])?.n ?? null, null, 'sem base, sem perfil');
 igual(fatoresHistorico(null, 1000), {}, 'sem perfil, sem fatores');
 ok(perfilHistorico(alvoH, HIST)!.exemplos[0].cnae.startsWith('56'), 'exemplo mais parecido é do mesmo ramo');
+igual(tetoSemelhantes(ph, 'nao'), 2000, 'primeira liberação: teto no limite alto usual dos semelhantes');
+igual(tetoSemelhantes(ph, 'sim'), null, 'cliente antigo: sem teto de semelhantes');
+igual(tetoSemelhantes(pr, 'nao'), Math.max(pr.p75, 1500), 'rede com limite maior sobe o teto');
 
 console.log(`Testes do agente: ${total - falhas.length} de ${total} passaram.` + (falhas.length ? '\nFALHAS:\n- ' + falhas.join('\n- ') : ''));
 process.exit(falhas.length ? 1 : 0);

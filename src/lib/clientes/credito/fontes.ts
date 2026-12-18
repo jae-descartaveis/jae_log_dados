@@ -248,14 +248,16 @@ function limiteDe(o: unknown): number | null {
 export function lerRespostaSerasa(d: unknown): DadosSerasa {
   const pefin = somaSecao(d, ['pefin']);
   const refin = somaSecao(d, ['refin']);
+  // Dívidas vencidas (collectionRecords) entram junto com Pefin/Refin como pendência financeira.
+  const dividas = somaSecao(d, ['collectionrecords']);
   const protestos = somaSecao(d, ['notary', 'protests', 'protestos']);
   const cheques = somaSecao(d, ['check', 'checks', 'ccf']);
   const acoes = somaSecao(d, ['judgementfilings', 'lawsuits', 'acoesjudiciais']);
   const falencias = somaSecao(d, ['bankrupts', 'bankruptcy', 'falencias', 'judicialrecovery']);
   return {
     score: scoreDe(d),
-    pendenciasQtd: pefin.qtd + refin.qtd,
-    pendenciasValor: Math.round((pefin.valor + refin.valor) * 100) / 100,
+    pendenciasQtd: pefin.qtd + refin.qtd + dividas.qtd,
+    pendenciasValor: Math.round((pefin.valor + refin.valor + dividas.valor) * 100) / 100,
     protestosQtd: protestos.qtd,
     protestosValor: protestos.valor,
     chequesSemFundo: cheques.qtd,
@@ -265,13 +267,16 @@ export function lerRespostaSerasa(d: unknown): DadosSerasa {
   };
 }
 
-async function consultaSerasaReal(p: Pedido): Promise<{ dados: DadosSerasa; bruto: string } | { naoSeAplica: string }> {
+async function consultaSerasaReal(p: Pedido, teste: { relatorio?: string; recursos?: string } = {}): Promise<{ dados: DadosSerasa; bruto: string } | { naoSeAplica: string }> {
   const relatorioPf = process.env.SERASA_RELATORIO_PF?.trim();
   if (p.tipo === 'PF' && !relatorioPf) return { naoSeAplica: 'Pessoa física: consulta de CPF na Serasa ainda não contratada/configurada.' };
   const token = await tokenDaSerasa();
   const url =
     p.tipo === 'PJ'
-      ? `${serasaBase()}/credit-services/business-information-report/v1/reports?reportName=${encodeURIComponent(process.env.SERASA_RELATORIO_PJ?.trim() || 'RELATORIO_AVANCADO_PJ')}${process.env.SERASA_RECURSOS_PJ?.trim() ? `&optionalFeatures=${encodeURIComponent(process.env.SERASA_RECURSOS_PJ.trim())}` : ''}`
+      ? (() => {
+          const recursos = teste.recursos ?? process.env.SERASA_RECURSOS_PJ?.trim() ?? '';
+          return `${serasaBase()}/credit-services/business-information-report/v1/reports?reportName=${encodeURIComponent(teste.relatorio || process.env.SERASA_RELATORIO_PJ?.trim() || 'RELATORIO_AVANCADO_PJ')}${recursos ? `&optionalFeatures=${encodeURIComponent(recursos)}` : ''}`;
+        })()
       : `${serasaBase()}/credit-services/person-information-report/v1/creditreport?reportName=${encodeURIComponent(relatorioPf!)}`;
   const r = await fetch(url, {
     headers: { Authorization: `Bearer ${token}`, 'X-Document-Id': p.doc.replace(/\D/g, ''), Accept: 'application/json' },
@@ -289,12 +294,12 @@ async function consultaSerasaReal(p: Pedido): Promise<{ dados: DadosSerasa; brut
  * Homologação (só com SERASA_AMBIENTE=uat): consulta um documento e devolve status, tempo, o que o agente leu e a
  * resposta crua. Usada pela rota de teste para conferir o mapeamento sem passar pelo fluxo da solicitação.
  */
-export async function testarSerasaHomologacao(doc: string, tipo: 'PJ' | 'PF') {
+export async function testarSerasaHomologacao(doc: string, tipo: 'PJ' | 'PF', teste: { relatorio?: string; recursos?: string } = {}) {
   if (serasaAmbiente() !== 'uat') throw new Error('Teste só em homologação.');
   if (!serasaReal()) throw new Error('Credenciais da Serasa não configuradas.');
   const ini = Date.now();
   try {
-    const r = await consultaSerasaReal({ tipo, doc, razao: '', uf: '', inscricaoEstadual: '' });
+    const r = await consultaSerasaReal({ tipo, doc, razao: '', uf: '', inscricaoEstadual: '' }, teste);
     if ('naoSeAplica' in r) return { doc, ok: true, ms: Date.now() - ini, aviso: r.naoSeAplica };
     return { doc, ok: true, ms: Date.now() - ini, dados: r.dados, bruto: r.bruto.slice(0, 12_000) };
   } catch (e) {
