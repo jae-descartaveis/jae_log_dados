@@ -57,7 +57,7 @@ export function NovaSolicitacao({
   const ob = new Set(obrigatorios);
   /** "(opcional)" ao lado do rótulo quando o campo não foi marcado como obrigatório nos Parâmetros. */
   const opc = (c: CampoObrigatorio) => (ob.has(c) ? null : <span className={s.opc}>(opcional)</span>);
-  const [tipo, setTipo] = useState<'PJ' | 'PF'>('PJ');
+  const [tipo] = useState<'PJ' | 'PF'>('PJ');
   const [anexos, setAnexos] = useState<Record<string, File[]>>({});
   const [erro, setErro] = useState('');
   const [progresso, setProgresso] = useState('');
@@ -303,11 +303,11 @@ export function NovaSolicitacao({
           </label>
         )}
         <div className={s.grade2}>
+          {/* Pessoa física saiu da ficha em 18/12/2026 (a JAE só cadastra empresa; o Serasa contratado é só PJ). */}
           <label className={s.campo}>
             Tipo de cliente
-            <select value={tipo} onChange={(e) => (setTipo(e.target.value as 'PJ' | 'PF'), setConsulta(null))}>
+            <select value={tipo} disabled>
               <option value="PJ">Empresa (CNPJ)</option>
-              <option value="PF">Pessoa física (CPF)</option>
             </select>
           </label>
           <label className={s.campo}>

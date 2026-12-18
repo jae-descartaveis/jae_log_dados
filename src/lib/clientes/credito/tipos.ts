@@ -150,6 +150,8 @@ export const FATORES: { chave: string; nome: string; tipo: 'numero' | 'texto'; d
   { chave: 'sig.atraso_medio_dias', nome: 'SIG: atraso médio em 12 meses (dias)', tipo: 'numero' },
   { chave: 'sig.pago_em_dia_pct', nome: 'SIG: títulos pagos em dia em 12 meses (%)', tipo: 'numero' },
   { chave: 'sig.faturado_12m', nome: 'SIG: faturado em 12 meses (R$)', tipo: 'numero' },
+  { chave: 'sig.limite_atual', nome: 'SIG: limite de crédito atual (R$)', tipo: 'numero' },
+  { chave: 'sig.bom_pagador', nome: 'SIG: bom pagador (90%+ em dia, atraso até 15 dias, nada vencido)', tipo: 'texto', dica: 'sim / nao' },
   { chave: 'sig.judicial', nome: 'SIG: título em cobrança judicial', tipo: 'texto', dica: 'sim / nao' },
   { chave: 'documentos.obrigatorios_faltando', nome: 'Documentos obrigatórios sem arquivo', tipo: 'numero' },
   { chave: 'documentos.nao_conferidos', nome: 'Documentos ainda não conferidos', tipo: 'numero' },

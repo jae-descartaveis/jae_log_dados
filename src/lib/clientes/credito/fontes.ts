@@ -269,7 +269,8 @@ export function lerRespostaSerasa(d: unknown): DadosSerasa {
 
 async function consultaSerasaReal(p: Pedido, teste: { relatorio?: string; recursos?: string } = {}): Promise<{ dados: DadosSerasa; bruto: string } | { naoSeAplica: string }> {
   const relatorioPf = process.env.SERASA_RELATORIO_PF?.trim();
-  if (p.tipo === 'PF' && !relatorioPf) return { naoSeAplica: 'Pessoa física: consulta de CPF na Serasa ainda não contratada/configurada.' };
+  // CPF não é consultado (decisão de 18/12/2026: a JAE só cadastra empresa e o contrato Serasa é PJ).
+  if (p.tipo === 'PF' && !relatorioPf) return { naoSeAplica: 'Pessoa física: CPF não é consultado no Serasa.' };
   const token = await tokenDaSerasa();
   const url =
     p.tipo === 'PJ'
@@ -415,11 +416,25 @@ export function consultarSig(p: Pedido): Promise<ResultadoFonte> {
       }
     }
     const { fatores: f, resumo } = fatoresSig(linhas, hoje);
-    return { ok: true, erro: '', fatores: f, resumo: [`Cliente ${cli.codigo} desde ${cli.cadastro.split('-').reverse().join('/')}${cli.status ? ' (bloqueado ou inativo no SIG)' : ''}`, ...resumo] };
+    f['sig.limite_atual'] = cli.limite ?? null;
+    f['sig.bom_pagador'] = bomPagador(f);
+    return { ok: true, erro: '', fatores: f, resumo: [`Limite atual no SIG: ${moeda(cli.limite ?? 0)}${f['sig.bom_pagador'] === 'sim' ? ' · bom pagador' : ''}`, `Cliente ${cli.codigo} desde ${cli.cadastro.split('-').reverse().join('/')}${cli.status ? ' (bloqueado ou inativo no SIG)' : ''}`, ...resumo] };
   });
 }
 
 /** Fatores do histórico de pagamento a partir dos títulos do SIG (financeiro_documentos_a_receber). Pura: testável. */
+/**
+ * Bom pagador (18/12/2026): cliente antigo com histórico que sustenta subir o crédito numa nova solicitação.
+ * Pelo menos 3 títulos vencidos em 12 meses, 90% ou mais pagos em dia, maior atraso até 15 dias, nada vencido agora e
+ * sem cobrança judicial. Sem histórico suficiente: null (nem bom nem ruim).
+ */
+export function bomPagador(f: Fatores): 'sim' | 'nao' | null {
+  const pct = f['sig.pago_em_dia_pct'];
+  if (typeof pct !== 'number') return null;
+  const ok = pct >= 90 && Number(f['sig.maior_atraso_dias'] ?? 0) <= 15 && Number(f['sig.titulos_vencidos_qtd'] ?? 0) === 0 && f['sig.judicial'] !== 'sim';
+  return ok ? 'sim' : 'nao';
+}
+
 export function fatoresSig(linhas: Record<string, unknown>[], hoje: number): { fatores: Fatores; resumo: string[] } {
   let abertos = 0, vencidos = 0, vencidosQtd = 0, faturado = 0, judicial = false;
   const atrasos: number[] = [];
@@ -456,7 +471,7 @@ export function fatoresSig(linhas: Record<string, unknown>[], hoje: number): { f
     'sig.titulos_vencidos_qtd': vencidosQtd,
     'sig.maior_atraso_dias': maior,
     'sig.atraso_medio_dias': medio,
-    'sig.pago_em_dia_pct': pct,
+    'sig.pago_em_dia_pct': atrasos.length >= 3 ? pct : null,
     'sig.faturado_12m': Math.round(faturado * 100) / 100,
     'sig.judicial': judicial ? 'sim' : 'nao',
   };

@@ -55,7 +55,8 @@ export function ParametrosClientes({
       </div>
       {msg && <div className={msg.ok ? s.ok : s.erro}>{msg.texto}</div>}
       <div className={s.grade2} style={{ alignItems: 'start' }}>
-        {(['PJ', 'PF'] as const).map((tipo) => (
+        {/* Só empresa: pessoa física saiu da Nova solicitação em 18/12/2026. */}
+        {(['PJ'] as const).map((tipo) => (
           <ListaTipo key={tipo} tipo={tipo} docs={documentos.filter((d) => d.tipo === tipo)} ocupado={ocupado} executar={executar} />
         ))}
       </div>

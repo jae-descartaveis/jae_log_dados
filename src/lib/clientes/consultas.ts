@@ -105,6 +105,8 @@ export interface ClienteSig {
   cadastro: string;
   /** 0 = normal (como o SIG devolve). */
   status: number;
+  /** Limite de crédito atual no SIG (R$). */
+  limite?: number;
   /** Vendedor do cliente no SIG: código e, quando a lista do SIG responde, o nome ("242 - REGIANEK"). */
   vendedor: string;
 }
@@ -125,7 +127,7 @@ export async function clienteNoSig(doc: string, sessao?: SessaoSig): Promise<Cli
   const linhas = await sig.consultar('clientes_buscar', { cliCgccpf: alvo });
   const achados = linhas
     .filter((l) => soLetrasNumeros(txt(l.CLI_CGCCPF)) === alvo)
-    .map((l) => ({ codigo: txt(l.CLI_COD), razao: txt(l.CLI_RAZ), cadastro: dataSig(txt(l.DAT_CAD)), status: Number(l.CLI_STATUS) || 0, vendedor: txt(l.VEN_COD) }))
+    .map((l) => ({ codigo: txt(l.CLI_COD), razao: txt(l.CLI_RAZ), cadastro: dataSig(txt(l.DAT_CAD)), status: Number(l.CLI_STATUS) || 0, vendedor: txt(l.VEN_COD), limite: Number(l.LIMITECRED) || 0 }))
     // Mais de um cadastro com o mesmo documento: vale o mais recente.
     .sort((a, b) => b.cadastro.localeCompare(a.cadastro));
   const achado = achados[0] ?? null;
