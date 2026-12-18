@@ -285,6 +285,23 @@ async function consultaSerasaReal(p: Pedido): Promise<{ dados: DadosSerasa; brut
   return { dados: lerRespostaSerasa(d), bruto: corpo.slice(0, 30_000) };
 }
 
+/**
+ * Homologação (só com SERASA_AMBIENTE=uat): consulta um documento e devolve status, tempo, o que o agente leu e a
+ * resposta crua. Usada pela rota de teste para conferir o mapeamento sem passar pelo fluxo da solicitação.
+ */
+export async function testarSerasaHomologacao(doc: string, tipo: 'PJ' | 'PF') {
+  if (serasaAmbiente() !== 'uat') throw new Error('Teste só em homologação.');
+  if (!serasaReal()) throw new Error('Credenciais da Serasa não configuradas.');
+  const ini = Date.now();
+  try {
+    const r = await consultaSerasaReal({ tipo, doc, razao: '', uf: '', inscricaoEstadual: '' });
+    if ('naoSeAplica' in r) return { doc, ok: true, ms: Date.now() - ini, aviso: r.naoSeAplica };
+    return { doc, ok: true, ms: Date.now() - ini, dados: r.dados, bruto: r.bruto.slice(0, 12_000) };
+  } catch (e) {
+    return { doc, ok: false, ms: Date.now() - ini, erro: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 /** Dados fictícios e estáveis por documento: só para ver a tela funcionando sem gastar consulta. */
 function serasaFicticio(doc: string): DadosSerasa {
   const h = [...doc].reduce((t, c) => (t * 31 + c.charCodeAt(0)) % 100_003, 7);
