@@ -141,6 +141,7 @@ export const FATORES: { chave: string; nome: string; tipo: 'numero' | 'texto'; d
   { chave: 'serasa.cheques_sem_fundo', nome: 'Serasa: cheques sem fundo', tipo: 'numero' },
   { chave: 'serasa.acoes_judiciais', nome: 'Serasa: ações judiciais', tipo: 'numero' },
   { chave: 'serasa.recuperacao_judicial', nome: 'Serasa: recuperação judicial ou falência', tipo: 'texto', dica: 'sim / nao' },
+  { chave: 'serasa.prob_inadimplencia', nome: 'Serasa: probabilidade de inadimplência (%)', tipo: 'numero' },
   { chave: 'serasa.limite_sugerido', nome: 'Serasa: limite de crédito sugerido (R$)', tipo: 'numero' },
   { chave: 'sig.ja_cliente', nome: 'SIG: já é cliente', tipo: 'texto', dica: 'sim / nao' },
   { chave: 'sig.titulos_abertos_valor', nome: 'SIG: títulos em aberto (R$)', tipo: 'numero' },

@@ -171,6 +171,8 @@ export interface DadosSerasa {
   acoesJudiciais: number;
   recuperacaoJudicial: boolean;
   limiteSugerido: number | null;
+  /** Probabilidade de inadimplência informada com o score (%). */
+  probInadimplencia?: number | null;
 }
 
 const credencial = (v: string | undefined) => !!v && v.trim() !== '' && v.trim().toUpperCase() !== 'PREENCHER';
@@ -237,7 +239,31 @@ function scoreDe(o: unknown): number | null {
   }
   return null;
 }
+/** Limite sugerido: na resposta real (homologação 18/12/2026) vem em optionalFeatures.scores.scoreResponse[], modelo HLC*. */
+function limiteModeloHlc(o: unknown): number | null {
+  for (const lista of secoes(o, ['scoreresponse'])) {
+    if (!Array.isArray(lista)) continue;
+    for (const x of lista as Json[]) {
+      if (/^HLC/i.test(txt(x?.scoreModel)) || /LIMITE/i.test(txt(x?.message))) {
+        const n = num(x?.score);
+        if (n !== null && n >= 0) return n;
+      }
+    }
+  }
+  return null;
+}
+/** Probabilidade de inadimplência do score (defaultRate "00075" = 0,75%). */
+function inadimplenciaDe(o: unknown): number | null {
+  for (const s of secoes(o, ['score'])) {
+    if (!s || typeof s !== 'object' || Array.isArray(s)) continue;
+    const bruto = txt((s as Json).defaultRate);
+    if (/^\d+$/.test(bruto)) return Number(bruto) / 100;
+  }
+  return null;
+}
 function limiteDe(o: unknown): number | null {
+  const hlc = limiteModeloHlc(o);
+  if (hlc !== null) return hlc;
   for (const s of secoes(o, ['creditlimit', 'limitecredito', 'limitcredit', 'suggestedlimit', 'recommendedlimit', 'creditlimitrecommendation', 'limitecreditorecomendado'])) {
     const n = typeof s === 'object' && s ? num((s as Json).value ?? (s as Json).amount ?? (s as Json).limit ?? (s as Json).valor) : num(s);
     if (n !== null && n >= 0) return n;
@@ -264,6 +290,7 @@ export function lerRespostaSerasa(d: unknown): DadosSerasa {
     acoesJudiciais: acoes.qtd,
     recuperacaoJudicial: falencias.qtd > 0,
     limiteSugerido: limiteDe(d),
+    probInadimplencia: inadimplenciaDe(d),
   };
 }
 
@@ -346,6 +373,7 @@ export function fatoresSerasa(d: DadosSerasa): Fatores {
     'serasa.acoes_judiciais': d.acoesJudiciais,
     'serasa.recuperacao_judicial': d.recuperacaoJudicial ? 'sim' : 'nao',
     'serasa.limite_sugerido': d.limiteSugerido,
+    'serasa.prob_inadimplencia': d.probInadimplencia ?? null,
   };
 }
 
@@ -371,7 +399,7 @@ export function consultarSerasa(p: Pedido): Promise<ResultadoFonte> {
       bruto,
       resumo: [
         aviso,
-        `Score: ${d.score ?? '-'}`,
+        `Score: ${d.score ?? '-'}${d.probInadimplencia != null ? ` (probabilidade de inadimplência ${d.probInadimplencia.toLocaleString('pt-BR')}%)` : ''}`,
         `Pendências (Pefin/Refin): ${d.pendenciasQtd} (${moeda(d.pendenciasValor)})`,
         `Protestos: ${d.protestosQtd} (${moeda(d.protestosValor)})`,
         `Cheques sem fundo: ${d.chequesSemFundo} · Ações judiciais: ${d.acoesJudiciais}`,
