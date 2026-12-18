@@ -71,6 +71,7 @@ ok(d.limite === 1000 && !d.automatica && d.motivos.some((m) => /menor que o pedi
 d = dec(BOM, { fontesOk: ['receita', 'sintegra', 'sig'] });
 ok(!d.automatica && d.motivos.some((m) => /serasa/.test(m)), 'Serasa sem resposta: não aprova sozinho');
 d = dec(BOM, { cfg: { ...CFG, modo: 'sugestao' } });
+ok(!dec(BOM, { cfg: { ...CFG, limiteMinimo: 4000 } }).automatica && dec(BOM, { cfg: { ...CFG, limiteMinimo: 4000 } }).motivos.some((m) => m.includes('faixa')), 'limite abaixo da faixa mínima não aprova sozinho');
 ok(!d.automatica && d.recomendacao === 'aprovar', 'modo sugestão: recomenda, mas não aprova');
 d = dec(BOM, { ia: { ...IA, confianca: 0.6 } });
 ok(!d.automatica, 'confiança baixa: não aprova sozinho');

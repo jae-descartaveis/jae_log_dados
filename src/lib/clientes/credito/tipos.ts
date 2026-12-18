@@ -31,6 +31,12 @@ export interface ResultadoFonte {
   resumo: string[];
   fatores: Fatores;
   ms: number;
+  /** Resposta crua do portal, cortada (só Serasa, para conferir o mapeamento). Não vai para a IA. */
+  bruto?: string;
+  /** Reaproveitada de uma consulta recente do mesmo documento (não gerou cobrança). */
+  reaproveitada?: string;
+  /** Ambiente da Serasa da consulta real (uat/prod), para o reuso não misturar homologação com produção. */
+  ambiente?: string;
 }
 
 export type Operador = '<' | '<=' | '>' | '>=' | '=' | '<>' | 'contem' | 'vazio' | 'preenchido';
@@ -135,6 +141,7 @@ export const FATORES: { chave: string; nome: string; tipo: 'numero' | 'texto'; d
   { chave: 'serasa.cheques_sem_fundo', nome: 'Serasa: cheques sem fundo', tipo: 'numero' },
   { chave: 'serasa.acoes_judiciais', nome: 'Serasa: ações judiciais', tipo: 'numero' },
   { chave: 'serasa.recuperacao_judicial', nome: 'Serasa: recuperação judicial ou falência', tipo: 'texto', dica: 'sim / nao' },
+  { chave: 'serasa.limite_sugerido', nome: 'Serasa: limite de crédito sugerido (R$)', tipo: 'numero' },
   { chave: 'sig.ja_cliente', nome: 'SIG: já é cliente', tipo: 'texto', dica: 'sim / nao' },
   { chave: 'sig.titulos_abertos_valor', nome: 'SIG: títulos em aberto (R$)', tipo: 'numero' },
   { chave: 'sig.titulos_vencidos_valor', nome: 'SIG: títulos vencidos (R$)', tipo: 'numero' },

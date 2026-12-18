@@ -151,10 +151,15 @@ export function consultarSintegra(p: Pedido): Promise<ResultadoFonte> {
   });
 }
 
-// ---------- Serasa ----------
-// Depende do contrato com a Serasa Experian (produto e formato da resposta). Até lá a fonte volta "não configurada".
-// Quando o contrato chegar, implementar `consultaSerasaContratada` devolvendo DadosSerasa: o resto do agente não muda.
-// SERASA_PROVEDOR=teste gera dados fictícios a partir do documento, só fora da produção, para demonstração.
+// ---------- Serasa Experian (API REST, contrato JAE dez/2026) ----------
+// Credenciais da Experian na Vercel: SERASA_CLIENT_ID e SERASA_CLIENT_SECRET (valor "PREENCHER" = ainda não
+// configurado) e SERASA_AMBIENTE (uat = homologação, prod = produção). Cada consulta em produção é cobrada pela Serasa:
+// o agente reaproveita uma consulta do mesmo documento feita nos últimos SERASA_REUSO_DIAS dias (agente.ts).
+// Relatório: SERASA_RELATORIO_PJ (padrão RELATORIO_AVANCADO_PJ) e recursos opcionais em SERASA_RECURSOS_PJ (lista
+// separada por vírgula). Pessoa física só com SERASA_RELATORIO_PF definido.
+// A Serasa muda nomes de campos entre relatórios: o mapeamento procura as seções pelo nome (pefin, refin, notary,
+// check, judgementFilings, bankrupts, score) em qualquer nível e guarda a resposta crua cortada em `bruto` para
+// conferirmos na primeira consulta real. SERASA_PROVEDOR=teste continua gerando dados fictícios fora da produção.
 
 export interface DadosSerasa {
   score: number | null;
@@ -165,12 +170,122 @@ export interface DadosSerasa {
   chequesSemFundo: number;
   acoesJudiciais: number;
   recuperacaoJudicial: boolean;
+  limiteSugerido: number | null;
 }
 
+const credencial = (v: string | undefined) => !!v && v.trim() !== '' && v.trim().toUpperCase() !== 'PREENCHER';
+const serasaReal = () => credencial(process.env.SERASA_CLIENT_ID) && credencial(process.env.SERASA_CLIENT_SECRET);
 const serasaTeste = () => process.env.SERASA_PROVEDOR === 'teste' && process.env.VERCEL_ENV !== 'production';
-export const serasaConfigurado = () => serasaTeste();
+export const serasaConfigurado = () => serasaReal() || serasaTeste();
+export const serasaAmbiente = () => (process.env.SERASA_AMBIENTE?.trim().toLowerCase() === 'prod' ? 'prod' : 'uat');
+const serasaBase = () => (serasaAmbiente() === 'prod' ? 'https://api.serasaexperian.com.br' : 'https://uat-api.serasaexperian.com.br');
 
-/** Dados fictícios e estáveis por documento: só para ver a tela funcionando antes do contrato. */
+let tokenSerasa: { valor: string; ate: number; base: string } | null = null;
+async function tokenDaSerasa(): Promise<string> {
+  const base = serasaBase();
+  if (tokenSerasa && tokenSerasa.base === base && tokenSerasa.ate > Date.now() + 60_000) return tokenSerasa.valor;
+  const basic = Buffer.from(`${process.env.SERASA_CLIENT_ID!.trim()}:${process.env.SERASA_CLIENT_SECRET!.trim()}`).toString('base64');
+  const r = await fetch(`${base}/security/iam/v1/client-identities/login`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(LIMITE_MS),
+  });
+  const d = (await r.json().catch(() => null)) as Json | null;
+  const valor = txt(d?.accessToken ?? d?.access_token);
+  if (!r.ok || !valor) throw new Error(r.status === 401 || r.status === 403 ? 'Serasa recusou as credenciais (confira SERASA_CLIENT_ID, SERASA_CLIENT_SECRET e SERASA_AMBIENTE).' : `Login na Serasa falhou (${r.status}).`);
+  const segundos = num(d?.expiresIn ?? d?.expires_in) ?? 3600;
+  tokenSerasa = { valor, ate: Date.now() + segundos * 1000, base };
+  return valor;
+}
+
+/** Todas as ocorrências de chaves com esse nome (sem diferenciar maiúsculas), em qualquer nível. */
+function secoes(o: unknown, nomes: string[], achados: unknown[] = []): unknown[] {
+  if (Array.isArray(o)) for (const x of o) secoes(x, nomes, achados);
+  else if (o && typeof o === 'object')
+    for (const [k, v] of Object.entries(o as Json)) {
+      if (nomes.includes(k.toLowerCase())) achados.push(v);
+      secoes(v, nomes, achados);
+    }
+  return achados;
+}
+/** Quantidade e valor de uma seção de negativos: summary.count/balance, ou a lista de ocorrências. */
+function somaSecao(o: unknown, nomes: string[]): { qtd: number; valor: number } {
+  let qtd = 0;
+  let valor = 0;
+  for (const s of secoes(o, nomes)) {
+    if (!s || typeof s !== 'object') continue;
+    const j = s as Json;
+    const resumo = (j.summary ?? j.resumo) as Json | undefined;
+    if (resumo && typeof resumo === 'object') {
+      qtd += num(resumo.count ?? resumo.quantity ?? resumo.quantidade) ?? 0;
+      valor += num(resumo.balance ?? resumo.totalValue ?? resumo.amount ?? resumo.valor) ?? 0;
+      continue;
+    }
+    const lista = Object.values(j).find(Array.isArray) as Json[] | undefined;
+    if (lista) {
+      qtd += lista.length;
+      valor += lista.reduce((t, x) => t + (num(x?.amount ?? x?.value ?? x?.valor) ?? 0), 0);
+    }
+  }
+  return { qtd, valor: Math.round(valor * 100) / 100 };
+}
+function scoreDe(o: unknown): number | null {
+  for (const s of secoes(o, ['score', 'scorepj', 'serasascore'])) {
+    const n = typeof s === 'object' && s ? num((s as Json).score ?? (s as Json).value ?? (s as Json).pontuacao) : num(s);
+    if (n !== null && n >= 0 && n <= 1000) return n;
+  }
+  return null;
+}
+function limiteDe(o: unknown): number | null {
+  for (const s of secoes(o, ['creditlimit', 'limitecredito', 'limitcredit', 'suggestedlimit'])) {
+    const n = typeof s === 'object' && s ? num((s as Json).value ?? (s as Json).amount ?? (s as Json).limit ?? (s as Json).valor) : num(s);
+    if (n !== null && n >= 0) return n;
+  }
+  return null;
+}
+
+export function lerRespostaSerasa(d: unknown): DadosSerasa {
+  const pefin = somaSecao(d, ['pefin']);
+  const refin = somaSecao(d, ['refin']);
+  const protestos = somaSecao(d, ['notary', 'protests', 'protestos']);
+  const cheques = somaSecao(d, ['check', 'checks', 'ccf']);
+  const acoes = somaSecao(d, ['judgementfilings', 'lawsuits', 'acoesjudiciais']);
+  const falencias = somaSecao(d, ['bankrupts', 'bankruptcy', 'falencias', 'judicialrecovery']);
+  return {
+    score: scoreDe(d),
+    pendenciasQtd: pefin.qtd + refin.qtd,
+    pendenciasValor: Math.round((pefin.valor + refin.valor) * 100) / 100,
+    protestosQtd: protestos.qtd,
+    protestosValor: protestos.valor,
+    chequesSemFundo: cheques.qtd,
+    acoesJudiciais: acoes.qtd,
+    recuperacaoJudicial: falencias.qtd > 0,
+    limiteSugerido: limiteDe(d),
+  };
+}
+
+async function consultaSerasaReal(p: Pedido): Promise<{ dados: DadosSerasa; bruto: string } | { naoSeAplica: string }> {
+  const relatorioPf = process.env.SERASA_RELATORIO_PF?.trim();
+  if (p.tipo === 'PF' && !relatorioPf) return { naoSeAplica: 'Pessoa física: consulta de CPF na Serasa ainda não contratada/configurada.' };
+  const token = await tokenDaSerasa();
+  const url =
+    p.tipo === 'PJ'
+      ? `${serasaBase()}/credit-services/business-information-report/v1/reports?reportName=${encodeURIComponent(process.env.SERASA_RELATORIO_PJ?.trim() || 'RELATORIO_AVANCADO_PJ')}${process.env.SERASA_RECURSOS_PJ?.trim() ? `&optionalFeatures=${encodeURIComponent(process.env.SERASA_RECURSOS_PJ.trim())}` : ''}`
+      : `${serasaBase()}/credit-services/person-information-report/v1/creditreport?reportName=${encodeURIComponent(relatorioPf!)}`;
+  const r = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}`, 'X-Document-Id': p.doc.replace(/\D/g, ''), Accept: 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(LIMITE_MS),
+  });
+  const corpo = await r.text();
+  if (r.status === 401) tokenSerasa = null;
+  if (!r.ok) throw new Error(`Serasa respondeu ${r.status}: ${corpo.slice(0, 200)}`);
+  const d = JSON.parse(corpo) as unknown;
+  return { dados: lerRespostaSerasa(d), bruto: corpo.slice(0, 30_000) };
+}
+
+/** Dados fictícios e estáveis por documento: só para ver a tela funcionando sem gastar consulta. */
 function serasaFicticio(doc: string): DadosSerasa {
   const h = [...doc].reduce((t, c) => (t * 31 + c.charCodeAt(0)) % 100_003, 7);
   const ruim = h % 5 === 0;
@@ -183,33 +298,52 @@ function serasaFicticio(doc: string): DadosSerasa {
     chequesSemFundo: 0,
     acoesJudiciais: 0,
     recuperacaoJudicial: false,
+    limiteSugerido: null,
+  };
+}
+
+export function fatoresSerasa(d: DadosSerasa): Fatores {
+  return {
+    'serasa.score': d.score,
+    'serasa.pendencias_qtd': d.pendenciasQtd,
+    'serasa.pendencias_valor': d.pendenciasValor,
+    'serasa.protestos_qtd': d.protestosQtd,
+    'serasa.protestos_valor': d.protestosValor,
+    'serasa.cheques_sem_fundo': d.chequesSemFundo,
+    'serasa.acoes_judiciais': d.acoesJudiciais,
+    'serasa.recuperacao_judicial': d.recuperacaoJudicial ? 'sim' : 'nao',
+    'serasa.limite_sugerido': d.limiteSugerido,
   };
 }
 
 export function consultarSerasa(p: Pedido): Promise<ResultadoFonte> {
   return rodar('serasa', serasaConfigurado(), async () => {
-    const d = serasaFicticio(p.doc);
-    const f: Fatores = {
-      'serasa.score': d.score,
-      'serasa.pendencias_qtd': d.pendenciasQtd,
-      'serasa.pendencias_valor': d.pendenciasValor,
-      'serasa.protestos_qtd': d.protestosQtd,
-      'serasa.protestos_valor': d.protestosValor,
-      'serasa.cheques_sem_fundo': d.chequesSemFundo,
-      'serasa.acoes_judiciais': d.acoesJudiciais,
-      'serasa.recuperacao_judicial': d.recuperacaoJudicial ? 'sim' : 'nao',
-    };
+    let d: DadosSerasa;
+    let bruto: string | undefined;
+    let aviso = '';
+    if (serasaReal()) {
+      const r = await consultaSerasaReal(p);
+      if ('naoSeAplica' in r) return { ok: true, naoSeAplica: true, erro: '', resumo: [r.naoSeAplica], fatores: {} };
+      d = r.dados;
+      bruto = r.bruto;
+      if (serasaAmbiente() === 'uat') aviso = 'HOMOLOGAÇÃO: dados de teste da Serasa, não do cliente real';
+    } else {
+      d = serasaFicticio(p.doc);
+      aviso = 'DADOS FICTÍCIOS (modo de teste, sem contrato Serasa)';
+    }
     return {
       ok: true,
       erro: '',
-      fatores: f,
+      fatores: fatoresSerasa(d),
+      bruto,
       resumo: [
-        'DADOS FICTÍCIOS (modo de teste, sem contrato Serasa)',
+        aviso,
         `Score: ${d.score ?? '-'}`,
-        `Pendências: ${d.pendenciasQtd} (${moeda(d.pendenciasValor)})`,
+        `Pendências (Pefin/Refin): ${d.pendenciasQtd} (${moeda(d.pendenciasValor)})`,
         `Protestos: ${d.protestosQtd} (${moeda(d.protestosValor)})`,
         `Cheques sem fundo: ${d.chequesSemFundo} · Ações judiciais: ${d.acoesJudiciais}`,
         d.recuperacaoJudicial ? 'Em recuperação judicial ou falência' : '',
+        d.limiteSugerido !== null ? `Limite sugerido pela Serasa: ${moeda(d.limiteSugerido)}` : '',
       ].filter(Boolean),
     };
   });

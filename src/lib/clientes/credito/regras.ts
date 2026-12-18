@@ -206,6 +206,8 @@ export function fatoresHistorico(p: PerfilHistorico | null, limiteSolicitado: nu
 export interface Config {
   modo: 'desligado' | 'sugestao' | 'automatico';
   alcada: number;
+  /** Menor limite que aprova sozinho (faixa de atuação: limiteMinimo até alcada). */
+  limiteMinimo?: number;
   confiancaMinima: number;
   fontesObrigatorias: string[];
   modoCobranca: string;
@@ -266,6 +268,8 @@ export function decidir(p: {
   if (!recusar.length && !analista.length && recomendacao !== 'aprovar') motivos.push('O parecer recomenda análise do setor');
   if (p.cfg.modo !== 'automatico') motivos.push('Agente no modo sugestão');
   if (limite > p.cfg.alcada) motivos.push(`Limite acima da alçada do agente (${p.cfg.alcada.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})`);
+  if ((p.cfg.limiteMinimo ?? 0) > 0 && limite < (p.cfg.limiteMinimo ?? 0))
+    motivos.push(`Limite abaixo da faixa do agente (mínimo ${(p.cfg.limiteMinimo ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})`);
   if (limite < p.limiteSolicitado && recomendacao === 'aprovar') motivos.push('Limite sugerido menor que o pedido');
   if (confianca < p.cfg.confiancaMinima) motivos.push(`Confiança ${Math.round(confianca * 100)}% abaixo do mínimo`);
   const faltam = p.cfg.fontesObrigatorias.filter((f) => !p.fontesOk.includes(f));

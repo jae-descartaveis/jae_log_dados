@@ -12,7 +12,7 @@ const MarcaAoVivo = () => <span className={s.aoVivo} aria-hidden />;
 const NOME_PAPEL: Record<Papel, string> = { admin: 'Administrador', operador: 'Operador', leitor: 'Leitor' };
 const PERFIL_CLIENTES: Record<Papel, string> = { admin: 'Cadastro', operador: 'Vendedor', leitor: 'Consulta' };
 
-type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'estPedidos' | 'fsDevolucoes' | 'fsMovimentacao' | 'fsClientes' | 'cliSolicitacoes' | 'cliNova' | 'cliPainel' | 'cliParametros' | 'cliArquivo' | 'vdPainel' | 'vdParcial' | 'vdParametros' | 'biPainel';
+type Secao = 'dashboard' | 'comparativo' | 'transportadoras' | 'aoVivo' | 'importar' | 'sistemas' | 'usuarios' | 'conta' | 'agenda' | 'recebimento' | 'relatorio' | 'parametros' | 'agDashboard' | 'agAoVivo' | 'movimentacao' | 'devolucoes' | 'cpInicio' | 'cpCadastro' | 'estPicking' | 'estAereo' | 'estPallets' | 'estAlertas' | 'estConsulta' | 'estDivergencias' | 'estPedidos' | 'fsDevolucoes' | 'fsMovimentacao' | 'fsClientes' | 'cliSolicitacoes' | 'cliNova' | 'cliPainel' | 'cliParametros' | 'cliAgente' | 'cliArquivo' | 'vdPainel' | 'vdParcial' | 'vdParametros' | 'biPainel';
 type Area = Sistema | 'portal';
 
 const TITULO: Record<Area, string> = { monitoramento: 'Monitoramento', agendamento: 'Agendamento', compras: 'Compras', estoque: 'Estoque', fiscal: 'Fiscal', clientes: 'Cadastro de Clientes', vendas: 'Vendas', bi: 'BI Vendas', portal: 'Sistemas de Dados JAE' };
@@ -88,6 +88,8 @@ function itensDe(area: Area, usuario: UsuarioPortal): Item[] {
       // Arquivo (0062): só quem aprova (Cadastro) e administradores do portal.
       { id: 'cliArquivo', href: '/clientes/arquivo', rotulo: 'Arquivo', Icone: Archive, visivel: papel === 'admin' || usuario.administrador },
       { id: 'cliParametros', href: '/clientes/parametros', rotulo: 'Parâmetros', Icone: Settings, visivel: papel === 'admin' },
+      // Agente de crédito (18/12/2026): piloto, comparativo com as analistas e configuração, só administrador do portal.
+      { id: 'cliAgente', href: '/clientes/agente', rotulo: 'Agente', Icone: Settings, visivel: usuario.administrador },
     ];
   // Vendas (11/12/2026): Painel do mês faturado, Parcial do dia (pedidos do SIG) e Parâmetros (operador: metas; admin: tudo).
   if (area === 'vendas')

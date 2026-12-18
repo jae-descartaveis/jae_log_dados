@@ -2,7 +2,7 @@ import 'server-only';
 import { supabaseAdmin } from '@/lib/supabase/servidor';
 import { contribuintePorIE, FIXOS_SIG } from '../opcoesSig';
 import { grupoPorRaiz } from '../roboSig';
-import { consultarReceita, consultarSerasa, consultarSig, consultarSintegra, type Pedido } from './fontes';
+import { consultarReceita, consultarSerasa, consultarSig, consultarSintegra, serasaAmbiente, type Pedido } from './fontes';
 import { iaConfigurada, parecerIa, parecerSemIa, type EntradaIa } from './ia';
 import { avaliarRegras, casosSemelhantes, decidir, fatoresHistorico, perfilHistorico, type CasoBase, type Config } from './regras';
 import type { ClienteHistorico } from './tipos';
@@ -38,6 +38,7 @@ async function lerConfig(sb: ReturnType<typeof supabaseAdmin>): Promise<Config> 
   return {
     modo: modo === 'automatico' || modo === 'desligado' ? modo : 'sugestao',
     alcada: Number(c.get('agente_alcada')) || 0,
+    limiteMinimo: Number(c.get('agente_limite_minimo')) || 0,
     confiancaMinima: Number(c.get('agente_confianca_minima') ?? 0.8) || 0.8,
     fontesObrigatorias: (c.get('agente_fontes_obrigatorias') ?? '').split(',').map((x) => x.trim()).filter(Boolean),
     modoCobranca: (c.get('agente_modo_cobranca') ?? '').trim().toUpperCase(),
@@ -109,6 +110,39 @@ async function baseDeCasos(sb: ReturnType<typeof supabaseAdmin>, menos: string):
   }));
 }
 
+/**
+ * Cada consulta Serasa em produção é cobrada: reaproveita a última consulta boa do mesmo documento feita nos últimos
+ * SERASA_REUSO_DIAS dias (padrão 30), no mesmo ambiente (uat/prod). Reanalisar a mesma solicitação não gera cobrança.
+ */
+async function serasaComReuso(sb: ReturnType<typeof supabaseAdmin>, pedido: Pedido): Promise<ResultadoFonte> {
+  const dias = Number(process.env.SERASA_REUSO_DIAS ?? 30);
+  if (dias > 0) {
+    const { data: sols } = await sb.from('cli_solicitacoes').select('id').eq('doc', pedido.doc).limit(50);
+    const ids = (sols ?? []).map((x) => txt(x.id));
+    if (ids.length) {
+      const { data: ants } = await sb
+        .from('cli_credito_analises')
+        .select('criada_em, consultas')
+        .in('solicitacao_id', ids)
+        .eq('situacao', 'concluida')
+        .gte('criada_em', new Date(Date.now() - dias * 86_400_000).toISOString())
+        .order('criada_em', { ascending: false })
+        .limit(20);
+      const marca = `Serasa ${serasaAmbiente()}`;
+      for (const a of ants ?? []) {
+        const c = ((a.consultas ?? []) as ResultadoFonte[]).find((x) => x.fonte === 'serasa' && x.ok && !x.naoSeAplica && x.ambiente === serasaAmbiente());
+        if (c) {
+          const quando = new Date(txt(a.criada_em)).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+          return { ...c, bruto: undefined, ms: 0, reaproveitada: `${marca} de ${quando}`, resumo: [`Consulta reaproveitada de ${quando} (sem nova cobrança)`, ...c.resumo.filter((l) => !l.startsWith('Consulta reaproveitada'))] };
+        }
+      }
+    }
+  }
+  const r = await consultarSerasa(pedido);
+  // Só consulta real (com resposta da Serasa) entra no reuso; a fictícia de teste não leva ambiente.
+  return r.ok && r.bruto ? { ...r, ambiente: serasaAmbiente() } : r;
+}
+
 /** Memória do SIG: clientes já cadastrados com a condição que o setor deu (cli_credito_historico, 0076). */
 async function historicoSig(sb: ReturnType<typeof supabaseAdmin>): Promise<ClienteHistorico[]> {
   const { data } = await sb
@@ -175,7 +209,7 @@ export async function analisarCredito(solicitacaoId: string, origem: 'automatica
     const compraMensal = num(s.compra_mensal);
 
     const [consultas, docs, regrasL, casosBase, vendSig, rede, historico] = await Promise.all([
-      Promise.all([consultarReceita(pedido), consultarSintegra(pedido), consultarSerasa(pedido), consultarSig(pedido)]),
+      Promise.all([consultarReceita(pedido), consultarSintegra(pedido), serasaComReuso(sb, pedido), consultarSig(pedido)]),
       fatoresDocumentos(sb, solicitacaoId, tipo),
       sb.from('cli_credito_regras').select('*'),
       baseDeCasos(sb, solicitacaoId),
