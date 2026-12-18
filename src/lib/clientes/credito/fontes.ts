@@ -238,7 +238,7 @@ function scoreDe(o: unknown): number | null {
   return null;
 }
 function limiteDe(o: unknown): number | null {
-  for (const s of secoes(o, ['creditlimit', 'limitecredito', 'limitcredit', 'suggestedlimit'])) {
+  for (const s of secoes(o, ['creditlimit', 'limitecredito', 'limitcredit', 'suggestedlimit', 'recommendedlimit', 'creditlimitrecommendation', 'limitecreditorecomendado'])) {
     const n = typeof s === 'object' && s ? num((s as Json).value ?? (s as Json).amount ?? (s as Json).limit ?? (s as Json).valor) : num(s);
     if (n !== null && n >= 0) return n;
   }
@@ -267,26 +267,36 @@ export function lerRespostaSerasa(d: unknown): DadosSerasa {
   };
 }
 
-async function consultaSerasaReal(p: Pedido, teste: { relatorio?: string; recursos?: string } = {}): Promise<{ dados: DadosSerasa; bruto: string } | { naoSeAplica: string }> {
+async function consultaSerasaReal(p: Pedido, teste: { relatorio?: string; recursos?: string; semParametros?: boolean } = {}): Promise<{ dados: DadosSerasa; bruto: string } | { naoSeAplica: string }> {
   const relatorioPf = process.env.SERASA_RELATORIO_PF?.trim();
   // CPF não é consultado (decisão de 18/12/2026: a JAE só cadastra empresa e o contrato Serasa é PJ).
   if (p.tipo === 'PF' && !relatorioPf) return { naoSeAplica: 'Pessoa física: CPF não é consultado no Serasa.' };
   const token = await tokenDaSerasa();
-  const url =
+  // Score e limite (orientação da Experian, 18/12/2026): optionalFeatures SCORE_POSITIVO e LIMITE_CREDITO, e
+  // reportParameters SCORE=H4PJ (em Base64) para o score sair no mesmo modelo da consulta pelo portal.
+  // Se o contrato não liberar o limite, a Serasa recusa a transação inteira: aí repete só com o score.
+  const relatorio = teste.relatorio || process.env.SERASA_RELATORIO_PJ?.trim() || 'RELATORIO_AVANCADO_PJ';
+  const recursos = teste.recursos ?? process.env.SERASA_RECURSOS_PJ?.trim() ?? 'SCORE_POSITIVO,LIMITE_CREDITO';
+  const parametros = teste.semParametros ? '' : process.env.SERASA_PARAMETROS_PJ?.trim() ?? Buffer.from(JSON.stringify({ reportParameters: [{ name: 'SCORE', value: 'H4PJ' }] })).toString('base64');
+  const montar = (rec: string) =>
     p.tipo === 'PJ'
-      ? (() => {
-          const recursos = teste.recursos ?? process.env.SERASA_RECURSOS_PJ?.trim() ?? '';
-          return `${serasaBase()}/credit-services/business-information-report/v1/reports?reportName=${encodeURIComponent(teste.relatorio || process.env.SERASA_RELATORIO_PJ?.trim() || 'RELATORIO_AVANCADO_PJ')}${recursos ? `&optionalFeatures=${encodeURIComponent(recursos)}` : ''}`;
-        })()
+      ? `${serasaBase()}/credit-services/business-information-report/v1/reports?reportName=${encodeURIComponent(relatorio)}${rec ? `&optionalFeatures=${encodeURIComponent(rec)}` : ''}${parametros ? `&reportParameters=${encodeURIComponent(parametros)}` : ''}`
       : `${serasaBase()}/credit-services/person-information-report/v1/creditreport?reportName=${encodeURIComponent(relatorioPf!)}`;
-  const r = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}`, 'X-Document-Id': p.doc.replace(/\D/g, ''), Accept: 'application/json' },
-    cache: 'no-store',
-    signal: AbortSignal.timeout(LIMITE_MS),
-  });
-  const corpo = await r.text();
+  const pedir = (u: string) =>
+    fetch(u, {
+      headers: { Authorization: `Bearer ${token}`, 'X-Document-Id': p.doc.replace(/\D/g, ''), Accept: 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(LIMITE_MS),
+    });
+  let r = await pedir(montar(recursos));
+  let corpo = await r.text();
   if (r.status === 401) tokenSerasa = null;
-  if (!r.ok) throw new Error(`Serasa respondeu ${r.status}: ${corpo.slice(0, 200)}`);
+  if (!r.ok && r.status >= 400 && r.status < 500 && r.status !== 401 && /LIMITE_CREDITO/.test(recursos)) {
+    const soScore = recursos.split(',').filter((x) => x.trim() !== 'LIMITE_CREDITO').join(',');
+    r = await pedir(montar(soScore));
+    corpo = await r.text();
+  }
+  if (!r.ok) throw new Error(`Serasa respondeu ${r.status}: ${corpo.slice(0, 300)}`);
   const d = JSON.parse(corpo) as unknown;
   return { dados: lerRespostaSerasa(d), bruto: corpo.slice(0, 30_000) };
 }
@@ -295,7 +305,7 @@ async function consultaSerasaReal(p: Pedido, teste: { relatorio?: string; recurs
  * Homologação (só com SERASA_AMBIENTE=uat): consulta um documento e devolve status, tempo, o que o agente leu e a
  * resposta crua. Usada pela rota de teste para conferir o mapeamento sem passar pelo fluxo da solicitação.
  */
-export async function testarSerasaHomologacao(doc: string, tipo: 'PJ' | 'PF', teste: { relatorio?: string; recursos?: string } = {}) {
+export async function testarSerasaHomologacao(doc: string, tipo: 'PJ' | 'PF', teste: { relatorio?: string; recursos?: string; semParametros?: boolean } = {}) {
   if (serasaAmbiente() !== 'uat') throw new Error('Teste só em homologação.');
   if (!serasaReal()) throw new Error('Credenciais da Serasa não configuradas.');
   const ini = Date.now();

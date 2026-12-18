@@ -16,11 +16,12 @@ export async function POST(req: Request) {
   const token = process.env.AGENTE_TESTE_TOKEN ?? '';
   if (serasaAmbiente() !== 'uat' || token.length < 32) return new NextResponse(null, { status: 404 });
   if (!igual(req.headers.get('x-teste-token') ?? '', token)) return NextResponse.json({ erro: 'Sem acesso.' }, { status: 401 });
-  const corpo = (await req.json().catch(() => null)) as { docs?: unknown; relatorio?: unknown; recursos?: unknown } | null;
+  const corpo = (await req.json().catch(() => null)) as { docs?: unknown; relatorio?: unknown; recursos?: unknown; semParametros?: unknown } | null;
   // Para descobrir o que o contrato libera: outro relatório ou recursos opcionais (score, limite...) só neste teste.
   const teste = {
     relatorio: typeof corpo?.relatorio === 'string' ? corpo.relatorio.replace(/[^A-Z0-9_]/g, '') : undefined,
     recursos: typeof corpo?.recursos === 'string' ? corpo.recursos.replace(/[^A-Z0-9_,]/g, '') : undefined,
+    semParametros: corpo?.semParametros === true,
   };
   const docs = (Array.isArray(corpo?.docs) ? corpo.docs : []).map((d) => String(d).replace(/\D/g, '')).filter((d) => d.length === 11 || d.length === 14).slice(0, 5);
   if (!docs.length) return NextResponse.json({ erro: 'Mande docs: [CNPJ ou CPF].' }, { status: 400 });
