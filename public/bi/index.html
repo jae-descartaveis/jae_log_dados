@@ -43,12 +43,12 @@ async function carregar(){
 <main id="main"></main>
 <div id="load" style="padding:30px;color:var(--mut)">Carregando dados…</div>
 <script>
-carregar().then(D=>{const H=D.hist.anos;
+carregar().then(D=>{const ld=document.getElementById('load');if(ld)ld.remove();const H=D.hist.anos;
 const M=D.meta.meses,NM=M.length,MN=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const ml=i=>{const[y,m]=M[i].split('-');return MN[+m-1]+'/'+y.slice(2)};
 const dm=D.meta.dias.map(d=>M.indexOf(d.slice(0,7))),dd=D.meta.dias.map(d=>+d.slice(8));
 const lastM=NM-1,lastDay=Math.max(...dd.filter((_,i)=>dm[i]==lastM));
-const S={meses:new Set(M.map((_,i)=>i)),ger:0,sup:-1,ven:-1,linha:'T',gap:90,eixo:'vend',aba:'geral',busca:'',sort:{},lim:{}};
+const S={meses:new Set(M.map((_,i)=>i)),ger:0,sup:-1,ven:-1,linha:'T',gap:90,eixo:'vend',aba:'geral',busca:'',sort:{},lim:{},rkMes:true};
 const $=s=>document.querySelector(s),nf0=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}),nf1=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}),nf2=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const R$=v=>'R$ '+nf0.format(v),R2=v=>'R$ '+nf2.format(v),N0=v=>nf0.format(v),P1=v=>isFinite(v)?nf1.format(v)+'%':'–',D1=v=>isFinite(v)?nf1.format(v):'–';
 const dv=(a,b)=>b?a/b:0,pc=(a,b)=>b?100*a/b:NaN;
@@ -77,11 +77,11 @@ function table(id,cols,rows,o={}){const st=S.sort[id]||(S.sort[id]={k:o.sk||cols
  if(o.tot){h+='<tr style="font-weight:700">'+cols.map(c=>'<td>'+(o.tot[c.k]!==undefined?(c.f?c.f(o.tot[c.k],o.tot):o.tot[c.k]):'')+'</td>').join('')+'</tr>'}
  h+='</tbody></table></div>';if(rows.length>lim)h+=`<div class="note">Mostrando ${lim} de ${rows.length}. <button class="btn" data-more="${id}">mostrar todos</button></div>`;
  TB[id]={cols,rows};return h}
-const TB={};let DL=null;const SN={meses:'Evolução mensal',tri:'Trimestres',pm:'Positivação por mês',pv:'Positivação por vendedor',ps:'Positivação por segmento',pl:'Novos e reativados',rk:'Ranking',pz2:'Modo de cobrança',pz:'Prazo de pagamento'};
+const TB={};let DL=null;const SN={meses:'Evolução mensal',tri:'Trimestres',pm:'Positivação por mês',pv:'Positivação por vendedor',ps:'Positivação por segmento',pl:'Novos e reativados',rk:'Ranking',pz2:'Modo de cobrança',pz:'Prazo de pagamento',ev:'Evolução',rom:'Romaneio'};
 DL={save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));const l=document.createElement('a');l.href=u;l.download=filename;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}};
 async function xls(ids,nome,btn){const msg=t=>{if(btn){const o=btn.dataset.o||(btn.dataset.o=btn.textContent);btn.textContent=t;setTimeout(()=>btn.textContent=o,2500)}};
  if(!DL||!window.XLSX){msg('Excel indisponível');return}
- const wb=XLSX.utils.book_new();const f=[['Filtro','Valor'],['Período',[...S.meses].sort((a,b)=>a-b).map(ml).join(', ')],['Gerência',S.ger?D.ger[S.ger]:'Todas'],['Supervisor',S.sup>=0?D.sup[S.sup]:'Todos'],['Vendedor',S.ven>=0?D.vend[S.ven][1]:'Todos'],['Linha',{T:'Todas',P:'Papel',D:'Padrão'}[S.linha]],['Dados do SIG até',D.meta.ate.split('-').reverse().join('/')],['Gerado em',D.meta.gerado],['Regra do Papel',D.meta.regra_papel]];
+ const wb=XLSX.utils.book_new();const f=[['Filtro','Valor'],['Período',S.aba=='cons'?CQ.de+' a '+CQ.ate:[...S.meses].sort((a,b)=>a-b).map(ml).join(', ')],['Gerência',S.ger?D.ger[S.ger]:'Todas'],['Supervisor',S.sup>=0?D.sup[S.sup]:'Todos'],['Vendedor',S.ven>=0?D.vend[S.ven][1]:'Todos'],['Linha',{T:'Todas',P:'Papel',D:'Padrão'}[S.linha]],['Dados do SIG até',D.meta.ate.split('-').reverse().join('/')],['Gerado em',D.meta.gerado],['Regra do Papel',D.meta.regra_papel]];
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(f),'Filtros');
  for(const id of ids){const t=TB[id];if(!t)continue;const aoa=[t.cols.map(c=>c.t)].concat(t.rows.map(r=>t.cols.map(c=>{const v=r[c.k];return typeof v=='number'?(isFinite(v)?v:null):(v==null?'':String(v))})));const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=t.cols.map((c,i)=>({wch:i?14:34}));let nm=(id=='rk'?'Ranking '+EIXOS.find(x=>x[0]==S.eixo)[1]:SN[id]||id).slice(0,31);XLSX.utils.book_append_sheet(wb,ws,nm)}
  try{await DL.save({filename:nome,data:XLSX.write(wb,{bookType:'xlsx',type:'array'})});msg('baixado ✓')}catch(e){msg(e&&e.code=='declined'?'cancelado':'não foi possível baixar')}}
@@ -148,24 +148,28 @@ function vPosit(){const ms=S.meses,ok=vok();const T=posG(ms,ok,()=>0),t=[...T.va
  h+='<div class="card"><h2>Clientes novos e reativados <small>no período e filtros acima</small> <button class="btn" data-xl="pl">Baixar Excel</button> <button class="btn" data-csv="pl">Copiar tabela</button></h2>'+table('pl',[{k:'n',t:'Cliente'},{k:'cod',t:'Código',f:v=>v},{k:'tipo',t:'Tipo',f:v=>v},{k:'seg',t:'Segmento',f:v=>v},{k:'venda',t:'Venda no período',f:R$}],lst,{sk:'venda',busca:1,lim:50})+'</div>';return h}
 
 const EIXOS=[['vend','Vendedor'],['sup','Supervisor'],['cli','Cliente'],['seg','Segmento'],['gcli','Grupo de cliente'],['uf','UF'],['grupo','Grupo de produto'],['sub','Subgrupo'],['prod','Produto']];
-function vRank(){const ms=S.meses,ok=vok(),e=S.eixo;let rows=[],lab='';
+function vRank(){const ok=vok(),e=S.eixo;
  const dsel=`<select id="eixo">${EIXOS.map(x=>`<option value="${x[0]}" ${x[0]==e?'selected':''}>${x[1]}</option>`).join('')}</select>`;
+ const calc=ms=>{let rows=[];
  if(['vend','sup','cli','seg','gcli','uf'].includes(e)){const kf={vend:x=>x[1],sup:x=>D.vend[x[1]][2],cli:(x,c)=>c[1],seg:(x,c)=>D.cli[c[1]][2],gcli:(x,c)=>D.cli[c[1]][3],uf:(x,c)=>D.cli[c[1]][4]||'?'}[e];
-  const nl={vend:k=>D.vend[k][1],sup:k=>D.sup[k],cli:k=>D.cli[k][1],seg:k=>k,gcli:k=>k,uf:k=>k}[e];const G=posG(ms,ok,kf,lok);
+  const nl={vend:k=>D.vend[k][1],sup:k=>D.sup[k],cli:k=>D.cli[k][0]+' - '+D.cli[k][1],seg:k=>k,gcli:k=>k,uf:k=>k}[e];const G=posG(ms,ok,kf,lok);
   const dn=new Map(),px=new Map();for(const x of D.nf){if(!ms.has(dm[x[0]])||!ok[x[1]])continue;const k=e=='vend'?x[1]:e=='sup'?D.vend[x[1]][2]:null;if(k!==null)add(dn,k,x[S.linha=='T'?4:S.linha=='P'?3:2])}
   for(const x of D.t1){if(!ms.has(dm[x[0]])||!ok[x[1]]||!lok(x[2]))continue;const k=e=='vend'?x[1]:e=='sup'?D.vend[x[1]][2]:null;if(k!==null){add(px,k,x[8])}}
-  for(const[k,g]of G){const[v,c,q,p,d,n]=g.v;const dc=dn.has(k)?dn.get(k):n;rows.push({n:nl(k),cart:e=='vend'?D.vend[k][4]:NaN,pos:g.n,venda:v,custo:c,qtd:q,peso:p,dev:d,docs:dc,prazo:px.has(k)?dv(px.get(k),v):NaN,ex:e=='cli'?D.cli[k][2]:e=='vend'?D.sup[D.vend[k][2]]:''})}}
+  for(const[k,g]of G){const[v,c,q,p,d,n]=g.v;const dc=dn.has(k)?dn.get(k):n;rows.push({k:k,n:nl(k),cart:e=='vend'?D.vend[k][4]:NaN,pos:g.n,venda:v,custo:c,qtd:q,peso:p,dev:d,docs:dc,prazo:px.has(k)?dv(px.get(k),v):NaN,ex:e=='cli'?D.cli[k][2]:e=='vend'?D.sup[D.vend[k][2]]:''})}}
  else{const mp=new Map();const src=e=='prod'?D.t3:D.t4;for(const x of src){if(!ms.has(x[0])||!ok[x[2]])continue;const o=e=='prod'?0:1;if(!lok(e=='prod'?D.prod[x[1]][4]:x[3]))continue;
-   const key=e=='prod'?x[1]:e=='grupo'?D.grp[x[1]][0]:x[1];let r=mp.get(key);if(!r){const P=e=='prod'?D.prod[key]:null,G=e!='prod'?D.grp[x[1]]:null;mp.set(key,r={n:e=='prod'?P[0]+' - '+P[1]:e=='grupo'?G[1]:G[1]+' / '+G[3],cart:NaN,pos:0,venda:0,custo:0,qtd:0,peso:0,dev:0,docs:0,prazo:NaN,ex:''})}
+   const key=e=='prod'?x[1]:e=='grupo'?D.grp[x[1]][0]:x[1];let r=mp.get(key);if(!r){const P=e=='prod'?D.prod[key]:null,G=e!='prod'?D.grp[x[1]]:null;mp.set(key,r={k:key,n:e=='prod'?P[0]+' - '+P[1]:e=='grupo'?G[1]:G[1]+' / '+G[3],cart:NaN,pos:0,venda:0,custo:0,qtd:0,peso:0,dev:0,docs:0,prazo:NaN,ex:''})}
    r.venda+=x[3+o];r.custo+=x[4+o];r.qtd+=x[5+o];r.peso+=x[6+o];r.dev+=x[7+o];r.docs+=x[8+o];r.pos+=x[9+o]}rows=[...mp.values()]}
+ return rows};let rows=calc(S.meses);
  const tot=rows.reduce((a,r)=>{a.venda+=r.venda;a.custo+=r.custo;a.qtd+=r.qtd;a.peso+=r.peso;a.dev+=r.dev;a.docs+=r.docs;return a},{n:'TOTAL',venda:0,custo:0,qtd:0,peso:0,dev:0,docs:0});
  abcOf(rows);rows.forEach(r=>{r.cob=e=='vend'?Math.min(100,pc(r.pos,r.cart)):NaN;r.pm=dv(r.qtd,1)&&dv(r.venda,r.qtd);r.tk=dv(r.venda,r.docs);r.rent=r.venda-r.custo;r.mk=pc(r.rent,r.custo);r.mg=pc(r.rent,r.venda);r.pkg=dv(r.venda,r.peso);r.part=pc(r.venda,tot.venda)});
+ let MC=[];if(S.rkMes&&S.meses.size>1){MC=[...S.meses].sort((a,b)=>a-b);for(const m of MC){const mp=new Map();for(const r of calc(new Set([m])))mp.set(r.k,r.venda);rows.forEach(r=>{r['m'+m]=mp.get(r.k)||0})}}
  const gp=['grupo','sub','prod'].includes(e),C=[{k:'n',t:EIXOS.find(x=>x[0]==e)[1]},{k:'venda',t:'Venda',f:R$},{k:'part',t:'% Part.',f:P1},{k:'rent',t:'Rentab.',f:R$},{k:'mk',t:'% Markup',f:P1},{k:'mg',t:'% Margem',f:P1}];
+ if(MC.length){C.splice(1,0,...MC.map(m=>({k:'m'+m,t:ml(m)+(m==lastM?'*':''),f:R$})));C.find(c=>c.k=='venda').t='Total'}
  if(e=='vend')C.push({k:'cart',t:'Carteira',f:N0});C.push({k:'pos',t:gp?'Clientes (soma por mês/vendedor)':'Positivação',f:N0});if(e=='vend')C.push({k:'cob',t:'% Cobertura',f:P1});
  C.push({k:'docs',t:'Nº vendas',f:N0},{k:'tk',t:'Ticket',f:R$},{k:'qtd',t:'Qtd',f:N0},{k:'peso',t:'Peso kg',f:N0},{k:'pm',t:'Preço médio',f:R2},{k:'pkg',t:'Preço/kg',f:R2},{k:'custo',t:'Custo',f:R$},{k:'dev',t:'Devolução',f:R$});
  if(e=='vend'||e=='sup')C.push({k:'prazo',t:'Prazo médio',f:D1});C.push({k:'abc',t:'ABC',f:fABC});
- const tt={...tot,part:100,rent:tot.venda-tot.custo,mk:pc(tot.venda-tot.custo,tot.custo),mg:pc(tot.venda-tot.custo,tot.venda),tk:dv(tot.venda,tot.docs),pm:dv(tot.venda,tot.qtd),pkg:dv(tot.venda,tot.peso)};
- let h=`<div class="note">Ranking por ${dsel}. Curva ABC: A até 80% da venda acumulada, B até 90%, C o restante. Clique no título da coluna para ordenar; use a busca para filtrar.</div>`;
+ const tt={...tot,part:100,rent:tot.venda-tot.custo,mk:pc(tot.venda-tot.custo,tot.custo),mg:pc(tot.venda-tot.custo,tot.venda),tk:dv(tot.venda,tot.docs),pm:dv(tot.venda,tot.qtd),pkg:dv(tot.venda,tot.peso)};MC.forEach(m=>{tt['m'+m]=rows.reduce((a,r)=>a+(r['m'+m]||0),0)});
+ let h=`<div class="note">Ranking por ${dsel} <label style="margin-left:10px"><input type="checkbox" id="rkmes" ${S.rkMes?'checked':''}> abrir mês a mês</label>. Curva ABC: A até 80% da venda acumulada, B até 90%, C o restante. Clique no título da coluna para ordenar; use a busca para filtrar.</div>`;
   if(e=='cli')h+='<div class="note">Nº de vendas por cliente conta uma nota mista (Papel+Padrão) uma vez em cada linha.</div>';
  return h+`<div class="card"><h2>Ranking por ${EIXOS.find(x=>x[0]==e)[1].toLowerCase()} <span><input id="bq" placeholder="buscar…" value="${esc(S.busca)}"> <button class="btn" data-xl="rk">Baixar Excel</button> <button class="btn" data-csv="rk">Copiar tabela</button></span></h2>`+table('rk',C,rows,{sk:'venda',busca:1,lim:100,tot:tt})+'</div>'}
 
@@ -178,8 +182,81 @@ function vPrazo(){const ms=S.meses,ok=vok();const P=new Map(),Mo=new Map();let t
  h+='<div class="g2"><div class="card"><h2>Venda por prazo de pagamento <small>top 10</small></h2>'+hbars(top,R$)+'</div><div class="card"><h2>Por modo de cobrança</h2>'+table('pz2',C('Modo de cobrança'),rm,{sk:'venda'})+'</div></div>';
  return h+'<div class="card"><h2>Por prazo de pagamento <button class="btn" data-xl="pz">Baixar Excel</button> <button class="btn" data-csv="pz">Copiar tabela</button></h2>'+table('pz',C('Prazo de pagamento'),rp,{sk:'venda',lim:60})+'</div>'}
 
-const ABAS=[['geral','1 · Visão geral e evolução',vGeral],['posit','2 · Positivação',vPosit],['rank','3 · Rankings',vRank],['prazo','4 · Prazo e cobrança',vPrazo]];
-function render(){const y=scrollY;for(const k in TB)delete TB[k];$('#main').innerHTML=ABAS.find(a=>a[0]==S.aba)[2]();$('#tabs').innerHTML=ABAS.map(a=>`<button class="${a[0]==S.aba?'on':''}" data-aba="${a[0]}">${a[1]}</button>`).join('');
+/* ---------- aba Consulta: evolução (como o 07 do Qlik) e Romaneio (template 11 + margem líquida) ---------- */
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const isoD=d=>d.toISOString().slice(0,10),addD=(s,n)=>isoD(new Date(Date.parse(s+'T00:00:00Z')+n*864e5));
+const ATE=D.meta.ate,Y0=ATE.slice(0,4),MINDATA='2026-01-01';
+const CQ={vis:'evo',de:Y0+'-01-01',ate:ATE,dim:'cli',tempo:'mes',met:'venda',gcli:0,clis:[],nome:'',res:null,tot:null,ld:false,erro:'',listas:null,busca:[],taxa:(()=>{const v=parseFloat(lsGet('bi_taxa'));return isFinite(v)?v:20})()};
+const DIMN=[['cli','Cliente'],['nome','Cliente (juntando códigos de mesmo nome)'],['prod','Produto'],['vend','Vendedor'],['sup','Supervisor'],['ger','Gerência'],['grupo','Grupo de produto'],['sub','Subgrupo'],['seg','Segmento'],['gcli','Grupo de cliente'],['uf','UF'],['linha','Linha (Papel/Padrão)'],['total','Total geral']];
+const METS=[['venda','Venda (R$)'],['custo','Custo (R$)'],['rent','Rentabilidade (R$)'],['mk','Markup (%)'],['mg','Margem (%)'],['mgl','Margem líquida (%)'],['qtd','Quantidade'],['peso','Peso (kg)'],['dev','Devolução (R$)'],['pos','Clientes positivados'],['nprod','Produtos distintos']];
+const METF={venda:R$,custo:R$,rent:R$,mk:P1,mg:P1,mgl:P1,qtd:N0,peso:N0,dev:R$,pos:N0,nprod:N0};
+async function consulta(b){const r=await fetch('/api/bi/consulta',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(b)});const t=await r.text();let j={};try{j=JSON.parse(t)}catch(e){}
+ if(!r.ok||j.erro)throw new Error(j.erro||('erro '+r.status));return j}
+function cBody(x){const b={de:CQ.de,ate:CQ.ate,linha:S.linha,...x};if(S.ger||S.sup>=0||S.ven>=0){const ok=vok();b.ven=D.vend.filter((_,i)=>ok[i]).map(v=>v[0])}
+ if(CQ.gcli)b.gcli=[CQ.gcli];if(CQ.clis.length)b.cli=CQ.clis.map(c=>c[0]);if(CQ.nome.trim())b.nome=CQ.nome.trim();return b}
+function cPer(p,t){if(t=='mes'){const[y,m]=p.split('-');return MN[+m-1]+'/'+y.slice(2)}if(t=='dia')return p.slice(8)+'/'+p.slice(5,7);return p=='T'?'Período':p}
+function cMet(a,met){const[v,c,q,p,dev,ps,np]=a,tx=CQ.taxa;switch(met){case'venda':return v;case'custo':return c;case'rent':return v-c;case'mk':return c?100*(v-c)/c:NaN;case'mg':return v?100*(v-c)/v:NaN;case'mgl':return v?100*(v-c)/v-tx:NaN;case'qtd':return q;case'peso':return p;case'dev':return dev;case'pos':return ps;case'nprod':return np}}
+function cBlank(f){return v=>(!isFinite(v)||v===0)?'–':f(v)}
+function cEvo(){const R=CQ.res;if(!R)return'';const t=CQ.tempo,met=CQ.met,nd=R.dims.length,np=R.pers.length;const sd=CQ.dim=='sup'||CQ.dim=='ger';
+ const vc=new Map(D.vend.map(v=>[String(v[0]),v]));const grp=new Map();// chave->{n,cel:[...np][7]}
+ const kk=(k,l)=>{if(!sd)return[k,l];const v=vc.get(k);const g=v?(CQ.dim=='sup'?D.sup[v[2]]:D.ger[v[3]]):'Sem classificação';return[g,g]};
+ for(const x of R.rows){const[di,pi,...a]=x;const[k,l]=kk(R.dims[di][0],R.dims[di][1]);let g=grp.get(k);if(!g)grp.set(k,g={k,n:l,cel:Array.from({length:np},()=>[0,0,0,0,0,0,0])});const c=g.cel[pi];for(let i=0;i<7;i++)c[i]+=a[i]}
+ const rows=[];for(const g of grp.values()){const r={n:g.n,k:g.k};let s=[0,0,0,0,0,0,0];g.cel.forEach((c,i)=>{r['p'+i]=cMet(c,met);for(let j=0;j<7;j++)s[j]+=c[j]});r.s=s;rows.push(r)}
+ const tt=R.tot.map(x=>x.slice(1,8));let tg=[0,0,0,0,0,0,0];tt.forEach(c=>{for(let j=0;j<7;j++)tg[j]+=c[j]});const nonadd=met=='pos'||met=='nprod';
+ if(nonadd&&CQ.tot&&CQ.tot.tot[0])tg=CQ.tot.tot[0].slice(1,8);
+ for(const r of rows){let s=r.s;if(nonadd&&CQ.tot){const di=CQ.tot.dims.findIndex(d=>d[0]==r.k);const rr=di>=0?CQ.tot.rows.find(x=>x[0]==di):null;if(rr)s=rr.slice(2,9)}r.tot=cMet(s,met);delete r.s;delete r.k}
+ const f=cBlank(METF[met]);const dn=DIMN.find(x=>x[0]==CQ.dim)[1];const cols=[{k:'n',t:dn.split(' (')[0]}].concat(R.pers.map((p,i)=>({k:'p'+i,t:cPer(p,t),f}))).concat([{k:'tot',t:'Total',f}]);
+ const trow={n:'TOTAL'};tt.forEach((c,i)=>{trow['p'+i]=cMet(c,met)});trow.tot=cMet(tg,met);
+ let h=`<div class="note">${esc(METS.find(x=>x[0]==met)[1])} por ${esc(dn.toLowerCase())} × ${t=='mes'?'mês':t=='dia'?'dia':'ano'}, de ${CQ.de.split('-').reverse().join('/')} a ${CQ.ate.split('-').reverse().join('/')}.${R.dims_total>nd?` Mostrando os ${nd} maiores de ${R.dims_total}; o total considera todos.`:''}${sd&&nonadd?' Para supervisor/gerência esta métrica soma os vendedores.':''}</div>`;
+ if(['venda','custo','rent','dev'].includes(met)&&np>1&&np<=40)h+='<div class="card"><h2>Total por '+(t=='mes'?'mês':t=='dia'?'dia':'ano')+'</h2>'+bars(R.pers.map(p=>cPer(p,t)),[{n:METS.find(x=>x[0]==met)[1],c:'#0b7366',v:tt.map(c=>cMet(c,met))}],{h:170,fm:v=>v>=1e6?nf1.format(v/1e6)+' mi':v>=1e3?nf0.format(v/1e3)+' mil':nf0.format(v)})+'</div>';
+ return h+`<div class="card"><h2>Evolução <span><input id="bq" placeholder="buscar…" value="${esc(S.busca)}"> <button class="btn" data-xl="ev">Baixar Excel</button> <button class="btn" data-csv="ev">Copiar tabela</button></span></h2>`+table('ev',cols,rows,{sk:'tot',busca:1,lim:200,tot:trow})+'</div>'}
+function cRom(){const R=CQ.res;if(!R)return'';const tx=CQ.taxa;const T=R.tot[0];if(!T)return'<div class="note">Sem vendas no filtro e período escolhidos.</div>';
+ const tot=T[1];const mk=a=>{const[v,c,q,p,dev,ps,np,nd,pxv,pmin,pmax]=a;const pm=q?v/q:NaN,cm=q?c/q:NaN;return{venda:v,custo:c,qtd:q,peso:p,pos:ps,docs:nd,prazo:v?pxv/v:NaN,freq:ps&&nd?nd/ps:NaN,tk:nd?v/nd:NaN,pmin:pmin,pmax:pmax,pm,cm,rent:v-c,mk:c?100*(v-c)/c:NaN,mg:v?100*(v-c)/v:NaN,pkg:p>0?v/p:NaN,mgr:pm-cm,mgl:pm?100*(pm-cm)/pm-tx:NaN,part:tot?100*v/tot:NaN}};
+ const rows=R.rows.map(x=>{const d=R.dims[x[0]];const r=mk(x.slice(2));r.cod=d[0];r.n=d[1].replace(d[0]+' - ','');return r});
+ const tr=mk(T.slice(1));tr.cod='';tr.n='TOTAL';tr.docs=NaN;tr.freq=NaN;tr.tk=NaN;tr.part=100;
+ const cols=[{k:'cod',t:'Cód'},{k:'n',t:'Produto'},{k:'pos',t:'Positivação',f:N0},{k:'prazo',t:'Prazo médio fat.',f:D1},{k:'freq',t:'Frequência',f:D1},{k:'docs',t:'Nº vendas',f:N0},{k:'qtd',t:'Qtd',f:N0},{k:'peso',t:'Peso kg',f:N0},{k:'pmin',t:'Menor preço',f:R2},{k:'pm',t:'Preço médio',f:R2},{k:'pmax',t:'Maior preço',f:R2},{k:'tk',t:'Ticket médio',f:R2},{k:'venda',t:'Venda',f:R2},{k:'part',t:'% Part.',f:P1},{k:'cm',t:'Custo médio',f:R2},{k:'custo',t:'Custo',f:R2},{k:'rent',t:'Rentab.',f:R2},{k:'mk',t:'% Markup',f:P1},{k:'mg',t:'% Margem',f:P1},{k:'pkg',t:'Preço/kg',f:R2},{k:'mgr',t:'MG (R$)',f:R2},{k:'mgl',t:'MG LÍQ (%)',f:P1}].map(c=>c.f?{...c,f:v=>isFinite(v)?c.f(v):'–'}:c);
+ CQ.rom={rows,tr};
+ return `<div class="note">Romaneio: produtos do filtro no período, de ${CQ.de.split('-').reverse().join('/')} a ${CQ.ate.split('-').reverse().join('/')}. MG (R$) = preço médio − custo médio; MG LÍQ (%) = % margem − ${nf1.format(tx)}% (impostos + comissões, editável acima). Menor/maior preço são por unidade vendida.</div>`
+  +`<div class="card"><h2>Produtos <span><input id="bq" placeholder="buscar…" value="${esc(S.busca)}"> <button class="btn" id="romxl">Baixar Excel (modelo Ateliê)</button> <button class="btn" data-csv="rom">Copiar tabela</button></span></h2>`+table('rom',cols,rows,{sk:'venda',busca:1,lim:300,tot:tr})+'</div>'}
+function cDraw(){const el=$('#cres');if(!el)return;if(CQ.ld){el.innerHTML='<div class="note">Consultando…</div>';return}if(CQ.erro){el.innerHTML='<div class="note" style="color:var(--r)">Não foi possível consultar: '+esc(CQ.erro)+'</div>';return}
+ for(const k of['ev','rom'])delete TB[k];if(!CQ.res){el.innerHTML='<div class="note">Escolha os filtros e clique em Consultar.</div>';return}
+ el.innerHTML=CQ.resVis=='rom'?cRom():cEvo()}
+async function cRun(){if(CQ.de>CQ.ate){CQ.erro='a data inicial é maior que a final';cDraw();return}if(CQ.vis=='evo'&&CQ.tempo=='dia'&&Date.parse(CQ.ate)-Date.parse(CQ.de)>62*864e5){CQ.erro='para ver dia a dia escolha no máximo 62 dias';cDraw();return}
+ CQ.ld=true;CQ.erro='';CQ.res=null;CQ.tot=null;cDraw();const vis=CQ.vis;
+ try{if(vis=='rom')CQ.res=await consulta(cBody({dim:'prod',tempo:'none',limite:5000}));
+  else{const sd=CQ.dim=='sup'||CQ.dim=='ger'?'vend':CQ.dim,lim=sd=='vend'?5000:CQ.tempo=='dia'?400:1500;CQ.res=await consulta(cBody({dim:sd,tempo:CQ.tempo,limite:lim}));
+   if((CQ.met=='pos'||CQ.met=='nprod')&&!(CQ.dim=='sup'||CQ.dim=='ger'))CQ.tot=await consulta(cBody({dim:sd,tempo:'none',limite:lim}))}
+  CQ.resVis=vis}catch(e){CQ.erro=String(e.message||e)}CQ.ld=false;cDraw()}
+async function cLista(){if(CQ.listas)return;try{CQ.listas=await consulta({modo:'listas'});const s=$('#cgcli');if(s)s.innerHTML=cGcliOpts()}catch(e){CQ.listas={gcli:[],seg:[]}}}
+const cGcliOpts=()=>'<option value="0">Todos</option>'+((CQ.listas&&CQ.listas.gcli)||[]).filter(g=>g[0]!=2).map(g=>`<option value="${g[0]}" ${CQ.gcli==g[0]?'selected':''}>${esc(g[1])}</option>`).join('');
+function vCons(){
+ const pre=[['Mês atual',ATE.slice(0,8)+'01',ATE],['Mês anterior',addD(ATE.slice(0,8)+'01',-1).slice(0,8)+'01',addD(ATE.slice(0,8)+'01',-1)],['3 meses',addD(ATE.slice(0,8)+'01',-90).slice(0,8)+'01',ATE],['Ano '+Y0,Y0+'-01-01',ATE]];
+ return `<div class="note">Esta aba consulta a base direto (dados a partir de 01/01/2026) e usa os filtros de gerência, supervisor, vendedor e linha do topo. O filtro de período do topo não vale aqui: escolha as datas abaixo.</div>
+ <div class="card"><div class="fl" style="gap:12px;color:var(--ink)"><b>Visão</b><div class="chips"><span class="chip ${CQ.vis=='evo'?'on':''}" data-cv="evo">Evolução (mês/dia/ano)</span><span class="chip ${CQ.vis=='rom'?'on':''}" data-cv="rom">Romaneio (produtos + margem líquida)</span></div></div>
+ <div class="fl" style="margin-top:8px"><span>De</span><input type="date" id="cde" value="${CQ.de}" min="${MINDATA}" max="${ATE}"><span>até</span><input type="date" id="cate" value="${CQ.ate}" min="${MINDATA}" max="${ATE}"><div class="chips">${pre.map((p,i)=>`<span class="chip" data-cp="${p[1]}|${p[2]}">${p[0]}</span>`).join('')}</div></div>
+ <div class="fl" style="margin-top:8px;${CQ.vis=='evo'?'':'display:none'}"><span>Linhas</span><select id="cdim">${DIMN.map(d=>`<option value="${d[0]}" ${CQ.dim==d[0]?'selected':''}>${d[1]}</option>`).join('')}</select><span>Colunas</span><select id="ctempo">${[['mes','Mês'],['dia','Dia'],['ano','Ano']].map(d=>`<option value="${d[0]}" ${CQ.tempo==d[0]?'selected':''}>${d[1]}</option>`).join('')}</select><span>Métrica</span><select id="cmet">${METS.map(d=>`<option value="${d[0]}" ${CQ.met==d[0]?'selected':''}>${d[1]}</option>`).join('')}</select></div>
+ <div class="fl" style="margin-top:8px"><span>Grupo de cliente</span><select id="cgcli">${cGcliOpts()}</select><span>Nome contém</span><input id="cnome" value="${esc(CQ.nome)}" placeholder="ex.: ateli" style="width:140px"><span>Cliente</span><input id="cq" placeholder="buscar por nome ou código…" style="width:210px"><div class="chips" id="cclis">${cClis()}</div></div>
+ <div id="cbusca" class="note"></div>
+ <div class="fl" style="margin-top:8px"><span>Impostos + comissões (%)</span><input type="number" id="ctaxa" value="${CQ.taxa}" min="0" max="100" step="0.5" style="width:70px"><span style="color:var(--mut)">usada na margem líquida (padrão 20%)</span><button class="btn" id="cgo" style="margin-left:auto;background:var(--a);color:#fff;border-color:var(--a);padding:6px 16px;font-size:13px">Consultar</button></div></div>
+ <div id="cres"></div>`}
+const cClis=()=>CQ.clis.map(c=>`<span class="chip on" data-cdel="${c[0]}" title="clique para remover">${c[0]} · ${esc(c[1].slice(0,28))} ✕</span>`).join('');
+let cTm=null;async function cBuscar(q){const el=$('#cbusca');if(!el)return;if(q.trim().length<2){el.innerHTML='';return}try{const j=await consulta({modo:'buscar',q});CQ.busca=j.clientes;el.innerHTML=j.clientes.length?'Resultados (clique para incluir): '+j.clientes.map(c=>`<button class="btn" data-cadd="${c[0]}" style="margin:2px">${c[0]} · ${esc(c[1].slice(0,34))}${c[3]?' · '+c[3]:''}</button>`).join(''):'Nenhum cliente encontrado.'}catch(e){el.textContent='Erro na busca: '+e.message}}
+async function romXls(btn){const R=CQ.rom;if(!R||!window.XLSX)return;const o=btn.textContent;
+ const wb=XLSX.utils.book_new(),ws={},rows=R.rows.slice().sort((a,b)=>b.venda-a.venda),tx=CQ.taxa/100;const A=(r,c,v,f,z)=>{const a=XLSX.utils.encode_cell({r,c});const cell=typeof v=='string'?{t:'s',v}:{t:'n',v:isFinite(v)?v:0};if(f)cell.f=f;if(z)cell.z=z;ws[a]=cell};
+ const nm=(CQ.gcli&&CQ.listas?(CQ.listas.gcli.find(g=>g[0]==CQ.gcli)||[0,''])[1]:CQ.clis.length?CQ.clis.map(c=>c[1]).join(' + ').slice(0,60):CQ.nome||'TODOS');
+ A(1,12,'Impostos + Comissões');A(2,2,`ROMANEIO · ${nm} · ${CQ.de.split('-').reverse().join('/')} a ${CQ.ate.split('-').reverse().join('/')}`);A(2,12,tx,null,'0.0%');
+ ['Cod','Produto','Quantidade Vendida','Preço Médio (R$)','Venda (R$)','Custo Médio (R$)','Custo (R$)','Rentabilidade (R$)','% Markup','% Margem','MG (R$)','MG LIQ (%)'].forEach((t,i)=>A(4,1+i,t));
+ rows.forEach((r,i)=>{const x=5+i,e=x+1;A(x,1,r.cod);A(x,2,r.n);A(x,3,r.qtd,null,'#,##0');A(x,4,r.pm,null,'#,##0.00');A(x,5,r.venda,null,'#,##0.00');A(x,6,r.cm,null,'#,##0.00');A(x,7,r.custo,null,'#,##0.00');A(x,8,r.rent,null,'#,##0.00');A(x,9,r.mk,null,'0.00');A(x,10,r.mg,null,'0.00');
+  A(x,11,r.mgr,`IFERROR(E${e}-G${e},"")`,'#,##0.00');A(x,12,r.mgl/100+0*tx,`IFERROR((L${e}/E${e})-$M$3,"")`,'0.0%')});
+ const t=5+rows.length+1,te=t+1,f=6,l=5+rows.length;const T=R.tr;A(t,1,'Totais');A(t,3,T.qtd,`SUM(D${f}:D${l})`,'#,##0');A(t,4,T.pm,`IFERROR(F${te}/D${te},"")`,'#,##0.00');A(t,5,T.venda,`SUM(F${f}:F${l})`,'#,##0.00');A(t,6,T.cm,`IFERROR(H${te}/D${te},"")`,'#,##0.00');A(t,7,T.custo,`SUM(H${f}:H${l})`,'#,##0.00');A(t,8,T.rent,`SUM(I${f}:I${l})`,'#,##0.00');A(t,9,T.mk,`F${te}/H${te}*100-100`,'0.00');A(t,10,T.mg,`100-H${te}/F${te}*100`,'0.00');A(t,11,T.mgr,`IFERROR(E${te}-G${te},"")`,'#,##0.00');A(t,12,T.mgl/100,`IFERROR((L${te}/E${te})-$M$3,"")`,'0.0%');
+ ws['!ref']=XLSX.utils.encode_range({r:0,c:0},{r:t,c:12});ws['!cols']=[{wch:2},{wch:10},{wch:46},...Array(10).fill({wch:14})];XLSX.utils.book_append_sheet(wb,ws,'Modelo-Macro');
+ const aoa=[['Cód','Produto','Positivação','Prazo médio faturamento','Frequência de compra','Nº de vendas','Qtd','Peso kg','Menor preço','Preço médio','Maior preço','Ticket médio','Venda','% Part.','Custo médio','Custo','Rentab.','% Markup','% Margem','Preço p/ kg','MG (R$)','MG LÍQ (%)']];
+ for(const r of [...rows,T])aoa.push([r.cod,r.n,r.pos,r.prazo,r.freq,r.docs,r.qtd,r.peso,r.pmin,r.pm,r.pmax,r.tk,r.venda,r.part,r.cm,r.custo,r.rent,r.mk,r.mg,r.pkg,r.mgr,r.mgl].map(v=>typeof v=='number'&&!isFinite(v)?null:v));
+ const w2=XLSX.utils.aoa_to_sheet(aoa);w2['!cols']=aoa[0].map((_,i)=>({wch:i==1?46:14}));XLSX.utils.book_append_sheet(wb,w2,'Template 11');
+ try{await DL.save({filename:'romaneio-'+nm.replace(/[^A-Za-z0-9]+/g,'-').slice(0,30)+'-'+CQ.de+'.xlsx',data:XLSX.write(wb,{bookType:'xlsx',type:'array'})});btn.textContent='baixado ✓'}catch(e){btn.textContent='não foi possível baixar'}setTimeout(()=>btn.textContent=o,2500)}
+
+const ABAS=[['geral','1 · Visão geral e evolução',vGeral],['posit','2 · Positivação',vPosit],['rank','3 · Rankings',vRank],['prazo','4 · Prazo e cobrança',vPrazo],['cons','5 · Consulta (evolução e romaneio)',vCons]];
+function render(){const y=scrollY;for(const k in TB)delete TB[k];$('#main').innerHTML=ABAS.find(a=>a[0]==S.aba)[2]();if(S.aba=='cons'){cLista();cDraw()}$('#tabs').innerHTML=ABAS.map(a=>`<button class="${a[0]==S.aba?'on':''}" data-aba="${a[0]}">${a[1]}</button>`).join('');
  $('#fm').innerHTML=M.map((_,i)=>`<span class="chip ${S.meses.has(i)?'on':''}" data-m="${i}">${ml(i)}${i==lastM?'*':''}</span>`).join('');
  $('#fl').innerHTML=[['T','Todas'],['P','Papel'],['D','Padrão']].map(l=>`<span class="chip ${S.linha==l[0]?'on':''}" data-l="${l[0]}">${l[1]}</span>`).join('');scrollTo(0,y)}
 function opts(){const g=$('#fg'),s=$('#fs'),v=$('#fv');g.innerHTML='<option value="0">Todas</option>'+D.ger.slice(1).map((n,i)=>`<option value="${i+1}">${n}</option>`).join('');
@@ -187,11 +264,14 @@ function opts(){const g=$('#fg'),s=$('#fs'),v=$('#fv');g.innerHTML='<option valu
  const vv=D.vend.map((x,i)=>[x[1],i]).filter(a=>(!S.ger||D.vend[a[1]][3]==S.ger)&&(S.sup<0||D.vend[a[1]][2]==S.sup)).sort((a,b)=>a[0].localeCompare(b[0]));v.innerHTML='<option value="-1">Todos</option>'+vv.map(a=>`<option value="${a[1]}">${a[0]}</option>`).join('');g.value=S.ger;s.value=S.sup;v.value=S.ven}
 document.addEventListener('click',e=>{const t=e.target;if(t.dataset.aba){S.aba=t.dataset.aba;render()}else if(t.dataset.m!==undefined){const m=+t.dataset.m;if(S.meses.has(m)){if(S.meses.size>1)S.meses.delete(m)}else S.meses.add(m);render()}else if(t.dataset.l){S.linha=t.dataset.l;render()}
  else if(t.tagName=='TH'){const s=S.sort[t.dataset.id]||(S.sort[t.dataset.id]={k:t.dataset.k,asc:false});if(s.k==t.dataset.k)s.asc=!s.asc;else{s.k=t.dataset.k;s.asc=t.dataset.k=='n'||t.dataset.k=='mes'||t.dataset.k=='tri'}render()}
+ else if(t.dataset.cv){CQ.vis=t.dataset.cv;CQ.res=null;CQ.erro='';render()}else if(t.dataset.cp){[CQ.de,CQ.ate]=t.dataset.cp.split('|');render()}else if(t.id=='cgo'){cRun()}else if(t.id=='romxl'){romXls(t)}
+ else if(t.dataset.cadd){const c=CQ.busca.find(x=>String(x[0])==t.dataset.cadd);if(c&&!CQ.clis.some(x=>x[0]==c[0])){CQ.clis.push(c);$('#cclis').innerHTML=cClis()}}else if(t.dataset.cdel){CQ.clis=CQ.clis.filter(x=>String(x[0])!=t.dataset.cdel);$('#cclis').innerHTML=cClis()}
  else if(t.dataset.more){S.lim[t.dataset.more]=1e5;render()}else if(t.dataset.csv)csv(t.dataset.csv,t)
  else if(t.dataset.xl)xls([t.dataset.xl],'bi-jae-'+t.dataset.xl+'.xlsx',t)
  else if(t.dataset.xlall)xls(Object.keys(TB),'bi-jae-'+S.aba+'.xlsx',t)});
-document.addEventListener('change',e=>{const t=e.target;if(t.id=='fg'){S.ger=+t.value;S.sup=-1;S.ven=-1;opts();render()}else if(t.id=='fs'){S.sup=+t.value;S.ven=-1;opts();render()}else if(t.id=='fv'){S.ven=+t.value;render()}else if(t.id=='gap'){S.gap=+t.value;render()}else if(t.id=='eixo'){S.eixo=t.value;S.busca='';render()}});
-document.addEventListener('input',e=>{if(e.target.id=='bq'){S.busca=e.target.value;const p=e.target.selectionStart;render();const b=$('#bq');b.focus();b.setSelectionRange(p,p)}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id=='fg'){S.ger=+t.value;S.sup=-1;S.ven=-1;opts();render()}else if(t.id=='fs'){S.sup=+t.value;S.ven=-1;opts();render()}else if(t.id=='fv'){S.ven=+t.value;render()}else if(t.id=='gap'){S.gap=+t.value;render()}else if(t.id=='eixo'){S.eixo=t.value;S.busca='';render()}else if(t.id=='rkmes'){S.rkMes=t.checked;render()}
+ else if(t.id=='cde'){CQ.de=t.value}else if(t.id=='cate'){CQ.ate=t.value}else if(t.id=='cdim'){CQ.dim=t.value}else if(t.id=='ctempo'){CQ.tempo=t.value}else if(t.id=='cgcli'){CQ.gcli=+t.value}else if(t.id=='cmet'){CQ.met=t.value;if(CQ.res&&CQ.resVis=='evo'){if(t.value=='pos'||t.value=='nprod')cRun();else cDraw()}}});
+document.addEventListener('input',e=>{const id=e.target.id;if(id=='ctaxa'){const v=parseFloat(e.target.value);if(isFinite(v)){CQ.taxa=v;lsSet('bi_taxa',v);cDraw()}return}if(id=='cnome'){CQ.nome=e.target.value;return}if(id=='cq'){clearTimeout(cTm);const q=e.target.value;cTm=setTimeout(()=>cBuscar(q),300);return}if(e.target.id=='bq'){S.busca=e.target.value;const p=e.target.selectionStart;render();const b=$('#bq');b.focus();b.setSelectionRange(p,p)}});
 $('#sub').textContent=`dados do SIG até ${D.meta.ate.split('-').reverse().join('/')} · gerado em ${D.meta.gerado} · * mês parcial`;opts();render();
 }).catch(e=>{if(!/sem acesso/.test(String(e)))document.getElementById('load').textContent='Erro ao carregar os dados: '+e});
 </script></body></html>
